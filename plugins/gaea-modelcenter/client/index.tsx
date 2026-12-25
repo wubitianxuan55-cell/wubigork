@@ -8,7 +8,7 @@
 //             自定义引擎增改删 + 本地引擎探活。
 // 通道：同源 POST /api/gaea-modelcenter（宿主 fetch.register）；挂载拉一次，
 // 写动作后重拉对应快照，不轮询（社区插件刷新纪律）。
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Button,
   IconCheckCircleOutlineRegular,
@@ -25,6 +25,7 @@ import {
   Switch,
   Tag,
 } from '@deepseek-ai/dsh-client-ui-primitives'
+import { CSS_TEXT } from './theme'
 
 const PANEL_ID = 'gaea-modelcenter'
 const ROUTE = '/api/gaea-modelcenter'
@@ -121,15 +122,17 @@ function StatusLine({ status }: { status?: { connected?: boolean; error?: string
   )
 }
 
-function Select({ value, onChange, options, style }: {
+function Select({ value, onChange, options, style, ariaLabel }: {
   value: string
   onChange: (v: string) => void
   options: Array<{ value: string; label: string }>
   style?: Record<string, string>
+  ariaLabel?: string
 }) {
   return (
     <select
       className="gmc-select"
+      aria-label={ariaLabel}
       value={value}
       onChange={(e) => onChange(e.target.value)}
       style={{ width: '100%', ...style }}
@@ -141,12 +144,72 @@ function Select({ value, onChange, options, style }: {
   )
 }
 
+// 桌面/手机共用的页面内下拉。部分桌面 WebView 对原生 select 的鼠标弹层
+// 响应不稳定，因此模型档位用普通按钮 + listbox 实现，选项一定进入页面层级。
+function MenuSelect({ value, onChange, options, ariaLabel }: {
+  value: string
+  onChange: (v: string) => void
+  options: Array<{ value: string; label: string }>
+  ariaLabel: string
+}) {
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const selected = options.find((option) => option.value === value)
+
+  useEffect(() => {
+    if (!open) return
+    const closeOutside = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
+    }
+    const closeEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      setOpen(false)
+      triggerRef.current?.focus()
+    }
+    document.addEventListener('pointerdown', closeOutside)
+    document.addEventListener('keydown', closeEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside)
+      document.removeEventListener('keydown', closeEscape)
+    }
+  }, [open])
+
+  return (
+    <div ref={rootRef} className={`gmc-menu-select${open ? ' is-open' : ''}`}>
+      <button ref={triggerRef} type="button" className="gmc-menu-trigger" aria-haspopup="listbox" aria-expanded={open}
+        aria-label={ariaLabel} onClick={() => setOpen((current) => !current)}>
+        <span>{selected?.label || '请选择'}</span>
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+          <path d="m3 4.5 3 3 3-3" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      {open && (
+        <div className="gmc-menu-popover" role="listbox" aria-label={ariaLabel}>
+          {options.map((option) => {
+            const active = option.value === value
+            return (
+              <button key={option.value} type="button" role="option" aria-selected={active}
+                className={`gmc-menu-option${active ? ' is-selected' : ''}`}
+                onClick={() => { onChange(option.value); setOpen(false); triggerRef.current?.focus() }}>
+                <span>{option.label}</span>
+                {active && <i aria-hidden="true">✓</i>}
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
 // ModelPicker 模型选择：已知模型走下拉；当前值不在清单或点「手输」换输入框。
-function ModelPicker({ value, onChange, models, providerId }: {
+function ModelPicker({ value, onChange, models, providerId, ariaLabel = '选择模型' }: {
   value: string
   onChange: (v: string) => void
   models: Array<{ id: string; label?: string }>
   providerId?: string
+  ariaLabel?: string
 }) {
   const [manual, setManual] = useState(false)
   useEffect(() => {
@@ -157,7 +220,7 @@ function ModelPicker({ value, onChange, models, providerId }: {
   if (freeText) {
     return (
       <div className="gmc-row" style={{ gap: h(6) }}>
-        <Input value={value} onChange={(e: any) => onChange(e.target.value)} placeholder="模型 id（手输）" className="gmc-input" />
+        <Input value={value} onChange={(e: any) => onChange(e.target.value)} placeholder="模型 id（手输）" className="gmc-input" aria-label={`${ariaLabel}（手输）`} />
         <Button size="sm" variant="outline" onClick={() => { setManual(false); if (models.length) onChange(models[0].id) }}>选单</Button>
       </div>
     )
@@ -171,6 +234,7 @@ function ModelPicker({ value, onChange, models, providerId }: {
   return (
     <Select
       value={value}
+      ariaLabel={ariaLabel}
       options={options}
       onChange={(v) => {
         if (v === '__manual__') setManual(true)
@@ -260,19 +324,22 @@ function BindingsTab({ bindingsSnap, providers, onChanged }: {
     if (!d || !d.provider || !d.model) return null
     return { provider: d.provider, model: d.model, ...(d.reasoningEffort ? { reasoningEffort: d.reasoningEffort } : {}) }
   }
+  const incomplete = (d?: BindingDraft) => !!d && !!d.provider && !d.model
   const dirtyPresets = (bindingsSnap.boards || [])
     .map((b) => b.preset)
     .filter((preset) => {
       const eff = normRow(bindingsSnap.bindings[preset]
         ? { provider: bindingsSnap.bindings[preset].provider, model: bindingsSnap.bindings[preset].model, reasoningEffort: bindingsSnap.bindings[preset].reasoningEffort || '' } as BindingDraft : undefined)
-      const draft = normRow(drafts[preset])
+      const current = drafts[preset]
+      if (incomplete(current)) return true
+      const draft = normRow(current)
       return JSON.stringify(eff || null) !== JSON.stringify(draft || null)
     })
+  const incompleteCount = (bindingsSnap.boards || []).filter((row) => incomplete(drafts[row.preset])).length
 
   // submitBindings 全量提交（面板五行 + 快照里其余行原样保留）。
   // 「选了供应商没选模型」的行不提交：它既不是有效绑定也不是「回默认」——按删除
   // 提交的话，在别行点一次「应用/保存」就会把这行原有绑定静默解掉。
-  const incomplete = (d?: BindingDraft) => !!d && !!d.provider && !d.model
   const submitBindings = async (note: string) => {
     setBusy(true)
     setMsg('')
@@ -306,7 +373,7 @@ function BindingsTab({ bindingsSnap, providers, onChanged }: {
     const eff = bindingsSnap.bindings[row.preset]
     const bound = !!eff
     const effRow = bound ? { provider: eff.provider, model: eff.model, reasoningEffort: eff.reasoningEffort || '' } : null
-    const rowDirty = JSON.stringify(effRow ? normRow(effRow as BindingDraft) : null) !== JSON.stringify(normRow(draft))
+    const rowDirty = incomplete(draft) || JSON.stringify(effRow ? normRow(effRow as BindingDraft) : null) !== JSON.stringify(normRow(draft))
     const issue = rowDirty ? undefined : issues.find((item) => item.preset === row.preset)
     const invalid = issue?.kind === 'not-in-catalog'
     const setDraft = (patch: Partial<BindingDraft>) =>
@@ -337,10 +404,6 @@ function BindingsTab({ bindingsSnap, providers, onChanged }: {
                 恢复默认
               </Button>
             )}
-            <Button size="sm" disabled={busy || !rowDirty || (!!draft.provider && !draft.model)}
-              onClick={() => void submitBindings(`${presetDisplayName(row)} 已绑定${draft.provider ? `：${draft.provider}/${draft.model}` : '回默认'} · 新会话生效`)}>
-              应用
-            </Button>
           </div>
         </div>
 
@@ -354,20 +417,20 @@ function BindingsTab({ bindingsSnap, providers, onChanged }: {
         </div>
 
         <div className="gmc-binding-controls gmc-grid3">
-          <label className="gmc-field">
+          <div className="gmc-field">
             <span className="gmc-dim">供应商</span>
             {/* 换供应商/模型时推理档一并清空：推理档跟着模型走，把上一任模型的档带过去会在
                 session/selectModel 抛 UNSUPPORTED_REASONING_EFFORT（2026-12-22 whirl）。 */}
-            <Select value={draft.provider} options={providerOptions} onChange={(v) => setDraft({ provider: v, model: '', reasoningEffort: '' })} />
-          </label>
-          <label className="gmc-field">
+            <Select ariaLabel="供应商" value={draft.provider} options={providerOptions} onChange={(v) => setDraft({ provider: v, model: '', reasoningEffort: '' })} />
+          </div>
+          <div className="gmc-field">
             <span className="gmc-dim">模型</span>
-            <ModelPicker value={draft.model} models={provider?.models || []} providerId={draft.provider} onChange={(v) => setDraft({ model: v, reasoningEffort: '' })} />
-          </label>
-          <label className="gmc-field">
+            <ModelPicker ariaLabel="模型" value={draft.model} models={provider?.models || []} providerId={draft.provider} onChange={(v) => setDraft({ model: v, reasoningEffort: '' })} />
+          </div>
+          <div className="gmc-field">
             <span className="gmc-dim">推理档</span>
-            <Select value={draft.reasoningEffort} options={EFFORT_OPTIONS} onChange={(v) => setDraft({ reasoningEffort: v })} />
-          </label>
+            <Select ariaLabel="推理档" value={draft.reasoningEffort} options={EFFORT_OPTIONS} onChange={(v) => setDraft({ reasoningEffort: v })} />
+          </div>
         </div>
         {draft.provider && !draft.model && <div className="gmc-binding-warning">选了供应商后还需选模型</div>}
         {provider?.error && <div className="gmc-binding-feedback">模型目录读取失败：{provider.error}</div>}
@@ -415,7 +478,7 @@ function BindingsTab({ bindingsSnap, providers, onChanged }: {
               const eff = bindingsSnap.bindings[row.preset]
               const bound = !!eff
               const effRow = bound ? { provider: eff.provider, model: eff.model, reasoningEffort: eff.reasoningEffort || '' } : null
-              const rowDirty = JSON.stringify(effRow ? normRow(effRow as BindingDraft) : null) !== JSON.stringify(normRow(draft))
+              const rowDirty = incomplete(draft) || JSON.stringify(effRow ? normRow(effRow as BindingDraft) : null) !== JSON.stringify(normRow(draft))
               const issue = rowDirty ? undefined : issues.find((item) => item.preset === row.preset)
               const invalid = issue?.kind === 'not-in-catalog'
               const active = selectedRow?.preset === row.preset
@@ -440,11 +503,17 @@ function BindingsTab({ bindingsSnap, providers, onChanged }: {
 
       <div className="gmc-savebar">
         <div>
-          <strong>路由草稿</strong>
-          <div className="gmc-dim">{dirtyPresets.length ? `${dirtyPresets.length} 个预设尚未保存` : '当前绑定均已生效'}</div>
+          <strong>{dirtyPresets.length ? `${dirtyPresets.length} 项更改待保存` : '所有板块路由均已生效'}</strong>
+          <div className="gmc-dim">
+            {incompleteCount
+              ? `还有 ${incompleteCount} 项只选了供应商，补全模型或撤销后才能保存。`
+              : dirtyPresets.length
+                ? '保存后，新会话按这里的模型启动；会话内手选仍优先。'
+                : '选择左侧板块即可调整，每项更改先留在草稿中。'}
+          </div>
         </div>
-        <Button size="sm" onClick={save} disabled={busy}>
-          {busy ? '保存中…' : dirtyPresets.length ? `保存全部（${dirtyPresets.length} 处）` : '保存绑定'}
+        <Button size="sm" onClick={save} disabled={busy || dirtyPresets.length === 0 || incompleteCount > 0}>
+          {busy ? '保存中…' : incompleteCount ? '先补全模型' : dirtyPresets.length ? `保存更改（${dirtyPresets.length}）` : '已保存'}
         </Button>
         {msg && <span className="gmc-save-message">{msg}</span>}
       </div>
@@ -466,6 +535,7 @@ function CapabilitiesTab({ engines, caps, onChanged }: {
   const [catalogSearch, setCatalogSearch] = useState('')
   const [catalogKind, setCatalogKind] = useState('all')
   const [catalogEngine, setCatalogEngine] = useState('all')
+  const [view, setView] = useState<'capabilities' | 'catalog'>('capabilities')
   // 草稿补丁式更新（2026-12-13 修：此前 setDraft({ model: v }) 整体替换丢掉
   // engine——保存后 config.json 里只剩 model，面板回读 engine 空 → 恒显「未
   // 绑定」，实测主线 bug）。
@@ -530,15 +600,25 @@ function CapabilitiesTab({ engines, caps, onChanged }: {
   const boundCount = Object.values(caps || {}).filter((row: any) => row?.engine && row?.model).length
   return (
     <div className="gmc-stack gmc-models-page">
-      <section className="gmc-capability-board">
+      <div className="gmc-subnav-row">
+        <div className="gmc-subnav" role="tablist" aria-label="模型工作区">
+          <button type="button" role="tab" aria-selected={view === 'capabilities'} className={view === 'capabilities' ? 'is-active' : ''} onClick={() => setView('capabilities')}>
+            <span>能力路由</span><small>{boundCount} / {CAPABILITIES.length} 已绑定</small>
+          </button>
+          <button type="button" role="tab" aria-selected={view === 'catalog'} className={view === 'catalog' ? 'is-active' : ''} onClick={() => setView('catalog')}>
+            <span>模型目录</span><small>{catalogTotalCount} 个模型</small>
+          </button>
+        </div>
+        <span className="gmc-subnav-hint">{view === 'capabilities' ? '选择服务由谁提供' : '查找引擎当前可用的模型'}</span>
+      </div>
+      {msg && <div className="gmc-feedback" role="status">{msg}</div>}
+      {view === 'capabilities' && <section className="gmc-capability-board">
         <header className="gmc-panel-head">
           <div>
-            <span className="gmc-panel-kicker">CAPABILITY ROUTES</span>
             <h3>能力路由</h3>
-            <p>每种能力独立选引擎与模型；保存后立即生效，不与对话板块绑定混在一起。</p>
+            <p>每项能力独立选择引擎与模型，保存后立即生效。</p>
           </div>
           <div className="gmc-panel-side">
-            {msg && <span className="gmc-inline-message">{msg}</span>}
             <Tag tone={boundCount === CAPABILITIES.length ? 'info' : 'warning'}>{boundCount} / {CAPABILITIES.length} 已绑定</Tag>
           </div>
         </header>
@@ -571,30 +651,29 @@ function CapabilitiesTab({ engines, caps, onChanged }: {
                 </div>
                 {editingThis && (
                   <div className="gmc-capability-editor">
-                    <label className="gmc-field">
+                    <div className="gmc-field">
                       <span className="gmc-dim">引擎</span>
-                      <Select value={draft.engine} onChange={(v) => setDraftPatch({ engine: v, model: '' })}
+                      <Select ariaLabel={`${cap.label}引擎`} value={draft.engine} onChange={(v) => setDraftPatch({ engine: v, model: '' })}
                         options={[{ value: '', label: '（未绑定）' }, ...engines.filter((engine) => engine.enabled).map((engine) => ({ value: engine.id, label: engine.label }))]} />
-                    </label>
-                    <label className="gmc-field">
+                    </div>
+                    <div className="gmc-field">
                       <span className="gmc-dim">模型 · {cap.kind} 类{pool.length ? `（${filtered.length} / ${pool.length} 匹配）` : ' · 请先测试连接或刷新目录'}</span>
-                      <ModelPicker value={draft.model} models={filtered.map((model: any) => ({ id: model.id, label: model.id }))}
+                      <ModelPicker ariaLabel={`${cap.label}模型`} value={draft.model} models={filtered.map((model: any) => ({ id: model.id, label: model.id }))}
                         providerId={draft.engine} onChange={(v) => setDraftPatch({ model: v })} />
-                    </label>
+                    </div>
                   </div>
                 )}
               </article>
             )
           })}
         </div>
-      </section>
+      </section>}
 
-      <section className="gmc-catalog-panel">
+      {view === 'catalog' && <section className="gmc-catalog-panel">
         <header className="gmc-panel-head gmc-catalog-head">
           <div>
-            <span className="gmc-panel-kicker">MODEL INVENTORY</span>
             <h3>模型目录</h3>
-            <p>不必在长列表里翻找：按引擎或用途收窄范围，绑定命中会直接标在模型上。</p>
+            <p>按名称、用途或引擎收窄范围；正在提供的能力会直接标在模型上。</p>
           </div>
           <Tag>{catalogVisibleCount} / {catalogTotalCount} 个模型</Tag>
         </header>
@@ -665,7 +744,7 @@ function CapabilitiesTab({ engines, caps, onChanged }: {
             {modelGroups.length > 0 && <Button size="sm" variant="outline" onClick={() => { setCatalogSearch(''); setCatalogKind('all'); setCatalogEngine('all') }}>清除筛选</Button>}
           </div>
         )}
-      </section>
+      </section>}
     </div>
   )
 }
@@ -692,6 +771,9 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
   const [llama, setLlama] = useState<any>(null)
   const [llamaProfile, setLlamaProfile] = useState('qwen35')
   const [qwenox, setQwenox] = useState<any>(null)
+  const [view, setView] = useState<'connections' | 'local' | 'custom'>('connections')
+  const [engineQuery, setEngineQuery] = useState('')
+  const [selectedEngineId, setSelectedEngineId] = useState('')
 
   const probe = useCallback(async () => {
     try {
@@ -745,6 +827,17 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
     rpc('xaiAuthStatus').then((v) => setXaiAuth(v)).catch(() => { /* 静默 */ })
   }, [probe, pullWhirl, pullComfy, pullBreeze, pullLlama, pullQwenox])
 
+  useEffect(() => {
+    if (!engines.length) {
+      setSelectedEngineId('')
+      return
+    }
+    setSelectedEngineId((current) => {
+      if (current && engines.some((engine) => engine.id === current)) return current
+      return engines.find((engine) => engine.enabled && engine.status?.connected)?.id || engines[0].id
+    })
+  }, [engines])
+
   // act 引擎动作：回 true/false（不抛——调用方靠返回值决定后续，如存 Key 成功才清输入框）。
   const act = async (id: string, endpoint: string, extra: Record<string, unknown> = {}, note?: string) => {
     setBusyId(id + endpoint)
@@ -776,27 +869,73 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
   // herdsman/whirl。引擎卡 Key 面是「直连云端 API」的域；账号/订阅路由不经过
   // 它，测试连接 401 不影响对话。
   const routeOf = (e: any) => providers.find((p) => p.id === e.id || p.id === e.id + '-account')
+  const localRunning = [whirl, comfy, breeze, llama, qwenox].filter((row) => row?.running).length
+  const selectedEngine = engines.find((engine) => engine.id === selectedEngineId) || engines[0]
+  const engineQueryText = engineQuery.trim().toLowerCase()
+  const visibleEngines = engines.filter((engine) => !engineQueryText
+    || `${engine.label} ${engine.id} ${engine.type}`.toLowerCase().includes(engineQueryText))
 
   return (
     <div className="gmc-stack gmc-engine-stack">
-      <div className="gmc-section-intro">
-        <div>
-          <strong>连接概览</strong>
-          <span>{engines.length} 个引擎 · {engines.filter((engine) => engine.enabled).length} 个已启用 · {engines.filter((engine) => engine.status?.connected).length} 个在线</span>
+      <div className="gmc-subnav-row">
+        <div className="gmc-subnav" role="tablist" aria-label="引擎工作区">
+          <button type="button" role="tab" aria-selected={view === 'connections'} className={view === 'connections' ? 'is-active' : ''} onClick={() => setView('connections')}>
+            <span>连接与凭据</span><small>{engines.filter((engine) => engine.status?.connected).length} / {engines.length} 在线</small>
+          </button>
+          <button type="button" role="tab" aria-selected={view === 'local'} className={view === 'local' ? 'is-active' : ''} onClick={() => setView('local')}>
+            <span>本地进程</span><small>{localRunning} / 5 运行中</small>
+          </button>
+          <button type="button" role="tab" aria-selected={view === 'custom'} className={view === 'custom' ? 'is-active' : ''} onClick={() => setView('custom')}>
+            <span>自定义</span><small>{customs.length} 个端点</small>
+          </button>
         </div>
-        <div className="gmc-section-tools">
-          <Button size="sm" variant="outline" icon={<IconRefreshOutlineRegular size={12} />} onClick={() => { void onChanged(); void probe() }}>重新探测</Button>
-          {msg && <span className="gmc-dim">{msg}</span>}
-        </div>
+        <Button size="sm" variant="outline" icon={<IconRefreshOutlineRegular size={12} />} onClick={() => { void onChanged(); void probe() }}>重新探测</Button>
       </div>
+      {msg && <div className="gmc-feedback" role="status">{msg}</div>}
 
-      <div className="gmc-engine-grid">
-      {engines.map((e) => {
+      {view === 'connections' && <>
+      <div className="gmc-engine-console">
+        <aside className="gmc-engine-rail" aria-label="引擎列表">
+          <header className="gmc-engine-rail-head">
+            <div>
+              <span>连接目录</span>
+              <strong>{engines.length} 个引擎</strong>
+            </div>
+            <label className="gmc-engine-search">
+              <IconSearchOutlineRegular size={14} />
+              <Input value={engineQuery} onChange={(event: any) => setEngineQuery(event.target.value)} placeholder="查找引擎" aria-label="查找引擎" />
+            </label>
+          </header>
+          <div className="gmc-engine-list">
+            {visibleEngines.map((engine) => {
+              const online = !!engine.status?.connected
+              const active = selectedEngine?.id === engine.id
+              return (
+                <button key={engine.id} type="button" className={`gmc-engine-list-item${active ? ' is-active' : ''}${online ? ' is-online' : ''}`}
+                  aria-pressed={active} onClick={() => setSelectedEngineId(engine.id)}>
+                  <span className="gmc-engine-list-icon"><IconSettingsOutlineRegular size={14} /></span>
+                  <span className="gmc-engine-list-copy">
+                    <strong>{engine.label}</strong>
+                    <small>{engine.type} · {engine.isLocal ? '本地' : '云端'}</small>
+                  </span>
+                  <span className="gmc-engine-list-state">
+                    <StateDot state={online ? 'done' : 'idle'} size={6} />
+                    <span>{online ? `${engine.models?.length || 0} 模型` : engine.enabled ? '待连接' : '已停用'}</span>
+                  </span>
+                </button>
+              )
+            })}
+            {!visibleEngines.length && <div className="gmc-engine-list-empty">没有匹配的引擎</div>}
+          </div>
+        </aside>
+        <section className="gmc-engine-inspector" aria-label="所选引擎配置">
+      {selectedEngine ? (() => {
+        const e = selectedEngine
         const urlDraft = urlDrafts[e.id] ?? e.baseUrl
         const dirtyUrl = urlDraft !== e.baseUrl
         const busy = busyId !== ''
         return (
-          <div key={e.id} className={`gmc-engine-card${e.enabled ? (e.status?.connected ? ' is-online' : ' is-idle') : ' is-disabled'}`}>
+          <article className={`gmc-engine-card gmc-engine-inspector-card${e.enabled ? (e.status?.connected ? ' is-online' : ' is-idle') : ' is-disabled'}`}>
             <div className="gmc-card-head gmc-engine-head">
               <div className="gmc-engine-title">
                 <span className="gmc-engine-icon"><IconSettingsOutlineRegular size={14} /></span>
@@ -845,6 +984,20 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
                 </Button>
               )}
             </div>
+            <div className="gmc-engine-facts" aria-label="引擎摘要">
+              <div>
+                <span>连接类型</span>
+                <strong>{e.isLocal ? '本地服务' : '云端接口'}</strong>
+              </div>
+              <div>
+                <span>默认模型</span>
+                <strong title={e.defaultModel || '未指定'}>{e.defaultModel || '未指定'}</strong>
+              </div>
+              <div>
+                <span>凭据</span>
+                <strong>{needsKey(e) ? (keyFlags[e.id] ? '已由宿主托管' : '尚未设置') : (e.isLocal ? '本地服务免 Key' : '由对话路由托管')}</strong>
+              </div>
+            </div>
             {(() => {
               const route = routeOf(e)
               if (!route) return null
@@ -880,12 +1033,14 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
                 )}
               </div>
             )}
-          </div>
+          </article>
         )
-      })}
+      })() : <div className="gmc-engine-inspector-empty">选择一个引擎查看连接与凭据。</div>}
+        </section>
       </div>
+      </>}
 
-      <div className="gmc-card gmc-wide-card gmc-custom-card">
+      {view === 'custom' && <section className="gmc-card gmc-wide-card gmc-custom-card">
         <div className="gmc-panel-heading">
           <strong>添加自定义引擎</strong>
           <span>接入 OpenAI 兼容端点，凭据由宿主托管。</span>
@@ -921,12 +1076,29 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
             ))}
           </div>
         )}
-      </div>
+      </section>}
 
-      <div className="gmc-card gmc-wide-card gmc-runtime-card">
-        <div className="gmc-row" style={{ justifyContent: 'space-between' }}>
-          <div style={{ fontWeight: 600 }}>本地引擎进程托管（WHIRL）</div>
-          <div className="gmc-row" style={{ gap: h(6) }}>
+      {view === 'local' && <>
+      <div className="gmc-runtime-overview">
+        <div className="gmc-runtime-overview-copy">
+          <span>LOCAL RUNTIME</span>
+          <h3>本地进程</h3>
+          <p>按需启动，用完即停。测试连接不会自动拉起进程，停止始终由你决定。</p>
+        </div>
+        <div className="gmc-runtime-overview-stats">
+          <div><strong>{localRunning}<small> / 5</small></strong><span>正在运行</span></div>
+          <div><strong>按需</strong><span>启动策略</span></div>
+          <div><strong>不自动停</strong><span>空闲策略</span></div>
+        </div>
+      </div>
+      <div className="gmc-runtime-grid">
+        <article className="gmc-runtime-item gmc-runtime-whirl">
+        <div className="gmc-row">
+          <div className="gmc-runtime-title">
+            <span className="gmc-runtime-glyph" aria-hidden="true">W</span>
+            <div><span>本地对话 · 8126</span><strong>WHIRL</strong></div>
+          </div>
+          <div className="gmc-row gmc-runtime-controls">
             <Button size="sm" disabled={busyId !== ''} onClick={() => {
               setBusyId('whirl-start')
               rpc('whirlStart', { profile: 'qwen35_whirl' })
@@ -936,7 +1108,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
             }}>
               {busyId === 'whirl-start' ? '启动中（加载 35B，至多 5 分钟）…' : '启动'}
             </Button>
-            <Button size="sm" variant="outline" disabled={busyId !== '' || !(whirl && whirl.running)}
+            <Button size="sm" variant="outline" className="gmc-runtime-stop" disabled={busyId !== '' || !(whirl && whirl.running)}
               onClick={() => {
                 setBusyId('whirl-stop')
                 rpc('whirlStop')
@@ -946,7 +1118,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
             }}>
               {busyId === 'whirl-stop' ? '停止中…' : '停止'}
             </Button>
-            <Button size="sm" variant="outline" onClick={() => void pullWhirl()}>刷新</Button>
+            <Button size="sm" variant="outline" className="gmc-runtime-refresh" onClick={() => void pullWhirl()}>刷新</Button>
           </div>
         </div>
         <div className="gmc-stack" style={{ marginTop: h(6), gap: h(4) }}>
@@ -957,19 +1129,27 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
                 <span>qwen35_whirl · 8126 · {whirl.ready ? `已就绪（${(whirl.served || []).join(', ')}）` : whirl.running ? '监听中，模型加载中' : '未运行'}</span>
                 {whirl.owned && <Tag>宿主托管</Tag>}
               </div>
-              <div className="gmc-dim">
-                启动后常驻约 40 GB 内存跑 35B（UMA 显存即内存；实测解码 75–100 tok/s、预填充 1100–1500 tok/s）。对话路由 whirl / qwen35_whirl 常驻模型选择器、与引擎是否在跑无关——用 WHIRL 前先在这里启动，没起就选它，对话会报连接错误。
-                {whirl.paths && !whirl.paths.binExists ? ` whirl-server.exe 缺失（${whirl.paths.bin}）` : ''}
-                {whirl.paths && !whirl.paths.modelExists ? ` 档位 GGUF 缺失（${whirl.paths.model}）` : ''}
-              </div>
+              <details className="gmc-runtime-details">
+                <summary>资源与说明</summary>
+                <div className="gmc-runtime-detail-body">启动后常驻约 40 GB 内存跑 35B（UMA 显存即内存；实测解码 75–100 tok/s、预填充 1100–1500 tok/s）。对话路由 whirl / qwen35_whirl 常驻模型选择器、与引擎是否在跑无关——用 WHIRL 前先在这里启动，没起就选它，对话会报连接错误。</div>
+              </details>
+              {whirl.paths && (!whirl.paths.binExists || !whirl.paths.modelExists) && <div className="gmc-runtime-warning">
+                {!whirl.paths.binExists ? `whirl-server.exe 缺失（${whirl.paths.bin}）` : ''}
+                {!whirl.paths.modelExists ? ` 档位 GGUF 缺失（${whirl.paths.model}）` : ''}
+              </div>}
             </>
           ) : (
             <div className="gmc-dim">状态读取中…</div>
           )}
         </div>
-        <div className="gmc-row" style={{ justifyContent: 'space-between', marginTop: h(10) }}>
-          <div style={{ fontWeight: 600 }}>本地引擎进程托管（ComfyUI）</div>
-          <div className="gmc-row" style={{ gap: h(6) }}>
+        </article>
+        <article className="gmc-runtime-item gmc-runtime-comfy">
+        <div className="gmc-row">
+          <div className="gmc-runtime-title">
+            <span className="gmc-runtime-glyph" aria-hidden="true">C</span>
+            <div><span>生图工作流 · 8188</span><strong>ComfyUI</strong></div>
+          </div>
+          <div className="gmc-row gmc-runtime-controls">
             <Button size="sm" disabled={busyId !== ''} onClick={() => {
               setBusyId('comfy-start')
               rpc('comfyStart')
@@ -979,7 +1159,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
             }}>
               {busyId === 'comfy-start' ? '启动中（ROCm 初始化，至多 3 分钟）…' : '启动'}
             </Button>
-            <Button size="sm" variant="outline" disabled={busyId !== '' || !(comfy && comfy.running)}
+            <Button size="sm" variant="outline" className="gmc-runtime-stop" disabled={busyId !== '' || !(comfy && comfy.running)}
               onClick={() => {
                 setBusyId('comfy-stop')
                 rpc('comfyStop')
@@ -989,7 +1169,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
             }}>
               {busyId === 'comfy-stop' ? '停止中…' : '停止'}
             </Button>
-            <Button size="sm" variant="outline" onClick={() => void pullComfy()}>刷新</Button>
+            <Button size="sm" variant="outline" className="gmc-runtime-refresh" onClick={() => void pullComfy()}>刷新</Button>
           </div>
         </div>
         <div className="gmc-stack" style={{ marginTop: h(6), gap: h(4) }}>
@@ -1000,19 +1180,27 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
                 <span>comfyui · 8188 · {comfy.ready ? '已就绪' : comfy.running ? '监听中，初始化中' : '未运行'}</span>
                 {comfy.owned && <Tag>宿主托管</Tag>}
               </div>
-              <div className="gmc-dim">
-                绘梦 ComfyUI 链的引擎位：z-image-turbo / krea2 两族工作流（绑到生图能力即进绘梦）。启动加载 ROCm PyTorch（8060S iGPU）。
-                {comfy.paths && !comfy.paths.dirExists ? ` main.py 缺失（${comfy.paths.dir}）` : ''}
-                {comfy.paths && !comfy.paths.pythonStandalone ? ` 警告：未找到 standalone-env（ROCm），将用系统 Python（CPU-only）` : ''}
-              </div>
+              <details className="gmc-runtime-details">
+                <summary>资源与说明</summary>
+                <div className="gmc-runtime-detail-body">绘梦 ComfyUI 链的引擎位：z-image-turbo / krea2 两族工作流（绑到生图能力即进绘梦）。启动加载 ROCm PyTorch（8060S iGPU）。</div>
+              </details>
+              {comfy.paths && (!comfy.paths.dirExists || !comfy.paths.pythonStandalone) && <div className="gmc-runtime-warning">
+                {!comfy.paths.dirExists ? `main.py 缺失（${comfy.paths.dir}）` : ''}
+                {!comfy.paths.pythonStandalone ? ' 未找到 standalone-env（ROCm），将用系统 Python（CPU-only）' : ''}
+              </div>}
             </>
           ) : (
             <div className="gmc-dim">状态读取中…</div>
           )}
         </div>
-        <div className="gmc-row" style={{ justifyContent: 'space-between', marginTop: h(10) }}>
-          <div style={{ fontWeight: 600 }}>本地引擎进程托管（Breeze TTS）</div>
-          <div className="gmc-row" style={{ gap: h(6) }}>
+        </article>
+        <article className="gmc-runtime-item gmc-runtime-breeze">
+        <div className="gmc-row">
+          <div className="gmc-runtime-title">
+            <span className="gmc-runtime-glyph" aria-hidden="true">B</span>
+            <div><span>语音合成 · 8012</span><strong>Breeze TTS</strong></div>
+          </div>
+          <div className="gmc-row gmc-runtime-controls">
             <Button size="sm" disabled={busyId !== ''} onClick={() => {
               setBusyId('breeze-start')
               rpc('breezeStart')
@@ -1022,7 +1210,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
             }}>
               {busyId === 'breeze-start' ? '启动中（加载模型，至多 2 分钟）…' : '启动'}
             </Button>
-            <Button size="sm" variant="outline" disabled={busyId !== '' || !(breeze && breeze.running)}
+            <Button size="sm" variant="outline" className="gmc-runtime-stop" disabled={busyId !== '' || !(breeze && breeze.running)}
               onClick={() => {
                 setBusyId('breeze-stop')
                 rpc('breezeStop')
@@ -1032,7 +1220,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
             }}>
               {busyId === 'breeze-stop' ? '停止中…' : '停止'}
             </Button>
-            <Button size="sm" variant="outline" onClick={() => void pullBreeze()}>刷新</Button>
+            <Button size="sm" variant="outline" className="gmc-runtime-refresh" onClick={() => void pullBreeze()}>刷新</Button>
           </div>
         </div>
         <div className="gmc-stack" style={{ marginTop: h(6), gap: h(4) }}>
@@ -1043,23 +1231,31 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
                 <span>breeze-server · 8012 · {breeze.ready ? `已就绪（${breeze.facts?.voices ?? '?'} 条声线）` : breeze.running ? '监听中，模型加载中' : '未运行'}</span>
                 {breeze.owned && <Tag>宿主托管</Tag>}
               </div>
-              <div className="gmc-dim">
-                朗读与绘梦配音的本机语音引擎。默认不跑：用朗读前在这里启动，不用就停——停着时聊天回复下方的喇叭按钮不出现，启动后约 15 秒内回来。
-                {breeze.paths && !breeze.paths.binExists ? ` breeze-server.exe 缺失（${breeze.paths.binDir} 下没找到 breeze-tts-2-*）` : ''}
-                {breeze.paths && !breeze.paths.modelExists ? ` 模型 GGUF 缺失（${breeze.paths.model}）` : ''}
-              </div>
+              <details className="gmc-runtime-details">
+                <summary>资源与说明</summary>
+                <div className="gmc-runtime-detail-body">朗读与绘梦配音的本机语音引擎。默认不跑：用朗读前在这里启动，不用就停——停着时聊天回复下方的喇叭按钮不出现，启动后约 15 秒内回来。</div>
+              </details>
+              {breeze.paths && (!breeze.paths.binExists || !breeze.paths.modelExists) && <div className="gmc-runtime-warning">
+                {!breeze.paths.binExists ? `breeze-server.exe 缺失（${breeze.paths.binDir} 下没找到 breeze-tts-2-*）` : ''}
+                {!breeze.paths.modelExists ? ` 模型 GGUF 缺失（${breeze.paths.model}）` : ''}
+              </div>}
             </>
           ) : (
             <div className="gmc-dim">状态读取中…</div>
           )}
         </div>
-        <div className="gmc-row" style={{ justifyContent: 'space-between', marginTop: h(10) }}>
-          <div style={{ fontWeight: 600 }}>本地引擎进程托管（Llama）</div>
-          <div className="gmc-row" style={{ gap: h(6) }}>
-            <Select
+        </article>
+        <article className="gmc-runtime-item gmc-runtime-llama">
+        <div className="gmc-row">
+          <div className="gmc-runtime-title">
+            <span className="gmc-runtime-glyph" aria-hidden="true">L</span>
+            <div><span>对话路由 · 8124</span><strong>Llama</strong></div>
+          </div>
+          <div className="gmc-row gmc-runtime-controls">
+            <MenuSelect
+              ariaLabel="Llama 模型档位"
               value={llamaProfile}
               onChange={setLlamaProfile}
-              style={{ width: 'auto' }}
               options={((llama && llama.profiles) || [
                 { id: 'qwen35', label: 'qwen3.6-35b-a3b-mtp（自管 llama）' },
                 { id: 'qwen4', label: 'qwen4-35b-a3b 无限制 + MTP（自管 llama）' },
@@ -1074,7 +1270,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
             }}>
               {busyId === 'llama-start' ? '启动中（加载 35B，至多 5 分钟）…' : '启动'}
             </Button>
-            <Button size="sm" variant="outline" disabled={busyId !== '' || !(llama && llama.running)}
+            <Button size="sm" variant="outline" className="gmc-runtime-stop" disabled={busyId !== '' || !(llama && llama.running)}
               onClick={() => {
                 setBusyId('llama-stop')
                 rpc('llamaStop')
@@ -1084,7 +1280,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
             }}>
               {busyId === 'llama-stop' ? '停止中…' : '停止'}
             </Button>
-            <Button size="sm" variant="outline" onClick={() => void pullLlama()}>刷新</Button>
+            <Button size="sm" variant="outline" className="gmc-runtime-refresh" onClick={() => void pullLlama()}>刷新</Button>
           </div>
         </div>
         <div className="gmc-stack" style={{ marginTop: h(6), gap: h(4) }}>
@@ -1095,19 +1291,27 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
                 <span>{(llama.activeProfile || llamaProfile) || 'llama'} · 8124 · {llama.ready ? `已就绪（${(llama.facts && llama.facts.served || []).join(', ')}）` : llama.running ? '监听中，模型加载中' : '未运行'}</span>
                 {llama.owned && <Tag>宿主托管</Tag>}
               </div>
-              <div className="gmc-dim">
-                对话路由 llama（qwen35 / qwen4）常驻模型选择器、与引擎是否在跑无关——用 Llama 前先在这里启动，没起就选它，对话会报连接错误。换档位要先停止再启动（同端口一次一个档位）。qwen35 缺省不思考（绑定/选模型给推理档才思考），qwen4 无限制版思考原生。qwen4 是 42.8 GB + 256K 上下文的大档（原生 1M 在本机装不下，256K 是 f16 KV 不降质最大安全档）：跑它之前先停掉 WHIRL，两份 35B 同驻会顶满物理内存。
-                {llama.paths && !llama.paths.binExists ? ` llama-server.exe 缺失（${llama.paths.bin}）` : ''}
-                {llama.paths && (llama.paths.profiles || []).filter((p: any) => !p.modelExists).map((p: any) => ` 档位 GGUF 缺失（${p.model}）`).join('')}
-              </div>
+              <details className="gmc-runtime-details">
+                <summary>资源与说明</summary>
+                <div className="gmc-runtime-detail-body">对话路由 llama（qwen35 / qwen4）常驻模型选择器、与引擎是否在跑无关——用 Llama 前先在这里启动，没起就选它，对话会报连接错误。换档位要先停止再启动（同端口一次一个档位）。qwen35 缺省不思考（绑定/选模型给推理档才思考），qwen4 无限制版思考原生。qwen4 是 42.8 GB + 256K 上下文的大档（原生 1M 在本机装不下，256K 是 f16 KV 不降质最大安全档）：跑它之前先停掉 WHIRL，两份 35B 同驻会顶满物理内存。</div>
+              </details>
+              {llama.paths && (!llama.paths.binExists || (llama.paths.profiles || []).some((p: any) => !p.modelExists)) && <div className="gmc-runtime-warning">
+                {!llama.paths.binExists ? `llama-server.exe 缺失（${llama.paths.bin}）` : ''}
+                {(llama.paths.profiles || []).filter((p: any) => !p.modelExists).map((p: any) => ` 档位 GGUF 缺失（${p.model}）`).join('')}
+              </div>}
             </>
           ) : (
             <div className="gmc-dim">状态读取中…</div>
           )}
         </div>
-        <div className="gmc-row" style={{ justifyContent: 'space-between', marginTop: h(10) }}>
-          <div style={{ fontWeight: 600 }}>本地引擎进程托管（Qwenox）</div>
-          <div className="gmc-row" style={{ gap: h(6) }}>
+        </article>
+        <article className="gmc-runtime-item gmc-runtime-qwenox">
+        <div className="gmc-row">
+          <div className="gmc-runtime-title">
+            <span className="gmc-runtime-glyph" aria-hidden="true">Q</span>
+            <div><span>对话路由 · 8731</span><strong>Qwenox</strong></div>
+          </div>
+          <div className="gmc-row gmc-runtime-controls">
             <Button size="sm" disabled={busyId !== ''} onClick={() => {
               setBusyId('qwenox-start')
               rpc('qwenoxStart', {})
@@ -1117,7 +1321,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
             }}>
               {busyId === 'qwenox-start' ? '启动中（Heretic 36GB，至多 10 分钟）…' : '启动'}
             </Button>
-            <Button size="sm" variant="outline" disabled={busyId !== '' || !(qwenox && qwenox.running)}
+            <Button size="sm" variant="outline" className="gmc-runtime-stop" disabled={busyId !== '' || !(qwenox && qwenox.running)}
               onClick={() => {
                 setBusyId('qwenox-stop')
                 rpc('qwenoxStop')
@@ -1127,7 +1331,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
             }}>
               {busyId === 'qwenox-stop' ? '停止中…' : '停止'}
             </Button>
-            <Button size="sm" variant="outline" onClick={() => void pullQwenox()}>刷新</Button>
+            <Button size="sm" variant="outline" className="gmc-runtime-refresh" onClick={() => void pullQwenox()}>刷新</Button>
           </div>
         </div>
         <div className="gmc-stack" style={{ marginTop: h(6), gap: h(4) }}>
@@ -1138,19 +1342,27 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
                 <span>{(qwenox.activeProfile) || 'qwenox'} · 8731 · {qwenox.ready ? `已就绪（${(qwenox.facts && qwenox.facts.served || []).join(', ')}）` : qwenox.running ? '监听中，模型加载中' : '未运行'}</span>
                 {qwenox.owned && <Tag>宿主托管</Tag>}
               </div>
-              <div className="gmc-dim">
-                对话路由 qwenox（qwen4-heretic）常驻模型选择器、与引擎是否在跑无关——用 Qwenox 前先在这里启动，没起就选它，对话会报连接错误。跑的是 Heretic v3 UD-Q4_K_XL（36.2GB + 256K 上下文，KV q8 分页）：思考开关走请求体顶层 enable_thinking / reasoning_effort（选推理档即生效）。与 Llama / WHIRL 内存互斥（35B 级两份同驻顶满物理内存，两侧启动按钮都会拦）；引擎本体 8730 + API 8731 双口，停止会整树清。实测同权重比 Llama 预填快约 2.2 倍、生成快约 25%。
-                {qwenox.paths && !qwenox.paths.pkgExists ? ` 运行包缺失（${qwenox.paths.pkg}）` : ''}
-                {qwenox.paths && !qwenox.paths.bashExists ? ' bash.exe 缺失（设 GAEA_QWENOX_BASH）' : ''}
-                {qwenox.paths && (qwenox.paths.profiles || []).filter((p: any) => !p.modelExists).map((p: any) => ` 档位 GGUF 缺失（${p.model}）`).join('')}
-              </div>
+              <details className="gmc-runtime-details">
+                <summary>资源与说明</summary>
+                <div className="gmc-runtime-detail-body">对话路由 qwenox（qwen4-heretic）常驻模型选择器、与引擎是否在跑无关——用 Qwenox 前先在这里启动，没起就选它，对话会报连接错误。跑的是 Heretic v3 UD-Q4_K_XL（36.2GB + 256K 上下文，KV q8 分页）：思考开关走请求体顶层 enable_thinking / reasoning_effort（选推理档即生效）。与 Llama / WHIRL 内存互斥（35B 级两份同驻顶满物理内存，两侧启动按钮都会拦）；引擎本体 8730 + API 8731 双口，停止会整树清。实测同权重比 Llama 预填快约 2.2 倍、生成快约 25%。</div>
+              </details>
+              {qwenox.paths && (!qwenox.paths.pkgExists || !qwenox.paths.bashExists || (qwenox.paths.profiles || []).some((p: any) => !p.modelExists)) && <div className="gmc-runtime-warning">
+                {!qwenox.paths.pkgExists ? `运行包缺失（${qwenox.paths.pkg}）` : ''}
+                {!qwenox.paths.bashExists ? ' bash.exe 缺失（设 GAEA_QWENOX_BASH）' : ''}
+                {(qwenox.paths.profiles || []).filter((p: any) => !p.modelExists).map((p: any) => ` 档位 GGUF 缺失（${p.model}）`).join('')}
+              </div>}
             </>
           ) : (
             <div className="gmc-dim">状态读取中…</div>
           )}
         </div>
-        <div className="gmc-row" style={{ justifyContent: 'space-between', marginTop: h(10) }}>
-          <div style={{ fontWeight: 600 }}>本地引擎探活</div>
+        </article>
+        <article className="gmc-runtime-item gmc-runtime-probe">
+        <div className="gmc-row">
+          <div className="gmc-runtime-title">
+            <span className="gmc-runtime-glyph" aria-hidden="true">P</span>
+            <div><span>端口连通性</span><strong>本地引擎探活</strong></div>
+          </div>
           <Button size="sm" variant="outline" onClick={() => void probe()}>探活</Button>
         </div>
         <div className="gmc-stack" style={{ marginTop: h(6), gap: h(4) }}>
@@ -1164,8 +1376,10 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
           ))}
           {!localRows.length && <div className="gmc-dim">探活中…</div>}
         </div>
-        <div className="gmc-dim" style={{ marginTop: h(6) }}>strata 进程托管待后续同构迁入；无空闲自动停（对话流量在 DSH 侧，宿主看不到用量），停止请用上方按钮。</div>
+        </article>
       </div>
+      <div className="gmc-runtime-footnote">strata 进程托管待后续同构迁入；无空闲自动停（对话流量在 DSH 侧，宿主看不到用量），停止请用上方按钮。</div>
+      </>}
     </div>
   )
 }
@@ -1229,7 +1443,6 @@ function ModelCenterPanel() {
     else void pullEngines()
   }, [tab, pullBindings, pullEngines])
 
-  const activeMeta = TAB_META[tab] || TAB_META.bindings
   const onlineEngines = engines.filter((engine) => engine.status?.connected).length
   const enabledEngines = engines.filter((engine) => engine.enabled).length
   const engineModelCount = engines.reduce((sum, engine) => sum + (engine.models?.length || 0), 0)
@@ -1247,17 +1460,6 @@ function ModelCenterPanel() {
   const routeBoards: Array<{ board: string; preset: string }> = bindingsSnap?.boards?.length
     ? bindingsSnap.boards
     : FALLBACK_BOARDS
-  // 实时路由条：钉了目录外模型的路径（未绑定的板块看全局默认）前缀 ⚠，一眼看出哪条新会话会落空
-  const routeDead = (preset: string) => {
-    const issues: BindingIssue[] = bindingsSnap?.issues || []
-    const target = bindingsSnap?.bindings?.[preset] ? preset : '(default)'
-    return issues.some((issue) => issue.preset === target && issue.kind === 'not-in-catalog')
-  }
-  const routeLabel = (preset: string) => {
-    const bound = bindingsSnap?.bindings?.[preset] || bindingsSnap?.defaultModel
-    if (!bound) return bindingsLoading ? '读取中' : '未绑定'
-    return `${routeDead(preset) ? '⚠ ' : ''}${bound.provider || '默认'} / ${bound.model || '未选模型'}`
-  }
   const activeLoading = tab === 'bindings' ? bindingsLoading : enginesLoading
   const activeReady = tab === 'bindings' ? !!bindingsSnap : engines.length > 0
   const refreshCurrent = () => tab === 'bindings' ? void pullBindings() : void pullEngines()
@@ -1270,9 +1472,9 @@ function ModelCenterPanel() {
           <div className="gmc-identity">
             <span className="gmc-brand-mark"><PanelIcon /></span>
             <div>
-              <span className="gmc-kicker">MODEL CONTROL ROOM / GAEA</span>
+              <span className="gmc-kicker">本地与云端模型</span>
               <h1>模型中心</h1>
-              <p>先看哪条路可用，再决定谁来跑。引擎、能力与会话路由都在这里。</p>
+              <p>把会话、能力和本地进程分别管清楚。</p>
             </div>
           </div>
           <div className="gmc-summary" aria-label="模型中心概览">
@@ -1294,24 +1496,8 @@ function ModelCenterPanel() {
           </div>
         </header>
 
-        {tab === 'bindings' ? <section className="gmc-route-band" aria-label="板块实时路由">
-          <div className="gmc-route-band-title">
-            <span><i aria-hidden="true" />LIVE ROUTING</span>
-            <strong>新会话承接路径</strong>
-          </div>
-          <div className="gmc-route-band-list">
-            {routeBoards.map((route) => (
-              <button type="button" key={route.preset} className={routeDead(route.preset) ? 'is-dead' : undefined}
-                onClick={() => setTab('bindings')} title={`${presetDisplayName(route)}：${routeLabel(route.preset)}`}>
-                <span>{presetDisplayName(route)}</span>
-                <strong>{routeLabel(route.preset)}</strong>
-              </button>
-            ))}
-          </div>
-        </section> : null}
-
         <div className="gmc-workbench">
-          <aside className="gmc-nav">
+          <div className="gmc-commandbar">
             <nav className="gmc-nav-list" aria-label="模型中心工作区">
               {Object.entries(TAB_META).map(([id, meta]) => {
                 const detail = id === 'bindings'
@@ -1337,31 +1523,24 @@ function ModelCenterPanel() {
                 )
               })}
             </nav>
-          </aside>
+            <div className="gmc-workspace-actions">
+              <span className={`gmc-live${error ? ' is-error' : ''}`}>
+                {error ? <IconWarningTriangleOutlineRegular size={12} /> : <IconCheckCircleOutlineRegular size={12} />}
+                {error ? '连接异常' : activeLoading ? '同步中' : '已同步'}
+              </span>
+              <Button
+                size="sm"
+                variant="outline"
+                icon={<IconRefreshOutlineRegular size={12} className={activeLoading ? 'gmc-spin' : undefined} />}
+                disabled={activeLoading}
+                onClick={refreshCurrent}
+              >
+                刷新
+              </Button>
+            </div>
+          </div>
 
           <main className="gmc-workspace">
-            <header className="gmc-workspace-head">
-              <div className="gmc-workspace-title">
-                <span>{activeMeta.label}</span>
-                <strong>{activeMeta.title}</strong>
-                <p>{activeMeta.description}</p>
-              </div>
-              <div className="gmc-workspace-actions">
-                <span className={`gmc-live${error ? ' is-error' : ''}`}>
-                  {error ? <IconWarningTriangleOutlineRegular size={12} /> : <IconCheckCircleOutlineRegular size={12} />}
-                  {error ? '连接异常' : activeLoading ? '同步中' : '已同步'}
-                </span>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  icon={<IconRefreshOutlineRegular size={12} className={activeLoading ? 'gmc-spin' : undefined} />}
-                  disabled={activeLoading}
-                  onClick={refreshCurrent}
-                >
-                  刷新
-                </Button>
-              </div>
-            </header>
 
             {error && (
               <div className="gmc-error" role="alert">
@@ -1399,763 +1578,6 @@ function PanelIcon() {
   )
 }
 
-const CSS_TEXT = `
-/* Routing console: theme-derived signal language on a quiet instrument surface. */
-.gmc-root{
-  --gmc-accent:color-mix(in srgb,var(--dsw-alias-state-warn-label) 68%,var(--dsw-alias-label-primary));
-  --gmc-accent-soft:color-mix(in srgb,var(--gmc-accent) 11%,transparent);
-  --gmc-accent-wash:color-mix(in srgb,var(--gmc-accent) 6%,transparent);
-  --gmc-paper:var(--dsw-alias-bg-base);
-  --gmc-surface:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 82%,var(--gmc-paper));
-  --gmc-surface-strong:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 92%,var(--gmc-paper));
-  --gmc-surface-deep:color-mix(in srgb,var(--dsw-alias-bg-layer-2) 76%,var(--gmc-paper));
-  --gmc-line:color-mix(in srgb,var(--dsw-alias-label-primary) 11%,transparent);
-  --gmc-line-strong:color-mix(in srgb,var(--dsw-alias-label-primary) 18%,transparent);
-  --gmc-muted:color-mix(in srgb,var(--dsw-alias-label-primary) 68%,var(--gmc-paper));
-  --gmc-sheen:color-mix(in srgb,var(--dsw-alias-label-primary) 8%,transparent);
-  --gmc-ink:var(--dsw-alias-tooltip-bg);
-  --gmc-ink-2:color-mix(in srgb,var(--gmc-ink) 86%,var(--dsw-alias-state-warn-primary));
-  --gmc-ink-3:color-mix(in srgb,var(--gmc-ink-2) 82%,var(--dsw-alias-state-business-primary));
-  --gmc-on-ink:var(--dsw-alias-tooltip-label);
-  --gmc-on-ink-muted:color-mix(in srgb,var(--gmc-on-ink) 70%,var(--gmc-ink));
-  --gmc-accent-on-ink:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 52%,var(--gmc-on-ink));
-  --gmc-alert-on-ink:color-mix(in srgb,var(--dsw-alias-state-error-primary) 54%,var(--gmc-on-ink));
-  --gmc-ease:cubic-bezier(.22,.78,.22,1);
-  position:relative;
-  isolation:isolate;
-  container-type:inline-size;
-  container-name:gaea-modelcenter;
-  width:100%;height:100%;overflow:hidden;box-sizing:border-box;
-  color:var(--dsw-alias-label-primary);
-  font-size:13px;
-  line-height:1.5;
-  background:
-    radial-gradient(900px 380px at 5% -12%,color-mix(in srgb,var(--gmc-accent) 9%,transparent),transparent 68%),
-    linear-gradient(180deg,color-mix(in srgb,var(--gmc-paper) 96%,var(--gmc-surface-deep)),var(--gmc-paper));
-}
-.gmc-root *,.gmc-root *::before,.gmc-root *::after{box-sizing:border-box;}
-.gmc-root button,.gmc-root input,.gmc-root select{font:inherit;}
-.gmc-root :is(button,input,select,[tabindex]):focus-visible{outline:2px solid var(--gmc-accent);outline-offset:2px;}
-.gmc-root::before{
-  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
-  background-image:radial-gradient(color-mix(in srgb,var(--dsw-alias-label-primary) 16%,transparent) .7px,transparent .7px);
-  background-size:22px 22px;opacity:.28;
-  -webkit-mask-image:linear-gradient(to bottom,var(--gmc-ink),transparent 62%);
-  mask-image:linear-gradient(to bottom,var(--gmc-ink),transparent 62%);
-}
-.gmc-shell{position:relative;z-index:0;width:min(100%,1500px);height:100%;min-height:0;margin:0 auto;display:flex;flex-direction:column;gap:14px;padding:24px 28px 26px;}
-.gmc-topbar{
-  display:flex;align-items:center;justify-content:space-between;gap:28px;padding:4px 2px 0;
-  border:0;border-radius:0;background:transparent;box-shadow:none;
-  animation:gmc-enter .52s var(--gmc-ease) both;
-}
-.gmc-identity{min-width:0;display:flex;align-items:center;gap:14px;}
-.gmc-brand-mark{
-  width:52px;height:52px;flex:none;display:grid;place-items:center;border:0;border-radius:17px;
-  background:linear-gradient(145deg,var(--gmc-ink-2),var(--gmc-ink));color:var(--gmc-accent-on-ink);
-  box-shadow:inset 0 1px 0 color-mix(in srgb,var(--gmc-on-ink) 12%,transparent),0 20px 38px -24px color-mix(in srgb,var(--gmc-ink) 72%,transparent);
-}
-.gmc-brand-mark svg{width:22px;height:22px;}
-.gmc-kicker{color:var(--gmc-accent);font-family:var(--gmc-mono);font-size:10px;font-weight:650;letter-spacing:.14em;}
-.gmc-identity h1{
-  margin:4px 0 3px;font-family:var(--dsw-font-family-brand,"Aptos Display","Segoe UI Variable Display","PingFang SC",sans-serif);
-  font-size:36px;font-weight:720;line-height:1.04;letter-spacing:-.05em;
-}
-.gmc-identity p{margin:0;color:var(--gmc-muted);font-size:12.5px;line-height:1.5;}
-.gmc-summary{
-  min-width:432px;display:grid;grid-template-columns:repeat(3,minmax(124px,1fr));gap:0;
-  overflow:visible;border:0;border-radius:0;background:transparent;box-shadow:none;
-}
-.gmc-summary-item{
-  min-width:0;padding:3px 20px;border:0!important;border-left:1px solid var(--gmc-line)!important;border-radius:0;
-  background:transparent!important;box-shadow:none!important;
-}
-.gmc-summary-item:first-child{padding-left:0;border-left:0!important;}
-.gmc-summary-item span{display:block;color:var(--gmc-muted);font-size:10.5px;font-weight:620;letter-spacing:.05em;}
-.gmc-summary-item strong{display:block;margin-top:4px;color:var(--dsw-alias-label-primary);font-family:var(--gmc-mono);font-size:30px;font-weight:650;line-height:1;letter-spacing:-.045em;font-variant-numeric:tabular-nums;}
-.gmc-summary-item:first-child strong{color:var(--gmc-accent);}
-.gmc-summary-item strong small{margin-left:2px;color:var(--gmc-muted);font-size:14px;font-weight:520;letter-spacing:-.02em;}
-.gmc-summary-item em{display:block;margin-top:5px;overflow:hidden;color:var(--gmc-muted);font-size:10.5px;font-style:normal;text-overflow:ellipsis;white-space:nowrap;}
-
-.gmc-route-band{
-  position:relative;isolation:isolate;flex:none;min-width:0;overflow:hidden;
-  display:grid;grid-template-columns:190px minmax(0,1fr);align-items:stretch;
-  border:0;border-radius:22px;color:var(--gmc-on-ink);
-  background:linear-gradient(112deg,var(--gmc-ink) 0%,var(--gmc-ink-2) 66%,var(--gmc-ink-3) 100%);
-  box-shadow:inset 0 1px 0 color-mix(in srgb,var(--gmc-on-ink) 9%,transparent),0 26px 52px -38px color-mix(in srgb,var(--gmc-ink) 82%,transparent);
-  animation:gmc-enter .56s .04s var(--gmc-ease) both;
-}
-.gmc-route-band::before{
-  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
-  background:radial-gradient(circle at 91% -8%,color-mix(in srgb,var(--gmc-accent-on-ink) 25%,transparent),transparent 30%),linear-gradient(90deg,transparent 69%,color-mix(in srgb,var(--gmc-on-ink) 3%,transparent));
-}
-.gmc-route-band-title{
-  min-width:0;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:16px 20px;
-  border-right:1px solid color-mix(in srgb,var(--gmc-on-ink) 10%,transparent);background:transparent;
-}
-.gmc-route-band-title span{display:inline-flex;align-items:center;gap:8px;color:var(--gmc-accent-on-ink);font-family:var(--gmc-mono);font-size:10px;font-weight:650;letter-spacing:.13em;}
-.gmc-route-band-title i{width:7px;height:7px;border-radius:50%;background:var(--gmc-accent-on-ink);box-shadow:0 0 0 4px color-mix(in srgb,var(--gmc-accent-on-ink) 12%,transparent);}
-.gmc-route-band-title strong{color:var(--gmc-on-ink-muted);font-size:11.5px;font-weight:480;line-height:1.4;}
-.gmc-route-band-list{position:relative;min-width:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));}
-.gmc-route-band-list::before{
-  content:"";position:absolute;left:29px;right:29px;top:20px;height:1px;pointer-events:none;
-  background:linear-gradient(90deg,color-mix(in srgb,var(--gmc-accent-on-ink) 54%,transparent),color-mix(in srgb,var(--gmc-on-ink) 12%,transparent) 72%,color-mix(in srgb,var(--gmc-accent-on-ink) 48%,transparent));
-}
-.gmc-route-band-list button{
-  position:relative;min-width:0;display:flex;flex-direction:column;justify-content:flex-start;gap:5px;
-  padding:14px 16px 13px;border:0!important;border-left:1px solid color-mix(in srgb,var(--gmc-on-ink) 8%,transparent);border-radius:0;
-  background:transparent;color:var(--gmc-on-ink);text-align:left;cursor:pointer;
-  transition:background-color .24s var(--gmc-ease),transform .24s var(--gmc-ease);
-}
-.gmc-route-band-list button:first-child{border-left:0;}
-.gmc-route-band-list button::before{
-  content:"";position:absolute;left:16px;top:16px;z-index:1;width:9px;height:9px;border-radius:50%;
-  background:var(--gmc-ink);border:2px solid var(--gmc-accent-on-ink);box-shadow:0 0 0 4px color-mix(in srgb,var(--gmc-accent-on-ink) 10%,transparent);
-  transition:transform .24s var(--gmc-ease),background-color .24s var(--gmc-ease);
-}
-.gmc-route-band-list button:hover{background:color-mix(in srgb,var(--gmc-on-ink) 6%,transparent);transform:translateY(-1px);}
-.gmc-route-band-list button:hover::before{transform:scale(1.16);background:var(--gmc-accent-on-ink);}
-.gmc-route-band-list button:active{transform:translateY(1px);}
-.gmc-route-band-list button:focus-visible{outline-color:var(--gmc-accent-on-ink);outline-offset:-3px;}
-.gmc-route-band-list button span{margin-top:16px;color:var(--gmc-on-ink-muted);font-size:10.5px;font-weight:620;letter-spacing:.04em;}
-.gmc-route-band-list button strong{min-width:0;overflow:hidden;color:var(--gmc-on-ink);font-family:var(--gmc-mono);font-size:10.5px;font-weight:520;line-height:1.45;text-overflow:ellipsis;white-space:nowrap;}
-.gmc-route-band-list button.is-dead::before{border-color:var(--gmc-alert-on-ink);background:var(--gmc-alert-on-ink);box-shadow:0 0 0 4px color-mix(in srgb,var(--gmc-alert-on-ink) 14%,transparent);}
-.gmc-route-band-list button.is-dead span{color:var(--gmc-alert-on-ink);}
-
-.gmc-workbench{
-  flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:0;overflow:hidden;
-  border-radius:26px;background:var(--gmc-surface);
-  box-shadow:inset 0 0 0 1px var(--gmc-line),inset 0 1px 0 var(--gmc-sheen),0 34px 78px -54px color-mix(in srgb,var(--dsw-alias-label-primary) 35%,transparent);
-  animation:gmc-enter .62s .08s var(--gmc-ease) both;
-}
-.gmc-nav{flex:none;min-height:0;overflow:hidden;border:0;border-radius:0;background:var(--gmc-surface-deep);box-shadow:none;}
-.gmc-nav-head,.gmc-nav-note{display:none;}
-.gmc-nav-list{flex:none;min-height:0;overflow:visible;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;padding:0 8px;}
-.gmc-nav-item{
-  position:relative;width:100%;min-height:76px;display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:12px;
-  padding:14px 16px;border:0;border-radius:0;background:transparent;color:var(--dsw-alias-label-secondary);text-align:left;cursor:pointer;
-  transition:background-color .24s var(--gmc-ease),color .24s var(--gmc-ease);
-}
-.gmc-nav-item::after{
-  content:"";position:absolute;left:16px;right:16px;bottom:0;height:2px;border-radius:2px 2px 0 0;
-  background:var(--gmc-accent);transform:scaleX(0);transform-origin:left;
-  transition:transform .34s var(--gmc-ease);
-}
-.gmc-nav-item:hover{background:color-mix(in srgb,var(--gmc-accent) 5%,transparent);color:var(--dsw-alias-label-primary);}
-.gmc-nav-item.is-active{border:0;background:var(--gmc-surface);color:var(--dsw-alias-label-primary);box-shadow:none;}
-.gmc-nav-item.is-active::after{transform:scaleX(1);}
-.gmc-nav-icon{
-  width:38px;height:38px;display:grid;place-items:center;border:0;border-radius:12px;
-  background:color-mix(in srgb,var(--dsw-alias-label-primary) 4%,transparent);color:var(--gmc-muted);
-  box-shadow:inset 0 0 0 1px var(--gmc-line);
-  transition:background-color .24s var(--gmc-ease),color .24s var(--gmc-ease),box-shadow .24s var(--gmc-ease),transform .24s var(--gmc-ease);
-}
-.gmc-nav-item:hover .gmc-nav-icon{transform:translateY(-1px);}
-.gmc-nav-item.is-active .gmc-nav-icon{background:color-mix(in srgb,var(--gmc-accent) 12%,var(--gmc-surface));color:var(--gmc-accent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gmc-accent) 24%,transparent);}
-.gmc-nav-copy{min-width:0;display:flex;flex-direction:column;gap:0;}
-.gmc-nav-copy strong{font-size:14px;font-weight:660;line-height:1.3;letter-spacing:-.01em;}
-.gmc-nav-copy small{display:none;}
-.gmc-nav-detail{color:var(--gmc-muted);font-family:var(--gmc-mono);font-size:10.5px;font-variant-numeric:tabular-nums;white-space:nowrap;}
-.gmc-nav-item.is-active .gmc-nav-detail{color:var(--gmc-accent);}
-
-.gmc-workspace{flex:1 1 auto;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;border:0;border-radius:0;background:var(--gmc-surface);box-shadow:none;}
-.gmc-workspace-head{
-  flex:none;display:flex;align-items:center;justify-content:space-between;gap:18px;padding:18px 22px;
-  border-bottom:1px solid var(--gmc-line);border-radius:0;background:transparent;
-}
-.gmc-workspace-title{min-width:0;display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;}
-.gmc-workspace-title>span{grid-column:auto;color:var(--gmc-accent);font-family:var(--gmc-mono);font-size:10px;font-weight:650;letter-spacing:.09em;}
-.gmc-workspace-title strong{font-family:var(--dsw-font-family-brand,"Aptos Display","Segoe UI Variable Display","PingFang SC",sans-serif);font-size:21px;font-weight:700;line-height:1.15;letter-spacing:-.035em;}
-.gmc-workspace-title p{margin:0 0 0 2px;color:var(--gmc-muted);font-size:12px;line-height:1.5;}
-.gmc-workspace-actions{display:flex;align-items:center;gap:8px;flex:none;}
-.gmc-workspace-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;padding:18px 20px 22px;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--dsw-alias-label-primary) 17%,transparent) transparent;}
-.gmc-live{display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:0 11px;border:1px solid var(--gmc-line);border-radius:999px;background:var(--gmc-surface-strong);font-size:11px;font-weight:600;white-space:nowrap;}
-.gmc-stack{min-width:0;display:flex;flex-direction:column;gap:16px;animation:gmc-content-in .34s var(--gmc-ease) both;}
-.gmc-row{min-width:0;display:flex;}
-.gmc-split{justify-content:space-between;align-items:center;gap:14px;}
-.gmc-grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;}
-.gmc-grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;}
-.gmc-field{min-width:0;display:flex;flex-direction:column;gap:6px;font-size:11px;}
-.gmc-field>.gmc-dim{margin:0;color:var(--gmc-muted);font-size:11px;font-weight:580;letter-spacing:.01em;}
-.gmc-dim{color:var(--gmc-muted);font-size:12px;line-height:1.55;}
-.gmc-danger{color:var(--gmc-danger);font-size:12px;}
-.gmc-select{
-  width:100%;height:38px;min-width:0;padding:0 11px;border:1px solid var(--gmc-line-strong);border-radius:11px;
-  background:var(--gmc-surface-strong);color:var(--dsw-alias-label-primary);font-size:12.5px;
-  transition:border-color .22s var(--gmc-ease),background-color .22s var(--gmc-ease),box-shadow .22s var(--gmc-ease);
-}
-.gmc-select:hover{border-color:color-mix(in srgb,var(--gmc-accent) 24%,var(--gmc-line-strong));}
-.gmc-input{min-width:0;font-size:12.5px;border-radius:11px;}
-.gmc-root :is(input,select,[role="combobox"]){min-width:0;}
-
-.gmc-root button[class*="_button"]{
-  min-height:34px;padding-inline:12px;border-radius:10px;font-size:12px;font-weight:620;
-  transition:background-color .22s var(--gmc-ease),border-color .22s var(--gmc-ease),color .22s var(--gmc-ease),transform .22s var(--gmc-ease),opacity .22s var(--gmc-ease);
-}
-.gmc-root button[class*="_outline"]{border:1px solid var(--gmc-line-strong);background:var(--gmc-surface-strong);color:var(--dsw-alias-label-primary);}
-.gmc-root button[class*="_outline"]:hover:not(:disabled){border-color:color-mix(in srgb,var(--gmc-accent) 30%,var(--gmc-line-strong));background:color-mix(in srgb,var(--gmc-accent) 6%,var(--gmc-surface-strong));}
-.gmc-root button[class*="_primary"]{border-color:transparent;background:var(--gmc-ink);color:var(--gmc-on-ink);}
-.gmc-root button[class*="_primary"]:hover:not(:disabled){background:var(--gmc-ink-2);}
-.gmc-root button:disabled{opacity:.43;cursor:not-allowed;}
-.gmc-root button:active:not(:disabled){transform:translateY(1px);}
-.gmc-root [class*="_tag"]{padding:3px 7px;font-size:10px;font-weight:620;line-height:1.25;letter-spacing:.01em;}
-.gmc-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;}
-
-.gmc-default-route{
-  display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;gap:14px;padding:15px 18px;
-  border:1px solid color-mix(in srgb,var(--gmc-accent) 18%,var(--gmc-line));border-radius:18px;
-  background:linear-gradient(100deg,color-mix(in srgb,var(--gmc-accent) 8%,var(--gmc-surface-strong)),var(--gmc-surface-strong) 58%);
-  box-shadow:inset 0 1px 0 var(--gmc-sheen);
-}
-.gmc-default-route-icon{width:42px;height:42px;display:grid;place-items:center;border-radius:13px;background:var(--gmc-ink);color:var(--gmc-accent-on-ink);box-shadow:0 14px 28px -18px color-mix(in srgb,var(--gmc-ink) 76%,transparent);}
-.gmc-default-route-title{font-size:14px;font-weight:680;letter-spacing:-.015em;}
-.gmc-default-route-value{flex:none;max-width:58%;}
-.gmc-default-route-value [class*="_tag"]{display:block;max-width:100%;overflow:hidden;padding:7px 10px;border-radius:10px;font-family:var(--gmc-mono);text-overflow:ellipsis;white-space:nowrap;}
-.gmc-inline-alert{margin-top:7px;color:var(--gmc-muted);font-size:11.5px;line-height:1.5;}
-.gmc-inline-alert.is-danger{padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--gmc-danger) 8%,transparent);color:var(--gmc-danger);}
-
-.gmc-binding-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:stretch;}
-.gmc-binding-card{
-  position:relative;min-width:0;height:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:12px 14px;
-  padding:15px 16px 15px 20px;border:1px solid var(--gmc-line);border-radius:18px;background:var(--gmc-surface-strong);
-  box-shadow:inset 0 1px 0 var(--gmc-sheen);
-  transition:border-color .24s var(--gmc-ease),background-color .24s var(--gmc-ease),box-shadow .24s var(--gmc-ease);
-}
-.gmc-binding-card::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:3px;border-radius:0 4px 4px 0;background:var(--gmc-line-strong);transition:background-color .24s var(--gmc-ease);}
-.gmc-binding-card.is-bound::before{background:var(--gmc-accent);}
-.gmc-binding-card.is-dirty{border-color:color-mix(in srgb,var(--gmc-warn) 38%,var(--gmc-line));background:color-mix(in srgb,var(--gmc-warn) 4%,var(--gmc-surface-strong));}
-.gmc-binding-card.is-dirty::before{background:var(--gmc-warn);}
-.gmc-binding-card.is-invalid{border-color:color-mix(in srgb,var(--gmc-danger) 30%,var(--gmc-line));}
-.gmc-binding-card.is-invalid::before{background:var(--gmc-danger);}
-.gmc-binding-card:hover{border-color:var(--gmc-line-strong);background-color:var(--gmc-surface-strong);transform:none;box-shadow:inset 0 1px 0 var(--gmc-sheen),0 18px 34px -32px color-mix(in srgb,var(--dsw-alias-label-primary) 36%,transparent);}
-.gmc-binding-id{grid-column:1;grid-row:1;min-width:0;display:flex;align-items:flex-start;gap:11px;}
-.gmc-board-glyph{width:36px;height:36px;flex:none;display:grid;place-items:center;border-radius:11px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 4%,transparent);color:var(--gmc-muted);font-family:var(--dsw-font-family-brand,"PingFang SC",sans-serif);font-size:15px;font-weight:700;box-shadow:inset 0 0 0 1px var(--gmc-line);}
-.gmc-binding-card.is-bound .gmc-board-glyph{background:color-mix(in srgb,var(--gmc-accent) 11%,var(--gmc-surface));color:var(--gmc-accent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gmc-accent) 21%,transparent);}
-.gmc-binding-ident{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:6px;}
-.gmc-binding-name{min-width:0;display:flex;align-items:baseline;gap:8px;}
-.gmc-binding-name strong{font-size:15px;font-weight:680;line-height:1.2;letter-spacing:-.02em;}
-.gmc-binding-name code{color:var(--gmc-muted);font-family:var(--gmc-mono);font-size:10px;}
-.gmc-binding-ident>[class*="_tag"]{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.gmc-binding-controls{grid-column:1/-1;grid-row:2;display:grid!important;grid-template-columns:minmax(0,1.05fr) minmax(0,1.3fr) minmax(88px,.62fr)!important;gap:9px!important;margin:0!important;}
-.gmc-binding-actions{grid-column:2;grid-row:1;align-self:start;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px;}
-.gmc-binding-warning{flex-basis:100%;color:var(--gmc-warn);font-size:11px;line-height:1.4;text-align:right;}
-.gmc-binding-feedback{grid-column:1/-1;padding:0 2px;color:var(--gmc-muted);font-size:11.5px;line-height:1.5;}
-.gmc-binding-feedback.is-danger{color:var(--gmc-danger);}
-.gmc-binding-card:last-child:nth-child(odd){grid-column:1/-1;grid-template-columns:minmax(210px,.72fr) minmax(420px,1.75fr) auto;align-items:center;gap:14px 16px;}
-.gmc-binding-card:last-child:nth-child(odd) .gmc-binding-id{grid-column:1;grid-row:1;}
-.gmc-binding-card:last-child:nth-child(odd) .gmc-binding-controls{grid-column:2;grid-row:1;}
-.gmc-binding-card:last-child:nth-child(odd) .gmc-binding-actions{grid-column:3;grid-row:1;align-self:center;}
-.gmc-binding-card:last-child:nth-child(odd) .gmc-binding-feedback{grid-column:2/-1;}
-
-.gmc-savebar{
-  position:sticky;bottom:-23px;z-index:3;display:flex;align-items:center;gap:12px;padding:13px 16px;
-  border:1px solid color-mix(in srgb,var(--gmc-accent) 20%,var(--gmc-line));border-radius:16px;
-  background:color-mix(in srgb,var(--gmc-surface-strong) 95%,var(--gmc-paper));
-  box-shadow:0 -18px 28px -26px color-mix(in srgb,var(--dsw-alias-label-primary) 46%,transparent),inset 0 1px 0 var(--gmc-sheen);
-}
-.gmc-savebar>div{margin-right:auto;min-width:0;}
-.gmc-savebar strong{display:block;font-size:13px;font-weight:670;}
-.gmc-savebar>span{max-width:40%;text-align:right;font-size:11px;}
-.gmc-note{padding:10px 13px;border-left:2px solid var(--gmc-accent);border-radius:0 10px 10px 0;background:var(--gmc-accent-wash);color:var(--dsw-alias-label-secondary);font-size:11.5px;line-height:1.55;}
-
-.gmc-section-intro,.gmc-section-head{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:0 2px;}
-.gmc-section-intro>div:first-child,.gmc-section-head>div{min-width:0;display:flex;align-items:baseline;flex-wrap:wrap;gap:5px 10px;}
-.gmc-section-intro strong,.gmc-section-head strong{font-size:16px;font-weight:690;line-height:1.25;letter-spacing:-.025em;}
-.gmc-section-intro span,.gmc-section-head span{color:var(--gmc-muted);font-size:11.5px;line-height:1.5;}
-.gmc-section-tools{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0;}
-.gmc-section-tools>.gmc-dim{max-width:440px;overflow:hidden;text-align:right;text-overflow:ellipsis;white-space:nowrap;}
-
-.gmc-capability-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:stretch;}
-.gmc-capability-card{
-  position:relative;min-width:0;height:100%;display:flex;flex-direction:column;gap:12px;padding:14px 16px;overflow:hidden;
-  border:1px solid var(--gmc-line);border-radius:16px;background:var(--gmc-surface-strong);
-  box-shadow:inset 0 1px 0 var(--gmc-sheen);
-  transition:border-color .24s var(--gmc-ease),background-color .24s var(--gmc-ease),box-shadow .24s var(--gmc-ease);
-}
-.gmc-capability-card::before{content:"";position:absolute;left:0;top:13px;bottom:13px;width:3px;border-radius:0 4px 4px 0;background:var(--gmc-line-strong);}
-.gmc-capability-card.is-bound::before{background:var(--gmc-accent);}
-.gmc-capability-card.is-unbound{border-color:var(--gmc-line);background:color-mix(in srgb,var(--gmc-paper) 72%,var(--gmc-surface-strong));}
-.gmc-capability-card.is-editing{border-color:color-mix(in srgb,var(--gmc-accent) 32%,var(--gmc-line));box-shadow:0 0 0 3px color-mix(in srgb,var(--gmc-accent) 6%,transparent),inset 0 1px 0 var(--gmc-sheen);}
-.gmc-capability-card:hover{border-color:var(--gmc-line-strong);background-color:var(--gmc-surface-strong);transform:none;box-shadow:inset 0 1px 0 var(--gmc-sheen);}
-.gmc-capability-card.is-editing:hover{border-color:color-mix(in srgb,var(--gmc-accent) 32%,var(--gmc-line));}
-.gmc-capability-card:last-child:nth-child(odd){grid-column:1/-1;}
-.gmc-capability-card .gmc-card-head{align-items:center;gap:16px;}
-.gmc-capability-title{min-width:0;display:grid;grid-template-columns:38px minmax(0,1fr);align-items:center;gap:12px;}
-.gmc-capability-title>div{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px;}
-.gmc-capability-title .gmc-card-title{font-size:14.5px;font-weight:680;letter-spacing:-.015em;}
-.gmc-capability-title .gmc-dim{font-size:11.5px;}
-.gmc-capability-icon,.gmc-engine-icon{width:36px;height:36px;flex:none;display:grid;place-items:center;border:0;border-radius:12px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 4%,transparent);color:var(--gmc-muted);box-shadow:inset 0 0 0 1px var(--gmc-line);}
-.gmc-capability-card.is-bound .gmc-capability-icon,.gmc-engine-card.is-online .gmc-engine-icon,.gmc-model-group .gmc-engine-icon{background:color-mix(in srgb,var(--gmc-accent) 11%,var(--gmc-surface));color:var(--gmc-accent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gmc-accent) 21%,transparent);}
-.gmc-card-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:7px;}
-.gmc-route-value{max-width:190px;overflow:hidden;padding:6px 9px;border-radius:9px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 4%,transparent);color:var(--dsw-alias-label-secondary);font-family:var(--gmc-mono);font-size:11px;text-overflow:ellipsis;white-space:nowrap;}
-.gmc-route-value.is-empty{color:var(--gmc-muted);background:transparent;}
-.gmc-capability-card>.gmc-grid2{margin-top:0!important;padding:12px 0 0 50px;border-top:1px solid var(--gmc-line);gap:12px;}
-
-.gmc-model-groups{display:flex;flex-direction:column;gap:14px;}
-.gmc-model-group{overflow:hidden;border:1px solid var(--gmc-line);border-radius:18px;background:var(--gmc-surface-strong);box-shadow:inset 0 1px 0 var(--gmc-sheen);}
-.gmc-model-group-head{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 16px;border-bottom:1px solid var(--gmc-line);background:linear-gradient(90deg,color-mix(in srgb,var(--gmc-accent) 4%,var(--gmc-surface-strong)),var(--gmc-surface-strong) 55%);}
-.gmc-model-engine{min-width:0;display:flex;align-items:center;gap:11px;}
-.gmc-model-engine>div{min-width:0;display:flex;flex-direction:column;gap:5px;}
-.gmc-model-engine-title{display:flex;align-items:center;flex-wrap:wrap;gap:7px;}
-.gmc-model-engine-title strong{font-size:14px;font-weight:680;letter-spacing:-.015em;}
-.gmc-count{flex:none;color:var(--gmc-muted);font-family:var(--gmc-mono);font-size:11px;font-variant-numeric:tabular-nums;}
-.gmc-model-card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;padding:12px;}
-.gmc-model-card{min-width:0;min-height:54px;display:flex;flex-direction:column;gap:4px;padding:10px 11px;border:1px solid var(--gmc-line);border-radius:11px;background:color-mix(in srgb,var(--gmc-paper) 66%,var(--gmc-surface-strong));transition:border-color .22s var(--gmc-ease),background-color .22s var(--gmc-ease);}
-.gmc-model-card:hover{border-color:color-mix(in srgb,var(--gmc-accent) 28%,var(--gmc-line));background:color-mix(in srgb,var(--gmc-accent) 4%,var(--gmc-surface-strong));transform:none;box-shadow:none;}
-.gmc-model-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;}
-.gmc-model-card-head strong{min-width:0;overflow-wrap:anywhere;font-family:var(--gmc-mono);font-size:11.5px;font-weight:610;line-height:1.45;}
-.gmc-model-label{overflow:hidden;color:var(--gmc-muted);font-size:10.5px;text-overflow:ellipsis;white-space:nowrap;}
-.gmc-model-card-foot{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:auto;}
-.gmc-model-bound{padding:3px 6px;border-radius:6px;background:var(--gmc-accent-soft);color:var(--gmc-accent);font-size:10px;font-weight:620;}
-.gmc-empty-state{display:flex;align-items:center;justify-content:center;gap:13px;padding:28px;border:1px dashed var(--gmc-line-strong);border-radius:18px;color:var(--gmc-muted);text-align:left;}
-.gmc-empty-state>div{display:flex;flex-direction:column;gap:3px;}
-.gmc-empty-state strong{color:var(--dsw-alias-label-primary);font-size:13.5px;}
-.gmc-empty-state span{font-size:11.5px;}
-
-.gmc-engine-stack{display:grid;grid-template-columns:minmax(320px,.78fr) minmax(520px,1.45fr);gap:14px;align-items:start;}
-.gmc-engine-stack>.gmc-section-intro,.gmc-engine-stack>.gmc-engine-grid{grid-column:1/-1;}
-.gmc-engine-stack>.gmc-custom-card{grid-column:1;}
-.gmc-engine-stack>.gmc-runtime-card{grid-column:2;}
-.gmc-engine-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
-.gmc-engine-card{
-  position:relative;min-width:0;display:flex;flex-direction:column;gap:10px;padding:16px 16px 15px 19px;
-  border:1px solid var(--gmc-line);border-radius:18px;background:var(--gmc-surface-strong);
-  box-shadow:inset 0 1px 0 var(--gmc-sheen);
-  transition:border-color .24s var(--gmc-ease),background-color .24s var(--gmc-ease),box-shadow .24s var(--gmc-ease);
-}
-.gmc-engine-card::before{content:"";position:absolute;left:0;top:15px;bottom:15px;width:3px;border-radius:0 4px 4px 0;background:var(--gmc-line-strong);}
-.gmc-engine-card.is-online::before{background:var(--gmc-ok);}
-.gmc-engine-card.is-idle::before{background:var(--gmc-warn);}
-.gmc-engine-card.is-disabled{opacity:.68;}
-.gmc-engine-card:hover{border-color:var(--gmc-line-strong);background-color:var(--gmc-surface-strong);transform:none;box-shadow:inset 0 1px 0 var(--gmc-sheen),0 18px 34px -32px color-mix(in srgb,var(--dsw-alias-label-primary) 36%,transparent);}
-.gmc-engine-head{align-items:flex-start;gap:14px;}
-.gmc-engine-title{min-width:0;display:flex;align-items:flex-start;gap:11px;}
-.gmc-engine-title>div{min-width:0;}
-.gmc-engine-title .gmc-card-title{font-size:14.5px;font-weight:680;line-height:1.3;letter-spacing:-.015em;}
-.gmc-engine-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:6px;}
-.gmc-engine-switch{display:flex;align-items:center;gap:6px;flex:none;padding-top:4px;}
-.gmc-engine-address{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;}
-.gmc-engine-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px;}
-.gmc-engine-route-note{display:flex;align-items:flex-start;gap:5px;margin-top:2px!important;padding-top:9px;border-top:1px solid var(--gmc-line);font-size:11px;line-height:1.55;}
-.gmc-status{min-height:24px;max-width:100%;display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:999px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 5%,transparent);color:var(--gmc-muted);font-size:10.5px;font-weight:580;white-space:nowrap;}
-.gmc-status.is-ok{background:color-mix(in srgb,var(--gmc-ok) 10%,transparent);color:var(--gmc-ok);}
-.gmc-status.is-error{max-width:340px;background:color-mix(in srgb,var(--gmc-danger) 10%,transparent);color:var(--gmc-danger);}
-.gmc-status-meta{max-width:210px;overflow:hidden;color:var(--gmc-muted);font-family:var(--gmc-mono);font-size:10px;text-overflow:ellipsis;}
-.gmc-wide-card{width:100%;min-width:0;padding:18px;}
-.gmc-custom-card .gmc-grid3{grid-template-columns:1fr!important;gap:11px!important;margin-top:0!important;}
-.gmc-panel-heading{display:flex;flex-direction:column;gap:3px;margin-bottom:14px;}
-.gmc-panel-heading strong{font-size:15px;font-weight:690;letter-spacing:-.02em;}
-.gmc-panel-heading span{color:var(--gmc-muted);font-size:11.5px;}
-.gmc-panel-actions{display:flex;justify-content:flex-end;margin-top:13px;}
-.gmc-runtime-card{display:flex;flex-direction:column;gap:9px;}
-.gmc-runtime-card>.gmc-row:not(:first-child){margin-top:4px!important;padding-top:14px;border-top:1px solid var(--gmc-line);}
-.gmc-runtime-card>.gmc-row>div:first-child{font-size:13px;font-weight:680;letter-spacing:-.01em;}
-.gmc-runtime-card>.gmc-stack{gap:5px!important;margin-top:0!important;padding:0;font-size:12px;animation:none;}
-.gmc-runtime-card>.gmc-row:not(:first-child)>div:first-child{flex:1;min-width:0;}
-.gmc-runtime-card .gmc-dim{font-size:11.5px;}
-.gmc-custom-card>.gmc-stack{gap:7px!important;margin-top:12px!important;padding-top:12px;border-top:1px solid var(--gmc-line);animation:none;}
-
-.gmc-error{flex:none;display:flex;align-items:center;gap:10px;margin:14px 20px 0;padding:12px 14px;border:1px solid color-mix(in srgb,var(--gmc-danger) 38%,var(--gmc-line));border-radius:14px;background:color-mix(in srgb,var(--gmc-danger) 7%,var(--gmc-surface-strong));color:var(--gmc-danger);}
-.gmc-error>div{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px;}
-.gmc-error>div strong{font-size:13px;}
-.gmc-error span{overflow:hidden;font-size:11.5px;text-overflow:ellipsis;white-space:nowrap;}
-.gmc-loading{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
-.gmc-loading span{height:144px;border:1px solid var(--gmc-line);border-radius:18px;background:linear-gradient(100deg,color-mix(in srgb,var(--dsw-alias-label-primary) 4%,var(--gmc-surface-strong)),color-mix(in srgb,var(--dsw-alias-label-primary) 8%,var(--gmc-surface-strong)),color-mix(in srgb,var(--dsw-alias-label-primary) 4%,var(--gmc-surface-strong)));background-size:220% 100%;animation:gmc-shimmer 1.35s var(--gmc-ease) infinite;}
-.gmc-loading span:first-child{grid-column:1/-1;height:72px;}
-.gmc-card{border:1px solid var(--gmc-line);border-radius:18px;background:var(--gmc-surface-strong);box-shadow:inset 0 1px 0 var(--gmc-sheen);}
-.gmc-card:hover{border-color:var(--gmc-line-strong);background:var(--gmc-surface-strong);transform:none;box-shadow:inset 0 1px 0 var(--gmc-sheen);}
-
-/* V2 control room: one warm instrument surface, emerald signal accent, master-detail editors. */
-.gmc-root{
-  --gmc-accent:var(--dsw-alias-state-business-primary);
-  --gmc-accent-soft:color-mix(in srgb,var(--gmc-accent) 12%,transparent);
-  --gmc-accent-wash:color-mix(in srgb,var(--gmc-accent) 7%,transparent);
-  --gmc-ink-2:color-mix(in srgb,var(--gmc-ink) 90%,var(--gmc-accent));
-  --gmc-ink-3:color-mix(in srgb,var(--gmc-ink) 82%,var(--gmc-accent));
-  --gmc-accent-on-ink:color-mix(in srgb,var(--gmc-accent) 58%,var(--gmc-on-ink));
-  --gmc-surface-soft:color-mix(in srgb,var(--dsw-alias-label-primary) 4%,var(--gmc-surface-strong));
-  background:
-    radial-gradient(860px 390px at 6% -14%,color-mix(in srgb,var(--gmc-accent) 10%,transparent),transparent 68%),
-    linear-gradient(180deg,color-mix(in srgb,var(--gmc-paper) 96%,var(--gmc-surface-soft)),var(--gmc-paper));
-}
-.gmc-root::before{background-image:linear-gradient(color-mix(in srgb,var(--dsw-alias-label-primary) 11%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--dsw-alias-label-primary) 11%,transparent) 1px,transparent 1px);background-size:32px 32px;opacity:.2;}
-.gmc-shell{width:min(100%,1580px);gap:13px;padding:21px 28px 23px;}
-.gmc-topbar{gap:22px;padding:1px 2px;}
-.gmc-brand-mark{width:54px;height:54px;border-radius:17px;background:linear-gradient(145deg,var(--gmc-ink-2),var(--gmc-ink));color:var(--gmc-accent-on-ink);}
-.gmc-kicker{font-size:9.5px;letter-spacing:.15em;}
-.gmc-identity h1{margin:3px 0 2px;font-size:37px;font-weight:730;letter-spacing:-.052em;}
-.gmc-identity p{max-width:68ch;font-size:12.3px;line-height:1.55;}
-.gmc-summary{min-width:470px;padding:7px 9px;border:1px solid var(--gmc-line);border-radius:16px;background:color-mix(in srgb,var(--gmc-surface-strong) 86%,transparent);box-shadow:inset 0 1px 0 var(--gmc-sheen);}
-.gmc-summary-item{padding:2px 18px;}
-.gmc-summary-item strong{font-size:27px;}
-.gmc-summary-item:first-child strong{color:var(--gmc-accent);}
-.gmc-route-band{grid-template-columns:174px minmax(0,1fr);border-radius:18px;margin-bottom:0;background:linear-gradient(118deg,var(--gmc-ink) 0%,var(--gmc-ink-2) 67%,var(--gmc-ink-3) 100%);}
-.gmc-route-band-title{padding:13px 17px;}
-.gmc-route-band-title strong{font-size:11px;}
-.gmc-route-band-list{grid-template-columns:repeat(6,minmax(0,1fr));padding:5px;gap:0 2px;}
-.gmc-route-band-list button{padding:12px 12px 11px;}
-.gmc-route-band-list button::before{top:14px;left:12px;}
-.gmc-route-band-list button span{margin-top:15px;}
-.gmc-workbench{border-radius:23px;background:var(--gmc-surface-strong);box-shadow:inset 0 0 0 1px var(--gmc-line),inset 0 1px 0 var(--gmc-sheen),0 36px 82px -60px color-mix(in srgb,var(--dsw-alias-label-primary) 42%,transparent);}
-.gmc-nav{background:var(--gmc-surface-soft);border-bottom:1px solid var(--gmc-line);}
-.gmc-nav-list{display:flex;align-items:center;gap:5px;padding:9px 11px;}
-.gmc-nav-item{flex:0 1 250px;min-height:48px;grid-template-columns:32px minmax(0,1fr) auto;gap:9px;padding:7px 11px 7px 8px;border-radius:11px;transition:background-color .18s var(--gmc-ease),color .18s var(--gmc-ease),transform .18s var(--gmc-ease);}
-.gmc-nav-item::after{display:none;}
-.gmc-nav-item:hover{background:color-mix(in srgb,var(--gmc-accent) 6%,transparent);transform:translateY(-1px);}
-.gmc-nav-item.is-active{background:var(--gmc-ink);color:var(--gmc-on-ink);box-shadow:0 10px 22px -18px color-mix(in srgb,var(--gmc-ink) 78%,transparent);}
-.gmc-nav-icon{width:32px;height:32px;border-radius:9px;}
-.gmc-nav-item.is-active .gmc-nav-icon{background:color-mix(in srgb,var(--gmc-on-ink) 11%,transparent);color:var(--gmc-accent-on-ink);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gmc-on-ink) 10%,transparent);}
-.gmc-nav-copy strong{font-size:12.5px;font-weight:650;}
-.gmc-nav-detail{font-size:9.8px;}
-.gmc-nav-item.is-active .gmc-nav-detail{color:var(--gmc-on-ink-muted);}
-.gmc-workspace{background:var(--gmc-surface-strong);}
-.gmc-workspace-head{padding:13px 20px;min-height:62px;background:linear-gradient(180deg,color-mix(in srgb,var(--gmc-surface-strong) 92%,var(--gmc-surface-soft)),var(--gmc-surface-strong));}
-.gmc-workspace-title{gap:3px 9px;}
-.gmc-workspace-title>span{font-size:9.5px;letter-spacing:.11em;}
-.gmc-workspace-title strong{font-size:19px;font-weight:710;}
-.gmc-workspace-title p{font-size:11.5px;}
-.gmc-workspace-scroll{padding:17px 20px 24px;background:color-mix(in srgb,var(--gmc-paper) 42%,var(--gmc-surface-strong));}
-.gmc-live{min-height:30px;border-radius:9px;font-size:10.5px;}
-.gmc-stack{gap:13px;}
-.gmc-default-route{grid-template-columns:38px minmax(0,1fr) auto;align-items:center;gap:11px;padding:11px 13px;border:1px solid var(--gmc-line);border-radius:14px;background:var(--gmc-surface-strong);box-shadow:inset 0 1px 0 var(--gmc-sheen);}
-.gmc-default-route-icon{width:36px;height:36px;border-radius:11px;background:var(--gmc-accent-wash);color:var(--gmc-accent);}
-.gmc-default-route-copy{min-width:0;}
-.gmc-default-route-title{font-size:12.5px;font-weight:680;}
-.gmc-default-route-copy>.gmc-dim{margin-top:2px;font-size:10.5px;}
-.gmc-default-route-value{max-width:none;}
-.gmc-default-route-value [class*="_tag"]{max-width:460px!important;overflow:visible!important;text-overflow:clip!important;}
-.gmc-binding-desk{min-width:0;display:grid;grid-template-columns:minmax(220px,272px) minmax(0,1fr);gap:11px;align-items:start;}
-.gmc-board-rail{position:sticky;top:0;min-width:0;overflow:hidden;border:1px solid var(--gmc-line);border-radius:16px;background:var(--gmc-surface-soft);box-shadow:inset 0 1px 0 var(--gmc-sheen);}
-.gmc-board-rail-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 12px 9px;border-bottom:1px solid var(--gmc-line);}
-.gmc-board-rail-head span{display:block;color:var(--gmc-muted);font-size:9px;font-weight:650;letter-spacing:.09em;}
-.gmc-board-rail-head strong{display:block;margin-top:2px;font-size:12px;font-weight:680;}
-.gmc-board-list{display:grid;gap:3px;max-height:min(59vh,620px);overflow-y:auto;padding:6px;scrollbar-width:thin;}
-.gmc-board-item{width:100%;min-width:0;display:grid;grid-template-columns:29px minmax(0,1fr) 9px;align-items:center;gap:8px;padding:8px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--dsw-alias-label-primary);text-align:left;cursor:pointer;transition:background-color .18s var(--gmc-ease),border-color .18s var(--gmc-ease),transform .18s var(--gmc-ease);}
-.gmc-board-item:hover{background:color-mix(in srgb,var(--gmc-accent) 5%,var(--gmc-surface-strong));transform:translateX(1px);}
-.gmc-board-item.is-active{border-color:color-mix(in srgb,var(--gmc-accent) 28%,var(--gmc-line));background:var(--gmc-surface-strong);box-shadow:inset 2px 0 0 var(--gmc-accent),0 8px 16px -16px color-mix(in srgb,var(--dsw-alias-label-primary) 44%,transparent);}
-.gmc-board-item .gmc-board-glyph{width:29px;height:29px;border-radius:8px;font-size:11px;}
-.gmc-board-item-copy{min-width:0;display:block;}
-.gmc-board-item-copy strong,.gmc-board-item-copy small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.gmc-board-item-copy strong{font-size:11.5px;font-weight:660;}
-.gmc-board-item-copy small{margin-top:2px;color:var(--gmc-muted);font-family:var(--gmc-mono);font-size:9.2px;}
-.gmc-board-flag{width:7px;height:7px;border-radius:50%;background:var(--gmc-line-strong);}
-.gmc-board-flag.is-bound{background:var(--gmc-accent);box-shadow:0 0 0 3px var(--gmc-accent-wash);}
-.gmc-board-flag.is-dirty{background:var(--dsw-alias-state-warn-primary);}
-.gmc-board-flag.is-invalid{background:var(--dsw-alias-state-error-primary);box-shadow:0 0 0 3px color-mix(in srgb,var(--dsw-alias-state-error-primary) 11%,transparent);}
-.gmc-binding-editor{min-width:0;}
-.gmc-binding-card.is-editor{display:block;padding:17px 18px;border:1px solid var(--gmc-line);border-radius:17px;background:var(--gmc-surface-strong);box-shadow:inset 0 1px 0 var(--gmc-sheen),0 24px 48px -44px color-mix(in srgb,var(--dsw-alias-label-primary) 42%,transparent);}
-.gmc-editor-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;}
-.gmc-editor-head .gmc-binding-id{gap:11px;}
-.gmc-editor-head .gmc-board-glyph{width:38px;height:38px;border-radius:11px;font-size:14px;}
-.gmc-editor-head .gmc-binding-ident{gap:4px;}
-.gmc-binding-name{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
-.gmc-binding-name strong{font-size:16px;font-weight:700;letter-spacing:-.018em;}
-.gmc-binding-name code{font-size:9.5px;}
-.gmc-editor-head .gmc-dim{font-size:10.5px;}
-.gmc-editor-actions{max-width:none;}
-.gmc-editor-status{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px;padding:9px 10px;border:1px solid var(--gmc-line);border-radius:11px;background:var(--gmc-surface-soft);}
-.gmc-editor-status>span:first-child{color:var(--gmc-muted);font-size:9.5px;font-weight:650;letter-spacing:.05em;}
-.gmc-binding-card .gmc-binding-controls{margin-top:14px;padding:0;}
-.gmc-binding-card .gmc-binding-controls.gmc-grid3{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;}
-.gmc-binding-warning{display:block;margin-top:9px;color:var(--dsw-alias-state-warn-label);font-size:10.5px;}
-.gmc-binding-feedback{margin-top:9px;}
-.gmc-savebar{position:sticky;bottom:-24px;z-index:8;display:flex;align-items:center;gap:12px;padding:11px 13px;border:1px solid var(--gmc-line);border-radius:14px;background:color-mix(in srgb,var(--gmc-surface-strong) 94%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 18px 42px -32px color-mix(in srgb,var(--dsw-alias-label-primary) 52%,transparent);}
-.gmc-savebar>div{min-width:0;margin-right:auto;}
-.gmc-savebar strong{display:block;font-size:11.5px;font-weight:680;}
-.gmc-savebar .gmc-dim{margin-top:2px;font-size:10px;}
-.gmc-save-message{max-width:46ch;color:var(--gmc-muted);font-size:10.5px;line-height:1.45;}
-.gmc-note{border-left:2px solid var(--gmc-accent);border-radius:0 9px 9px 0;background:linear-gradient(90deg,var(--gmc-accent-wash),transparent);}
-
-.gmc-models-page{gap:12px;}
-.gmc-capability-board,.gmc-catalog-panel{min-width:0;padding:15px;border:1px solid var(--gmc-line);border-radius:18px;background:var(--gmc-surface-strong);box-shadow:inset 0 1px 0 var(--gmc-sheen);}
-.gmc-panel-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:12px;}
-.gmc-panel-kicker{display:block;color:var(--gmc-accent);font-family:var(--gmc-mono);font-size:9px;font-weight:680;letter-spacing:.11em;}
-.gmc-panel-head h3{margin:3px 0 2px;font-size:17px;font-weight:710;line-height:1.25;letter-spacing:-.025em;}
-.gmc-panel-head p{margin:0;max-width:68ch;color:var(--gmc-muted);font-size:11px;line-height:1.55;}
-.gmc-panel-side{flex:none;display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;}
-.gmc-inline-message{max-width:42ch;color:var(--gmc-muted);font-size:10px;line-height:1.4;}
-.gmc-capability-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
-.gmc-capability-card{min-width:0;padding:11px 12px;border:1px solid var(--gmc-line);border-radius:12px;background:var(--gmc-surface-soft);box-shadow:none;transition:border-color .18s var(--gmc-ease),background-color .18s var(--gmc-ease),box-shadow .18s var(--gmc-ease);}
-.gmc-capability-card:hover{border-color:var(--gmc-line-strong);background:var(--gmc-surface-strong);}
-.gmc-capability-card.is-bound{box-shadow:inset 2px 0 0 var(--gmc-accent);}
-.gmc-capability-card.is-unbound{background:color-mix(in srgb,var(--gmc-surface-strong) 76%,var(--gmc-paper));}
-.gmc-capability-card.is-editing{grid-column:1/-1;border-color:color-mix(in srgb,var(--gmc-accent) 30%,var(--gmc-line));background:var(--gmc-surface-strong);box-shadow:inset 2px 0 0 var(--gmc-accent);}
-.gmc-capability-main{display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;gap:9px;}
-.gmc-capability-icon{width:32px;height:32px;border-radius:9px;background:var(--gmc-accent-wash);color:var(--gmc-accent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gmc-accent) 15%,transparent);}
-.gmc-capability-copy{min-width:0;}
-.gmc-capability-title{display:flex;align-items:baseline;gap:7px;min-width:0;}
-.gmc-capability-title strong{font-size:12px;font-weight:680;white-space:nowrap;}
-.gmc-capability-title span{color:var(--gmc-muted);font-size:9.8px;white-space:nowrap;}
-.gmc-route-value{min-width:0;display:flex;align-items:center;gap:6px;margin-top:5px;overflow:hidden;font-size:9.8px;}
-.gmc-route-value span{flex:none;color:var(--gmc-accent);font-family:var(--gmc-mono);font-weight:650;}
-.gmc-route-value strong{min-width:0;overflow:hidden;color:var(--gmc-muted);font-family:var(--gmc-mono);font-weight:520;text-overflow:ellipsis;white-space:nowrap;}
-.gmc-route-value.is-empty span{color:var(--gmc-muted);}
-.gmc-capability-editor{display:grid;grid-template-columns:minmax(180px,.65fr) minmax(0,1.35fr);gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--gmc-line);}
-.gmc-catalog-head{margin-bottom:10px;}
-.gmc-catalog-toolbar{display:grid;grid-template-columns:minmax(210px,1fr) auto;gap:8px 12px;margin-bottom:12px;padding:10px;border:1px solid var(--gmc-line);border-radius:12px;background:var(--gmc-surface-soft);}
-.gmc-catalog-search{min-width:0;display:flex;align-items:center;gap:7px;padding:0 8px;border:1px solid var(--gmc-line);border-radius:9px;background:var(--gmc-surface-strong);color:var(--gmc-muted);}
-.gmc-catalog-search>svg{flex:none;}
-.gmc-catalog-search input{flex:1;min-width:0;height:32px;padding:0;border:0;background:transparent;color:var(--dsw-alias-label-primary);font-size:11px;outline:0;}
-.gmc-catalog-search button{width:24px;height:24px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--gmc-muted);cursor:pointer;}
-.gmc-filter-row{min-width:0;display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:flex-end;}
-.gmc-filter-row:last-child{grid-column:2;}
-.gmc-filter-row>span{padding-right:4px;color:var(--gmc-muted);font-size:9px;font-weight:660;letter-spacing:.05em;}
-.gmc-filter-row button{min-height:26px;padding:0 8px;border:1px solid var(--gmc-line);border-radius:7px;background:var(--gmc-surface-strong);color:var(--gmc-muted);font-size:9.8px;font-weight:620;line-height:1;white-space:nowrap;cursor:pointer;transition:color .16s,background-color .16s,border-color .16s,transform .16s;}
-.gmc-filter-row button:hover{color:var(--dsw-alias-label-primary);border-color:var(--gmc-line-strong);transform:translateY(-1px);}
-.gmc-filter-row button.is-active{color:var(--gmc-accent);border-color:color-mix(in srgb,var(--gmc-accent) 30%,var(--gmc-line));background:var(--gmc-accent-wash);}
-.gmc-model-groups{display:grid;gap:10px;}
-.gmc-model-group{border:1px solid var(--gmc-line);border-radius:14px;background:var(--gmc-surface-soft);overflow:hidden;}
-.gmc-model-group-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border-bottom:1px solid var(--gmc-line);background:color-mix(in srgb,var(--gmc-surface-strong) 68%,transparent);}
-.gmc-model-engine{display:flex;align-items:center;gap:9px;}
-.gmc-model-engine .gmc-engine-icon{width:30px;height:30px;border-radius:9px;}
-.gmc-model-engine-title{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
-.gmc-model-engine-title strong{font-size:11.5px;font-weight:680;}
-.gmc-model-card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(185px,1fr));gap:6px;padding:9px;}
-.gmc-model-card{min-width:0;padding:9px 10px;border:1px solid var(--gmc-line);border-radius:10px;background:var(--gmc-surface-strong);box-shadow:none;}
-.gmc-model-card:hover{border-color:var(--gmc-line-strong);box-shadow:0 10px 22px -20px color-mix(in srgb,var(--dsw-alias-label-primary) 42%,transparent);}
-.gmc-model-card.is-bound{border-color:color-mix(in srgb,var(--gmc-accent) 26%,var(--gmc-line));box-shadow:inset 2px 0 0 var(--gmc-accent);}
-.gmc-model-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;}
-.gmc-model-card-head strong{min-width:0;overflow:hidden;font-family:var(--gmc-mono);font-size:10.5px;font-weight:650;text-overflow:ellipsis;white-space:nowrap;}
-.gmc-model-label{margin-top:4px;font-size:9.8px;}
-.gmc-model-card-foot{margin-top:7px;padding-top:6px;border-top:1px solid var(--gmc-line);}
-
-.gmc-engine-stack{gap:12px;}
-.gmc-engine-stack>.gmc-section-intro{padding:12px 14px;border:1px solid var(--gmc-line);border-radius:14px;background:var(--gmc-surface-strong);}
-.gmc-engine-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;}
-.gmc-engine-card{min-width:0;display:flex;flex-direction:column;gap:9px;padding:14px;border:1px solid var(--gmc-line);border-radius:15px;background:var(--gmc-surface-strong);box-shadow:inset 0 1px 0 var(--gmc-sheen);}
-.gmc-engine-card.is-online{box-shadow:inset 3px 0 0 var(--gmc-ok),inset 0 1px 0 var(--gmc-sheen);}
-.gmc-engine-card.is-idle{box-shadow:inset 3px 0 0 var(--dsw-alias-state-warn-primary),inset 0 1px 0 var(--gmc-sheen);}
-.gmc-engine-card.is-disabled{background:color-mix(in srgb,var(--gmc-surface-strong) 72%,var(--gmc-paper));box-shadow:none;opacity:.78;}
-.gmc-engine-head{align-items:flex-start;}
-.gmc-engine-title{gap:9px;}
-.gmc-engine-card .gmc-engine-icon{width:32px;height:32px;border-radius:9px;background:var(--gmc-accent-wash);color:var(--gmc-accent);}
-.gmc-engine-meta{gap:6px;}
-.gmc-engine-switch{gap:6px;}
-.gmc-engine-address{gap:6px;}
-.gmc-engine-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
-.gmc-engine-route-note{padding:7px 8px;border:1px solid var(--gmc-line);border-radius:9px;background:var(--gmc-surface-soft);font-size:9.8px;line-height:1.5;}
-.gmc-wide-card{border:1px solid var(--gmc-line);border-radius:16px;background:var(--gmc-surface-soft);box-shadow:inset 0 1px 0 var(--gmc-sheen);padding:14px;}
-.gmc-panel-heading strong{font-size:12.5px;font-weight:680;}
-.gmc-panel-heading span{font-size:10.5px;}
-.gmc-custom-card .gmc-grid3{gap:9px;}
-.gmc-panel-actions{margin-top:9px;}
-.gmc-runtime-card>.gmc-row{flex-wrap:wrap;gap:8px!important;}
-.gmc-runtime-card>.gmc-row:not(:first-child){margin-top:12px!important;padding-top:12px;border-top:1px solid var(--gmc-line);}
-.gmc-runtime-card .gmc-dim{font-size:10px;line-height:1.6;}
-
-@keyframes gmc-enter{from{opacity:0;transform:translateY(14px);}to{opacity:1;transform:translateY(0);}}
-@keyframes gmc-content-in{from{opacity:0;transform:translateY(7px);}to{opacity:1;transform:translateY(0);}}
-@keyframes gmc-shimmer{0%{background-position:120% 0;}100%{background-position:-120% 0;}}
-@keyframes gmc-spin{to{transform:rotate(360deg);}}
-.gmc-spin{animation:gmc-spin .9s linear infinite;}
-
-@container gaea-modelcenter (max-width:1320px){
-  .gmc-shell{padding:20px 20px 22px;}
-  .gmc-engine-stack{grid-template-columns:1fr;}
-  .gmc-engine-stack>.gmc-custom-card,.gmc-engine-stack>.gmc-runtime-card{grid-column:1;}
-}
-@container gaea-modelcenter (max-width:1040px){
-  .gmc-binding-grid{grid-template-columns:1fr;}
-  .gmc-binding-card,.gmc-binding-card:last-child:nth-child(odd){grid-column:auto;grid-template-columns:minmax(230px,.82fr) minmax(0,1.8fr) auto;align-items:center;gap:12px 14px;}
-  .gmc-binding-card .gmc-binding-id,.gmc-binding-card:last-child:nth-child(odd) .gmc-binding-id{grid-column:1;grid-row:1;}
-  .gmc-binding-card .gmc-binding-controls,.gmc-binding-card:last-child:nth-child(odd) .gmc-binding-controls{grid-column:2;grid-row:1;}
-  .gmc-binding-card .gmc-binding-actions,.gmc-binding-card:last-child:nth-child(odd) .gmc-binding-actions{grid-column:3;grid-row:1;align-self:center;}
-  .gmc-binding-card .gmc-binding-feedback,.gmc-binding-card:last-child:nth-child(odd) .gmc-binding-feedback{grid-column:2/-1;}
-}
-@container gaea-modelcenter (max-width:980px){
-  .gmc-shell{padding:17px 16px 19px;}
-  .gmc-topbar{align-items:flex-start;flex-direction:column;gap:16px;padding-top:2px;}
-  .gmc-summary{width:100%;min-width:0;grid-template-columns:repeat(3,minmax(0,1fr));}
-  .gmc-summary-item{padding:4px 16px;}
-  .gmc-route-band{grid-template-columns:1fr;}
-  .gmc-route-band-title{flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;padding:10px 16px;border-right:0;border-bottom:1px solid color-mix(in srgb,var(--gmc-on-ink) 10%,transparent);}
-  .gmc-route-band-title strong{font-size:11px;}
-  .gmc-route-band-list{overflow-x:auto;grid-template-columns:repeat(5,minmax(158px,1fr));scrollbar-width:none;}
-  .gmc-route-band-list::-webkit-scrollbar{display:none;}
-  .gmc-route-band-list::before{right:auto;width:calc(100% - 32px);min-width:740px;}
-  .gmc-workspace-head{padding:16px 18px;}
-  .gmc-workspace-scroll{padding:16px 16px 20px;}
-  .gmc-savebar{bottom:-21px;}
-  .gmc-default-route-value{max-width:52%;}
-  .gmc-capability-grid{grid-template-columns:1fr;}
-  .gmc-capability-card:last-child:nth-child(odd){grid-column:auto;}
-}
-@container gaea-modelcenter (max-width:800px){
-  .gmc-identity h1{font-size:31px;}
-  .gmc-nav-item{min-height:70px;grid-template-columns:36px minmax(0,1fr);gap:10px;padding:12px;}
-  .gmc-nav-icon{width:36px;height:36px;}
-  .gmc-nav-detail{display:none;}
-  .gmc-engine-grid{grid-template-columns:1fr;}
-  .gmc-binding-card,.gmc-binding-card:last-child:nth-child(odd){grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:12px 14px;}
-  .gmc-binding-card .gmc-binding-id,.gmc-binding-card:last-child:nth-child(odd) .gmc-binding-id{grid-column:1;grid-row:1;}
-  .gmc-binding-card .gmc-binding-actions,.gmc-binding-card:last-child:nth-child(odd) .gmc-binding-actions{grid-column:2;grid-row:1;align-self:start;}
-  .gmc-binding-card .gmc-binding-controls,.gmc-binding-card:last-child:nth-child(odd) .gmc-binding-controls{grid-column:1/-1;grid-row:2;}
-  .gmc-binding-card .gmc-binding-feedback,.gmc-binding-card:last-child:nth-child(odd) .gmc-binding-feedback{grid-column:1/-1;}
-  .gmc-capability-card .gmc-card-head{align-items:flex-start;flex-direction:column;}
-  .gmc-capability-card .gmc-card-actions{width:100%;justify-content:flex-start;}
-  .gmc-capability-card>.gmc-grid2{grid-template-columns:1fr;padding-left:0;}
-}
-@container gaea-modelcenter (max-width:660px){
-  .gmc-shell{gap:12px;padding:14px 12px 16px;}
-  .gmc-brand-mark{width:44px;height:44px;border-radius:14px;}
-  .gmc-identity h1{font-size:28px;}
-  .gmc-summary-item{padding:3px 11px;}
-  .gmc-summary-item strong{font-size:25px;}
-  .gmc-summary-item em{display:none;}
-  .gmc-route-band{border-radius:18px;}
-  .gmc-route-band-title strong{display:none;}
-  .gmc-route-band-list button{padding:13px 14px 12px;}
-  .gmc-workbench{border-radius:21px;}
-  .gmc-nav-list{display:flex;flex-direction:row;overflow-x:auto;padding:0 4px;scrollbar-width:none;}
-  .gmc-nav-list::-webkit-scrollbar{display:none;}
-  .gmc-nav-item{flex:0 0 190px;min-height:64px;}
-  .gmc-workspace-head{align-items:flex-start;flex-direction:column;gap:11px;padding:15px 14px;}
-  .gmc-workspace-actions{width:100%;justify-content:space-between;}
-  .gmc-workspace-title p{display:none;}
-  .gmc-workspace-scroll{padding:14px 12px 18px;}
-  .gmc-stack{gap:14px;}
-  .gmc-default-route{grid-template-columns:40px minmax(0,1fr);gap:11px;padding:13px 14px;}
-  .gmc-default-route-icon{width:38px;height:38px;border-radius:12px;}
-  .gmc-default-route .gmc-split{align-items:flex-start;flex-direction:column;gap:9px;}
-  .gmc-default-route-value{max-width:100%;}
-  .gmc-binding-card,.gmc-binding-card:last-child:nth-child(odd){display:flex;align-items:stretch;flex-direction:column;gap:12px;padding:14px 14px 14px 18px;}
-  .gmc-binding-actions{max-width:none;justify-content:flex-start;}
-  .gmc-binding-warning{flex-basis:auto;text-align:left;}
-  .gmc-binding-controls{grid-template-columns:1fr!important;}
-  .gmc-binding-feedback{grid-column:auto;}
-  .gmc-savebar{bottom:-19px;align-items:flex-start;flex-wrap:wrap;}
-  .gmc-savebar>span{max-width:100%;flex-basis:100%;text-align:left;}
-  .gmc-section-intro,.gmc-section-head{align-items:flex-start;flex-direction:column;gap:9px;}
-  .gmc-section-tools{width:100%;justify-content:flex-start;flex-wrap:wrap;}
-  .gmc-section-tools>.gmc-dim{max-width:100%;text-align:left;white-space:normal;}
-  .gmc-grid2,.gmc-grid3,.gmc-loading{grid-template-columns:1fr;}
-  .gmc-loading span:first-child{grid-column:auto;height:112px;}
-  .gmc-model-card-grid{grid-template-columns:1fr;}
-  .gmc-panel-heading{padding:0 1px;}
-}
-@container gaea-modelcenter (max-width:430px){
-  .gmc-summary{grid-template-columns:1fr;border-top:1px solid var(--gmc-line);}
-  .gmc-summary-item{padding:9px 0;border-left:0!important;border-top:1px solid var(--gmc-line);}
-  .gmc-summary-item:first-child{border-top:0!important;}
-  .gmc-summary-item strong{display:inline-block;margin:0 5px 0 0;font-size:21px;}
-  .gmc-summary-item span{display:inline-block;min-width:68px;}
-  .gmc-summary-item em{display:inline;margin-left:6px;}
-  .gmc-nav-item{flex-basis:164px;}
-  .gmc-brand-mark{width:40px;height:40px;border-radius:12px;}
-  .gmc-identity h1{font-size:25px;}
-  .gmc-runtime-card>.gmc-row:not(:first-child){align-items:flex-start!important;flex-direction:column;gap:8px!important;}
-}
-.gmc-capability-card:last-child:nth-child(odd){grid-column:auto;}
-@container gaea-modelcenter (max-width:1220px){
-  .gmc-shell{padding:19px 19px 21px;}
-  .gmc-binding-desk{grid-template-columns:minmax(205px,238px) minmax(0,1fr);}
-  .gmc-catalog-toolbar{grid-template-columns:1fr;}
-  .gmc-filter-row,.gmc-filter-row:last-child{grid-column:auto;justify-content:flex-start;}
-}
-@container gaea-modelcenter (max-width:980px){
-  .gmc-topbar{align-items:flex-start;flex-direction:column;gap:13px;}
-  .gmc-summary{width:100%;min-width:0;grid-template-columns:repeat(3,minmax(0,1fr));}
-  .gmc-route-band{grid-template-columns:1fr;}
-  .gmc-route-band-title{align-items:center;flex-direction:row;justify-content:flex-start;gap:10px;padding:9px 13px;border-right:0;border-bottom:1px solid color-mix(in srgb,var(--gmc-on-ink) 10%,transparent);}
-  .gmc-route-band-title strong{display:block;font-size:10.5px;}
-  .gmc-route-band-list{grid-template-columns:repeat(5,minmax(0,1fr));}
-  .gmc-binding-desk{grid-template-columns:1fr;}
-  .gmc-board-rail{position:static;}
-  .gmc-board-list{display:flex;max-height:none;overflow-x:auto;padding:6px;}
-  .gmc-board-item{flex:0 0 190px;}
-  .gmc-filter-row button{min-height:32px;}
-}
-@container gaea-modelcenter (max-width:760px){
-  .gmc-shell{gap:11px;padding:14px 12px 16px;}
-  .gmc-brand-mark{width:46px;height:46px;border-radius:15px;}
-  .gmc-identity h1{font-size:31px;}
-  .gmc-summary{padding:6px 7px;}
-  .gmc-summary-item{padding:2px 11px;}
-  .gmc-summary-item strong{font-size:23px;}
-  .gmc-route-band{grid-template-columns:1fr;border-radius:16px;}
-  .gmc-route-band-list{grid-template-columns:repeat(3,minmax(0,1fr));}
-  .gmc-route-band-list::before{min-width:0;width:calc(100% - 24px);}
-  .gmc-nav-list{overflow-x:auto;padding:7px 8px;scrollbar-width:none;}
-  .gmc-nav-list::-webkit-scrollbar{display:none;}
-  .gmc-nav-item{flex:0 0 190px;min-height:48px;}
-  .gmc-workspace-head{align-items:flex-start;flex-direction:column;gap:8px;padding:12px 14px;}
-  .gmc-workspace-actions{width:100%;justify-content:space-between;}
-  .gmc-workspace-scroll{padding:13px 12px 18px;}
-  .gmc-default-route{grid-template-columns:36px minmax(0,1fr);align-items:start;}
-  .gmc-default-route-value{grid-column:1/-1;max-width:100%;padding-left:47px;}
-  .gmc-editor-head{align-items:flex-start;flex-direction:column;gap:11px;}
-  .gmc-editor-actions{width:100%;justify-content:flex-start;}
-  .gmc-binding-card.is-editor{display:block;padding:14px;}
-  .gmc-binding-card .gmc-binding-controls.gmc-grid3{grid-template-columns:1fr;}
-  .gmc-savebar{bottom:-18px;align-items:stretch;flex-direction:column;}
-  .gmc-save-message{max-width:none;}
-  .gmc-panel-head{align-items:flex-start;flex-direction:column;gap:8px;}
-  .gmc-panel-side{width:100%;justify-content:flex-start;}
-  .gmc-capability-grid{grid-template-columns:1fr;}
-  .gmc-capability-card.is-editing{grid-column:auto;}
-  .gmc-capability-editor{grid-template-columns:1fr;}
-  .gmc-catalog-toolbar{grid-template-columns:1fr;}
-  .gmc-filter-row,.gmc-filter-row:last-child{grid-column:auto;justify-content:flex-start;}
-  .gmc-model-card-grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));}
-  .gmc-engine-grid{grid-template-columns:1fr;}
-  .gmc-runtime-card>.gmc-row:not(:first-child){align-items:flex-start!important;flex-direction:column;gap:7px!important;}
-}
-@container gaea-modelcenter (max-width:500px){
-  .gmc-summary{grid-template-columns:repeat(3,minmax(0,1fr));}
-  .gmc-summary-item{padding:2px 8px;}
-  .gmc-summary-item strong{font-size:21px;}
-  .gmc-summary-item em{display:none;}
-  .gmc-nav-item{flex-basis:168px;}
-  .gmc-capability-main{grid-template-columns:30px minmax(0,1fr);}
-  .gmc-capability-main>.gmc-btn,.gmc-capability-main>.gmc-card-actions{grid-column:1/-1;justify-self:start;}
-  .gmc-capability-title{align-items:flex-start;flex-direction:column;gap:1px;}
-  .gmc-model-card-grid{grid-template-columns:1fr;}
-  .gmc-default-route-value{padding-left:0;}
-  .gmc-board-item{flex-basis:174px;}
-}
-@media (prefers-reduced-motion:reduce){
-  .gmc-root *,.gmc-root *::before,.gmc-root *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important;}
-}
-/* 手机档（2026-12-19 真机）：hero+概览+路由带占 ~740px 固定，内滚窗只剩 60px
-   （scrollH 817 / clientH 60，等于不能滚）。压扁三件套并把滚动权交还整页。 */
-/* root 是容器本身——容器查询规则不作用于容器元素，滚动权移交必须走普通媒体查询 */
-@media (max-width:700px){
-  .gmc-root{overflow-y:auto;}
-}
-@container gaea-modelcenter (max-width:700px){
-  .gmc-shell{height:auto;min-height:100%;padding:12px 14px 18px;gap:10px;}
-  .gmc-topbar{flex-direction:column;align-items:stretch;gap:8px;padding:0;}
-  .gmc-brand-mark{width:40px;height:40px;border-radius:12px;}
-  .gmc-brand-mark svg{width:18px;height:18px;}
-  .gmc-kicker{display:none;}
-  .gmc-identity h1{font-size:24px;}
-  .gmc-identity p{display:none;}
-  .gmc-summary{min-width:0;grid-template-columns:repeat(3,minmax(0,1fr));}
-  .gmc-summary-item{padding:3px 12px;}
-  .gmc-summary-item strong{font-size:20px;}
-  .gmc-summary-item strong small{font-size:11px;}
-  /* 路由带：三列网格在手机上把模型名全截成「zai-coding-cn…」——改横滑卡片，模型名折两行 */
-  .gmc-route-band{display:flex;flex-direction:column;padding:12px;}
-  .gmc-route-band-title{flex-direction:row;align-items:center;gap:8px;padding:0 2px 10px;border-right:0;}
-  .gmc-route-band-list{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;padding:2px;}
-  .gmc-route-band-list::-webkit-scrollbar{display:none;}
-  .gmc-route-band-list::before{display:none;}
-  .gmc-route-band-list button{flex:0 0 46%;min-height:70px;scroll-snap-align:start;padding:12px 12px 11px;border:1px solid color-mix(in srgb,var(--gmc-on-ink) 12%,transparent)!important;border-radius:12px;background:color-mix(in srgb,var(--gmc-on-ink) 5%,transparent);}
-  .gmc-route-band-list button:first-child{border-left:1px solid color-mix(in srgb,var(--gmc-on-ink) 12%,transparent);}
-  .gmc-route-band-list button::before{top:13px;left:12px;width:7px;height:7px;}
-  .gmc-route-band-list button span{margin-top:14px;}
-  .gmc-route-band-list button strong{display:-webkit-box;overflow-wrap:anywhere;white-space:normal;-webkit-box-orient:vertical;-webkit-line-clamp:2;}
-  .gmc-workspace{flex:none;overflow:visible;border-radius:14px;}
-  .gmc-workspace-scroll{overflow:visible;padding:12px 12px 18px;}
-  /* 工作区页签：三等分一行并吸顶（第三个原先横着溢出屏幕外） */
-  .gmc-workbench{overflow:visible;}
-  .gmc-nav{position:sticky;top:0;z-index:6;overflow:hidden;margin:0 -14px;padding:8px 14px;border-radius:14px 14px 0 0;background:color-mix(in srgb,var(--gmc-surface-strong) 92%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);}
-  .gmc-nav-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:0;}
-  .gmc-nav-item{flex:none;min-width:0;min-height:46px;grid-template-columns:22px minmax(0,1fr);gap:8px;padding:8px 10px;}
-  .gmc-nav-icon{width:22px;height:22px;border-radius:7px;}
-  .gmc-nav-copy{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-}
-`
 
 
 
