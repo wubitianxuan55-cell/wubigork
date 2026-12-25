@@ -17,8 +17,8 @@
 - id: agent-default-model
   name: "@deepseek-ai/dsh-agent-default-model"
   config:
-    provider: zai-coding-cn
-    model: glm-5.3-flash
+    provider: deepseek-account
+    model: deepseek-flash
 # dsh-ops 已摘除（2026-12-20 用户令）：0.5.8 的会话 bash 层对账（lib/session-shells.js
 # reconcile）陷入「撤下→重新发布」循环（由何种会话状态触发未钉死），每轮触发全量工具面重算，
 # 宿主主线程单核 100% 阵发满载、持续数小时——所有请求排队，桌面与手机端页面首字节 4–20 秒
@@ -1332,8 +1332,11 @@
 # 上线起都缺这一行——当天只验了引擎直连，路由本身没被真实对话走过。头里的令牌是占位、
 # 引擎不校验。check-patch-yaml 守这一条；验路由用 scripts/route-probe.mjs（修前复现、修后
 # 对照）。strata 无路由、breeze 为 TTS 专用，接消费方时照此加行；llama 已接（2026-12-22，
-# 托管卡 lib/llama-proc.js + 路由见下 llm-pi-ai-llama——两档均真机验通：qwen35 ctx 32K
-# 缺省不思考，qwen4 = 无限制版 128K 思考原生〔引擎已升 b13598〕）。
+# 托管卡 lib/llama-proc.js + 路由见下 llm-pi-ai-llama——qwen35 ctx 32K 缺省不思考、qwen4 =
+# 无限制版 256K 思考原生两档真机验通〔引擎 b13598〕）。〔glimmer15 = Muse Glimmer 1.5 30B
+# 无审档 2026-12-23 上线、2026-12-24 用户令退役删除；其可复用结论（Windows LoRA 盘符冒号坑、
+# 思考键名 reasoning_effort 实证、ModelScope 国内源、Windows ROCm 10.0 不堪用）在记忆与
+# progress 2026-12-24 节〕。
 # **自托管路由的思考模型必须声明 reasoningEfforts**（2026-12-22 用户报 whirl 绑定带推理档
 # 被拒）：手写 models 条目不声明就按非思考模型对账，session/selectModel（绑定与界面选模型
 # 同一条路）带 reasoningEffort 即在宿主内抛「does not support reasoning effort」，请求不出。
