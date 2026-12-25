@@ -2489,28 +2489,120 @@ function loadBookReadingProgress(bookName) {
     updatedAt: Math.max(0, finite(value.updatedAt))
   };
 }
-function saveBookReadingProgress(bookName, chapterPath, top, ratio) {
-  if (!bookName || !chapterPath) return;
+function writeBookProgressLocal(bookName, record) {
   try {
     const store = readReadingProgressStore();
-    const previous = store[bookName] || { lastPath: "", positions: {}, updatedAt: 0 };
-    const positions = Object.fromEntries(
-      Object.entries({
-        ...previous.positions,
-        [chapterPath]: {
-          top: Math.max(0, top),
-          ratio: Math.min(1, Math.max(0, ratio)),
-          updatedAt: Date.now()
-        }
-      }).sort(([, a], [, b]) => b.updatedAt - a.updatedAt).slice(0, 600)
-    );
-    store[bookName] = { lastPath: chapterPath, positions, updatedAt: Date.now() };
+    store[bookName] = record;
     const recent = Object.fromEntries(
       Object.entries(store).sort(([, a], [, b]) => b.updatedAt - a.updatedAt).slice(0, 16)
     );
     localStorage.setItem(READING_PROGRESS_KEY, JSON.stringify(recent));
   } catch {
   }
+}
+function saveBookReadingProgress(bookName, chapterPath, top, ratio) {
+  if (!bookName || !chapterPath) return;
+  const previous = loadBookReadingProgress(bookName) || { lastPath: "", positions: {}, updatedAt: 0 };
+  const positions = Object.fromEntries(
+    Object.entries({
+      ...previous.positions,
+      [chapterPath]: {
+        top: Math.max(0, top),
+        ratio: Math.min(1, Math.max(0, ratio)),
+        updatedAt: Date.now()
+      }
+    }).sort(([, a], [, b]) => b.updatedAt - a.updatedAt).slice(0, 600)
+  );
+  const record = { lastPath: chapterPath, positions, updatedAt: Date.now() };
+  writeBookProgressLocal(bookName, record);
+  pushServerProgress(bookName, record);
+}
+function mergeBookProgress(a, b) {
+  if (!a) return b;
+  if (!b) return a;
+  const positions = { ...a.positions };
+  for (const [path, pos] of Object.entries(b.positions)) {
+    const prev = positions[path];
+    if (!prev || pos.updatedAt >= prev.updatedAt) positions[path] = pos;
+  }
+  const newest = Object.entries(positions).sort(([, x], [, y]) => y.updatedAt - x.updatedAt)[0];
+  return {
+    lastPath: newest ? newest[0] : a.updatedAt >= b.updatedAt ? a.lastPath : b.lastPath,
+    positions,
+    updatedAt: Math.max(a.updatedAt, b.updatedAt)
+  };
+}
+function sameProgress(a, b) {
+  if (!a || !b) return a === b;
+  if (a.lastPath !== b.lastPath || a.updatedAt !== b.updatedAt) return false;
+  const keys = Object.keys(a.positions);
+  if (keys.length !== Object.keys(b.positions).length) return false;
+  for (const path of keys) {
+    const x = a.positions[path];
+    const y = b.positions[path];
+    if (!y || x.top !== y.top || x.ratio !== y.ratio || x.updatedAt !== y.updatedAt) return false;
+  }
+  return true;
+}
+var SERVER_PROGRESS_TIMEOUT_MS = 2500;
+var SERVER_PUSH_DEBOUNCE_MS = 1200;
+async function fetchServerProgress(bookName) {
+  if (!bookName) return null;
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), SERVER_PROGRESS_TIMEOUT_MS);
+  try {
+    const response = await fetch(`${API}/progress?book=${encodeURIComponent(bookName)}`, { signal: controller.signal });
+    if (!response.ok) return null;
+    const payload = await response.json().catch(() => null);
+    return payload?.progress || null;
+  } catch {
+    return null;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+var serverPushState = { timer: 0, pending: /* @__PURE__ */ new Map() };
+function flushServerProgress() {
+  if (serverPushState.timer) {
+    window.clearTimeout(serverPushState.timer);
+    serverPushState.timer = 0;
+  }
+  for (const [bookName, record] of serverPushState.pending) {
+    serverPushState.pending.delete(bookName);
+    const body = JSON.stringify(record);
+    try {
+      void fetch(`${API}/progress?book=${encodeURIComponent(bookName)}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body,
+        keepalive: body.length < 6e4
+      }).catch(() => {
+      });
+    } catch {
+    }
+  }
+}
+function pushServerProgress(bookName, record) {
+  if (!bookName) return;
+  serverPushState.pending.set(bookName, record);
+  if (!serverPushState.timer) serverPushState.timer = window.setTimeout(flushServerProgress, SERVER_PUSH_DEBOUNCE_MS);
+}
+try {
+  window.addEventListener("pagehide", flushServerProgress);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") flushServerProgress();
+  });
+} catch {
+}
+async function syncServerProgress(bookName) {
+  const local = loadBookReadingProgress(bookName);
+  const server = await fetchServerProgress(bookName);
+  if (!server) return local;
+  const merged = mergeBookProgress(local, server);
+  if (!merged) return null;
+  if (!sameProgress(merged, local)) writeBookProgressLocal(bookName, merged);
+  if (!sameProgress(merged, server)) pushServerProgress(bookName, merged);
+  return merged;
 }
 function markdownHeadingList(content) {
   return content.split("\n").flatMap((line) => {
@@ -2568,7 +2660,10 @@ function ReadWorkspace({ book, refreshKey, active, onLeave }) {
     setContentPhase("idle");
     setError("");
     try {
-      const payload = await api(`/finals?book=${encodeURIComponent(book.name)}`);
+      const [payload] = await Promise.all([
+        api(`/finals?book=${encodeURIComponent(book.name)}`),
+        syncServerProgress(book.name).catch(() => null)
+      ]);
       const rows = payload.chapters || [];
       setChapters(rows);
       const saved = loadBookReadingProgress(book.name);

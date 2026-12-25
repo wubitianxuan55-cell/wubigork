@@ -2159,22 +2159,10 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
     }
   }
 
-  function saveBookReadingProgress(bookName: string, chapterPath: string, top: number, ratio: number): void {
-    if (!bookName || !chapterPath) return
+  function writeBookProgressLocal(bookName: string, record: BookReadingProgress): void {
     try {
       const store = readReadingProgressStore()
-      const previous = store[bookName] || { lastPath: '', positions: {}, updatedAt: 0 }
-      const positions = Object.fromEntries(
-        Object.entries({
-          ...previous.positions,
-          [chapterPath]: {
-            top: Math.max(0, top),
-            ratio: Math.min(1, Math.max(0, ratio)),
-            updatedAt: Date.now(),
-          },
-        }).sort(([, a], [, b]) => b.updatedAt - a.updatedAt).slice(0, 600),
-      )
-      store[bookName] = { lastPath: chapterPath, positions, updatedAt: Date.now() }
+      store[bookName] = record
       const recent = Object.fromEntries(
         Object.entries(store).sort(([, a], [, b]) => b.updatedAt - a.updatedAt).slice(0, 16),
       )
@@ -2182,6 +2170,130 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
     } catch {
       // Local storage failures must never block reading.
     }
+  }
+
+  function saveBookReadingProgress(bookName: string, chapterPath: string, top: number, ratio: number): void {
+    if (!bookName || !chapterPath) return
+    const previous = loadBookReadingProgress(bookName) || { lastPath: '', positions: {}, updatedAt: 0 }
+    const positions = Object.fromEntries(
+      Object.entries({
+        ...previous.positions,
+        [chapterPath]: {
+          top: Math.max(0, top),
+          ratio: Math.min(1, Math.max(0, ratio)),
+          updatedAt: Date.now(),
+        },
+      }).sort(([, a], [, b]) => b.updatedAt - a.updatedAt).slice(0, 600),
+    )
+    const record: BookReadingProgress = { lastPath: chapterPath, positions, updatedAt: Date.now() }
+    writeBookProgressLocal(bookName, record)
+    pushServerProgress(bookName, record)
+  }
+
+  // ── 宿主侧进度存档（跨设备 / 跨入口源跟随）──────────────────
+  // 真账在宿主 /gaea/wapi/progress（跟书走、带鉴权）。localStorage 按「浏览器 × 入口
+  // 源」隔离——手机壳局域网 / 直连 / 隧道三个基底、桌面各是一本账，换网换设备就「回到
+  // 第一章」，所以它只作离线缓存。合并按章内位置逐条取 updatedAt 新的；两端账不一致
+  // 时各回写各的（自愈）。
+  function mergeBookProgress(a: BookReadingProgress | null, b: BookReadingProgress | null): BookReadingProgress | null {
+    if (!a) return b
+    if (!b) return a
+    const positions: Record<string, ReadingPosition> = { ...a.positions }
+    for (const [path, pos] of Object.entries(b.positions)) {
+      const prev = positions[path]
+      if (!prev || pos.updatedAt >= prev.updatedAt) positions[path] = pos
+    }
+    const newest = Object.entries(positions).sort(([, x], [, y]) => y.updatedAt - x.updatedAt)[0]
+    return {
+      lastPath: newest ? newest[0] : (a.updatedAt >= b.updatedAt ? a.lastPath : b.lastPath),
+      positions,
+      updatedAt: Math.max(a.updatedAt, b.updatedAt),
+    }
+  }
+
+  function sameProgress(a: BookReadingProgress | null, b: BookReadingProgress | null): boolean {
+    if (!a || !b) return a === b
+    if (a.lastPath !== b.lastPath || a.updatedAt !== b.updatedAt) return false
+    const keys = Object.keys(a.positions)
+    if (keys.length !== Object.keys(b.positions).length) return false
+    for (const path of keys) {
+      const x = a.positions[path]
+      const y = b.positions[path]
+      if (!y || x.top !== y.top || x.ratio !== y.ratio || x.updatedAt !== y.updatedAt) return false
+    }
+    return true
+  }
+
+  const SERVER_PROGRESS_TIMEOUT_MS = 2500
+  const SERVER_PUSH_DEBOUNCE_MS = 1200
+
+  async function fetchServerProgress(bookName: string): Promise<BookReadingProgress | null> {
+    if (!bookName) return null
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => controller.abort(), SERVER_PROGRESS_TIMEOUT_MS)
+    try {
+      const response = await fetch(`${API}/progress?book=${encodeURIComponent(bookName)}`, { signal: controller.signal })
+      if (!response.ok) return null
+      const payload = await response.json().catch(() => null) as { progress?: BookReadingProgress | null } | null
+      return payload?.progress || null
+    } catch {
+      return null
+    } finally {
+      window.clearTimeout(timer)
+    }
+  }
+
+  // 推送节流 + 离开时补交：本地账滚动时 180ms 一笔，服务端 1.2s 一笔；退后台 / 关页
+  // 立即补交（keepalive 尽力而为——手机壳冻结 JS 后浏览器不再发新包，靠的是读的过
+  // 程中一直在交）。
+  const serverPushState = { timer: 0, pending: new Map<string, BookReadingProgress>() }
+
+  function flushServerProgress(): void {
+    if (serverPushState.timer) {
+      window.clearTimeout(serverPushState.timer)
+      serverPushState.timer = 0
+    }
+    for (const [bookName, record] of serverPushState.pending) {
+      serverPushState.pending.delete(bookName)
+      const body = JSON.stringify(record)
+      try {
+        void fetch(`${API}/progress?book=${encodeURIComponent(bookName)}`, {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body,
+          keepalive: body.length < 60_000,
+        }).catch(() => {})
+      } catch {
+        // 推送失败只影响其他设备的进度新鲜度，不打断阅读
+      }
+    }
+  }
+
+  function pushServerProgress(bookName: string, record: BookReadingProgress): void {
+    if (!bookName) return
+    serverPushState.pending.set(bookName, record)
+    if (!serverPushState.timer) serverPushState.timer = window.setTimeout(flushServerProgress, SERVER_PUSH_DEBOUNCE_MS)
+  }
+
+  try {
+    window.addEventListener('pagehide', flushServerProgress)
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flushServerProgress()
+    })
+  } catch {
+    // 事件挂不上就靠节流定时器自己交
+  }
+
+  // syncServerProgress 拉服务端账并入本地缓存，返回合并后的账（拉不到就用本地）。
+  async function syncServerProgress(bookName: string): Promise<BookReadingProgress | null> {
+    const local = loadBookReadingProgress(bookName)
+    const server = await fetchServerProgress(bookName)
+    if (!server) return local
+    const merged = mergeBookProgress(local, server)
+    if (!merged) return null
+    if (!sameProgress(merged, local)) writeBookProgressLocal(bookName, merged)
+    if (!sameProgress(merged, server)) pushServerProgress(bookName, merged)
+    return merged
   }
 
   function markdownHeadingList(content: string): Array<{ level: number; title: string }> {
@@ -2239,7 +2351,12 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
       setContentPhase('idle')
       setError('')
       try {
-        const payload = await api<{ chapters: Chapter[] | null }>(`/finals?book=${encodeURIComponent(book.name)}`)
+        // 服务端账与章节清单并行拉：合并进本地缓存后再定起点章（手机壳换基底、换设备
+        // 时 localStorage 是空的或旧的，真账在宿主）
+        const [payload] = await Promise.all([
+          api<{ chapters: Chapter[] | null }>(`/finals?book=${encodeURIComponent(book.name)}`),
+          syncServerProgress(book.name).catch(() => null),
+        ])
         const rows = payload.chapters || []
         setChapters(rows)
         const saved = loadBookReadingProgress(book.name)

@@ -7,6 +7,11 @@
 // 加固（2026-12-13 审查）：spawn 的异步 error 必须接（否则带走宿主进程）；就绪探测
 // 失败不永久缓存（此前一次冷启动超时就 503 到宿主重启）；守护退出后重探；客户端
 // 断开同断上游；上游空闲超时；回包头全量透传（下载类响应的 content-disposition）。
+import { readFile } from 'node:fs/promises'
+import { mkdirSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { withFileLock, writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
+
 export const name = 'gaea-wenxue'
 
 const PREFIX = '/gaea/wapi'
@@ -154,6 +159,136 @@ function unavailable(response) {
   response.end(JSON.stringify({ ok: false, error: 'wenxue http face unavailable', detail: lastFailWhy || '' }))
 }
 
+// ── 阅读进度存档（宿主侧）────────────────────────────────────
+// 进度真账放宿主：storages/gaea-wenxue/reading-progress.json（写者锁 + 原子替换，
+// modelcenter 存档同款）。此前进度只存浏览器 localStorage——它按「浏览器 × 入口源」
+// 隔离：手机壳局域网 / 直连 / 隧道三个基底、桌面各是一本账，换网换设备就「回到第一
+// 章」。localStorage 降级为离线缓存；GET/PUT 在前缀路由里就地接住、不进旁车代理
+//（exe 缺席也照常读写），鉴权沿用 /gaea/wapi 自带的栅栏。
+const PROGRESS_PATH = `${PREFIX}/progress`
+const PROGRESS_MAX_BOOKS = 200
+const PROGRESS_MAX_POSITIONS = 1200
+const PROGRESS_BODY_MAX = 512 * 1024
+
+function progressFile() {
+  const home = (process.env.DSH_HOME || '').trim()
+  if (!home) return null
+  return join(home, 'storages', 'gaea-wenxue', 'reading-progress.json')
+}
+
+function finiteOr(value, fallback) {
+  const n = Number(value)
+  return Number.isFinite(n) ? n : fallback
+}
+
+// sanitizeProgressRecord 收敛单书账：只认已知字段，位置逐条钳值、限量——防一笔坏账
+// 把存档写爆或读崩客户端。
+function sanitizeProgressRecord(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const positions = {}
+  const source = value.positions && typeof value.positions === 'object' && !Array.isArray(value.positions) ? value.positions : {}
+  for (const [path, pos] of Object.entries(source)) {
+    if (typeof path !== 'string' || !path || path.length > 512) continue
+    if (!pos || typeof pos !== 'object') continue
+    positions[path] = {
+      top: Math.max(0, finiteOr(pos.top, 0)),
+      ratio: Math.min(1, Math.max(0, finiteOr(pos.ratio, 0))),
+      updatedAt: Math.max(0, finiteOr(pos.updatedAt, 0)),
+    }
+    if (Object.keys(positions).length >= PROGRESS_MAX_POSITIONS) break
+  }
+  return {
+    lastPath: typeof value.lastPath === 'string' ? value.lastPath.slice(0, 512) : '',
+    positions,
+    updatedAt: Math.max(0, finiteOr(value.updatedAt, 0)),
+  }
+}
+
+async function readProgressStore() {
+  const file = progressFile()
+  if (!file) return {}
+  try {
+    const value = JSON.parse(await readFile(file, 'utf8'))
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : {}
+  } catch {
+    return {}
+  }
+}
+
+async function writeBookProgress(book, record) {
+  const file = progressFile()
+  if (!file) throw new Error('DSH_HOME 未设置，阅读进度无处存档')
+  const clean = sanitizeProgressRecord(record)
+  if (!clean) throw new Error('进度账格式不认')
+  mkdirSync(dirname(file), { recursive: true })
+  await withFileLock(file, async () => {
+    // 读-改-写整段进锁：并发写不互相吞账，宿主也读不到半截文件
+    const store = await readProgressStore()
+    store[book] = clean
+    const recent = Object.fromEntries(
+      Object.entries(store)
+        .sort(([, a], [, b]) => (b.updatedAt || 0) - (a.updatedAt || 0))
+        .slice(0, PROGRESS_MAX_BOOKS),
+    )
+    await writeFileAtomic(file, JSON.stringify(recent), { mode: 0o600 })
+  })
+}
+
+function sendJson(response, code, payload) {
+  response.statusCode = code
+  response.setHeader('content-type', 'application/json; charset=utf-8')
+  response.setHeader('cache-control', 'no-store')
+  response.end(JSON.stringify(payload))
+}
+
+// handleProgressRoute 就地接住 GET/PUT /gaea/wapi/progress?book=<书名>，接住了返回
+// true（不再进旁车代理）。只认恰好这一段路径；读写失败都不打断面板（客户端另有
+// localStorage 缓存兜底）。
+function handleProgressRoute(request, response) {
+  const url = request.url || ''
+  if (url !== PROGRESS_PATH && !url.startsWith(`${PROGRESS_PATH}?`)) return false
+  const query = new URLSearchParams(url.slice(PROGRESS_PATH.length).replace(/^\?/, ''))
+  const book = (query.get('book') || '').trim()
+  if (!book || book.length > 200) {
+    sendJson(response, 400, { ok: false, error: 'progress: book 参数缺失或过长' })
+    return true
+  }
+  if (request.method === 'GET') {
+    void (async () => {
+      const store = await readProgressStore()
+      sendJson(response, 200, { ok: true, progress: sanitizeProgressRecord(store[book]) })
+    })().catch((e) => sendJson(response, 500, { ok: false, error: String((e && e.message) || e) }))
+    return true
+  }
+  if (request.method === 'PUT') {
+    let body = ''
+    let overflow = false
+    request.on('data', (chunk) => {
+      body += chunk
+      if (body.length > PROGRESS_BODY_MAX) {
+        overflow = true
+        request.destroy()
+      }
+    })
+    request.on('end', () => {
+      if (overflow) return
+      let record
+      try {
+        record = JSON.parse(body)
+      } catch {
+        sendJson(response, 400, { ok: false, error: 'progress: body 不是 JSON' })
+        return
+      }
+      void writeBookProgress(book, record)
+        .then(() => sendJson(response, 200, { ok: true }))
+        .catch((e) => sendJson(response, 500, { ok: false, error: String((e && e.message) || e) }))
+    })
+    return true
+  }
+  sendJson(response, 405, { ok: false, error: 'progress: 只认 GET/PUT' })
+  return true
+}
+
 function registerRoutes(ctx) {
   const webServer = ctx.webServer
   if (webServer === undefined) return () => {}
@@ -161,6 +296,7 @@ function registerRoutes(ctx) {
     kind: 'prefix',
     path: PREFIX,
     handler: (request, response) => {
+      if (handleProgressRoute(request, response)) return
       ensureFace().then((ok) => {
         if (ok !== true) {
           unavailable(response)
