@@ -129,23 +129,28 @@ export function createEngineProc(spec) {
     if (plan.problem) return { ok: false, started: false, reason: plan.problem.reason, error: plan.problem.error, paths: plan.paths }
 
     mkdirSync(dirname(spec.logFile), { recursive: true })
-    const logFd = openSync(spec.logFile, 'a')
+    // stdio==='pipe-ignore'（选装）：不把文件 fd 当子进程 stdio——MSYS 系子进程（bash）
+    // 的 msys-2.0.dll 启动期校验继承句柄，撞上父进程稍后关闭/状态异常的 fd 会静默秒退
+    // （2026-12-25 Qwenox bash 接入实测钉死；MSVC 子进程如 llama-server 不受影响）。
+    // 该模式下日志由 command() 自己在命令行里重定向进 spec.logFile。
+    const pipeIgnore = spec.stdio === 'pipe-ignore'
+    const logFd = pipeIgnore ? null : openSync(spec.logFile, 'a')
     let child
     try {
       child = spawn(plan.program, plan.args, {
         cwd: plan.cwd,
         detached: true,
-        stdio: ['ignore', logFd, logFd],
+        stdio: pipeIgnore ? ['ignore', 'ignore', 'ignore'] : ['ignore', logFd, logFd],
         windowsHide: true,
         env: plan.env || process.env,
       })
     } catch (e) {
-      closeSync(logFd)
+      if (logFd !== null) closeSync(logFd)
       return { ok: false, started: false, reason: 'spawn-failed', error: `拉起失败: ${message(e)}`, paths: plan.paths }
     }
     // 父进程这份日志句柄用完即关（子进程持有自己的副本）；spawn 的异步 error（ENOENT 等）
     // 必须有人接，否则作为未处理 error 事件直接带走宿主进程。
-    closeSync(logFd)
+    if (logFd !== null) closeSync(logFd)
     let spawnError = null
     let spawnExited = false
     child.on('error', (e) => {

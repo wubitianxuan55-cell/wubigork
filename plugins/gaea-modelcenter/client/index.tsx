@@ -691,6 +691,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
   const [breeze, setBreeze] = useState<any>(null)
   const [llama, setLlama] = useState<any>(null)
   const [llamaProfile, setLlamaProfile] = useState('qwen35')
+  const [qwenox, setQwenox] = useState<any>(null)
 
   const probe = useCallback(async () => {
     try {
@@ -727,14 +728,22 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
     } catch { /* 静默 */ }
   }, [])
 
+  const pullQwenox = useCallback(async () => {
+    try {
+      const v = await rpc('qwenoxStatus')
+      setQwenox(v)
+    } catch { /* 静默 */ }
+  }, [])
+
   useEffect(() => {
     void probe()
     void pullWhirl()
     void pullComfy()
     void pullBreeze()
     void pullLlama()
+    void pullQwenox()
     rpc('xaiAuthStatus').then((v) => setXaiAuth(v)).catch(() => { /* 静默 */ })
-  }, [probe, pullWhirl, pullComfy, pullBreeze, pullLlama])
+  }, [probe, pullWhirl, pullComfy, pullBreeze, pullLlama, pullQwenox])
 
   // act 引擎动作：回 true/false（不抛——调用方靠返回值决定后续，如存 Key 成功才清输入框）。
   const act = async (id: string, endpoint: string, extra: Record<string, unknown> = {}, note?: string) => {
@@ -1090,6 +1099,50 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
                 对话路由 llama（qwen35 / qwen4）常驻模型选择器、与引擎是否在跑无关——用 Llama 前先在这里启动，没起就选它，对话会报连接错误。换档位要先停止再启动（同端口一次一个档位）。qwen35 缺省不思考（绑定/选模型给推理档才思考），qwen4 无限制版思考原生。qwen4 是 42.8 GB + 256K 上下文的大档（原生 1M 在本机装不下，256K 是 f16 KV 不降质最大安全档）：跑它之前先停掉 WHIRL，两份 35B 同驻会顶满物理内存。
                 {llama.paths && !llama.paths.binExists ? ` llama-server.exe 缺失（${llama.paths.bin}）` : ''}
                 {llama.paths && (llama.paths.profiles || []).filter((p: any) => !p.modelExists).map((p: any) => ` 档位 GGUF 缺失（${p.model}）`).join('')}
+              </div>
+            </>
+          ) : (
+            <div className="gmc-dim">状态读取中…</div>
+          )}
+        </div>
+        <div className="gmc-row" style={{ justifyContent: 'space-between', marginTop: h(10) }}>
+          <div style={{ fontWeight: 600 }}>本地引擎进程托管（Qwenox）</div>
+          <div className="gmc-row" style={{ gap: h(6) }}>
+            <Button size="sm" disabled={busyId !== ''} onClick={() => {
+              setBusyId('qwenox-start')
+              rpc('qwenoxStart', {})
+                .then((v) => setMsg(v.ok ? `Qwenox 已就绪（${v.waitedMs ? `${Math.round(v.waitedMs / 1000)}s` : '已在跑'}）· 服务 ${(v.facts && v.facts.served && v.facts.served[0]) || v.profile}` : `启动失败：${v.error || v.reason}`))
+                .catch((e) => setMsg(`启动失败：${e?.message || e}`))
+                .finally(() => { setBusyId(''); void pullQwenox(); void probe() })
+            }}>
+              {busyId === 'qwenox-start' ? '启动中（Heretic 36GB，至多 10 分钟）…' : '启动'}
+            </Button>
+            <Button size="sm" variant="outline" disabled={busyId !== '' || !(qwenox && qwenox.running)}
+              onClick={() => {
+                setBusyId('qwenox-stop')
+                rpc('qwenoxStop')
+                  .then((v) => setMsg(v.ok ? 'Qwenox 已停止' : `停止失败：${v.error || ''}`))
+                  .catch((e) => setMsg(`停止失败：${e?.message || e}`))
+                  .finally(() => { setBusyId(''); void pullQwenox(); void probe() })
+            }}>
+              {busyId === 'qwenox-stop' ? '停止中…' : '停止'}
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => void pullQwenox()}>刷新</Button>
+          </div>
+        </div>
+        <div className="gmc-stack" style={{ marginTop: h(6), gap: h(4) }}>
+          {qwenox ? (
+            <>
+              <div className="gmc-row" style={{ gap: h(8), alignItems: 'center' }}>
+                <StateDot state={qwenox.ready ? 'done' : qwenox.running ? 'ongoing' : 'idle'} size={6} />
+                <span>{(qwenox.activeProfile) || 'qwenox'} · 8731 · {qwenox.ready ? `已就绪（${(qwenox.facts && qwenox.facts.served || []).join(', ')}）` : qwenox.running ? '监听中，模型加载中' : '未运行'}</span>
+                {qwenox.owned && <Tag>宿主托管</Tag>}
+              </div>
+              <div className="gmc-dim">
+                对话路由 qwenox（qwen4-heretic）常驻模型选择器、与引擎是否在跑无关——用 Qwenox 前先在这里启动，没起就选它，对话会报连接错误。跑的是 Heretic v3 UD-Q4_K_XL（36.2GB + 256K 上下文，KV q8 分页）：思考开关走请求体顶层 enable_thinking / reasoning_effort（选推理档即生效）。与 Llama / WHIRL 内存互斥（35B 级两份同驻顶满物理内存，两侧启动按钮都会拦）；引擎本体 8730 + API 8731 双口，停止会整树清。实测同权重比 Llama 预填快约 2.2 倍、生成快约 25%。
+                {qwenox.paths && !qwenox.paths.pkgExists ? ` 运行包缺失（${qwenox.paths.pkg}）` : ''}
+                {qwenox.paths && !qwenox.paths.bashExists ? ' bash.exe 缺失（设 GAEA_QWENOX_BASH）' : ''}
+                {qwenox.paths && (qwenox.paths.profiles || []).filter((p: any) => !p.modelExists).map((p: any) => ` 档位 GGUF 缺失（${p.model}）`).join('')}
               </div>
             </>
           ) : (

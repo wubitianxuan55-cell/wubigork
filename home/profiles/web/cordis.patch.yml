@@ -1437,6 +1437,32 @@
               max: max
             compat:
               thinkingFormat: qwen-chat-template
+    - id: llm-pi-ai-qwenox
+      name: '@deepseek-ai/dsh-llm-pi-ai/provider'
+      config:
+        provider: qwenox
+        displayName: Qwenox 本地
+        api: openai-completions
+        baseURL: 'http://127.0.0.1:8731/v1'
+        headers:
+          Authorization: 'Bearer local'
+        models:
+          - id: qwen4-heretic
+            name: Qwen4-35B Heretic（Qwenox 本地）
+            # 8731 Qwenox fork（qwenox-proc 托管，bash start_win.sh，双端口 8730/8731）。
+            # Heretic v3 UD-Q4_K_XL（OS-Software，SHA256 过检），ctx 262144，KV q8 分页池。
+            # 思考键位与 llama.cpp 不同：Qwenox 不解析 chat_template_kwargs（main.cpp
+            # 零命中，旧键被静默忽略）——顶层 reasoning_effort 才是关键位，路由走 pi-ai
+            # openai 思考格式发顶层键（2026-12-25 源码+引擎实测：线值 off → 0 字符思考）。
+            # 与 llama/WHIRL 内存互斥（两侧启动卫对称拦），36.2GB 权重单档。
+            contextWindow: 262144
+            reasoningEfforts:
+              off: 'off'
+              low: low
+              high: high
+              max: xhigh
+            compat:
+              thinkingFormat: openai
 - id: llm-pi-ai-glm
   name: "@deepseek-ai/dsh-llm-pi-ai/provider"
   config:

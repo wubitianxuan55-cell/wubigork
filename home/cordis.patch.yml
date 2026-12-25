@@ -33,3 +33,7 @@
       wenxue:
         provider: llama
         model: qwen4
+
+# reload 2026-12-25 champion->D: START_WAIT_MS 900s
+
+# reload 2026-12-25 qwenox proc pipe-ignore

@@ -36,11 +36,12 @@ import { accessSync, constants as fsConstants } from 'node:fs'
 import http from 'node:http'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { createEngineProc } from './engine-proc.js'
+import { createEngineProc, tcpUp } from './engine-proc.js'
 
 export const LLAMA_PORT = 8124
 const PROBE_TIMEOUT_MS = 1500
-const START_WAIT_MS = 300 * 1000
+// D 盘（USB 硬盘）冷装 42.8GB 实测 260–360s，300s 必超时（2026-12-25 联接挪移后钉死）——给 900s
+const START_WAIT_MS = 900 * 1000
 const LOG_FILE = join(tmpdir(), 'gaea-voice-v2', 'llama-server.exe.log')
 const MODELS_ROOT_DEFAULT = 'C:\\AI\\models'
 
@@ -219,7 +220,11 @@ export async function llamaStatus() {
   return { ...s, profiles: LLAMA_PROFILES.map((p) => ({ id: p.id, label: p.label })), activeProfile: (s.facts && s.facts.activeProfile) || '' }
 }
 
-export function llamaStart(profileId) {
+export async function llamaStart(profileId) {
+  // 内存互斥卫（对称于 qwenoxStart）：Qwenox(8731) 在听时 35B 级两份同驻必顶满物理内存。
+  if (await tcpUp(8731, 600)) {
+    return { ok: false, started: false, reason: 'engine-conflict', error: 'Qwenox 正在运行（端口 8731）——两份 35B 同驻会顶满物理内存，先停 Qwenox 再启动本档' }
+  }
   const want = (profileId || '').trim() || 'qwen35'
   stateProfile = want
   return proc.start().then((r) => ({ ...r, profile: want, activeProfile: (r.facts && r.facts.activeProfile) || want }))

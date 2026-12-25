@@ -1,0 +1,209 @@
+// qwenox-proc.js — Qwenox 引擎进程托管（engine-proc.js 核上的规格，llama-proc.js 同构）。
+//
+// 来历（2026-12-25）：用户令「把 Qwenox 接入 gaea」。Qwenox（Laika/Qwenox fork，
+// AGPL-3.0）是 Strix Halo 上的 ROCm/HIP 推理引擎，Windows 原生，直接吃 GGUF
+//（官方目标格式即 Unsloth 系 UD-Q4_K_XL）——本机实测同一份 Heretic GGUF 比现役
+// llama.cpp 预填快 ~2.2×、decode 快 ~25%（见 2026-12-25 progress）。运行包在
+// C:\AI\gaea-ENGINES\qwenox\pkg\qwenox-0.1.9-win64（fork 补丁 start_win.sh：
+// 64GB 级内存闸自适应 + tokenizer 包内兜底，FORK-NOTES.md 在 C:\AI\qwenox-src）。
+//
+// 与 llama-proc 的结构差：
+//   - Qwenox 不是单 exe 带参：经 fork 版 start_win.sh（bash）拉起引擎
+//    （qwenox-engine-win.exe，行协议 8730）+ API（qwenox-win.exe，OpenAI 兼容
+//     8731）两个子进程；托管登记的是 bash PID，taskkill /T 整树带走；8730 引擎
+//     孤儿由 qwenoxStop 的第二端口兜底补杀。
+//   - 思考控制走请求体顶层 enable_thinking / reasoning_effort（Qwenox 不解析
+//     llama.cpp 的 chat_template_kwargs——2026-12-25 源码+实测双向钉死），路由行
+//     用 pi-ai 的 openai 思考格式（顶层 reasoning_effort）。
+//   - 内存互斥：与 llama(8124)/WHIRL(8126) 都是 35B 级驻留，两份同驻顶满物理内存
+//     ——启动前探活这两口，占用即拒（llamaStart 侧有对称卫：8731 在听则拒启）。
+import { createEngineProc, tcpUp, listenerPidFromNetstat } from './engine-proc.js'
+import { exec } from 'node:child_process'
+import http from 'node:http'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+
+export const QWENOX_PORT = 8731
+// 内存互斥口：llama(8124) 与 WHIRL(8126) 都是 35B 级驻留（63.6GB 机器装不下两份）。
+export const QWENOX_CONFLICT_PORTS = [
+  { port: 8124, name: 'Llama' },
+  { port: 8126, name: 'WHIRL' },
+]
+const PROBE_TIMEOUT_MS = 1500
+const START_WAIT_MS = 600_000 // C: NVMe 上 Heretic 36.2GB 冷装 + 首次 repack ~20s，实测 ≤2 分钟；USB 盘档位留余量
+const LOG_FILE = join(tmpdir(), 'gaea-voice-v2', 'qwenox-start.log')
+const ROOT_DEFAULT = 'C:\\AI\\gaea-ENGINES\\qwenox'
+
+// 单档位（后续 hgn 原生权重等档在这里扩）。
+export const QWENOX_PROFILES = [
+  {
+    id: 'qwen4-heretic',
+    label: 'qwen4-35b-a3b Heretic v3（Qwenox 自管）',
+    // OS-Software/Qwen4-35B-A3B-Uncensored-Heretic-v3-GGUF 的 v3 UD-Q4_K_XL
+    // （SHA256 对 HF LFS oid 逐字节过，2026-12-25）。ctx 262144 与现役 llama 档
+    // 同口径；KV q8 + 分页池 262144（fork 自适应定的 64GB 机安全档）。
+    ggufDir: 'C:\\AI\\models\\qwen4-35b-a3b-gguf\\Heretic-v3',
+    ggufFile: 'Qwen4-35B-A3B-Uncensored-Heretic-v3-UD-Q4_K_XL-00001-of-00002.gguf',
+    ctxSize: 262144,
+  },
+]
+
+const root = () => (process.env.GAEA_QWENOX_ROOT || ROOT_DEFAULT).trim()
+
+/** bash.exe 解析：fork 的 start_win.sh 是 Git Bash 脚本（环境变量优先）。 */
+export function resolveBash(env = process.env) {
+  const candidates = [
+    String(env.GAEA_QWENOX_BASH || '').trim(),
+    'C:\\Program Files\\Git\\bin\\bash.exe',
+    'C:\\Program Files\\Git\\usr\\bin\\bash.exe',
+  ]
+  for (const c of candidates) if (c && existsSync(c)) return c
+  return 'bash' // PATH 兜底
+}
+
+/**
+ * 装机解析（纯函数，测试直接调）：bash / 运行包 / 档位 GGUF 的路径与在位情况。
+ * @param rootEnv - Qwenox 运行包根（缺省 C:\AI\gaea-ENGINES\qwenox）。
+ * @param env - 环境变量（GAEA_QWENOX_ROOT 覆写根；GAEA_QWENOX_BASH 覆写 bash）。
+ */
+export function resolveInstall(rootEnv = root(), env = process.env) {
+  const pkg = join(rootEnv, 'pkg', 'qwenox-0.1.9-win64')
+  const bash = resolveBash(env)
+  const profiles = QWENOX_PROFILES.map((p) => {
+    const model = join(p.ggufDir, p.ggufFile)
+    return { id: p.id, label: p.label, model, modelExists: existsSync(model) }
+  })
+  return {
+    root: rootEnv,
+    pkg,
+    pkgExists: existsSync(join(pkg, 'start_win.sh')),
+    bash,
+    bashExists: bash === 'bash' ? true : existsSync(bash),
+    profiles,
+  }
+}
+
+export function qwenoxPaths() {
+  return resolveInstall(root())
+}
+
+function getJson(pathname) {
+  return new Promise((resolve, reject) => {
+    const req = http.get({ host: '127.0.0.1', port: QWENOX_PORT, path: pathname, timeout: PROBE_TIMEOUT_MS }, (res) => {
+      let body = ''
+      res.on('data', (c) => { body += c })
+      res.on('end', () => {
+        try { resolve(JSON.parse(body)) } catch (e) { reject(e) }
+      })
+    })
+    req.on('timeout', () => { req.destroy(); reject(new Error('timeout')) })
+    req.on('error', reject)
+  })
+}
+
+/** /health 应答 = 就绪；served 取 /v1/models 的模型 id（Qwenox 恒 Qwen4-35B-A3B）。 */
+async function probe() {
+  const health = await getJson('/health')
+  if (!health || health.status !== 'ok') return null
+  let served = []
+  try {
+    const doc = await getJson('/v1/models')
+    served = (doc && Array.isArray(doc.data) ? doc.data : []).map((m) => m && m.id).filter(Boolean)
+  } catch { /* health 已 ok，models 列表取不到不挡就绪 */ }
+  return { served: served.length ? served : [String(health.model || '')].filter(Boolean), version: health.version || '', build: health.build || '' }
+}
+
+// served id 映射回档位 id（导出供回归测试；Qwenox 单档，按模型名认）。
+export function profileFromServed(served) {
+  for (const id of served) {
+    const norm = String(id).toLowerCase().trim()
+    if (norm && norm.includes('qwen4-35b-a3b')) return 'qwen4-heretic'
+  }
+  return ''
+}
+
+/**
+ * 启动计划（纯函数，测试直接调）：bash + fork 启动脚本 + 环境面。
+ * 内存互斥卫不在本函数（它是异步探活），在 qwenoxStart() 里挡。
+ */
+export function buildCommand(profileId, paths) {
+  const p = QWENOX_PROFILES.find((x) => x.id === (profileId || '').trim())
+  if (!p) {
+    return { problem: { reason: 'unknown-model', error: `未知档位 ${profileId}（可选 ${QWENOX_PROFILES.map((x) => x.id).join('/')}）` }, paths }
+  }
+  if (!paths.pkgExists) {
+    return { problem: { reason: 'pkg-not-found', error: `Qwenox 运行包缺失（${paths.pkg}\\start_win.sh）——运行包应装在 ${paths.root}\\pkg\\`, paths } }
+  }
+  if (!paths.bashExists) {
+    return { problem: { reason: 'bash-not-found', error: '找不到 bash.exe（Git Bash）——设 GAEA_QWENOX_BASH 指向确切 bash', paths } }
+  }
+  const inst = paths.profiles.find((x) => x.id === p.id)
+  if (!inst || !inst.modelExists) {
+    return { problem: { reason: 'model-not-found', error: `档位 GGUF 缺失（${inst ? inst.model : p.ggufDir + '\\' + p.ggufFile}）`, paths } }
+  }
+  const env = {
+    ...process.env,
+    WEIGHTS: 'gguf',
+    GGUF_FILE: inst.model, // 首分卷；其余分卷同目录由 start_win.sh 核齐
+    GGUF_MTP_FILE: '', // Heretic GGUF 内嵌 MTP 头，MTP=1 自动启用
+    GGUF_VISION_FILE: '',
+    MTP: '1',
+    API_HOST: '127.0.0.1',
+  }
+  // 日志重定向在命令行里做（pipe-ignore 模式）：外层 bash 即刻 exec 成启动脚本，
+  // 输出全量落 LOG_FILE；引擎/API 自身日志另见运行包 logs\。
+  const logRedirect = LOG_FILE.replace(/\\/g, '/')
+  return { program: paths.bash, args: ['-c', `exec bash start_win.sh >> "${logRedirect}" 2>&1`], cwd: paths.pkg, env, paths }
+}
+
+// engine-proc 的 command() 不带参——在途档位记在这里（单档恒 qwen4-heretic）。
+let stateProfile = ''
+
+const proc = createEngineProc({
+  id: 'qwenox',
+  label: 'Qwenox',
+  port: QWENOX_PORT,
+  processName: /bash\.exe/i,
+  cmdlineMarks: ['start_win.sh'],
+  paths: qwenoxPaths,
+  command: () => buildCommand(stateProfile || 'qwen4-heretic', qwenoxPaths()),
+  probe,
+  logFile: LOG_FILE,
+  startWaitMs: START_WAIT_MS,
+  stdio: 'pipe-ignore', // MSYS bash 不能吃父进程的文件 fd（见 engine-proc 注记），日志走命令行重定向
+})
+
+export async function qwenoxStatus() {
+  const s = await proc.status()
+  return { ...s, profiles: QWENOX_PROFILES.map((p) => ({ id: p.id, label: p.label })), activeProfile: (s.facts && s.facts.activeProfile) || '' }
+}
+
+export async function qwenoxStart(profileId) {
+  // 内存互斥卫：llama/WHIRL 任一在听都拒（35B 级两份同驻必进页面文件）。
+  for (const c of QWENOX_CONFLICT_PORTS) {
+    if (await tcpUp(c.port, 600)) {
+      return {
+        ok: false, started: false, reason: 'engine-conflict',
+        error: `${c.name} 正在运行（端口 ${c.port}）——两份 35B 同驻会顶满物理内存，先在引擎管理页停掉它再启动 Qwenox`,
+        paths: qwenoxPaths(),
+      }
+    }
+  }
+  const want = (profileId || '').trim() || 'qwen4-heretic'
+  stateProfile = want
+  return proc.start().then((r) => ({ ...r, profile: want, activeProfile: (r.facts && r.facts.activeProfile) || want }))
+}
+
+/** 两级停止的第三兜底：引擎行协议口 8730 的孤儿（bash 树没带走它时）。 */
+export const qwenoxStop = async () => {
+  const r = await proc.stop()
+  const out = await new Promise((resolve) => {
+    exec('netstat -ano -p tcp', { windowsHide: true }, (err, stdout) => {
+      const pid = err ? null : listenerPidFromNetstat(String(stdout || ''), 8730)
+      if (!pid) return resolve(r)
+      exec(`taskkill /PID ${pid} /T /F`, { windowsHide: true }, () => resolve({ ...r, engineOrphanKilled: pid }))
+    })
+  })
+  return out
+}

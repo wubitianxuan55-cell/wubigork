@@ -38,6 +38,7 @@ import * as whirl from './whirl-proc.js'
 import * as comfy from './comfyui-proc.js'
 import * as breeze from './breeze-proc.js'
 import * as llama from './llama-proc.js'
+import * as qwenox from './qwenox-proc.js'
 
 export const name = 'gaea-modelcenter'
 
@@ -555,6 +556,17 @@ async function dispatch(ctx, body) {
   }
   if (endpoint === 'llamaStop') {
     return await llama.llamaStop()
+  }
+
+  // -- Qwenox 进程托管（2026-12-25 接入：fork 运行包经 bash start_win.sh，双端口） --
+  if (endpoint === 'qwenoxStatus') {
+    return await qwenox.qwenoxStatus()
+  }
+  if (endpoint === 'qwenoxStart') {
+    return await qwenox.qwenoxStart(payload.profile)
+  }
+  if (endpoint === 'qwenoxStop') {
+    return await qwenox.qwenoxStop()
   }
 
   throw new Error(`未知端点: ${endpoint}`)

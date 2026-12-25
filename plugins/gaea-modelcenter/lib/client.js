@@ -636,6 +636,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
   const [breeze, setBreeze] = (0, import_react.useState)(null);
   const [llama, setLlama] = (0, import_react.useState)(null);
   const [llamaProfile, setLlamaProfile] = (0, import_react.useState)("qwen35");
+  const [qwenox, setQwenox] = (0, import_react.useState)(null);
   const probe = (0, import_react.useCallback)(async () => {
     try {
       const v = await rpc("probeLocal");
@@ -671,15 +672,23 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
     } catch {
     }
   }, []);
+  const pullQwenox = (0, import_react.useCallback)(async () => {
+    try {
+      const v = await rpc("qwenoxStatus");
+      setQwenox(v);
+    } catch {
+    }
+  }, []);
   (0, import_react.useEffect)(() => {
     void probe();
     void pullWhirl();
     void pullComfy();
     void pullBreeze();
     void pullLlama();
+    void pullQwenox();
     rpc("xaiAuthStatus").then((v) => setXaiAuth(v)).catch(() => {
     });
-  }, [probe, pullWhirl, pullComfy, pullBreeze, pullLlama]);
+  }, [probe, pullWhirl, pullComfy, pullBreeze, pullLlama, pullQwenox]);
   const act = async (id, endpoint, extra = {}, note) => {
     setBusyId(id + endpoint);
     setMsg("");
@@ -1061,6 +1070,54 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
           "\u5BF9\u8BDD\u8DEF\u7531 llama\uFF08qwen35 / qwen4\uFF09\u5E38\u9A7B\u6A21\u578B\u9009\u62E9\u5668\u3001\u4E0E\u5F15\u64CE\u662F\u5426\u5728\u8DD1\u65E0\u5173\u2014\u2014\u7528 Llama \u524D\u5148\u5728\u8FD9\u91CC\u542F\u52A8\uFF0C\u6CA1\u8D77\u5C31\u9009\u5B83\uFF0C\u5BF9\u8BDD\u4F1A\u62A5\u8FDE\u63A5\u9519\u8BEF\u3002\u6362\u6863\u4F4D\u8981\u5148\u505C\u6B62\u518D\u542F\u52A8\uFF08\u540C\u7AEF\u53E3\u4E00\u6B21\u4E00\u4E2A\u6863\u4F4D\uFF09\u3002qwen35 \u7F3A\u7701\u4E0D\u601D\u8003\uFF08\u7ED1\u5B9A/\u9009\u6A21\u578B\u7ED9\u63A8\u7406\u6863\u624D\u601D\u8003\uFF09\uFF0Cqwen4 \u65E0\u9650\u5236\u7248\u601D\u8003\u539F\u751F\u3002qwen4 \u662F 42.8 GB + 256K \u4E0A\u4E0B\u6587\u7684\u5927\u6863\uFF08\u539F\u751F 1M \u5728\u672C\u673A\u88C5\u4E0D\u4E0B\uFF0C256K \u662F f16 KV \u4E0D\u964D\u8D28\u6700\u5927\u5B89\u5168\u6863\uFF09\uFF1A\u8DD1\u5B83\u4E4B\u524D\u5148\u505C\u6389 WHIRL\uFF0C\u4E24\u4EFD 35B \u540C\u9A7B\u4F1A\u9876\u6EE1\u7269\u7406\u5185\u5B58\u3002",
           llama.paths && !llama.paths.binExists ? ` llama-server.exe \u7F3A\u5931\uFF08${llama.paths.bin}\uFF09` : "",
           llama.paths && (llama.paths.profiles || []).filter((p) => !p.modelExists).map((p) => ` \u6863\u4F4D GGUF \u7F3A\u5931\uFF08${p.model}\uFF09`).join("")
+        ] })
+      ] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", children: "\u72B6\u6001\u8BFB\u53D6\u4E2D\u2026" }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { justifyContent: "space-between", marginTop: h(10) }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { fontWeight: 600 }, children: "\u672C\u5730\u5F15\u64CE\u8FDB\u7A0B\u6258\u7BA1\uFF08Qwenox\uFF09" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { gap: h(6) }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", disabled: busyId !== "", onClick: () => {
+            setBusyId("qwenox-start");
+            rpc("qwenoxStart", {}).then((v) => setMsg(v.ok ? `Qwenox \u5DF2\u5C31\u7EEA\uFF08${v.waitedMs ? `${Math.round(v.waitedMs / 1e3)}s` : "\u5DF2\u5728\u8DD1"}\uFF09\xB7 \u670D\u52A1 ${v.facts && v.facts.served && v.facts.served[0] || v.profile}` : `\u542F\u52A8\u5931\u8D25\uFF1A${v.error || v.reason}`)).catch((e) => setMsg(`\u542F\u52A8\u5931\u8D25\uFF1A${e?.message || e}`)).finally(() => {
+              setBusyId("");
+              void pullQwenox();
+              void probe();
+            });
+          }, children: busyId === "qwenox-start" ? "\u542F\u52A8\u4E2D\uFF08Heretic 36GB\uFF0C\u81F3\u591A 10 \u5206\u949F\uFF09\u2026" : "\u542F\u52A8" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            import_dsh_client_ui_primitives.Button,
+            {
+              size: "sm",
+              variant: "outline",
+              disabled: busyId !== "" || !(qwenox && qwenox.running),
+              onClick: () => {
+                setBusyId("qwenox-stop");
+                rpc("qwenoxStop").then((v) => setMsg(v.ok ? "Qwenox \u5DF2\u505C\u6B62" : `\u505C\u6B62\u5931\u8D25\uFF1A${v.error || ""}`)).catch((e) => setMsg(`\u505C\u6B62\u5931\u8D25\uFF1A${e?.message || e}`)).finally(() => {
+                  setBusyId("");
+                  void pullQwenox();
+                  void probe();
+                });
+              },
+              children: busyId === "qwenox-stop" ? "\u505C\u6B62\u4E2D\u2026" : "\u505C\u6B62"
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", onClick: () => void pullQwenox(), children: "\u5237\u65B0" })
+        ] })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-stack", style: { marginTop: h(6), gap: h(4) }, children: qwenox ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { gap: h(8), alignItems: "center" }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.StateDot, { state: qwenox.ready ? "done" : qwenox.running ? "ongoing" : "idle", size: 6 }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+            qwenox.activeProfile || "qwenox",
+            " \xB7 8731 \xB7 ",
+            qwenox.ready ? `\u5DF2\u5C31\u7EEA\uFF08${(qwenox.facts && qwenox.facts.served || []).join(", ")}\uFF09` : qwenox.running ? "\u76D1\u542C\u4E2D\uFF0C\u6A21\u578B\u52A0\u8F7D\u4E2D" : "\u672A\u8FD0\u884C"
+          ] }),
+          qwenox.owned && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Tag, { children: "\u5BBF\u4E3B\u6258\u7BA1" })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-dim", children: [
+          "\u5BF9\u8BDD\u8DEF\u7531 qwenox\uFF08qwen4-heretic\uFF09\u5E38\u9A7B\u6A21\u578B\u9009\u62E9\u5668\u3001\u4E0E\u5F15\u64CE\u662F\u5426\u5728\u8DD1\u65E0\u5173\u2014\u2014\u7528 Qwenox \u524D\u5148\u5728\u8FD9\u91CC\u542F\u52A8\uFF0C\u6CA1\u8D77\u5C31\u9009\u5B83\uFF0C\u5BF9\u8BDD\u4F1A\u62A5\u8FDE\u63A5\u9519\u8BEF\u3002\u8DD1\u7684\u662F Heretic v3 UD-Q4_K_XL\uFF0836.2GB + 256K \u4E0A\u4E0B\u6587\uFF0CKV q8 \u5206\u9875\uFF09\uFF1A\u601D\u8003\u5F00\u5173\u8D70\u8BF7\u6C42\u4F53\u9876\u5C42 enable_thinking / reasoning_effort\uFF08\u9009\u63A8\u7406\u6863\u5373\u751F\u6548\uFF09\u3002\u4E0E Llama / WHIRL \u5185\u5B58\u4E92\u65A5\uFF0835B \u7EA7\u4E24\u4EFD\u540C\u9A7B\u9876\u6EE1\u7269\u7406\u5185\u5B58\uFF0C\u4E24\u4FA7\u542F\u52A8\u6309\u94AE\u90FD\u4F1A\u62E6\uFF09\uFF1B\u5F15\u64CE\u672C\u4F53 8730 + API 8731 \u53CC\u53E3\uFF0C\u505C\u6B62\u4F1A\u6574\u6811\u6E05\u3002\u5B9E\u6D4B\u540C\u6743\u91CD\u6BD4 Llama \u9884\u586B\u5FEB\u7EA6 2.2 \u500D\u3001\u751F\u6210\u5FEB\u7EA6 25%\u3002",
+          qwenox.paths && !qwenox.paths.pkgExists ? ` \u8FD0\u884C\u5305\u7F3A\u5931\uFF08${qwenox.paths.pkg}\uFF09` : "",
+          qwenox.paths && !qwenox.paths.bashExists ? " bash.exe \u7F3A\u5931\uFF08\u8BBE GAEA_QWENOX_BASH\uFF09" : "",
+          qwenox.paths && (qwenox.paths.profiles || []).filter((p) => !p.modelExists).map((p) => ` \u6863\u4F4D GGUF \u7F3A\u5931\uFF08${p.model}\uFF09`).join("")
         ] })
       ] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", children: "\u72B6\u6001\u8BFB\u53D6\u4E2D\u2026" }) }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { justifyContent: "space-between", marginTop: h(10) }, children: [

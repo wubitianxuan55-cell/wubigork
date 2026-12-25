@@ -27,7 +27,7 @@ const HTTP_TIMEOUT_MS = 15000
 
 // ── 种子（V4 NewManager 预置） ─────────────────────────────────────
 
-export const SEED_ORDER = ['xai', 'herdsman', 'deepseek', 'glm', 'breeze', 'opencode-go', 'mimo', 'strata', 'llama', 'whirl', 'comfyui']
+export const SEED_ORDER = ['xai', 'herdsman', 'deepseek', 'glm', 'breeze', 'opencode-go', 'mimo', 'strata', 'llama', 'qwenox', 'whirl', 'comfyui']
 
 function seeds() {
   const list = [
@@ -50,6 +50,10 @@ function seeds() {
     { id: 'strata', name: 'Strata', type: 'strata', label: 'Strata 本地', icon: 'desktop', isLocal: true, baseUrl: 'http://127.0.0.1:8091/v1', enabled: true, defaultModel: '' },
     { id: 'llama', name: 'Llama', type: 'llama', label: 'Llama 本地', icon: 'desktop', isLocal: true, baseUrl: 'http://127.0.0.1:8124/v1', enabled: true, defaultModel: 'qwen35' },
     { id: 'whirl', name: 'WHIRL', type: 'whirl', label: 'WHIRL 本地', icon: 'desktop', isLocal: true, baseUrl: 'http://127.0.0.1:8126/v1', enabled: true, defaultModel: '' },
+    // Qwenox：Strix Halo ROCm/HIP 推理引擎（Laika/Qwenox fork，AGPL-3.0），Windows
+    // 原生吃 GGUF。进程托管 lib/qwenox-proc.js（bash start_win.sh，双端口 8730/8731）；
+    // 与 llama/WHIRL 互斥（35B 级两份同驻顶满物理内存，两侧启动卫对称拦）。
+    { id: 'qwenox', name: 'Qwenox', type: 'qwenox', label: 'Qwenox 本地', icon: 'desktop', isLocal: true, baseUrl: 'http://127.0.0.1:8731/v1', enabled: true, defaultModel: 'qwen4-heretic' },
     // comfyui：V4 绘梦 ComfyUI 后端收编（C:\AI\ComfyUI standalone ROCm 安装，
     // 进程托管 lib/comfyui-proc.js）。无 OpenAI /models——静态目录 = 本机
     // 扩散模型工作流档（V4 comfyQwenProfiles 两族 + 2026-12-15 选型新增
