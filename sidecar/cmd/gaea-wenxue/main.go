@@ -30,6 +30,7 @@ import (
 
 	"gaea-sidecar/internal/characterlib"
 	"gaea-sidecar/internal/longdocs"
+	"gaea-sidecar/internal/memcap"
 	"gaea-sidecar/internal/officetools"
 	"gaea-sidecar/internal/wenxues"
 	"gaea-sidecar/internal/xlog"
@@ -62,6 +63,7 @@ func main() {
 	log.SetFlags(0)
 	log.SetOutput(os.Stderr)
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, nil)))
+	memcap.Apply()
 
 	migrateCharlib := flag.String("migrate-charlib-from", "", "把该 V4 角色库（characterlib.db）整库快照迁进目标路径后退出")
 	httpAddr := flag.String("http", "", "面板 HTTP 面监听地址（如 127.0.0.1:30968；常驻进程，与 stdio 互斥）")

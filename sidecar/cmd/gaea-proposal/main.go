@@ -36,6 +36,7 @@ import (
 	"gaea-sidecar/internal/diagtools"
 	"gaea-sidecar/internal/evidence"
 	"gaea-sidecar/internal/longdocs"
+	"gaea-sidecar/internal/memcap"
 	"gaea-sidecar/internal/officetools"
 	"gaea-sidecar/internal/mcconfig"
 	"gaea-sidecar/internal/proposal"
@@ -54,6 +55,7 @@ func main() {
 	log.SetFlags(0)
 	log.SetOutput(os.Stderr)
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, nil)))
+	memcap.Apply()
 
 	dbPath := flag.String("db", "", "V5 方案库 Hephaestus.db 路径（缺省读 GAEA_PROPOSAL_DB，再缺省 $DSH_HOME/storages/gaea-proposal/）")
 	provision := flag.Bool("provision", false, "建库（按迁移链建出全新 schema 后退出）")
@@ -105,12 +107,15 @@ func main() {
 		log.Fatalf("方案库不存在: %s（先 -provision / -migrate-proposal-from 建库，或用 GAEA_PROPOSAL_DB 指定路径）", path)
 	}
 
-	dsn := path + "?_busy_timeout=5000&_foreign_keys=ON&_cache_size=-8000"
+	// 2026-12-25 内存批：页缓存 8MB→2MB/连接、池 4→2（本地单文件库，方案
+	// 工具是小查询；重算与文档转换走 soffice 子进程不吃这个池），口径与
+	// 造价域一致。
+	dsn := path + "?_busy_timeout=5000&_foreign_keys=ON&_cache_size=-2000"
 	dbh, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		log.Fatalf("打开方案库失败: %v", err)
 	}
-	const maxConns = 4
+	const maxConns = 2
 	dbh.SetMaxOpenConns(maxConns)
 	dbh.SetMaxIdleConns(maxConns)
 
