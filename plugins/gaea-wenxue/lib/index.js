@@ -182,7 +182,8 @@ function finiteOr(value, fallback) {
 }
 
 // sanitizeProgressRecord 收敛单书账：只认已知字段，位置逐条钳值、限量——防一笔坏账
-// 把存档写爆或读崩客户端。
+// 把存档写爆或读崩客户端。openedAt（最近一次主动定位到 lastPath 的时刻，2026-12-26 W1）
+// 是可选字段：旧形状的账没有它就保持没有，合并处回退比 updatedAt。
 function sanitizeProgressRecord(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   const positions = {}
@@ -197,10 +198,40 @@ function sanitizeProgressRecord(value) {
     }
     if (Object.keys(positions).length >= PROGRESS_MAX_POSITIONS) break
   }
-  return {
+  const record = {
     lastPath: typeof value.lastPath === 'string' ? value.lastPath.slice(0, 512) : '',
     positions,
     updatedAt: Math.max(0, finiteOr(value.updatedAt, 0)),
+  }
+  if (value.openedAt !== undefined && value.openedAt !== null) record.openedAt = Math.max(0, finiteOr(value.openedAt, 0))
+  return record
+}
+
+// progressOrderKey 定 lastPath 胜负的排序键：openedAt（最近一次主动定位）优先，旧形状
+// 的账没有它就回退记录级 updatedAt。与客户端 mergeBookProgress 同口径（2026-12-26 W1：
+// lastPath 不许按「updatedAt 最新的一条」定——停在旧章的旧页面关页补交，时间戳比真正
+// 在读的那台新，lastPath 就被拉回旧章）。
+function progressOrderKey(record) {
+  return record.openedAt !== undefined && record.openedAt > 0 ? record.openedAt : record.updatedAt
+}
+
+// mergeProgressRecord 服务端合并（2026-12-26 W1，与客户端 mergeBookProgress 同口径）：
+// 位置逐条比 updatedAt 取新、只添不删；lastPath 比 progressOrderKey；记录级 updatedAt 取
+// 两边最大。PUT 不再整账替换——旧页面的窄账（还没同步到别台的新位置）盖不掉别人的账。
+function mergeProgressRecord(a, b) {
+  if (!a) return b
+  if (!b) return a
+  const positions = { ...a.positions }
+  for (const [path, pos] of Object.entries(b.positions)) {
+    const prev = positions[path]
+    if (!prev || pos.updatedAt >= prev.updatedAt) positions[path] = pos
+  }
+  const winner = progressOrderKey(b) >= progressOrderKey(a) ? b : a
+  return {
+    lastPath: winner.lastPath,
+    positions,
+    updatedAt: Math.max(a.updatedAt || 0, b.updatedAt || 0),
+    openedAt: progressOrderKey(winner),
   }
 }
 
@@ -222,9 +253,10 @@ async function writeBookProgress(book, record) {
   if (!clean) throw new Error('进度账格式不认')
   mkdirSync(dirname(file), { recursive: true })
   await withFileLock(file, async () => {
-    // 读-改-写整段进锁：并发写不互相吞账，宿主也读不到半截文件
+    // 读-改-写整段进锁：并发写不互相吞账，宿主也读不到半截文件。落账按合并收（W1，
+    // 2026-12-26）：与已存的那份按 openedAt/updatedAt 合并，后写的窄账不抹掉先写的位置
     const store = await readProgressStore()
-    store[book] = clean
+    store[book] = mergeProgressRecord(store[book], clean)
     const recent = Object.fromEntries(
       Object.entries(store)
         .sort(([, a], [, b]) => (b.updatedAt || 0) - (a.updatedAt || 0))
@@ -261,11 +293,16 @@ function handleProgressRoute(request, response) {
     return true
   }
   if (request.method === 'PUT') {
-    let body = ''
+    // 请求体按字节累积、最后一次性解码（2026-12-26 W3）：章节路径几乎全中文，
+    // `body += chunk` 会把骑在 64KB 块界上的多字节字符劈成 U+FFFD——JSON.parse 不报错、
+    // 坏键静默入库
+    const chunks = []
     let overflow = false
+    let bodyBytes = 0
     request.on('data', (chunk) => {
-      body += chunk
-      if (body.length > PROGRESS_BODY_MAX) {
+      chunks.push(chunk)
+      bodyBytes += chunk.length
+      if (bodyBytes > PROGRESS_BODY_MAX) {
         overflow = true
         request.destroy()
       }
@@ -274,7 +311,7 @@ function handleProgressRoute(request, response) {
       if (overflow) return
       let record
       try {
-        record = JSON.parse(body)
+        record = JSON.parse(Buffer.concat(chunks).toString('utf8'))
       } catch {
         sendJson(response, 400, { ok: false, error: 'progress: body 不是 JSON' })
         return

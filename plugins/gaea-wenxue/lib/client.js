@@ -2336,6 +2336,8 @@ var READ_HISTORY_KEY = "wxlRead";
 var FULL_HISTORY_KEY = "wxlFull";
 var SHEET_HISTORY_KEY = "wxlSheet";
 var DEPTH_HISTORY_KEY = "wxlDepth";
+var INST_HISTORY_KEY = "wxlInst";
+var WXL_INSTANCE_SEQ = 0;
 var BARS_IDLE_MS = 3500;
 var TAP_EDGE = 0.3;
 function phoneMediaMatches() {
@@ -2483,10 +2485,12 @@ function loadBookReadingProgress(bookName) {
       };
     }
   }
+  const openedAt = Math.max(0, finite(value.openedAt));
   return {
     lastPath: typeof value.lastPath === "string" ? value.lastPath : "",
     positions,
-    updatedAt: Math.max(0, finite(value.updatedAt))
+    updatedAt: Math.max(0, finite(value.updatedAt)),
+    ...openedAt > 0 ? { openedAt } : {}
   };
 }
 function writeBookProgressLocal(bookName, record) {
@@ -2500,22 +2504,38 @@ function writeBookProgressLocal(bookName, record) {
   } catch {
   }
 }
-function saveBookReadingProgress(bookName, chapterPath, top, ratio) {
+var POSITION_TOP_EPSILON = 2;
+var POSITION_RATIO_EPSILON = 1e-3;
+function saveBookReadingProgress(bookName, chapterPath, top, ratio, kind = "read") {
   if (!bookName || !chapterPath) return;
-  const previous = loadBookReadingProgress(bookName) || { lastPath: "", positions: {}, updatedAt: 0 };
+  const previous = loadBookReadingProgress(bookName);
+  const stored = previous?.positions[chapterPath];
+  const clampedTop = Math.max(0, top);
+  const clampedRatio = Math.min(1, Math.max(0, ratio));
+  const unchanged = !!stored && Math.abs(clampedTop - stored.top) < POSITION_TOP_EPSILON && Math.abs(clampedRatio - stored.ratio) < POSITION_RATIO_EPSILON;
+  if (unchanged && kind !== "locate") return;
+  const now = Date.now();
   const positions = Object.fromEntries(
     Object.entries({
-      ...previous.positions,
+      ...previous?.positions,
       [chapterPath]: {
-        top: Math.max(0, top),
-        ratio: Math.min(1, Math.max(0, ratio)),
-        updatedAt: Date.now()
+        top: clampedTop,
+        ratio: clampedRatio,
+        updatedAt: unchanged && stored ? stored.updatedAt : now
       }
     }).sort(([, a], [, b]) => b.updatedAt - a.updatedAt).slice(0, 600)
   );
-  const record = { lastPath: chapterPath, positions, updatedAt: Date.now() };
+  const record = { lastPath: previous?.lastPath || "", positions, updatedAt: now };
+  if (previous?.openedAt !== void 0) record.openedAt = previous.openedAt;
+  if (kind !== "restore") {
+    record.lastPath = chapterPath;
+    record.openedAt = now;
+  }
   writeBookProgressLocal(bookName, record);
   pushServerProgress(bookName, record);
+}
+function progressOrderKey(record) {
+  return record.openedAt !== void 0 && record.openedAt > 0 ? record.openedAt : record.updatedAt;
 }
 function mergeBookProgress(a, b) {
   if (!a) return b;
@@ -2525,16 +2545,17 @@ function mergeBookProgress(a, b) {
     const prev = positions[path];
     if (!prev || pos.updatedAt >= prev.updatedAt) positions[path] = pos;
   }
-  const newest = Object.entries(positions).sort(([, x], [, y]) => y.updatedAt - x.updatedAt)[0];
+  const winner = progressOrderKey(b) >= progressOrderKey(a) ? b : a;
   return {
-    lastPath: newest ? newest[0] : a.updatedAt >= b.updatedAt ? a.lastPath : b.lastPath,
+    lastPath: winner.lastPath,
     positions,
-    updatedAt: Math.max(a.updatedAt, b.updatedAt)
+    updatedAt: Math.max(a.updatedAt, b.updatedAt),
+    openedAt: progressOrderKey(winner)
   };
 }
 function sameProgress(a, b) {
   if (!a || !b) return a === b;
-  if (a.lastPath !== b.lastPath || a.updatedAt !== b.updatedAt) return false;
+  if (a.lastPath !== b.lastPath || a.updatedAt !== b.updatedAt || (a.openedAt ?? 0) !== (b.openedAt ?? 0)) return false;
   const keys = Object.keys(a.positions);
   if (keys.length !== Object.keys(b.positions).length) return false;
   for (const path of keys) {
@@ -2643,6 +2664,8 @@ function ReadWorkspace({ book, refreshKey, active, onLeave }) {
   const selectedRef = (0, import_react2.useRef)(false);
   const readEntryRef = (0, import_react2.useRef)(false);
   const depthRef = (0, import_react2.useRef)(0);
+  const instRef = (0, import_react2.useRef)(0);
+  if (instRef.current === 0) instRef.current = ++WXL_INSTANCE_SEQ;
   const onLeaveRef = (0, import_react2.useRef)(onLeave);
   (0, import_react2.useEffect)(() => {
     onLeaveRef.current = onLeave;
@@ -2678,7 +2701,7 @@ function ReadWorkspace({ book, refreshKey, active, onLeave }) {
   (0, import_react2.useEffect)(() => {
     void load();
   }, [load, refreshKey]);
-  const openChapter = async (index) => {
+  const openChapter = async (index, kind = "locate") => {
     if (!book || index < 0 || index >= chapters.length) return;
     const seq = ++readSeq.current;
     const target = chapters[index];
@@ -2688,7 +2711,7 @@ function ReadWorkspace({ book, refreshKey, active, onLeave }) {
       top: savedPosition?.top || 0,
       ratio: savedPosition?.ratio || 0
     };
-    saveBookReadingProgress(book.name, target.path, savedPosition?.top || 0, savedPosition?.ratio || 0);
+    saveBookReadingProgress(book.name, target.path, savedPosition?.top || 0, savedPosition?.ratio || 0, kind);
     setScrollPct(Math.round((savedPosition?.ratio || 0) * 100));
     setCurrent(index);
     setContent("");
@@ -2707,7 +2730,7 @@ function ReadWorkspace({ book, refreshKey, active, onLeave }) {
     }
   };
   (0, import_react2.useEffect)(() => {
-    if (chapters.length && current >= 0) void openChapter(current);
+    if (chapters.length && current >= 0) void openChapter(current, "restore");
   }, [book?.name, chapters]);
   (0, import_react2.useEffect)(() => {
     try {
@@ -2791,8 +2814,8 @@ function ReadWorkspace({ book, refreshKey, active, onLeave }) {
       const base = historyState();
       if (base[SHEET_HISTORY_KEY]) history.replaceState({ ...base, [SHEET_HISTORY_KEY]: kind }, "");
       else {
+        history.pushState({ ...base, [SHEET_HISTORY_KEY]: kind, [DEPTH_HISTORY_KEY]: depthRef.current + 1, [INST_HISTORY_KEY]: instRef.current }, "");
         depthRef.current += 1;
-        history.pushState({ ...base, [SHEET_HISTORY_KEY]: kind, [DEPTH_HISTORY_KEY]: depthRef.current }, "");
       }
     } catch {
     }
@@ -2850,20 +2873,41 @@ function ReadWorkspace({ book, refreshKey, active, onLeave }) {
   }, [phone, active]);
   (0, import_react2.useEffect)(() => {
     if (!phone || !active || !book) return;
-    try {
-      if (!readEntryRef.current) {
-        readEntryRef.current = true;
-        depthRef.current += 1;
-        history.pushState({ [READ_HISTORY_KEY]: 1, [DEPTH_HISTORY_KEY]: depthRef.current }, "");
+    if (!readEntryRef.current) {
+      const base = historyState();
+      if (base[READ_HISTORY_KEY] || base[FULL_HISTORY_KEY] || base[SHEET_HISTORY_KEY]) {
+        try {
+          depthRef.current = 1;
+          history.replaceState({ [READ_HISTORY_KEY]: 1, [DEPTH_HISTORY_KEY]: 1, [INST_HISTORY_KEY]: instRef.current }, "");
+          readEntryRef.current = true;
+        } catch {
+          depthRef.current = 0;
+        }
+      } else {
+        try {
+          history.pushState({ [READ_HISTORY_KEY]: 1, [DEPTH_HISTORY_KEY]: depthRef.current + 1, [INST_HISTORY_KEY]: instRef.current }, "");
+          depthRef.current += 1;
+          readEntryRef.current = true;
+        } catch {
+        }
       }
-      if (full && !historyState()[FULL_HISTORY_KEY]) {
+    }
+    if (full && !historyState()[FULL_HISTORY_KEY]) {
+      try {
+        history.pushState({ ...historyState(), [FULL_HISTORY_KEY]: 1, [DEPTH_HISTORY_KEY]: depthRef.current + 1, [INST_HISTORY_KEY]: instRef.current }, "");
         depthRef.current += 1;
-        history.pushState({ ...historyState(), [FULL_HISTORY_KEY]: 1, [DEPTH_HISTORY_KEY]: depthRef.current }, "");
+      } catch {
       }
-    } catch {
     }
     const onPop = () => {
       const state = historyState();
+      if ((state[READ_HISTORY_KEY] || state[FULL_HISTORY_KEY] || state[SHEET_HISTORY_KEY]) && state[INST_HISTORY_KEY] !== instRef.current) {
+        depthRef.current = 0;
+        setSheet(null);
+        sheetRef.current = null;
+        if (full) setFull(false);
+        return;
+      }
       if (typeof state[DEPTH_HISTORY_KEY] === "number") depthRef.current = state[DEPTH_HISTORY_KEY];
       else if (!state[READ_HISTORY_KEY]) depthRef.current = 0;
       const open = state[SHEET_HISTORY_KEY];
@@ -2936,12 +2980,12 @@ function ReadWorkspace({ book, refreshKey, active, onLeave }) {
   (0, import_react2.useEffect)(() => () => {
     window.clearTimeout(saveTimerRef.current);
     const latest = latestPositionRef.current;
-    if (book?.name && latest.path) saveBookReadingProgress(book.name, latest.path, latest.top, latest.ratio);
+    if (book?.name && latest.path) saveBookReadingProgress(book.name, latest.path, latest.top, latest.ratio, "keep");
   }, [book?.name]);
   (0, import_react2.useEffect)(() => {
     const saveLatest = () => {
       const latest = latestPositionRef.current;
-      if (book?.name && latest.path) saveBookReadingProgress(book.name, latest.path, latest.top, latest.ratio);
+      if (book?.name && latest.path) saveBookReadingProgress(book.name, latest.path, latest.top, latest.ratio, "keep");
     };
     window.addEventListener("pagehide", saveLatest);
     window.addEventListener("beforeunload", saveLatest);
@@ -4990,6 +5034,7 @@ function apply(ctx) {
   );
   gateCtx = ctx;
   window.__gaeaWenxuePrivacy = { hiddenList: () => loadPrivacyHidden() };
+  window.__gaeaWenxueProgress = { mergeBookProgress, sameProgress, progressOrderKey };
   ctx.slots.inject(
     "conversation.session.header.actions",
     () => ctx.slots.register({ name: "conversation.session.header.actions", id: "wenxue-db-gate", order: 902 }, WenxueTabGate)

@@ -43,6 +43,12 @@ export default {
     if (path === '/book-relationship-graph') return ok({ nodes: [{ path: '角色/林晚.md', name: '林晚', center: true, degree: 1 }, { path: '角色/顾昀.md', name: '顾昀', relation: '搭档', degree: 1 }], edges: [{ source: '角色/林晚.md', target: '角色/顾昀.md', label: '搭档' }] })
     if (path === '/book-portrait') return { status: 404, body: { ok: false, error: '无剧照' } }
     if (path === '/logs') return ok({ entries: state.emptyLogs ? null : [{ ts: '2026-12-13T02:00:00Z', transport: 'mcp', tool: 'wenxue_chapter_write', action: '', durMs: 12, ok: true }, { ts: '2026-12-13T02:01:00Z', transport: 'http', tool: 'GET /api/shelf', durMs: 5, ok: false, err: 'boom' }] })
+    if (path === '/progress') {
+      // 阅读进度存档（2026-12-26 W1）：GET 回场景预置的服务端账（state.serverProgress），
+      // PUT 记下来当新账（模拟另一台设备写在服务端落了地）
+      if (body && typeof body === 'object' && body.lastPath !== undefined) { state.serverProgress = body; return ok({}) }
+      return ok({ progress: state.serverProgress || null })
+    }
     return
   },
   async steps(ctx) {
@@ -206,5 +212,77 @@ export default {
       await act(async () => { await sleep(80) })
     }
     t('空库/空清单：六个页签都走了一遍不崩', qa('[role="tab"]').length >= 6 && !text().includes('NaN'), '')
+
+    // ── 阅读进度跨端语义（2026-12-26 审计 W1）───────────────────────────────────
+    // 台面要点：位置没变的落账（重复 scroll、关页补交）不许重打时间戳、不许推宿主；
+    // 主动点章落 locate（lastPath 跟人走、openedAt 打定位时刻）；合并比 openedAt 不比
+    // updatedAt（停在旧章的旧页面晚落一笔，不许把 lastPath 拉回旧章）。
+    const wait = async (ms) => { await act(async () => { await sleep(ms) }) }
+    const PROGRESS_KEY = 'gaea.v5.wenxue.reading.progress.v1'
+    const doc = window.document
+    const store = window.localStorage
+    const putCalls = () => calls.filter((c) => c.route === API + '/progress' && c.method === 'PUT')
+    const localRecord = () => { try { return JSON.parse(store.getItem(PROGRESS_KEY) || '{}').长夜行 } catch { return null } }
+    // 预置本地账：两章各 {0,0}@1000；此时 current=第 1 章（前面 Alt+← 折回来的）
+    store.setItem(PROGRESS_KEY, JSON.stringify({ 长夜行: { lastPath: '定稿/第1章.md', positions: { '定稿/第1章.md': { top: 0, ratio: 0, updatedAt: 1000 }, '定稿/第2章.md': { top: 0, ratio: 0, updatedAt: 1000 } }, updatedAt: 1000 } }))
+    state.serverProgress = null
+    const scroll = doc.querySelector('.wxl-reader-scroll')
+    Object.defineProperty(scroll, 'scrollHeight', { value: 2000, configurable: true })
+    Object.defineProperty(scroll, 'clientHeight', { value: 1000, configurable: true })
+    const scrollEvent = async (top) => {
+      Object.defineProperty(scroll, 'scrollTop', { value: top, configurable: true })
+      await act(async () => { scroll.dispatchEvent(new window.Event('scroll', { bubbles: true })); await sleep(20) })
+    }
+    const flushServer = async () => {
+      // visibilitychange hidden 触发模块级 flush：省 1.2s 防抖
+      Object.defineProperty(window.document, 'visibilityState', { value: 'hidden', configurable: true })
+      await act(async () => { window.document.dispatchEvent(new window.Event('visibilitychange')); await sleep(20) })
+      Object.defineProperty(window.document, 'visibilityState', { value: 'visible', configurable: true })
+    }
+
+    const puts0 = (await (async () => { await flushServer(); await wait(1400); return putCalls().length })()) // 先把前面攒的 pending 排干再计数
+    await scrollEvent(0)
+    await wait(300) // 过 180ms 防抖
+    t('重复位置的滚动落账：不重打该章时间戳（W1）', localRecord()?.positions['定稿/第1章.md']?.updatedAt === 1000, JSON.stringify(localRecord()))
+    await act(async () => { window.dispatchEvent(new window.Event('pagehide')); await sleep(20) })
+    await wait(1400) // 过服务端 1.2s 防抖
+    t('关页补交（keep）：位置没变就整笔跳过、不推宿主（W1）', putCalls().length === puts0 && localRecord()?.positions['定稿/第1章.md']?.updatedAt === 1000, JSON.stringify({ puts0, puts: putCalls().length, rec: localRecord() }))
+
+    // 脏位置关页补交：scroll 之后、防抖落地之前 pagehide——keep 见位置真变过，按 read
+    // 补一笔（本地同步落住，W2 的保证），服务端那笔带 openedAt
+    await scrollEvent(500)
+    await act(async () => { window.dispatchEvent(new window.Event('pagehide')); await sleep(20) })
+    await wait(1400)
+    const dirty = localRecord()?.positions['定稿/第1章.md']
+    t('脏位置关页补交：位置落到本地（top/ratio 跟上）', !!dirty && dirty.top === 500 && dirty.ratio === 0.5, JSON.stringify(dirty))
+    const dirtyPut = putCalls().at(-1)?.body
+    t('脏位置补交是主动定位口径：lastPath 跟人走、openedAt 打上时刻（W1）', !!dirtyPut && dirtyPut.lastPath === '定稿/第1章.md' && typeof dirtyPut.openedAt === 'number' && dirtyPut.openedAt > 1000, JSON.stringify(dirtyPut))
+
+    // 主动点章（locate）：位置没变不重打该章时间戳，但 lastPath/openedAt 要动
+    await flushServer()
+    const puts1 = putCalls().length
+    await click(qa('.wxl-chapter-list .wxl-list-button')[1])
+    await wait(80)
+    await flushServer()
+    const locatePut = putCalls().length === puts1 + 1 ? putCalls().at(-1).body : null
+    t('点章（locate）：lastPath 跟到第 2 章、openedAt 是新账', !!locatePut && locatePut.lastPath === '定稿/第2章.md' && typeof locatePut.openedAt === 'number' && locatePut.openedAt > 1000, JSON.stringify(locatePut))
+    t('locate 位置没变：该章位置的 updatedAt 不重打', !!locatePut && locatePut.positions['定稿/第2章.md']?.updatedAt === 1000, JSON.stringify(locatePut?.positions))
+
+    // 合并语义（纯函数出口，验的是构建产物里的真函数）
+    const hooks = window.__gaeaWenxueProgress
+    t('合并语义出口在（mergeBookProgress / sameProgress）', !!hooks && typeof hooks.mergeBookProgress === 'function' && typeof hooks.sameProgress === 'function', String(typeof hooks))
+    if (hooks && typeof hooks.mergeBookProgress === 'function') {
+      const phone = { lastPath: '定稿/第30章.md', openedAt: 2000, updatedAt: 2000, positions: { '定稿/第30章.md': { top: 5, ratio: 0.1, updatedAt: 2000 } } }
+      const stale = { lastPath: '定稿/第1章.md', openedAt: 900, updatedAt: 3000, positions: { '定稿/第1章.md': { top: 0, ratio: 0, updatedAt: 3000 } } }
+      const merged = hooks.mergeBookProgress(phone, stale)
+      t('旧页晚到的落账不改 lastPath（比 openedAt 定位时间，不比 updatedAt）', merged.lastPath === '定稿/第30章.md' && merged.openedAt === 2000, JSON.stringify(merged))
+      t('位置仍逐条比 updatedAt 取新', merged.positions['定稿/第1章.md']?.updatedAt === 3000 && merged.positions['定稿/第30章.md']?.updatedAt === 2000, JSON.stringify(merged.positions))
+      const located = hooks.mergeBookProgress(stale, { lastPath: '定稿/第2章.md', openedAt: 4000, updatedAt: 4000, positions: { '定稿/第2章.md': { top: 1, ratio: 0.2, updatedAt: 4000 } } })
+      t('主动点章的新账赢回 lastPath', located.lastPath === '定稿/第2章.md' && located.openedAt === 4000, JSON.stringify(located))
+      const legacy = { lastPath: '定稿/第1章.md', updatedAt: 9000, positions: { '定稿/第1章.md': { top: 0, ratio: 0, updatedAt: 9000 } } }
+      const mergedLegacy = hooks.mergeBookProgress(phone, legacy)
+      t('旧形状账（无 openedAt）能合并：回退比 updatedAt', mergedLegacy.lastPath === '定稿/第1章.md' && mergedLegacy.openedAt === 9000 && mergedLegacy.positions['定稿/第30章.md']?.updatedAt === 2000, JSON.stringify(mergedLegacy))
+      t('sameProgress 认 openedAt', hooks.sameProgress(phone, { ...phone }) === true && hooks.sameProgress(phone, { ...phone, openedAt: 9999 }) === false, '')
+    }
   },
 }

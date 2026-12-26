@@ -1918,6 +1918,11 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
     lastPath: string
     positions: Record<string, ReadingPosition>
     updatedAt: number
+    // 读者最近一次「主动定位到 lastPath」（滚动阅读、目录点章）的时刻。跨端合并按它定
+    // lastPath 的胜负——updatedAt 是「这笔提交发生的时刻」，停在旧章的旧页面关页补交
+    // 也会打上新戳，不能拿来定位置（2026-12-26 W1）。旧形状的账没有该字段，合并处回退
+    // 比记录级 updatedAt
+    openedAt?: number
   }
 
   const READING_PREFS_KEY = 'gaea.v5.wenxue.reading.prefs.v4'
@@ -1977,6 +1982,11 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
   const SHEET_HISTORY_KEY = 'wxlSheet'
   // 每条记录带本阅读器压在历史栈上的序号：离开时照它一次退干净
   const DEPTH_HISTORY_KEY = 'wxlDepth'
+  // 记录再带本阅读器的实例号：history.state 跨刷新保留，重挂后要能认出「上一轮会话压
+  // 下的残留条目」（不认的话停在浮层条目上刷新，第一次系统返回会凭空弹回旧浮层，
+  // 2026-12-26 审计 W4）
+  const INST_HISTORY_KEY = 'wxlInst'
+  let WXL_INSTANCE_SEQ = 0
   // 工具条（顶栏 + 底部操作条）呼出后这么久没碰就自己收起
   const BARS_IDLE_MS = 3500
   // 点正中翻工具条；点左右各 30% 翻屏
@@ -2152,10 +2162,12 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
         }
       }
     }
+    const openedAt = Math.max(0, finite(value.openedAt))
     return {
       lastPath: typeof value.lastPath === 'string' ? value.lastPath : '',
       positions,
       updatedAt: Math.max(0, finite(value.updatedAt)),
+      ...(openedAt > 0 ? { openedAt } : {}),
     }
   }
 
@@ -2172,20 +2184,46 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
     }
   }
 
-  function saveBookReadingProgress(bookName: string, chapterPath: string, top: number, ratio: number): void {
+  // 位置是否「真的变了」的阈值：恢复滚动/重复 scroll 事件里的取整与钳位抖动不算读过
+  //（2026-12-26 W1：位置没变的落账不许重打时间戳，否则跨端账被停在旧章的旧页面拉回去）
+  const POSITION_TOP_EPSILON = 2
+  const POSITION_RATIO_EPSILON = 0.001
+
+  // 落账三类语义（2026-12-26 W1）：read=滚动驱动；locate=用户主动点章/切章；keep=自动
+  // 恢复、卸载、关页、恢复滚动这类「只补交、不算主动定位」——位置没变就不写、不推宿主；
+  // restore=openChapter 的启动恢复路径：不碰 lastPath/openedAt（启动恢复不算主动定位）。
+  // keep/read 位置没变时整笔跳过；locate 是用户的主动动作，位置没变也要更新 lastPath/
+  // openedAt（但不动该章位置的 updatedAt）
+  type ProgressSaveKind = 'read' | 'locate' | 'keep' | 'restore'
+
+  function saveBookReadingProgress(bookName: string, chapterPath: string, top: number, ratio: number, kind: ProgressSaveKind = 'read'): void {
     if (!bookName || !chapterPath) return
-    const previous = loadBookReadingProgress(bookName) || { lastPath: '', positions: {}, updatedAt: 0 }
+    const previous = loadBookReadingProgress(bookName)
+    const stored = previous?.positions[chapterPath]
+    const clampedTop = Math.max(0, top)
+    const clampedRatio = Math.min(1, Math.max(0, ratio))
+    const unchanged = !!stored
+      && Math.abs(clampedTop - stored.top) < POSITION_TOP_EPSILON
+      && Math.abs(clampedRatio - stored.ratio) < POSITION_RATIO_EPSILON
+    if (unchanged && kind !== 'locate') return
+    const now = Date.now()
     const positions = Object.fromEntries(
       Object.entries({
-        ...previous.positions,
+        ...previous?.positions,
         [chapterPath]: {
-          top: Math.max(0, top),
-          ratio: Math.min(1, Math.max(0, ratio)),
-          updatedAt: Date.now(),
+          top: clampedTop,
+          ratio: clampedRatio,
+          updatedAt: unchanged && stored ? stored.updatedAt : now,
         },
       }).sort(([, a], [, b]) => b.updatedAt - a.updatedAt).slice(0, 600),
     )
-    const record: BookReadingProgress = { lastPath: chapterPath, positions, updatedAt: Date.now() }
+    const record: BookReadingProgress = { lastPath: previous?.lastPath || '', positions, updatedAt: now }
+    if (previous?.openedAt !== undefined) record.openedAt = previous.openedAt
+    if (kind !== 'restore') {
+      // 滚动与点章都是主动定位：lastPath 指到这一章并打上定位时刻
+      record.lastPath = chapterPath
+      record.openedAt = now
+    }
     writeBookProgressLocal(bookName, record)
     pushServerProgress(bookName, record)
   }
@@ -2193,8 +2231,14 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
   // ── 宿主侧进度存档（跨设备 / 跨入口源跟随）──────────────────
   // 真账在宿主 /gaea/wapi/progress（跟书走、带鉴权）。localStorage 按「浏览器 × 入口
   // 源」隔离——手机壳局域网 / 直连 / 隧道三个基底、桌面各是一本账，换网换设备就「回到
-  // 第一章」，所以它只作离线缓存。合并按章内位置逐条取 updatedAt 新的；两端账不一致
-  // 时各回写各的（自愈）。
+  // 第一章」，所以它只作离线缓存。合并：位置逐条比 updatedAt 取新；lastPath 不再取
+  // 「位置里 updatedAt 最新的一条」（停在旧章的旧页面一落账就能把账拉回去，2026-12-26
+  // W1），改比记录级 openedAt（最近一次主动定位的时刻），旧形状的账没有 openedAt 就回退
+  // 比记录级 updatedAt。两端账不一致时各回写各的（自愈）。
+  function progressOrderKey(record: BookReadingProgress): number {
+    return record.openedAt !== undefined && record.openedAt > 0 ? record.openedAt : record.updatedAt
+  }
+
   function mergeBookProgress(a: BookReadingProgress | null, b: BookReadingProgress | null): BookReadingProgress | null {
     if (!a) return b
     if (!b) return a
@@ -2203,17 +2247,18 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
       const prev = positions[path]
       if (!prev || pos.updatedAt >= prev.updatedAt) positions[path] = pos
     }
-    const newest = Object.entries(positions).sort(([, x], [, y]) => y.updatedAt - x.updatedAt)[0]
+    const winner = progressOrderKey(b) >= progressOrderKey(a) ? b : a
     return {
-      lastPath: newest ? newest[0] : (a.updatedAt >= b.updatedAt ? a.lastPath : b.lastPath),
+      lastPath: winner.lastPath,
       positions,
       updatedAt: Math.max(a.updatedAt, b.updatedAt),
+      openedAt: progressOrderKey(winner),
     }
   }
 
   function sameProgress(a: BookReadingProgress | null, b: BookReadingProgress | null): boolean {
     if (!a || !b) return a === b
-    if (a.lastPath !== b.lastPath || a.updatedAt !== b.updatedAt) return false
+    if (a.lastPath !== b.lastPath || a.updatedAt !== b.updatedAt || (a.openedAt ?? 0) !== (b.openedAt ?? 0)) return false
     const keys = Object.keys(a.positions)
     if (keys.length !== Object.keys(b.positions).length) return false
     for (const path of keys) {
@@ -2243,9 +2288,13 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
     }
   }
 
-  // 推送节流 + 离开时补交：本地账滚动时 180ms 一笔，服务端 1.2s 一笔；退后台 / 关页
-  // 立即补交（keepalive 尽力而为——手机壳冻结 JS 后浏览器不再发新包，靠的是读的过
-  // 程中一直在交）。
+  // 推送节流 + 离开时补交：本地账滚动时 180ms 一笔，服务端 1.2s 一笔；退后台 / 关页把
+  // 已进 pending 的账立即发出（keepalive 尽力而为——手机壳冻结 JS 后浏览器不再发新包，
+  // 靠的是读的过程中一直在交）。注意 pagehide 时下面模块级的 flush 先跑、组件的
+  // saveLatest（keep 落账）后跑：它的终笔只进 pending + 1.2s 定时器，页面死了定时器不再
+  // 触发，发不出去——关页前最后 1.2 秒的脏位置靠 saveBookReadingProgress 同步落本地
+  // localStorage 保住，等下次打开 syncServerProgress 合并时发现服务端缺这笔再补推
+  //（2026-12-26 W2：原文案「立即补交」对终笔不成立，改如实）。
   const serverPushState = { timer: 0, pending: new Map<string, BookReadingProgress>() }
 
   function flushServerProgress(): void {
@@ -2339,6 +2388,9 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
     const selectedRef = useRef(false)
     const readEntryRef = useRef(false)
     const depthRef = useRef(0)
+    // 本轮挂载的实例号（重挂置新号；刷掉的历史条目带旧号，onPop 里据此兜成无动作）
+    const instRef = useRef(0)
+    if (instRef.current === 0) instRef.current = ++WXL_INSTANCE_SEQ
     const onLeaveRef = useRef(onLeave)
     useEffect(() => {
       onLeaveRef.current = onLeave
@@ -2371,7 +2423,9 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
 
     useEffect(() => { void load() }, [load, refreshKey])
 
-    const openChapter = async (index: number) => {
+    // kind：locate=用户点章/切章（dock、目录、快捷键）；restore=启动自动恢复（书换进来
+    // 时的首次 openChapter）——恢复不算主动定位，落账用 restore 语义（2026-12-26 W1）
+    const openChapter = async (index: number, kind: 'locate' | 'restore' = 'locate') => {
       if (!book || index < 0 || index >= chapters.length) return
       const seq = ++readSeq.current
       const target = chapters[index]
@@ -2381,7 +2435,7 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
         top: savedPosition?.top || 0,
         ratio: savedPosition?.ratio || 0,
       }
-      saveBookReadingProgress(book.name, target.path, savedPosition?.top || 0, savedPosition?.ratio || 0)
+      saveBookReadingProgress(book.name, target.path, savedPosition?.top || 0, savedPosition?.ratio || 0, kind)
       setScrollPct(Math.round((savedPosition?.ratio || 0) * 100))
       setCurrent(index)
       setContent('')
@@ -2401,7 +2455,9 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
     }
 
     useEffect(() => {
-      if (chapters.length && current >= 0) void openChapter(current)
+      // 这条是启动自动恢复（书换进来 / 章节清单到达时的首开），不是用户点章：
+      // restore 语义——落账不重打 lastPath/openedAt（2026-12-26 W1）
+      if (chapters.length && current >= 0) void openChapter(current, 'restore')
     }, [book?.name, chapters])
 
     useEffect(() => {
@@ -2504,11 +2560,12 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
       sheetRef.current = kind
       try {
         const base = historyState()
-        // 已开着浮层就只换类型不叠历史；浮层占一条历史记录，返回键收浮层
+        // 已开着浮层就只换类型不叠历史；浮层占一条历史记录，返回键收浮层。
+        // 栈深只在 pushState 成功后记账（推失败不多记一格，离开时才不会多退）
         if (base[SHEET_HISTORY_KEY]) history.replaceState({ ...base, [SHEET_HISTORY_KEY]: kind }, '')
         else {
+          history.pushState({ ...base, [SHEET_HISTORY_KEY]: kind, [DEPTH_HISTORY_KEY]: depthRef.current + 1, [INST_HISTORY_KEY]: instRef.current }, '')
           depthRef.current += 1
-          history.pushState({ ...base, [SHEET_HISTORY_KEY]: kind, [DEPTH_HISTORY_KEY]: depthRef.current }, '')
         }
       } catch {
         // 推不进历史就只靠点遮罩收
@@ -2580,23 +2637,52 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
 
     useEffect(() => {
       if (!phone || !active || !book) return
-      try {
-        // 阅读页签占一条历史记录；换了一本书不重复推
-        if (!readEntryRef.current) {
-          readEntryRef.current = true
-          depthRef.current += 1
-          history.pushState({ [READ_HISTORY_KEY]: 1, [DEPTH_HISTORY_KEY]: depthRef.current }, '')
+      // 阅读页签占一条历史记录；换了一本书不重复推。栈深只在推成功后记账（pushState
+      // 被配额/安全限制拒掉时不多记，离开时才不会多退，2026-12-26 W4）
+      if (!readEntryRef.current) {
+        const base = historyState()
+        if (base[READ_HISTORY_KEY] || base[FULL_HISTORY_KEY] || base[SHEET_HISTORY_KEY]) {
+          // 刷新残留：history.state 跨 reload 保留，重挂时当前条目还是上一轮阅读器压的
+          //（停在浮层条目上刷新，旧条目会在第一次返回时凭空弹回旧浮层）。就地把它改写
+          // 成本轮的 READ 条目（栈深重新从 1 记）；身后更早的残留条目由 onPop 的实例号
+          // 核对兜成「无动作」。replaceState 动不到身后那些条目，也不会动用户其它的历史
+          try {
+            depthRef.current = 1
+            history.replaceState({ [READ_HISTORY_KEY]: 1, [DEPTH_HISTORY_KEY]: 1, [INST_HISTORY_KEY]: instRef.current }, '')
+            readEntryRef.current = true
+          } catch {
+            depthRef.current = 0
+          }
+        } else {
+          try {
+            history.pushState({ [READ_HISTORY_KEY]: 1, [DEPTH_HISTORY_KEY]: depthRef.current + 1, [INST_HISTORY_KEY]: instRef.current }, '')
+            depthRef.current += 1
+            readEntryRef.current = true
+          } catch {
+            // 推不进历史就不记账（下轮 effect 重试），浮层里的「书架」返回兜底
+          }
         }
-        // 全屏自己也占一条：返回键只退全屏。由偏好恢复出来的全屏同样要补这条
-        if (full && !historyState()[FULL_HISTORY_KEY]) {
+      }
+      // 全屏自己也占一条：返回键只退全屏。由偏好恢复出来的全屏同样要补这条
+      if (full && !historyState()[FULL_HISTORY_KEY]) {
+        try {
+          history.pushState({ ...historyState(), [FULL_HISTORY_KEY]: 1, [DEPTH_HISTORY_KEY]: depthRef.current + 1, [INST_HISTORY_KEY]: instRef.current }, '')
           depthRef.current += 1
-          history.pushState({ ...historyState(), [FULL_HISTORY_KEY]: 1, [DEPTH_HISTORY_KEY]: depthRef.current }, '')
+        } catch {
+          // 推不进就不记账
         }
-      } catch {
-        // 推不进历史就只靠浮层里的「书架」返回
       }
       const onPop = () => {
         const state = historyState()
+        // 上一轮会话（刷新前）压下的残留条目不是本轮的账：浮层不凭空弹、全屏不保、
+        // 栈深归零——身后残留就这样逐层兜成「无动作」，再按一次返回就正常离开
+        if ((state[READ_HISTORY_KEY] || state[FULL_HISTORY_KEY] || state[SHEET_HISTORY_KEY]) && state[INST_HISTORY_KEY] !== instRef.current) {
+          depthRef.current = 0
+          setSheet(null)
+          sheetRef.current = null
+          if (full) setFull(false)
+          return
+        }
         // 退到哪一条，栈上就还压着几条（不是本阅读器的记录 = 0）
         if (typeof state[DEPTH_HISTORY_KEY] === 'number') depthRef.current = state[DEPTH_HISTORY_KEY]
         else if (!state[READ_HISTORY_KEY]) depthRef.current = 0
@@ -2679,13 +2765,17 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
     useEffect(() => () => {
       window.clearTimeout(saveTimerRef.current)
       const latest = latestPositionRef.current
-      if (book?.name && latest.path) saveBookReadingProgress(book.name, latest.path, latest.top, latest.ratio)
+      // keep 语义（2026-12-26 W1）：卸载只补交，位置没变就不写不推——停在旧章的旧页面
+      // 换书/关面板时不许把它的时间戳打成「现在」
+      if (book?.name && latest.path) saveBookReadingProgress(book.name, latest.path, latest.top, latest.ratio, 'keep')
     }, [book?.name])
 
     useEffect(() => {
       const saveLatest = () => {
         const latest = latestPositionRef.current
-        if (book?.name && latest.path) saveBookReadingProgress(book.name, latest.path, latest.top, latest.ratio)
+        // keep 语义：关页只补交。脏了（自上次落账后真滚过）落本地并进 pending（本地这次
+        // 是同步落住的）；没脏就什么都不发生——别把旧位置打成现在的时刻
+        if (book?.name && latest.path) saveBookReadingProgress(book.name, latest.path, latest.top, latest.ratio, 'keep')
       }
       window.addEventListener('pagehide', saveLatest)
       window.addEventListener('beforeunload', saveLatest)
@@ -4790,6 +4880,10 @@ function apply(ctx: any) {
   )
   gateCtx = ctx
   ;(window as any).__gaeaWenxuePrivacy = { hiddenList: () => loadPrivacyHidden() }
+  // 冒烟/回归的纯函数出口：跨端合并语义（2026-12-26 W1）不含 DOM，面板冒烟直接点这里
+  // 验合并规则（旧页晚到的落账不改 lastPath、主动点章改 lastPath、旧形状能合并），
+  // 生产装载面不消费
+  ;(window as any).__gaeaWenxueProgress = { mergeBookProgress, sameProgress, progressOrderKey }
   ctx.slots.inject('conversation.session.header.actions', () =>
     ctx.slots.register({ name: 'conversation.session.header.actions', id: 'wenxue-db-gate', order: 902 }, WenxueTabGate),
   )

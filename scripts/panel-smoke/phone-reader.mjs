@@ -164,5 +164,58 @@ export default {
     await click(tool('阅读设置'))
     await wait(250)
     t('设置浮层打开：楷体也加载进来', requested.length === 2 && /^Gaea Kai url\(".*\/__gaea_fonts\/kai\.woff2"\)$/.test(requested[1]) && added.includes('Gaea Kai'), JSON.stringify({ requested, added }))
+
+    // ── 历史栈的刷新残留（2026-12-26 审计 W4）────────────────────────────────────
+    // history.state 跨 reload 保留：上一轮会话把目录浮层条目压在栈上时刷新，重挂后它
+    // 还在——重挂首次 push 前要就地把它改写成自己的 READ 条目，第一次系统返回直接回
+    // 书架，不凭空弹回旧浮层
+    store.removeItem(FOCUS) // 全屏偏好收起，栈上只留 READ 一条，断言不受它搅
+    await click(qa('[data-wxl-tab]').find((b) => b.getAttribute('data-wxl-tab') === 'shelf'))
+    await wait(120)
+    history.pushState({ wxlRead: 1, wxlSheet: 'toc', wxlDepth: 3 }, '') // 模拟残留：刷前会话的浮层条目
+    const lenBeforeResidue = history.length
+    await click(qa('[data-wxl-tab]').find((b) => b.getAttribute('data-wxl-tab') === 'read'))
+    await wait(250)
+    t('刷新残留就地改写成 READ 条目：浮层键清掉、栈深重新从 1 记', !!history.state && history.state.wxlRead === 1 && history.state.wxlDepth === 1 && !history.state.wxlSheet, JSON.stringify(history.state))
+    t('残留条目就地改写、没有叠新条目（栈长度不变）', history.length === lenBeforeResidue, `${lenBeforeResidue} -> ${history.length}`)
+    await pop()
+    t('不凭空弹回旧浮层（旧条目里的 toc 不复活）', !doc.querySelector('.wxl-sheet'))
+    t('残留改写后：第一次系统返回直接回书架', tab() === 'shelf' && (!history.state || !history.state.wxlRead), JSON.stringify(history.state))
+
+    // pushState 失败不记账（W4）：READ 推成功、全屏那条被拒——栈深只记一条，离开只退
+    // 一格，不会多退一格把用户自己的历史带走
+    if (tab() !== 'shelf') { await click(qa('[data-wxl-tab]').find((b) => b.getAttribute('data-wxl-tab') === 'shelf')); await wait(200) }
+    history.pushState({ wxlProbe: 1 }, '') // 探针条目：退过头就会错过它
+    let pushCalls = 0
+    const realPush = history.pushState.bind(history)
+    history.pushState = (...args) => { pushCalls += 1; if (pushCalls === 2) throw new Error('quota'); return realPush(...args) }
+    store.setItem(FOCUS, '1') // 全屏偏好让第二条 push 发生
+    await click(qa('[data-wxl-tab]').find((b) => b.getAttribute('data-wxl-tab') === 'read'))
+    await wait(250)
+    t('全屏条目被拒：只有 READ 占条目、栈深记 1', !!history.state && history.state.wxlRead === 1 && !history.state.wxlFull && history.state.wxlDepth === 1, JSON.stringify(history.state))
+    await click(qa('[data-wxl-tab]').find((b) => b.getAttribute('data-wxl-tab') === 'shelf'))
+    await wait(200)
+    history.pushState = realPush
+    t('离开只退到压栈前的探针条目（不多退一格）', tab() === 'shelf' && !!history.state && history.state.wxlProbe === 1, `tab=${tab()} state=${JSON.stringify(history.state)}`)
+
+    // 浮层的栈深同样绑定 pushState 成功
+    store.removeItem(FOCUS)
+    if (tab() !== 'shelf') { await click(qa('[data-wxl-tab]').find((b) => b.getAttribute('data-wxl-tab') === 'shelf')); await wait(200) }
+    history.pushState({ wxlProbe2: 1 }, '')
+    pushCalls = 0
+    history.pushState = (...args) => { pushCalls += 1; if (pushCalls === 2) throw new Error('quota'); return realPush(...args) }
+    await click(qa('[data-wxl-tab]').find((b) => b.getAttribute('data-wxl-tab') === 'read'))
+    await wait(250)
+    await click(tool('目录'))
+    await wait(120)
+    t('浮层条目被拒：浮层照开、栈上只有 READ 一条', !!doc.querySelector('.wxl-sheet') && !!history.state && history.state.wxlRead === 1 && !history.state.wxlSheet, JSON.stringify(history.state))
+    await click(qa('.wxl-sheet-tool').find((b) => b.getAttribute('aria-label') === '收起目录'))
+    await wait(150)
+    history.pushState = realPush
+    t('收浮层：没有历史条目可退就直接收', !doc.querySelector('.wxl-sheet') && !!history.state && history.state.wxlRead === 1, JSON.stringify(history.state))
+    await click(qa('[data-wxl-tab]').find((b) => b.getAttribute('data-wxl-tab') === 'shelf'))
+    await wait(200)
+    t('离开仍只退一格（浮层那次没多记账）', tab() === 'shelf' && !!history.state && history.state.wxlProbe2 === 1, `tab=${tab()} state=${JSON.stringify(history.state)}`)
+    await pop() // 收尾：把探针条目也退掉，别给后面留栈
   },
 }
