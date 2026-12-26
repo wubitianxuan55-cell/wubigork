@@ -56,7 +56,9 @@ func (MdValidateTool) Schema() json.RawMessage {
   "path":{"type":"string","description":"文档路径（建议绝对路径）：.md 或 .docx；与 paths 至少给一个。相对路径只在带 workspace 或同调用有能推出会话工作区的绝对路径时按会话工作区解析"},
   "workspace":{"type":"string","description":"可选：会话工作目录的绝对路径——path/paths 写相对路径时用它作锚"},
   "paths":{"type":"array","items":{"type":"string"},"description":"多文件全册模式（可单独给）：各章 md/docx 一起对账，跨章引用闭合即通过、撞号跨文件检出"},
-  "checks":{"type":"array","items":{"type":"string","enum":["numbering","orphans","table_columns","content","tone"]},"description":"可选，默认跑 numbering/orphans/table_columns（content 需 source，没给则跳过）。tone=内部口吻与过程口径词（按用户…确认/确认意见/已确认口径/底稿/过程稿/版本1222/本次修改/已删除 等，与 longdoc_verify provenance 的 tone 同一张词表）——正式方案交稿前必点名"},
+  "checks":{"type":"array","items":{"type":"string","enum":["numbering","orphans","table_columns","content","tone","words","images"]},"description":"可选，默认跑 numbering/orphans/table_columns（content 需 source，没给则跳过）。tone=内部口吻与过程口径词（按用户…确认/已确认口径/底稿/过程稿/版本1222/本次修改/已删除 等，与 longdoc_verify provenance 的 tone 同一张词表）——正式方案交稿前必点名。words=逐文件回执汉字数（口径=longdoc_manifest words：只数汉字，数字/标点/英文不计），配 words_range 出篇幅判定——长文并行编制的篇幅闭环就用它，别再自写 pwsh 正则逐章数。images=图引存在性（md 里的 ![](路径) 逐个核到真实文件，缺图=硬伤；相对路径按 md 所在目录解析，http/data 跳过）——分章写作中途就能发现引了还没落盘的图"},
+  "words_range":{"type":"array","items":{"type":"integer"},"description":"可选（checks 含 words 时有效）：[下限, 上限] 两个整数且下限≤上限；给了逐文件判定并提示越界（提示不拦），不给只报数不判"},
+  "allow_tone":{"type":"array","items":{"type":"string"},"description":"可选（checks 含 tone 时有效）：放行短语清单——所在行含任一短语则该行免 tone 判（项目耦合的正式术语放行口，provenance 的 allow 同款语义）"},
   "source":{"type":"string","description":"基准件路径（content 内容保真对账必填）：PDF 直读文字层；文字层乱码/扫描的原件先备一份基准 md/txt 再传。对派生 md 做逐表/逐段 12 字滑窗 n-gram 命中率对账，表格 <98%、段落缺失 >5% 列硬伤并附缺失片段——错字/丢字单看任一版本发现不了"},
   "hints":{"type":"boolean","description":"false=只报硬伤（撞号/跳号/孤立引用/列数/内容对账）；提示类（未引用题注/跨章待核）只报总数。默认 true 全报"},
   "baseline":{"type":"string","description":"基线文档路径（旧版 md/docx）：给出后按内容主键做差集，只报相对基线新增的缺陷——直接回答「这批问题是原有的还是本次引入的」"}
@@ -176,9 +178,11 @@ const (
 // Execute 跑所选检查，聚合回执。paths 多文件=全册并集对账（2026-11-21 反馈
 // P1-4：单章模式把合法跨章引用误报「孤立引用」9 条，诱发把有效引用改成模糊
 // 描述——单文件时本地无题注的引用改判 cross_ref 待核类，多文件时他章闭合即过）。
-// mdvLoaded 一份已载入文本（md 行数组）。
+// mdvLoaded 一份已载入文本（md 行数组）。dir=源文件所在目录（images 检查用它
+// 解析 ![](相对路径)——图引按 md 所在目录出发解析，2026-12-26 夜间自进化批）。
 type mdvLoaded struct {
 	name  string
+	dir   string
 	lines []string
 }
 
@@ -211,7 +215,7 @@ func mdvLoadText(src string) (string, error) {
 
 // mdvAnalyze 跑所选检查（题注编号/引用对账/表格列数/内容保真），返回检出项与
 // 对账注记。contentGrams 非 nil 且 run[content] 时对每个派生文件做原件对账。
-func mdvAnalyze(loaded []mdvLoaded, run map[string]bool, multi bool, contentGrams map[string]bool) ([]mdvIssue, strings.Builder) {
+func mdvAnalyze(loaded []mdvLoaded, run map[string]bool, multi bool, contentGrams map[string]bool, allowTone []string) ([]mdvIssue, strings.Builder) {
 	var issues []mdvIssue
 	var bNote strings.Builder // 对账汇总注记（跨章闭合数等，非 issue）
 	if run["numbering"] || run["orphans"] {
@@ -262,19 +266,58 @@ func mdvAnalyze(loaded []mdvLoaded, run map[string]bool, multi bool, contentGram
 	}
 	if run["tone"] {
 		for _, lf := range loaded {
-			issues = append(issues, mdvCheckTone(lf.name, lf.lines)...)
+			issues = append(issues, mdvCheckTone(lf.name, lf.lines, allowTone)...)
+		}
+	}
+	if run["images"] {
+		for _, lf := range loaded {
+			issues = append(issues, mdvCheckImages(lf.name, lf.dir, lf.lines)...)
 		}
 	}
 	return issues, bNote
 }
 
+// mdvCheckImages 图引存在性（2026-12-26 夜间自进化批 fbmy4drut8-0/fbmy4drxb-0）：
+// md 里的 ![](路径) 逐个核对指向的文件真实存在——分章写作中途就能发现「引用了
+// 还没落盘的图」，不要等合并后人工翻目录。相对路径按 md 所在目录出发解析；绝对
+// 路径原样；http(s)/data: 直跳过（外部资源不归本机管）。缺图=硬伤（引用了不存在
+// 的文件与孤立引用同级）；存在的图不逐条列（回执尾部给一张计数行）。
+var mdvImageRefRe = regexp.MustCompile(`!\[[^\]]*\]\(([^)]+)\)`)
+
+func mdvCheckImages(file, dir string, lines []string) []mdvIssue {
+	var out []mdvIssue
+	for i, ln := range lines {
+		for _, m := range mdvImageRefRe.FindAllStringSubmatch(ln, -1) {
+			ref := strings.TrimSpace(m[1])
+			if ref == "" || strings.HasPrefix(ref, "http://") || strings.HasPrefix(ref, "https://") || strings.HasPrefix(ref, "data:") {
+				continue
+			}
+			target := ref
+			if !filepath.IsAbs(target) {
+				target = filepath.Join(dir, ref)
+			}
+			if _, err := os.Stat(target); err == nil {
+				continue
+			}
+			out = append(out, mdvIssue{kind: "images", file: file, line: i + 1, severity: mdvHard,
+				key:     "images:" + ref,
+				summary: fmt.Sprintf("图引指向的文件不存在：%s（按 md 所在目录解析为 %s）——插图未落盘就先引了，落图或改引用", ref, target)})
+		}
+	}
+	return out
+}
+
 // mdvCheckTone 内部口吻/过程口径词（词表=longdocs.LdvTonePatterns，与 longdoc_verify
 // provenance 的 tone 同一张表）。按行匹配、逐命中一条硬伤带行号与上下文——md 是
 // 源文件，行号即精确位置：起草阶段就该清掉，不要等进了 docx 才被 provenance 拦。
-// 不跳过代码块/引用行：正式方案里这些位置同样不许出现。
-func mdvCheckTone(file string, lines []string) []mdvIssue {
+// 不跳过代码块/引用行：正式方案里这些位置同样不许出现。allowTone=项目级放行短语
+//（fbmy49k0c5-0：所在行含任一短语则该行免判——正式行业术语按项目放行，不动共享词表）。
+func mdvCheckTone(file string, lines []string, allowTone []string) []mdvIssue {
 	var out []mdvIssue
 	for i, ln := range lines {
+		if mdvLineAllowed(ln, allowTone) {
+			continue
+		}
 		for _, m := range longdocs.ToneMatches(ln) {
 			label, word := m[0].(string), m[1].(string)
 			out = append(out, mdvIssue{kind: "tone", file: file, line: i + 1, severity: mdvHard,
@@ -283,6 +326,17 @@ func mdvCheckTone(file string, lines []string) []mdvIssue {
 		}
 	}
 	return out
+}
+
+// mdvLineAllowed 项目级放行短语（fbmy49k0c5-0）：所在行含任一 allow_tone 短语则
+// 该行免 tone 判——正式行业术语按项目放行，不动共享词表。
+func mdvLineAllowed(ln string, allow []string) bool {
+	for _, a := range allow {
+		if strings.TrimSpace(a) != "" && strings.Contains(ln, a) {
+			return true
+		}
+	}
+	return false
 }
 
 // mdvSnipLine 命中处的上下文：命中词前后各 18 字（不越出行），命中词用【】标出。
@@ -313,12 +367,14 @@ func mdvSnipLine(ln, word string) string {
 
 func (v MdValidateTool) Execute(ctx context.Context, args json.RawMessage) (string, error) {
 	var p struct {
-		Path     string   `json:"path"`
-		Paths    []string `json:"paths,omitempty"`
-		Checks   []string `json:"checks,omitempty"`
-		Source   string   `json:"source,omitempty"`
-		Hints    *bool    `json:"hints,omitempty"`
-		Baseline string   `json:"baseline,omitempty"`
+		Path      string   `json:"path"`
+		Paths     []string `json:"paths,omitempty"`
+		Checks    []string `json:"checks,omitempty"`
+		Source    string   `json:"source,omitempty"`
+		Hints     *bool    `json:"hints,omitempty"`
+		Baseline  string   `json:"baseline,omitempty"`
+		WordsRange []int   `json:"words_range,omitempty"`
+		AllowTone []string `json:"allow_tone,omitempty"`
 	}
 	if err := json.Unmarshal(args, &p); err != nil {
 		return "", fmt.Errorf("md_validate 参数解析失败: %w", err)
@@ -408,7 +464,7 @@ func (v MdValidateTool) Execute(ctx context.Context, args json.RawMessage) (stri
 		default:
 			return "", fmt.Errorf("暂支持 md/markdown/txt/docx（收到扩展名 %q，入参 %s）", ext, f)
 		}
-		loaded = append(loaded, mdvLoaded{name: filepath.Base(src), lines: strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")})
+		loaded = append(loaded, mdvLoaded{name: filepath.Base(src), dir: filepath.Dir(src), lines: strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")})
 	}
 
 	run := map[string]bool{}
@@ -437,7 +493,44 @@ func (v MdValidateTool) Execute(ctx context.Context, args json.RawMessage) (stri
 		}
 	}
 
-	issues, bNote := mdvAnalyze(loaded, run, multi, contentGrams)
+	// words 检查（2026-12-26 夜间自进化批 fbmy4drjjn-0/4dr4f4/4dr4ws/4elxb1 四条）：
+	// 逐文件回执汉字数（口径=longdocs.HanCount，与 longdoc_manifest words 同一定义），
+	// 给了 words_range 按区间判（越界=提示不拦，配额是目标不是硬约束）。写作循环内
+	// 闭环篇幅，子代理不再自起 pwsh 正则逐章统计（实测 ch01 一轮增补统计 8 次）。
+	wordsLines := ""
+	if run["words"] {
+		lo, hi := 0, 0
+		if len(p.WordsRange) == 2 && p.WordsRange[0] <= p.WordsRange[1] {
+			lo, hi = p.WordsRange[0], p.WordsRange[1]
+		} else if len(p.WordsRange) > 0 {
+			return "", fmt.Errorf("words_range 非法（须 [下限, 上限] 两个整数且下限≤上限）")
+		}
+		var wb strings.Builder
+		total := 0
+		for _, ld := range loaded {
+			text := strings.Join(ld.lines, "\n")
+			n := longdocs.HanCount(text)
+			total += n
+			judge := ""
+			if lo > 0 || hi > 0 {
+				switch {
+				case n < lo:
+					judge = fmt.Sprintf("——低于区间 [%d, %d]，复核篇幅规划", lo, hi)
+				case hi > 0 && n > hi:
+					judge = fmt.Sprintf("——超出区间 [%d, %d]，复核篇幅规划", lo, hi)
+				default:
+					judge = fmt.Sprintf("——在区间 [%d, %d] 内", lo, hi)
+				}
+			}
+			fmt.Fprintf(&wb, "汉字数 %s：%d%s\n", ld.name, n, judge)
+		}
+		if len(loaded) > 1 {
+			fmt.Fprintf(&wb, "汉字数合计：%d\n", total)
+		}
+		wordsLines = wb.String()
+	}
+
+	issues, bNote := mdvAnalyze(loaded, run, multi, contentGrams, p.AllowTone)
 
 	// 基线对比（沿江包1 复盘 T2：直接回答「这批问题是原有的还是转换引入的」）：
 	// 基线文档跑同一套检查，按内容主键（非行号）做差集，只列新增。
@@ -450,7 +543,7 @@ func (v MdValidateTool) Execute(ctx context.Context, args json.RawMessage) (stri
 			return "", err
 		}
 		baseLoaded := []mdvLoaded{{name: filepath.Base(baseSrc), lines: strings.Split(strings.ReplaceAll(baseText, "\r\n", "\n"), "\n")}}
-		baseIssues, _ := mdvAnalyze(baseLoaded, run, false, contentGrams)
+		baseIssues, _ := mdvAnalyze(baseLoaded, run, false, contentGrams, p.AllowTone)
 		for _, is := range baseIssues {
 			if is.key != "" {
 				baseKeys[is.key] = true
@@ -525,6 +618,9 @@ func (v MdValidateTool) Execute(ctx context.Context, args json.RawMessage) (stri
 		}
 	}
 	var b strings.Builder
+	if wordsLines != "" {
+		b.WriteString(wordsLines)
+	}
 	if len(issues) == 0 {
 		if hasBaseline {
 			fmt.Fprintf(&b, "OK: %s — 较基线无新增缺陷（基线已有 %d 条，本次均未复发）", scope, len(baseKeys))
