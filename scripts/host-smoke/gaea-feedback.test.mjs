@@ -1,9 +1,12 @@
 // gaea-feedback.test.mjs — 模型自主反馈通道纯库回归（2026-12-25）：core.js 的
-// 脱敏（七条密钥形态）、签名归一化（NFKC/路径/数字/去空白/截断）、池开库（坏文件
-// 跳过、非常规文件名拒收）、提交去重合并（occurrences/sessionIds 上限）、状态回写、
-// prepareDraft 校验与截断、ID 形态防路径穿越。全程临时目录，不碰真池。
+// 脱敏（V4 七条密钥形态 + 2026-12-26 审计补的漏网形态与不误换面）、签名归一化
+// （NFKC/路径/数字/去空白/截断）、池开库（坏文件跳过、非常规文件名拒收）、盘是唯一真源
+// （外部直接改盘后进程内的池跟着变、并入不抹夜间回写）、提交去重合并
+// （occurrences/sessionIds 上限）、状态回写、prepareDraft 校验与 UTF-8 安全截断、
+// ID 形态防路径穿越；宿主半边 apply：上下文 model 取自 agent.model.current()、
+// connection 已在场时路由只注册一次、pool 端点现读盘。全程临时目录，不碰真池。
 // 用法：node gaea-feedback.test.mjs <plugins/gaea-feedback/lib 目录>
-import { mkdtempSync, rmSync, writeFileSync, readdirSync, existsSync, mkdirSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync, readdirSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -20,7 +23,10 @@ const check = (name, cond, extra = '') => { if (cond) { pass++; say('  ok  ', na
 
 // ── 脱敏 ───────────────────────────────────────────────────────────────
 {
+  const ghp = 'ghp_' + 'AbCdEf123456'.repeat(3)
+  const aiza = 'AIza' + 'AbCdEf123456_-'.repeat(3).slice(0, 35)
   const cases = [
+    // V4 七条
     ['sk- 形', '密钥是 sk-abcdef1234567890abcdef12 别外传', 'sk-abcdef1234567890abcdef12'],
     ['Bearer 形', 'Authorization: Bearer abcdef1234567890ab', 'abcdef1234567890ab'],
     ['api_key 形', 'api_key=abcdef123456 传了', 'abcdef123456'],
@@ -28,12 +34,57 @@ const check = (name, cond, extra = '') => { if (cond) { pass++; say('  ok  ', na
     ['token 形', 'token=ghp_abcdef12345', 'ghp_abcdef12345'],
     ['AWS 形', 'AKIAIOSFODNN7EXAMPLE 是样例', 'AKIAIOSFODNN7EXAMPLE'],
     ['JWT 形', 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.SflKxwRJSMeKKF2QT4', 'eyJhbGciOiJIUzI1NiJ9'],
+    // 2026-12-26 审计补的漏网形态
+    ['sk-proj 形（键里带连字符）', 'Incorrect API key provided: sk-proj-AbCdEf1234567890abcd', 'sk-proj-AbCdEf1234567890abcd'],
+    ['sk-ant 形', 'key sk-ant-api03-AbCdEf1234567890abcdefghij', 'sk-ant-api03-AbCdEf1234567890abcdefghij'],
+    ['BEARER 任意大小写', 'authorization: BEARER AbCdEf1234567890AbCdEf', 'AbCdEf1234567890AbCdEf'],
+    ['Authorization 非 Bearer 方案', 'Authorization: ApiKey AbCdEf1234567890AbCdEf12', 'AbCdEf1234567890AbCdEf12'],
+    ['Basic 方案', 'Authorization: Basic dXNlcjpwYXNzdzByZDEyMw==', 'dXNlcjpwYXNzdzByZDEyMw=='],
+    ['AWS 临时键', 'ASIAIOSFODNN7EXAMPLE 是临时键', 'ASIAIOSFODNN7EXAMPLE'],
+    ['Cookie 行', 'cookie: dsh_web_session=AbCdEf1234567890; path=/', 'dsh_web_session=AbCdEf1234567890'],
+    ['中文标签 密钥', '启动密钥：AbCdEf1234567890 别外传', 'AbCdEf1234567890'],
+    ['中文标签 令牌', '配对令牌: AbCdEf1234567890', 'AbCdEf1234567890'],
+    ['中文标签 密码', "密码='AbCdEf1234567890'", 'AbCdEf1234567890'],
+    ['xai 键', 'xai-AbCdEf1234567890AbCdEf123 泄了', 'xai-AbCdEf1234567890AbCdEf123'],
+    ['GitHub 键', `token ${ghp}`, ghp],
+    ['Google 键', `key=${aiza}&x=1`, aiza],
+    ['Slack 键', 'xoxb-123456789012-AbCdEf123456', 'xoxb-123456789012-AbCdEf123456'],
+    ['Stripe 键', 'sk_live_AbCdEf1234567890AbCd', 'sk_live_AbCdEf1234567890AbCd'],
+    ['智谱形 id.secret', 'zai: a1b2c3d4e5f60718293a4b5c6d7e8f90.AbCdEf1234567890', 'a1b2c3d4e5f60718293a4b5c6d7e8f90.AbCdEf1234567890'],
+    ['私钥块', '-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAA\n-----END PRIVATE KEY-----\n后文', 'MIIEvQIBADANBgkqhkiG9w0BAQEFAA'],
+    ['URL 查询串', 'GET https://api.x.com/v1?api_key=AbCdEf1234567890&x=1', 'AbCdEf1234567890'],
+    ['URL 查询串 token', 'https://h/v1/chat?access_token=AbCdEf1234567890Ab', 'AbCdEf1234567890Ab'],
+    ['启动命令行 --runtime-key', 'dsh web --runtime-key AbCdEf1234567890 --port 3094', 'AbCdEf1234567890'],
+    ['启动命令行 --secret=', 'dsh web --secret=AbCdEf1234567890 --port 3094', 'AbCdEf1234567890'],
   ]
   for (const [name, text, secret] of cases) {
     const out = core.sanitizeText(text)
     check(`脱敏 ${name}`, !out.includes(secret) && out.includes('[REDACTED]'), out)
   }
   check('脱敏 无密钥文本原样', core.sanitizeText('普通描述文本123') === '普通描述文本123')
+  // 留标签只换值：定位信息还在
+  check('脱敏 留标签只换值', core.sanitizeText('api_key=abcdef1234567890') === 'api_key=[REDACTED]' && core.sanitizeText('启动密钥：AbCdEf1234567890') === '启动密钥：[REDACTED]')
+  check('脱敏 URL 查询串留参数名与后续参数', core.sanitizeText('https://h/v1?api_key=AbCdEf1234567890&x=1') === 'https://h/v1?api_key=[REDACTED]&x=1')
+  // 不该被误换的日常文本
+  const keep = [
+    '密码：请到设置里查看',
+    'token: 的概念在这里',
+    '用 Bearer 做鉴权',
+    'fix(token): 修正解析',
+    'cookie 的用法是保存会话状态',
+    'sk-短',
+    '文件 a1b2c3d4.1234 不涉及',
+    '版本号 1.2.3 与 ghp_ 这类前缀的说明',
+  ]
+  for (const text of keep) check(`脱敏 不误换「${text.slice(0, 14)}」`, core.sanitizeText(text) === text, core.sanitizeText(text))
+}
+
+// ── UTF-8 安全截断 ──────────────────────────────────────────────────────
+{
+  check('截断 不劈汉字', core.truncateUtf8('字'.repeat(5000), 8192) === '字'.repeat(Math.floor(8192 / 3)))
+  check('截断 不劈 emoji（4 字节）', core.truncateUtf8('😀'.repeat(3000), 8191) === '😀'.repeat(Math.floor(8191 / 4)))
+  check('截断 不超上限的不动', core.truncateUtf8('abc', 8192) === 'abc' && core.truncateUtf8('', 8192) === '')
+  check('截断 永不出 U+FFFD', !core.truncateUtf8('a字b😀c'.repeat(3000), 8190).includes('\uFFFD'))
 }
 
 // ── 签名归一化 ──────────────────────────────────────────────────────────
@@ -98,6 +149,42 @@ const check = (name, cond, extra = '') => { if (cond) { pass++; say('  ok  ', na
   check('开库 好条目读回', store.get('fbok-1')?.title === '好条目')
 }
 
+// ── 盘是唯一真源：外部（夜间代理）直接改盘后，进程内的池必须跟着变 ──────
+{
+  const root = join(work, 'pool-reload')
+  const store = core.openStore(root)
+  const prep = (over = {}, sessionId = 's1') => core.prepareDraft({ title: 'R', detail: '外部改盘场景\n正文', target: 'tool', targetName: 'x', ...over }, { origin: 'model', preset: 'p', sessionId }).draft
+  const { item } = store.add(prep())
+  const file = join(root, item.id + '.json')
+  // 夜间代理按 runbook 直接改盘：status→fixed、写 resolution
+  const onDisk = JSON.parse(readFileSync(file, 'utf8'))
+  onDisk.status = 'fixed'
+  onDisk.resolution = 'commit abc：已修'
+  writeFileSync(file, JSON.stringify(onDisk, null, 2))
+  check('现读盘 外部回写后 get/list 立即可见', store.get(item.id)?.status === 'fixed' && store.list()[0].resolution === 'commit abc：已修')
+  const again = store.add(prep({ detail: '外部改盘场景\n另一番（首行相同）' }, 's9'))
+  check('现读盘 已收口条目不再被同签名并入（另起新条）', again.merged === false && again.item.id !== item.id)
+  const after = JSON.parse(readFileSync(file, 'utf8'))
+  check('现读盘 盘上原条目的夜间回写不被内存旧副本覆盖', after.status === 'fixed' && after.resolution === 'commit abc：已修' && after.occurrences === 1)
+
+  // 未结（ask）的外部条目：并入时保留夜间写的 status/resolution，缺 context 也不炸
+  const open2 = store.add(prep({ detail: '另一道题\n正文' })).item
+  const file2 = join(root, open2.id + '.json')
+  const d2 = JSON.parse(readFileSync(file2, 'utf8'))
+  d2.status = 'ask'
+  d2.resolution = '拿不准：留白天问'
+  delete d2.context
+  writeFileSync(file2, JSON.stringify(d2))
+  const merged2 = store.add(prep({ detail: '另一道题\n尾不同（首行相同）' }, 's7'))
+  const after2 = JSON.parse(readFileSync(file2, 'utf8'))
+  check('现读盘 并入未结外部条目保留回写、缺 context 不炸', merged2.merged === true && merged2.item.id === open2.id && after2.status === 'ask' && after2.resolution === '拿不准：留白天问' && after2.occurrences === 2)
+  check('现读盘 缺 context 的条目并入后 sessionIds 重建', Array.isArray(after2.context?.sessionIds) && after2.context.sessionIds[0] === 's7')
+
+  // 外部新增的条目也收得进来
+  writeFileSync(join(root, 'fbzz0001-0.json'), JSON.stringify({ id: 'fbzz0001-0', title: '夜间新立', detail: 'x', status: 'new', occurrences: 1, context: {} }))
+  check('现读盘 外部新增条目可见', store.list().some((x) => x.id === 'fbzz0001-0' && x.title === '夜间新立'))
+}
+
 // ── 归档 / 恢复 / 彻底删除 ──────────────────────────────────────────────
 {
   const root = join(work, 'pool-archive')
@@ -131,6 +218,7 @@ const check = (name, cond, extra = '') => { if (cond) { pass++; say('  ok  ', na
   check('校验 标题截 120+省略号', [...cut.draft.title].length === 121 && cut.draft.title.endsWith('…'))
   const big = core.prepareDraft({ title: 't', detail: '字'.repeat(5000) }, ctx)
   check('校验 8KiB 正文截断', Buffer.byteLength(big.draft.detail, 'utf8') <= core.DETAIL_MAX_BYTES + 100 && big.draft.detail.includes('已截断'))
+  check('校验 截断不劈汉字（无 U+FFFD）', !big.draft.detail.includes('\uFFFD'), JSON.stringify(big.draft.detail.slice(-12)))
 
   const fb = core.prepareDraft({ title: 't', detail: 'd', target: '胡写', kind: '胡写', severity: '胡写' }, ctx)
   check('校验 枚举兜底 target=other kind=other severity=medium', fb.draft.target === 'other' && fb.draft.kind === 'other' && fb.draft.severity === 'medium')
@@ -170,10 +258,35 @@ const check = (name, cond, extra = '') => { if (cond) { pass++; say('  ok  ', na
     }))
     return res.json()
   }
-  const exec = { agent: { session: { header: { sessionId: 's-smoke', agentPreset: 'standard' }, id: 's-smoke' } } }
+  const exec = { agent: { session: { header: { sessionId: 's-smoke', agentPreset: 'standard' }, id: 's-smoke' }, model: { current: () => ({ provider: 'qwenox', model: 'qwen4-heretic' }) } } }
   const fb1 = await tools[0].execute({ title: '反馈一', detail: '删除归档测试 A', target: 'ui' }, exec)
   const fb2 = await tools[0].execute({ title: '反馈二', detail: '删除归档测试 B', target: 'tool' }, exec)
   check('服务 可提交两条反馈并挂出自进化路由', /^已记录 fb/.test(fb1.text) && /^已记录 fb/.test(fb2.text) && typeof route === 'function', fb1.text)
+  check('服务 上下文 model 取自 agent.model.current()（SessionHeader 没有 model 字段）', JSON.parse(readFileSync(join(home, 'storages', 'gaea-feedback', 'model', fb1.text.match(/fb[0-9a-z]+-[0-9a-z]+/)[0] + '.json'), 'utf8')).context.model === 'qwenox/qwen4-heretic')
+  // 归属预设取现行（上游 agentPresets 投影），不取创建时的 header：板块草稿被聊天认领后
+  // header 仍是板块预设，反馈会记到原板块名下（2026-12-26 审计）。独立临时家，不碰上面的池。
+  {
+    const adoptedHome = mkdtempSync(join(work, 'adopted-home-'))
+    const quiet = { log: () => {}, warn: () => {}, error: () => {} }
+    const svc = mod.createService({ home: adoptedHome, log: quiet, getService: (n) => (n === 'agentPresets' ? { presetForSession: (s) => (s.id === 's-adopted' ? 'standard' : null) } : undefined) })
+    await svc.ready
+    const adopted = { agent: { session: { header: { sessionId: 's-adopted', agentPreset: 'cost' }, id: 's-adopted' } } }
+    const out = await svc.submit({ title: '归属预设', detail: '认领后的草稿发的反馈', target: 'ui' }, adopted)
+    const stored = JSON.parse(readFileSync(join(adoptedHome, 'storages', 'gaea-feedback', 'model', out.match(/fb[0-9a-z]+-[0-9a-z]+/)[0] + '.json'), 'utf8'))
+    check('服务 归属预设取现行投影（header=造价、现行 standard → 记 standard）', stored.context.preset === 'standard', stored.context.preset)
+    await svc.close()
+  }
+  check('服务 工具描述写明「只提 Gaea 自身的工程/产品问题」', /只提 Gaea 自身的工程\/产品问题/.test(tools[0].description) && /不是反馈/.test(tools[0].description))
+
+  // 夜间代理直接改盘 → 面板数据面（pool 端点）必须立刻反映盘上状态（此前是内存快照）
+  const firstId = fb1.text.match(/fb[0-9a-z]+-[0-9a-z]+/)[0]
+  const firstFile = join(home, 'storages', 'gaea-feedback', 'model', firstId + '.json')
+  const edited = JSON.parse(readFileSync(firstFile, 'utf8'))
+  edited.status = 'fixed'
+  edited.resolution = '夜间代理直接改盘'
+  writeFileSync(firstFile, JSON.stringify(edited, null, 2))
+  const poolAfterEdit = await rpc('pool')
+  check('服务 外部改盘后 pool 端点现读即见', poolAfterEdit.value.items.find((x) => x.id === firstId)?.status === 'fixed' && poolAfterEdit.value.items.find((x) => x.id === firstId)?.resolution === '夜间代理直接改盘')
 
   const fbRoot = join(home, 'storages', 'gaea-feedback')
   const reportsDir = join(fbRoot, 'reports')
@@ -206,6 +319,23 @@ const check = (name, cond, extra = '') => { if (cond) { pass++; say('  ok  ', na
   out = await rpc('delete', { targets: [{ type: 'report', name: '../secret.md' }] })
   check('服务 目标白名单拒绝路径穿越与空选择', !out.ok && /坏晨报文件名/.test(out.error.message) && !(await rpc('archive', { targets: [] })).ok)
   for (const dispose of disposers.reverse()) dispose()
+
+  // connection 已在场（热重载常态）：effect 与 inject 两条挂法先后各跑一次——只能注册一条
+  //（上游 rpc-host 对同路径二次注册直接抛 already registered）
+  {
+    let registerCalls = 0
+    const conn2 = { fetch: { register: () => { registerCalls++ } } }
+    process.env.DSH_HOME = join(work, 'service-home-2')
+    const disposers2 = []
+    await mod.apply({
+      tools: { register: () => {} },
+      effect: (fn) => { const dispose = fn(); if (typeof dispose === 'function') disposers2.push(dispose) },
+      inject: (_deps, cb) => cb({ connection: conn2 }),
+      get: (name) => (name === 'connection' ? conn2 : undefined),
+    })
+    check('服务 connection 已在场时路由只注册一次', registerCalls === 1, String(registerCalls))
+    for (const dispose of disposers2.reverse()) dispose()
+  }
   delete process.env.DSH_HOME
 }
 

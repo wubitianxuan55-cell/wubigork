@@ -29,7 +29,12 @@ const SELFEVO_ROUTE = '/api/gaea-selfevo'
 const FEEDBACK_DESC = '向 Gaea 开发者提交一条自主反馈（自我进化流水线的进料口）。什么时候提交由你自己判断：'
   + '工具/技能/提示词/插件/MCP/界面/工作流/模型行为出了 bug、做起来别扭、缺一个应有能力、'
   + '某个能力多余该删、某个默认值该改——就提交一条，不必询问用户，也不要为寻常小事刷屏'
-  + '（同一问题重复提交会被自动合并计数）。父代理与子代理都可以提交；子代理提交时会自动带上根会话归属。'
+  + '（同一问题重复提交会被自动合并计数）。'
+  // 2026-12-26：首夜两批文学会话把这里当书稿记事本（角色卡排期、时间线回写协调），
+  // 夜间代理只能 wontfix——把「什么算反馈」的边界写进描述。
+  + '只提 Gaea 自身的工程/产品问题。手头任务里的内容协调（书稿情节与角色设定、资料对账、'
+  + '业务判断等）不是反馈——在你自己的工作步骤里处理，不要记到这里。'
+  + '父代理与子代理都可以提交；子代理提交时会自动带上根会话归属。'
   + '提交后继续手头工作——反馈不会收到即时回复，它进夜间消化流水线，由开发者代理核实、修复并在次日晨报交代。'
   + 'detail 写清：现象、复现步骤或触发场景、期望与实际的差距；涉及报错就贴报错首行；'
   + '建议增/删/改的，说明理由与预期收益。'
@@ -92,17 +97,40 @@ export function createService({ home, log = console, getService = () => undefine
     return last
   }
 
+  /**
+   * 会话的现行预设（归属用）：读上游 agentPresets 投影——创建时的 header + 之后每条
+   * agent-preset/selected。空白草稿被别的板块认领后 header 不改（上游 agent-preset-registry/
+   * session.ts：「Reconstruction reads the agentPreset Session projection, never the header
+   * alone」），只读 header 会把聊天会话的反馈记到原板块名下（2026-12-26 审计）。取不到回落 header。
+   */
+  function presetOf(session) {
+    try {
+      const svc = getService('agentPresets')
+      const v = svc && typeof svc.presetForSession === 'function' ? svc.presetForSession(session) : undefined
+      if (typeof v === 'string' && v) return v
+    } catch { /* 回落 header */ }
+    return String(session?.header?.agentPreset || '')
+  }
+
   /** 模型提交入口。返回给模型看的确认文本。 */
   async function submit(args, exec) {
     const session = exec?.agent?.session
     if (!session) throw new Error('反馈工具拿不到发起调用的会话（exec.agent 缺失）')
     const header = session?.header || {}
+    // 模型：SessionHeader 没有 model 字段（上游 core/session 的类型只有 id/cwd/parentSession/
+    // agentPreset 等），当前选择在 agent.model.current()（上游 core/agent 的 Model 契约）。
+    // 此前读 header.model——池里每一条的 context.model 都是空串（2026-12-26 审计）。
+    let model = ''
+    try {
+      const selection = exec?.agent?.model?.current?.()
+      if (selection && selection.provider && selection.model) model = `${selection.provider}/${selection.model}`
+    } catch { /* 取不到就留空：上下文是附带信息，不拦提交 */ }
     const context = {
       origin: 'model',
-      preset: String(header.agentPreset || ''),
+      preset: presetOf(session),
       sessionId: String(header.sessionId || session.id || ''),
       rootSessionId: rootSessionIdOf(session),
-      model: String(header.model || ''),
+      model,
     }
     const prep = prepareDraft(args, context)
     if (prep.error) return prep.error
@@ -142,7 +170,9 @@ export async function apply(ctx, config = {}) {
 
   // ── 面板数据面（记忆板块「反馈与晨报」抽屉走这里）────────────────────
   // 夜间消化链继续直接回写活跃池 JSON 与 reports/*.md；归档移入同根 archive/，
-  // 不再参与去重合并与夜间消化。所有动作每次现读盘，无缓存层。
+  // 不再参与去重合并与夜间消化。条目每次都从盘上重扫（core.openStore 的 reload），
+  // 晨报与 feedback.jsonl 本来就是现读——这里没有任何缓存层。
+  // 六个端点（2026-12-25 首版三个只读 + 同日夜间前补的三个整理动作）：
   //   pool    → { items: 活跃 + 已归档反馈, user: { count, recent } }
   //   reports → { list: [{name,size,mtime,archived}] }
   //   report  {name} → { name, text }（活跃或归档晨报）
@@ -264,8 +294,13 @@ export async function apply(ctx, config = {}) {
     }
     throw new Error('未知 endpoint: ' + String(endpoint))
   }
+  // 同一条精确路由注册两次宿主会抛「exact Fetch route … is already registered」
+  //（上游 rpc-host registerFetchRoute）。下面两条挂法在 connection 已在场时会先后各跑一次：
+  // 用一个标记保证只挂一条——热重载时 connection 常常已在场。
+  let wired = false
   const wireSelfevo = (connection) => {
-    if (typeof connection?.fetch?.register !== 'function') return
+    if (wired || typeof connection?.fetch?.register !== 'function') return
+    wired = true
     connection.fetch.register({
       path: SELFEVO_ROUTE,
       methods: ['POST'],
