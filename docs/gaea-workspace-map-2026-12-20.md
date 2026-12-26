@@ -1,4 +1,4 @@
-# Gaea V5 工作空间文件地图（2026-12-20 梳理；2026-12-23 第二次整理增补）
+# Gaea V5 工作空间文件地图（2026-12-20 梳理；2026-12-23 第二次整理增补；2026-12-25 第三次整理增补）
 
 用户令「梳理整理工作空间文件」时做的一次全盘梳理：仓库根下每个目录是仓库的一部分、是本机
 数据、还是过程件；过程件里哪些还被引用不能动、哪些已归档可以整体删。发版口径不变——
@@ -13,7 +13,7 @@
 | `sidecar\` | ✓ | Go 旁车：造价 / 方案 / 文学三个 MCP 服务与面板守护的源码 | 构建出的 `exe` 不入库；只读审计别给 go 命令加 `-mod=mod` |
 | `scripts\` | ✓ | 侧栏 fork、守门、冒烟、干净树验证、手机壳构建装机、真机工具箱、宿主 CPU 剖析 | — |
 | `tools\` | ✓ | `gaea-mobile-shell\`（鸿蒙壳，含随包字体与竖屏开机片的入库件）、`gaea-shell\`（桌面轻壳，保留但默认不启用） | 壳的 `build\`、`oh_modules\`、`.hvigor\` 与拷进 rawfile 的生成件不入库 |
-| `docs\` | ✓ | 规划、执行单、手册、发布记录、本文件 | — |
+| `docs\` | ✓ | 规划、执行单、手册、发布记录、本文件；`archive\`（2026-12-25 起，被取代的一次性文档归档，git 历史在） | — |
 | `.gaea\` | 部分 | 项目规则 `AGENTS.md`、`progress.md`、`todos.md` 入库；`renders\`（旁车渲染出的业务件）是用户数据不入库 | — |
 | `home\` | 极少 | DSH 数据家。入库的只有 `README-THIS-IS-V5-DSH-HOME.md`、`profiles\web` 的安装清单 / 补丁 / 锁 / 豁免表、根 `cordis.patch.yml`（板块绑定覆盖块） | 会话、凭据、库、存储、日志都不入库。`home\mobile\`（natapp 配置、签名材料）与 `home\run\web-url.txt`（带令牌）是本机敏感件，任何输出都别打印 |
 | `deepseek-harness\` | ✗ | 上游 monorepo 克隆，只读参照 | 不在里面构建、不改它的历史 |
@@ -80,3 +80,23 @@
 3. 其余移进 `work\_archive\<日期>\<主题>\`，只移动不删除；空目录、零字节缓存、凭据残留、
    过期日志直接删；
 4. junction 只摘链接（`cmd /c rmdir`），删目录前先查里面有没有链接。
+
+## 第三次整理（2026-12-25，用户令「梳理工作空间文档，感觉现在有的多了」）
+
+这次动的是 **docs\**（47 个文件，立项期与被取代文档混在顶层）+ work\ 一件收尾：
+
+- **新增 `docs\archive\`**：11 份零活引用文档移入（引用面=根/.gaea AGENTS、todos、plugins、
+  scripts、sidecar、tools、skills、docs 交叉、记忆全扫过；引用只剩 progress 台账或 work\
+  内旧备份的才算零）——12-12/13 立项期设计单七份（kickoff、longterm-plan、m0-evidence、
+  ui-consolidation、cost-ui-design、dream-ui、modelcenter-ui、wenxue-library-ui）、被 12-16
+  插件文档取代的 `gaea-v5-memory-2026-12-13.md`、12-18 众神殿终稿后失去引用的两份
+  （backend-hardening、pantheon-ui）。git 历史全在，移动即归档。
+- **两处活指路随迁改带路径**：`gaea-v5-system-plan-2026-12-12.md` §13 的「以长期计划为准」
+  与 `gaea-memory-plugin-2026-12-16.md` 头部「本文取代…」改为指向 `archive/`。
+- **保留未动**（有活引用）：release notes 全系（版本史 + AGENTS 引用）、rc2 升级指南
+  （预检脚本与 .gaea/AGENTS 引用）、三份 pantheon 文档（todos 引用）、手机线文档（todos/记忆）、
+  全部手册与活设计档、`research\`。
+- **work\**：`shell-expired-evidence-2026-12-22\`（12-22 手机壳过期事件证据，纯台账引用）
+  与盘点 TSV 移进 `work\_archive\2026-12-25\`；其余 22 项引荐扫描全部有记忆/文档/代码活引用，
+  原地不动。junction 顶层复扫零命中。
+- 效果：docs\ 顶层 47→36（+archive\ 11），work\ 顶层 23→22。
