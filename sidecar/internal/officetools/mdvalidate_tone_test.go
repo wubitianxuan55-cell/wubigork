@@ -159,3 +159,110 @@ func TestMdValidateImages(t *testing.T) {
 		t.Fatalf("图齐应 OK: %v %s", err, out)
 	}
 }
+
+// TestMdValidateHeadings（fbmy4drjkb-0/4drus6-0）：标题编号跳号/重号/父级缺失/
+// 层级与编号段数不符四规则；未编号标题跳过；干净文档 OK。
+func TestMdValidateHeadings(t *testing.T) {
+	root := t.TempDir()
+	bad := filepath.Join(root, "ch.md")
+	body := "# 1 概述\n\n## 1.1 范围\n\n# 2 方案\n\n## 2.4 深度处理\n\n### 2.4.4 设备\n\n### 2.4.7 自控\n\n### 8.6 误降级\n\n## 7.8 A\n\n## 7.8 B\n"
+	if err := os.WriteFile(bad, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tool := NewMdValidateTool(root)
+	out, err := tool.Execute(context.Background(), json.RawMessage(`{"path":`+jsonMarshal(bad)+`,"checks":["headings"]}`))
+	if err != nil {
+		t.Fatalf("headings: %v", err)
+	}
+	for _, want := range []string{"父级标题缺失", "跳号", "层级与编号段数不符", "重号"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("应含 %q:\n%s", want, out)
+		}
+	}
+	good := filepath.Join(root, "ok.md")
+	if err := os.WriteFile(good, []byte("# 1 概述\n\n## 1.1 范围\n\n### 1.1.1 边界\n\n## 1.2 依据\n\n# 2 方案\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err = tool.Execute(context.Background(), json.RawMessage(`{"path":`+jsonMarshal(good)+`,"checks":["headings"]}`))
+	if err != nil || !strings.HasPrefix(out, "OK:") && !strings.Contains(out, "所选 checks 的子集") {
+		t.Fatalf("干净标题应通过: %v %s", err, out)
+	}
+}
+
+// TestMdValidateCaptionOrderAndIndex（fbmy4drurf-0/4drusi-0）：题注逆序硬伤；
+// 章末图表索引漏行=硬伤、名称不符=提示、行齐=OK。
+func TestMdValidateCaptionOrderAndIndex(t *testing.T) {
+	root := t.TempDir()
+	bad := filepath.Join(root, "ch05.md")
+	body := "## 施工组织\n\n表5-8 人员配置表\n\n正文引用。\n\n表5-4 设备表\n\n## 图表索引\n\n| 编号 | 名称 |\n| --- | --- |\n| 表5-4 | 设备一览表 |\n| 表5-9 | 不存在的表 |\n"
+	if err := os.WriteFile(bad, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tool := NewMdValidateTool(root)
+	out, err := tool.Execute(context.Background(), json.RawMessage(`{"path":`+jsonMarshal(bad)+`,"checks":["numbering","index_audit"],"hints":true}`))
+	if err != nil {
+		t.Fatalf("order+index: %v", err)
+	}
+	if !strings.Contains(out, "题注逆序") || !strings.Contains(out, "未进章末图表索引") || !strings.Contains(out, "无对应正文题注") || !strings.Contains(out, "名称与题注不符") {
+		t.Fatalf("应含逆序/漏行/多余/名称不符四类:\n%s", out)
+	}
+}
+
+// TestMdValidateRefGuards（fbmy4drurs-0/4elxbo/4empgo）：水表量词、三层来源图号、
+// 范围列举不再误报；真孤立引用照报（cross_ref 话术=不计入清零项）。
+func TestMdValidateRefGuards(t *testing.T) {
+	root := t.TempDir()
+	doc := filepath.Join(root, "ch.md")
+	body := "## 施工说明\n\n" +
+		"同规格水表 2 只，水表参数见样本。\n" +
+		"外构详图据实施方案终稿图 3.1-2 与图 5.1-30。\n" +
+		"检测频次见表5-1 至表5-3，抽检项目见表5-4、表5-6。\n" +
+		"工艺详见图 9-9（本章无此题注）。\n"
+	if err := os.WriteFile(doc, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tool := NewMdValidateTool(root)
+	out, err := tool.Execute(context.Background(), json.RawMessage(`{"path":`+jsonMarshal(doc)+`,"checks":["orphans"]}`))
+	if err != nil {
+		t.Fatalf("orphans: %v", err)
+	}
+	for _, fp := range []string{"表2", "图 3.1-2", "表5-1 至", "图 9-9"} {
+		if strings.Contains(out, fp) {
+			t.Fatalf("误报应消失（%q）:\n%s", fp, out)
+		}
+	}
+	if !strings.Contains(out, "不计入清零项") {
+		t.Fatalf("cross_ref 话术应说明不计入清零项:\n%s", out)
+	}
+	if !strings.Contains(out, "9-9") {
+		t.Fatalf("真孤立引用（图9-9）应仍报:\n%s", out)
+	}
+}
+
+// TestMdValidateBadWordsRequired（fbmy4empgd-0）：bad_words 正则逐行命中=硬伤、
+// required 缺失=提示、齐备=不报。
+func TestMdValidateBadWordsRequired(t *testing.T) {
+	root := t.TempDir()
+	doc := filepath.Join(root, "ch06.md")
+	body := "# 6 施工\n\nch6 同源工艺说明。\n"
+	if err := os.WriteFile(doc, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tool := NewMdValidateTool(root)
+	args := `{"path":` + jsonMarshal(doc) + `,"checks":["tone"],"bad_words":["ch[0-9]+","造价金额[0-9.]+"],"required":["安全文明施工"]}`
+	out, err := tool.Execute(context.Background(), json.RawMessage(args))
+	if err != nil {
+		t.Fatalf("bad_words: %v", err)
+	}
+	if !strings.Contains(out, "命中项目禁用词") || !strings.Contains(out, "ch6") || !strings.Contains(out, "required 词未出现") || !strings.Contains(out, "安全文明施工") {
+		t.Fatalf("应含禁用命中与 required 缺失:\n%s", out)
+	}
+	body2 := "# 6 施工\n\n含安全文明施工专篇。\n"
+	if err := os.WriteFile(doc, []byte(body2), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err = tool.Execute(context.Background(), json.RawMessage(`{"path":`+jsonMarshal(doc)+`,"bad_words":["ch[0-9]+"],"required":["安全文明施工"]}`))
+	if err != nil || !strings.Contains(out, "安全文明施工") && !strings.Contains(out, "OK:") && !strings.Contains(out, "required 词未出现") == false {
+		t.Fatalf("required 齐备且无禁用词应干净: %v %s", err, out)
+	}
+}

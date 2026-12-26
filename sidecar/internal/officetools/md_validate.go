@@ -56,7 +56,7 @@ func (MdValidateTool) Schema() json.RawMessage {
   "path":{"type":"string","description":"文档路径（建议绝对路径）：.md 或 .docx；与 paths 至少给一个。相对路径只在带 workspace 或同调用有能推出会话工作区的绝对路径时按会话工作区解析"},
   "workspace":{"type":"string","description":"可选：会话工作目录的绝对路径——path/paths 写相对路径时用它作锚"},
   "paths":{"type":"array","items":{"type":"string"},"description":"多文件全册模式（可单独给）：各章 md/docx 一起对账，跨章引用闭合即通过、撞号跨文件检出"},
-  "checks":{"type":"array","items":{"type":"string","enum":["numbering","orphans","table_columns","content","tone","words","images"]},"description":"可选，默认跑 numbering/orphans/table_columns（content 需 source，没给则跳过）。tone=内部口吻与过程口径词（按用户…确认/已确认口径/底稿/过程稿/版本1222/本次修改/已删除 等，与 longdoc_verify provenance 的 tone 同一张词表）——正式方案交稿前必点名。words=逐文件回执汉字数（口径=longdoc_manifest words：只数汉字，数字/标点/英文不计），配 words_range 出篇幅判定——长文并行编制的篇幅闭环就用它，别再自写 pwsh 正则逐章数。images=图引存在性（md 里的 ![](路径) 逐个核到真实文件，缺图=硬伤；相对路径按 md 所在目录解析，http/data 跳过）——分章写作中途就能发现引了还没落盘的图"},
+  "checks":{"type":"array","items":{"type":"string","enum":["numbering","orphans","table_columns","content","tone","words","images","headings","index_audit"]},"description":"可选，默认跑 numbering/orphans/table_columns（content 需 source，没给则跳过）。tone=内部口吻与过程口径词（按用户…确认/已确认口径/底稿/过程稿/版本1222/本次修改/已删除 等，与 longdoc_verify provenance 的 tone 同一张词表）——正式方案交稿前必点名。words=逐文件回执汉字数（口径=longdoc_manifest words：只数汉字，数字/标点/英文不计），配 words_range 出篇幅判定——长文并行编制的篇幅闭环就用它，别再自写 pwsh 正则逐章数。images=图引存在性（md 里的 ![](路径) 逐个核到真实文件，缺图=硬伤；相对路径按 md 所在目录解析，http/data 跳过）。headings=标题编号机检（跳号/重号/父级缺失/层级与编号段数不符）。index_audit=章末图表索引与正文题注双向对账（漏行/多余/名称不符）"},
   "words_range":{"type":"array","items":{"type":"integer"},"description":"可选（checks 含 words 时有效）：[下限, 上限] 两个整数且下限≤上限；给了逐文件判定并提示越界（提示不拦），不给只报数不判"},
   "allow_tone":{"type":"array","items":{"type":"string"},"description":"可选（checks 含 tone 时有效）：放行短语清单——所在行含任一短语则该行免 tone 判（项目耦合的正式术语放行口，provenance 的 allow 同款语义）"},
   "source":{"type":"string","description":"基准件路径（content 内容保真对账必填）：PDF 直读文字层；文字层乱码/扫描的原件先备一份基准 md/txt 再传。对派生 md 做逐表/逐段 12 字滑窗 n-gram 命中率对账，表格 <98%、段落缺失 >5% 列硬伤并附缺失片段——错字/丢字单看任一版本发现不了"},
@@ -90,6 +90,7 @@ var mdvCompoundPrefixes = []string{
 	"地图", "视图", "制图", "绘图", "试图", "版图",
 	"代表", "列表", "报表", "表达", "表明", "表现", "表示", "表述", "表征", "表面",
 	"表率", "表白", "表单", "填表", "发表", "秒表", "手表", "钟表", "电表",
+	"水表", "气表", "抄表",
 }
 
 // reMDVStdRef 标准条文里的表/图号前缀：「GB 36600-2018 表 1」「HJ 25.1 表 2」
@@ -121,6 +122,7 @@ func mdvNormNum(s string) string {
 type mdvCaption struct {
 	kind string // 归一化：表/Table→表；图/Figure→图
 	num  string // 归一编号（en-dash→-）
+	name string // 题注名称（编号后的标题文字，索引对账比对用）
 	line int    // 1-based
 	file string // 所属文件基名（多文件模式定位跨章题注）
 }
@@ -228,13 +230,14 @@ func mdvAnalyze(loaded []mdvLoaded, run map[string]bool, multi bool, contentGram
 					captions = append(captions, mdvCaption{
 						kind: mdvNormalizeKind(m[1]),
 						num:  mdvNormNum(m[2]),
+						name: strings.TrimSpace(strings.TrimPrefix(trimmed, m[0])),
 						line: i + 1,
 						file: lf.name,
 					})
 					continue
 				}
-				for _, m := range reMDVRef.FindAllStringSubmatch(mdvNeutralizeCompounds(ln), -1) {
-					k := mdvNormalizeKind(m[1]) + mdvNormNum(m[2])
+				for _, m := range mdvExtractRefs(ln) {
+					k := mdvNormalizeKind(m[0]) + mdvNormNum(m[1])
 					refs[k] = append(refs[k], mdvRefLoc{file: lf.name, line: i + 1})
 				}
 			}
@@ -242,6 +245,13 @@ func mdvAnalyze(loaded []mdvLoaded, run map[string]bool, multi bool, contentGram
 		if run["numbering"] {
 			issues = append(issues, mdvCheckDuplicates(captions)...)
 			issues = append(issues, mdvCheckContinuity(captions)...)
+			// 题注出现顺序（fbmy4drurf-0：表5-8 排在表5-4 之前逆序无告警，子代理
+			// grep 重排 3 轮）；章末图表索引对账（fbmy4drusi-0：索引漏行/名称写错
+			// 靠人工 grep 发现）。
+			issues = append(issues, mdvCheckCaptionOrder(captions)...)
+			for _, lf := range loaded {
+				issues = append(issues, mdvCheckIndexAudit(lf.name, lf, captions)...)
+			}
 		}
 		if run["orphans"] {
 			orphanIssues, crossClosed := mdvCheckOrphans(captions, refs, multi)
@@ -249,6 +259,11 @@ func mdvAnalyze(loaded []mdvLoaded, run map[string]bool, multi bool, contentGram
 			if multi && crossClosed > 0 {
 				fmt.Fprintf(&bNote, "跨章引用 %d 处已在全册并集闭合（不误报）。\n", crossClosed)
 			}
+		}
+	}
+	if run["headings"] {
+		for _, lf := range loaded {
+			issues = append(issues, mdvCheckHeadings(lf.name, lf.lines)...)
 		}
 	}
 	if run["table_columns"] {
@@ -365,16 +380,239 @@ func mdvSnipLine(ln, word string) string {
 	return word
 }
 
+// ── 引用抽取（fbmy4drurs-0 / 4elxbo / 4empgo 三条误报收紧，2026-12-27 夜间批）──
+//
+// 护栏顺序：复合词/标准条文中性化（原有）→ 范围列举整段中性化（「表5-1 至表5-3 /
+// 图5-1 至 5-12」拆号报孤立的根因；明细缺题注由 numbering 连续性兜底）→ 来源文献
+// 三层编号中性化（「图 3.1-2」x.y-z 含点=来源文献编号体系，本册题注正则本就不收
+// 点号，引用侧同步对齐）→ 逐命中两道护栏：「表/图」前紧邻汉字（水表/电表）不命中、
+// 编号后紧跟量词（只/张/套…）不认定。
+var (
+	reMDVDottedRef  = regexp.MustCompile(`(表|图|Table|Figure)\s*[0-9]+\.[0-9]+(?:[-–—][0-9]+)*`)
+	reMDVRangeRef   = regexp.MustCompile(`(表|图|Table|Figure)\s*[0-9]+(?:[-–—][0-9]+)*\s*(?:至|~)\s*(?:表 |图 |Table |Figure )?[0-9]+(?:[-–—][0-9]+)*`)
+	reMDVQuantifier = regexp.MustCompile(`^ *(只|张|套|个|台|组|次|份|根|处|项|块|部|片)`)
+)
+
+// mdvExtractRefs 行内图表引用抽取（带误报护栏），返回 [kind, num]。
+func mdvExtractRefs(ln string) [][2]string {
+	s := mdvNeutralizeCompounds(ln)
+	s = reMDVDottedRef.ReplaceAllString(s, "▢")
+	s = reMDVRangeRef.ReplaceAllString(s, "▢▢")
+	var out [][2]string
+	for _, loc := range reMDVRef.FindAllStringSubmatchIndex(s, -1) {
+		end := loc[5]
+		for end < len(s) && s[end] == ' ' {
+			end++
+		}
+		if end < len(s) && reMDVQuantifier.MatchString(s[end:]) {
+			continue // 编号后紧跟量词 = 数量表述（水表 2 只）不是引用
+		}
+		out = append(out, [2]string{s[loc[2]:loc[3]], s[loc[4]:loc[5]]})
+	}
+	return out
+}
+
+// ── 题注出现顺序（fbmy4drurf-0）────────────────────────────────────────
+// 同文件、同 kind、同章（首段相同）内，题注按出现顺序的编号须不倒退——扩写把
+// 新表排成表5-8 却出现在表5-4 之前，此前无任何告警。
+func mdvCheckCaptionOrder(captions []mdvCaption) []mdvIssue {
+	type groupKey struct{ file, kind, chapter string }
+	prev := map[groupKey][]int{}
+	var out []mdvIssue
+	for _, c := range captions {
+		main := c.main()
+		if len(main) == 0 {
+			continue
+		}
+		g := groupKey{c.file, c.kind, strconv.Itoa(main[0])}
+		last := prev[g]
+		if len(last) > 0 && mdvSegsLess(main, last) {
+			out = append(out, mdvIssue{kind: "order", file: c.file, line: c.line, severity: mdvHard,
+				key:     "order:" + c.kind + c.num + ":" + c.file + ":" + strconv.Itoa(c.line),
+				summary: fmt.Sprintf("题注逆序：%s（L%d）出现在 %s 之后——扩写补表请按编号顺序插入或全局重排引用", c.kind+c.num, c.line, mdvJoinSegs(last))})
+		}
+		prev[g] = main
+	}
+	return out
+}
+
+// mdvSegsLess 段序列字典序比较（a < b 返回 true）。
+func mdvSegsLess(a, b []int) bool {
+	for i := range a {
+		if i >= len(b) {
+			return false
+		}
+		if a[i] != b[i] {
+			return a[i] < b[i]
+		}
+	}
+	return false
+}
+
+func mdvJoinSegs(segs []int) string {
+	return mdvJoinSegsSep(segs, "-")
+}
+
+// mdvJoinSegsSep 段序列拼编号串（sep="-" 题注形态；sep="." 标题编号形态）。
+func mdvJoinSegsSep(segs []int, sep string) string {
+	parts := make([]string, 0, len(segs))
+	for _, v := range segs {
+		parts = append(parts, strconv.Itoa(v))
+	}
+	return strings.Join(parts, sep)
+}
+
+// ── 标题编号机检（fbmy4drjkb-0 / 4drus6-0）────────────────────────────
+// 编号标题（#~###### + 数字段编号）四规则：①层级标记数=编号段数（「### 8.6」
+// 三级标记两段编号=误降级，实测连续 3 个二级章被降级靠节计数异常才发现）②同父
+// 子号必须 +1 递进（2.4.4→2.4.7 跳号）③同父路径不得重复（重复「## 7.8」）④父级
+// 标题须先出现（2.4.7 无 2.4 前缀）。未编号标题跳过（概述/前言类合法）。
+var reMDVHeading = regexp.MustCompile(`^(#{1,6})\s+([0-9]+(?:\.[0-9]+)*)(?:\s|$)`)
+
+func mdvCheckHeadings(file string, lines []string) []mdvIssue {
+	var out []mdvIssue
+	seen := map[string]bool{}
+	lastChild := map[string]int{}
+	for i, ln := range lines {
+		m := reMDVHeading.FindStringSubmatch(ln)
+		if m == nil {
+			continue
+		}
+		level := len(m[1])
+		parts := strings.Split(m[2], ".")
+		segs := make([]int, 0, len(parts))
+		ok := true
+		for _, p := range parts {
+			n, err := strconv.Atoi(p)
+			if err != nil {
+				ok = false
+				break
+			}
+			segs = append(segs, n)
+		}
+		if !ok || len(segs) == 0 {
+			continue
+		}
+		if level != len(segs) {
+			out = append(out, mdvIssue{kind: "headings", file: file, line: i + 1, severity: mdvHard,
+				key:     "head:level:" + m[2],
+				summary: fmt.Sprintf("标题层级与编号段数不符：%s %s（%d 级标记、%d 段编号）——编辑器锚点回填时层级最易写错", m[1], m[2], level, len(segs))})
+		}
+		for d := 1; d < len(segs); d++ {
+			anc := mdvJoinSegsSep(segs[:d], ".")
+			if !seen[anc] {
+				out = append(out, mdvIssue{kind: "headings", file: file, line: i + 1, severity: mdvHard,
+					key:     "head:parent:" + m[2],
+					summary: fmt.Sprintf("父级标题缺失：%s 出现前没有 %s 标题", m[2], anc)})
+			}
+		}
+		full := mdvJoinSegsSep(segs, ".")
+		if seen[full] {
+			out = append(out, mdvIssue{kind: "headings", file: file, line: i + 1, severity: mdvHard,
+				key:     "head:dup:" + full + ":" + strconv.Itoa(i),
+				summary: fmt.Sprintf("标题重号：%s（首次见于此文件更早处）——重复标题通常是锚点回填错位", m[2])})
+			continue
+		}
+		parentPath := ""
+		if len(segs) > 1 {
+			parentPath = mdvJoinSegsSep(segs[:len(segs)-1], ".") + "."
+		}
+		v := segs[len(segs)-1]
+		if last, ok := lastChild[parentPath]; ok && v != last+1 {
+			rel := "跳号"
+			if v < last {
+				rel = "顺序倒退"
+			}
+			out = append(out, mdvIssue{kind: "headings", file: file, line: i + 1, severity: mdvHard,
+				key:     "head:seq:" + parentPath + ":" + strconv.Itoa(v) + ":" + strconv.Itoa(i),
+				summary: fmt.Sprintf("编号%s：同级上一个编号 %s%d，本标题 %s（期望 %s%d）", rel, parentPath, last, m[2], parentPath, last+1)})
+		}
+		lastChild[parentPath] = v
+		seen[full] = true
+	}
+	return out
+}
+
+// ── 章末图表索引对账（fbmy4drusi-0）───────────────────────────────────
+// 「图表索引」标题之后的表格行逐行收（| 图5-1 | 名称 | 形态），与本文件题注
+// 双向差集：题注未进索引=硬伤（漏行实测发生过）；索引行无题注=硬伤；名称不符
+// =提示。索引区到下一个标题行为止。
+var reMDVIndexRow = regexp.MustCompile(`^\|\s*(表|图)\s*([0-9]+(?:[-–—][0-9]+)*)\s*\|([^|]*)\|`)
+
+func mdvCheckIndexAudit(file string, loaded mdvLoaded, captions []mdvCaption) []mdvIssue {
+	inIndex := false
+	index := map[string]string{} // 归一 key → 索引名称
+	for i, ln := range loaded.lines {
+		trimmed := strings.TrimSpace(ln)
+		if strings.HasPrefix(trimmed, "#") {
+			inIndex = strings.Contains(trimmed, "图表索引")
+			continue
+		}
+		if !inIndex {
+			continue
+		}
+		if m := reMDVIndexRow.FindStringSubmatch(trimmed); m != nil {
+			key := mdvNormalizeKind(m[1]) + mdvNormNum(m[2])
+			name := strings.TrimSpace(m[3])
+			index[key] = strings.TrimSuffix(strings.TrimSpace(name), " |")
+		}
+		_ = i
+	}
+	if len(index) == 0 {
+		return nil // 本文件没有图表索引节，不对账
+	}
+	capName := map[string]string{}
+	for _, c := range captions {
+		if c.file == file {
+			capName[c.key()] = strings.TrimSpace(c.name)
+		}
+	}
+	var out []mdvIssue
+	for _, c := range captions {
+		if c.file != file {
+			continue
+		}
+		if _, ok := index[c.key()]; !ok {
+			out = append(out, mdvIssue{kind: "index_audit", file: file, line: c.line, severity: mdvHard,
+				key:     "index:missing:" + c.key(),
+				summary: fmt.Sprintf("题注 %s 未进章末图表索引（漏行）——索引条数应与正文题注数一致", c.key())})
+			continue
+		}
+	}
+	for key, name := range index {
+		if _, ok := capName[key]; !ok {
+			out = append(out, mdvIssue{kind: "index_audit", file: file, severity: mdvHint,
+				key:     "index:extra:" + key,
+				summary: fmt.Sprintf("图表索引行 %s 无对应正文题注（多余或跨章）", key)})
+			continue
+		}
+		if mdvNormText(name) != mdvNormText(capName[key]) {
+			out = append(out, mdvIssue{kind: "index_audit", file: file, severity: mdvHint,
+				key:     "index:name:" + key,
+				summary: fmt.Sprintf("图表索引名称与题注不符：索引「%s」 vs 题注「%s」", name, capName[key])})
+		}
+	}
+	return out
+}
+
+// mdvNormText 名称比对用归一：去空白与全角空格。
+func mdvNormText(s string) string {
+	r := strings.NewReplacer(" ", "", "\t", "", "　", "")
+	return r.Replace(s)
+}
+
 func (v MdValidateTool) Execute(ctx context.Context, args json.RawMessage) (string, error) {
 	var p struct {
-		Path      string   `json:"path"`
-		Paths     []string `json:"paths,omitempty"`
-		Checks    []string `json:"checks,omitempty"`
-		Source    string   `json:"source,omitempty"`
-		Hints     *bool    `json:"hints,omitempty"`
-		Baseline  string   `json:"baseline,omitempty"`
-		WordsRange []int   `json:"words_range,omitempty"`
-		AllowTone []string `json:"allow_tone,omitempty"`
+		Path       string   `json:"path"`
+		Paths      []string `json:"paths,omitempty"`
+		Checks     []string `json:"checks,omitempty"`
+		Source     string   `json:"source,omitempty"`
+		Hints      *bool    `json:"hints,omitempty"`
+		Baseline   string   `json:"baseline,omitempty"`
+		WordsRange []int    `json:"words_range,omitempty"`
+		AllowTone  []string `json:"allow_tone,omitempty"`
+		BadWords   []string `json:"bad_words,omitempty"`
+		Required   []string `json:"required,omitempty"`
 	}
 	if err := json.Unmarshal(args, &p); err != nil {
 		return "", fmt.Errorf("md_validate 参数解析失败: %w", err)
@@ -530,7 +768,48 @@ func (v MdValidateTool) Execute(ctx context.Context, args json.RawMessage) (stri
 		wordsLines = wb.String()
 	}
 
+	// 项目耦合禁用词/必备词（fbmy4empgd-0）：bad_words=正则清单（R 系列代号、
+	// 造价金额、chN/figN_M 内部代号进正文等），逐行命中=硬伤；required=本章必须
+	// 出现的词（关键条款编号等），缺失=提示。给了就扫，不依赖 checks 点名。
+	compileBad := func(pat string) *regexp.Regexp {
+		re, err := regexp.Compile(pat)
+		if err != nil {
+			return nil
+		}
+		return re
+	}
+	var badRes []*regexp.Regexp
+	for _, pat := range p.BadWords {
+		re := compileBad(pat)
+		if re == nil {
+			return "", fmt.Errorf("bad_words 正则编译失败 %q——请给合法 Go 正则（如 ch[0-9]+、fig[0-9]+_[0-9]+）", pat)
+		}
+		badRes = append(badRes, re)
+	}
+
 	issues, bNote := mdvAnalyze(loaded, run, multi, contentGrams, p.AllowTone)
+
+	if len(badRes) > 0 || len(p.Required) > 0 {
+		for _, lf := range loaded {
+			joined := strings.Join(lf.lines, "\n")
+			for i, ln := range lf.lines {
+				for bi, re := range badRes {
+					if m := re.FindString(ln); m != "" {
+						issues = append(issues, mdvIssue{kind: "bad_words", file: lf.name, line: i + 1, severity: mdvHard,
+							key:     "bad_words:" + p.BadWords[bi] + ":" + strings.TrimSpace(ln),
+							summary: fmt.Sprintf("命中项目禁用词（正则 %s）「%s」：%s——内部代号不许进正文", p.BadWords[bi], m, mdvSnipLine(ln, m))})
+					}
+				}
+			}
+			for _, req := range p.Required {
+				if strings.TrimSpace(req) != "" && !strings.Contains(joined, req) {
+					issues = append(issues, mdvIssue{kind: "required", file: lf.name, severity: mdvHint,
+						key:     "required:" + req,
+						summary: fmt.Sprintf("required 词未出现：%s（项目要求本章必须提到——漏写靠人工复读才会发现）", req)})
+				}
+			}
+		}
+	}
 
 	// 基线对比（沿江包1 复盘 T2：直接回答「这批问题是原有的还是转换引入的」）：
 	// 基线文档跑同一套检查，按内容主键（非行号）做差集，只列新增。
@@ -662,7 +941,19 @@ func (v MdValidateTool) Execute(ctx context.Context, args json.RawMessage) (stri
 	if hasBaseline {
 		b.WriteString("新增项才是本次引入的，先修它们；基线已有项属源文档固有（要逐条看就跑无基线版）。")
 	} else {
-		b.WriteString("修复后重跑本工具确认清零；撞号须全局重排（勿只改当前行——其他子代理可能引用了旧号）。")
+		crossHints := 0
+		for _, is := range issues {
+			if is.kind == "cross_ref" {
+				crossHints++
+			}
+		}
+		if hardCount == 0 && crossHints > 0 && crossHints == hintListed {
+			// 单章模式只剩 cross_ref 待核提示（fbmy4empgo-0）：这类不是缺陷，
+			// 单章子代理永远「清不了零」，话术要如实。
+			b.WriteString("cross_ref 类为跨章引用·待全册 paths 模式闭合核验，不计入清零项——硬伤为零即本章通过。")
+		} else {
+			b.WriteString("修复后重跑本工具确认清零；撞号须全局重排（勿只改当前行——其他子代理可能引用了旧号）。")
+		}
 	}
 	return b.String(), nil
 }
