@@ -4,7 +4,7 @@
 - **批次链**：V5.0.16 分支（基 6a39c0b）→ FF 合入 selfevo/2026-12-26（夜间首跑书架缓存 85cfda6）→ 升版 bd01d19（package/lock、README、两份 AGENTS 头换代、绘梦 kicker V5.0.16 重建、pantheon ACP clientInfo 5.0.16）→ feat(selfevo) 7c87f8b（gaea-feedback 插件+监督面+探针+单测+两文档，12 文件）→ feat(sidecar) dba6298（内存批 memcap+DSN）→ fix(gaea-desktop) 48e4e64（输入框恢复上游）→ docs 22891c4（第三次梳理 archive 11 份+两处活指路+地图）→ chore(profiles) 6266470（反馈接线 link+bundles、genui 0.22/bloom 0.35.3/dsh-context 0.100.0、wenxue 绑定改 qwenox【用户设置面改】、主补丁扳机注释）→ docs(notes) 本节+发布记录。
 - **验证**：verify-all 22 步全绿（123s，acp-seat-models 本次凭据新鲜未红）；干净树验证 10/10 ALL GREEN（worktree 从 HEAD 全量重建：pnpm install 含反馈插件 link、旁车 vet/test/build、11 面板、静态五项、双冒烟、boot 冒烟 3095）。
 - **事故一笔（当次纠正）**：selfevo 批误扫入 gaea-desktop 两文件、且软回退退错笔（退成 sidecar 批）造成一笔错标提交——本地未推即整链 `git reset bd01d19` 重排六批，逐笔验 stat 后再走（教训：多批连发时 `&&` 链里 add 的文件名单要逐批核对 stat，软回退前先 `git log` 确认退的是哪笔）。
-- 发布记录 `docs/gaea-v5.0.16-release-notes-2026-12-26.md`（含已知未决三项：旁车孤儿上游方向、ai_feedback 描述补句、soffice 常驻托管待拍板）。导包与推送见下节补记。
+- 发布记录 `docs/gaea-v5.0.16-release-notes-2026-12-26.md`（含已知未决三项：旁车孤儿上游方向、ai_feedback 描述补句、soffice 常驻托管待拍板）。导包 `make-release.py V5.0.16` 四件落 releases/V5.0.16/（source.zip 17.2MB / 1175 entries，commit 8baaffb；PACKAGE-INFO 基线 rc.4 未动）。**推送**：`git push v4-origin V5.0.16:refs/heads/V5.0.16` 新建远端分支成功，ls-remote 核对远端头 = 8baaffba0976（与本地导包点一致）。注意：V5.0.15 的远端线未被触碰（并行线安全）。
 
 ## 2026-12-25 傍晚 qwenox 长会话并发撞 KV 池 400（用户报「本地模型本轮运行失败 400」，引擎侧实证钉死；随问「如何解决」落地 KV 池扩容）
 
