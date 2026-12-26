@@ -1,0 +1,240 @@
+// fig_inventory.go — 图件台账生成/核验（2026-12-26 夜间自进化批，fbmy4gi7fd-0 /
+// fbmy4dr4fm-0 / fbmy4dr4x2-0 / fbmy4drjkn-0 四条合并）：扫描章节 md 的图题注与
+// ![](路径) 图引用，产出图件台账——编号 / 名称 / 首见位置 / 从各章节目录出发的
+// 引用相对路径 / 文件存在性 / 像素尺寸（PNG IHDR、JPEG SOF 段）。此前子代理逐张
+// 手工反查（preserve_images 导出的哈希文件名对不上题注、插图前要二次 glob 确认、
+// 落纸 ppi 无读数），一个工具并掉四条诉求。只读：台账以 Markdown 表格回执返回，
+// 要落盘由模型用文件工具自行写。
+package officetools
+
+import (
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+type FigInventoryTool struct{ workRoot string }
+
+func NewFigInventoryTool(workRoot string) *FigInventoryTool {
+	return &FigInventoryTool{workRoot: workRoot}
+}
+
+func (FigInventoryTool) Name() string { return "fig_inventory" }
+
+func (FigInventoryTool) Description() string {
+	return "图件台账生成/核验（只读）：扫描章节 md 的图题注（图X-Y 名称）与 ![](路径) 图引用，逐图产出台账——编号、名称、首见位置、从各章节目录出发的引用相对路径、文件存在性、像素尺寸（PNG/JPEG）。并行分章写作的插图核验就用它：插图前先查台账确认图已落盘可引、交稿前跑一遍核对每个题注都有真图、哈希文件名与题注的对应关系一眼看清。paths 传多章=合并台账（同图多章引用会归到同一行并列出各章引用）。只读，不经模型；要落盘台账由你用文件工具写。"
+}
+
+func (FigInventoryTool) Schema() json.RawMessage {
+	return json.RawMessage(`{
+"type":"object",
+"properties":{
+  "paths":{"type":"array","items":{"type":"string"},"description":"章节 md 路径（建议绝对路径；.md，docx 自动转 md）；与 path 至少给一个。相对路径只在带 workspace 或同调用有能推出会话工作区的绝对路径时按会话工作区解析"},
+  "path":{"type":"string","description":"单章节 md 路径；与 paths 至少给一个"},
+  "workspace":{"type":"string","description":"可选：会话工作目录的绝对路径——相对路径用它作锚"}
+},
+"required":[]
+}`)
+}
+
+func (FigInventoryTool) ReadOnly() bool { return true }
+
+// figEntry 台账一行：一个图题注。
+type figEntry struct {
+	no       string   // 图5-1（归一）
+	name     string   // 题注名称
+	file     string   // 首见章节基名
+	line     int      // 首见行
+	refs     []string // 各章引用（相对该章目录的路径串）
+	missing  int      // 引用中不存在的个数
+	found    int      // 引用中存在的个数
+	w, h     int      // 首个存在文件的像素尺寸（0=未知格式/无引用）
+	unknownF bool     // 有引用但格式不支持读尺寸
+}
+
+// reFigCaption 图题注（行首，容忍引用块前缀）；reFigRef md 图片引用。
+var (
+	reFigCaption = regexp.MustCompile(`^(?:>\s*)?图\s*([0-9]+(?:[-–—][0-9]+)*[A-Za-z]?)\s+(.*)$`)
+	reFigRef     = regexp.MustCompile(`!\[[^\]]*\]\(([^)]+)\)`)
+)
+
+func (t FigInventoryTool) Execute(ctx context.Context, args json.RawMessage) (string, error) {
+	var p struct {
+		Path      string   `json:"path"`
+		Paths     []string `json:"paths,omitempty"`
+		Workspace string   `json:"workspace,omitempty"`
+	}
+	if err := json.Unmarshal(args, &p); err != nil {
+		return "", fmt.Errorf("fig_inventory 参数解析失败: %w", err)
+	}
+	base := newPathBase(t.workRoot, args, "path", "paths")
+	var srcs []string
+	if strings.TrimSpace(p.Path) != "" {
+		srcs = append(srcs, p.Path)
+	}
+	srcs = append(srcs, p.Paths...)
+	if len(srcs) == 0 {
+		return "", fmt.Errorf("path 与 paths 至少给一个")
+	}
+	type loaded struct{ name, dir, text string }
+	var files []loaded
+	for _, f := range srcs {
+		src := base.read(f)
+		ext := strings.ToLower(filepath.Ext(src))
+		if ext != ".md" && ext != ".markdown" && ext != ".txt" && ext != ".docx" {
+			return "", fmt.Errorf("暂支持 md/markdown/txt/docx（收到 %q）", ext)
+		}
+		text, err := mdvLoadText(src)
+		if err != nil {
+			return "", err
+		}
+		files = append(files, loaded{name: filepath.Base(src), dir: filepath.Dir(src), text: text})
+	}
+
+	// 逐文件收集题注与图引用；引用解析为绝对路径并核算存在性与像素。
+	type refInfo struct {
+		rel    string // 相对章节目录的引用串
+		abs    string
+		exists bool
+		w, h   int
+		fmtOK  bool
+	}
+	captions := map[string]*figEntry{} // 归一编号 → 行（跨章同号并入一行、列多章引用）
+	order := []*figEntry{}
+	orphan := map[string][]string{} // 未挂题注的图引用 → 所在章节
+	for _, lf := range files {
+		lines := strings.Split(strings.ReplaceAll(lf.text, "\r\n", "\n"), "\n")
+		lastCap := ""
+		for i, ln := range lines {
+			trimmed := strings.TrimSpace(ln)
+			if m := reFigCaption.FindStringSubmatch(trimmed); m != nil {
+				no := mdvNormNum(m[1])
+				lastCap = no
+				key := "图" + no
+				if _, ok := captions[key]; !ok {
+					e := &figEntry{no: "图" + no, name: strings.TrimSpace(m[2]), file: lf.name, line: i + 1}
+					captions[key] = e
+					order = append(order, e)
+				}
+				continue
+			}
+			for _, m := range reFigRef.FindAllStringSubmatch(trimmed, -1) {
+				ref := strings.TrimSpace(m[1])
+				if ref == "" || strings.HasPrefix(ref, "http://") || strings.HasPrefix(ref, "https://") || strings.HasPrefix(ref, "data:") {
+					continue
+				}
+				abs := ref
+				if !filepath.IsAbs(abs) {
+					abs = filepath.Join(lf.dir, ref)
+				}
+				ri := refInfo{rel: ref, abs: abs}
+				if st, err := os.Stat(abs); err == nil && !st.IsDir() {
+					ri.exists = true
+					ri.w, ri.h, ri.fmtOK = imageDims(abs)
+				}
+				if lastCap != "" {
+					e := captions["图"+lastCap]
+					if e == nil {
+						orphan[abs] = append(orphan[abs], lf.name)
+						continue
+					}
+					if rel, err := filepath.Rel(lf.dir, abs); err == nil {
+						e.refs = append(e.refs, filepath.ToSlash(rel))
+					} else {
+						e.refs = append(e.refs, filepath.ToSlash(abs))
+					}
+					if ri.exists {
+						e.found++
+						if e.w == 0 && ri.fmtOK {
+							e.w, e.h = ri.w, ri.h
+						}
+						if !ri.fmtOK {
+							e.unknownF = true
+						}
+					} else {
+						e.missing++
+					}
+				} else {
+					orphan[abs] = append(orphan[abs], lf.name)
+				}
+			}
+		}
+	}
+
+	var b strings.Builder
+	totalRefs, missing := 0, 0
+	fmt.Fprintf(&b, "图件台账：%d 个图题注 / %d 个章节文件\n\n", len(order), len(files))
+	b.WriteString("| 题注 | 名称 | 首见 | 引用路径（相对章节目录） | 存在 | 像素 |\n| --- | --- | --- | --- | --- | --- |\n")
+	for _, e := range order {
+		totalRefs += len(e.refs)
+		missing += e.missing
+		exist := "—"
+		if len(e.refs) > 0 {
+			exist = fmt.Sprintf("%d/%d", e.found, len(e.refs))
+			if e.missing > 0 {
+				exist += "（缺 " + strconv.Itoa(e.missing) + "）"
+			}
+		}
+		px := "—"
+		if e.w > 0 {
+			px = fmt.Sprintf("%d×%d", e.w, e.h)
+		} else if e.unknownF {
+			px = "未知格式"
+		}
+		fmt.Fprintf(&b, "| %s | %s | %s L%d | %s | %s | %s |\n",
+			e.no, e.name, e.file, e.line, strings.Join(e.refs, "<br>"), exist, px)
+	}
+	b.WriteString("\n")
+	if missing > 0 {
+		fmt.Fprintf(&b, "⚠ %d 处引用指向不存在的文件（插图未落盘就引了——先落图，或删引用）。\n", missing)
+	}
+	for k, v := range orphan {
+		fmt.Fprintf(&b, "未挂题注的图引用：%s（出现在 %s）——图在文里但没有对应图题注，补题注或核对引用。\n", k, strings.Join(v, "、"))
+	}
+	if missing == 0 && len(orphan) == 0 {
+		b.WriteString("核验通过：每个图题注都有真实文件，引用全部落盘。\n")
+	}
+	return b.String(), nil
+}
+
+// imageDims 读图片像素尺寸：PNG 读 IHDR（定长头），JPEG 扫 SOF0/1/2 段；其余
+// 格式返回 fmtOK=false（svg/gif/bmp 暂不支持，台账写「未知格式」）。
+func imageDims(path string) (w, h int, ok bool) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return 0, 0, false
+	}
+	if len(b) >= 24 && b[0] == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G' {
+		return int(binary.BigEndian.Uint32(b[16:20])), int(binary.BigEndian.Uint32(b[20:24])), true
+	}
+	if len(b) >= 4 && b[0] == 0xFF && b[1] == 0xD8 {
+		for i := 2; i+9 < len(b); {
+			if b[i] != 0xFF {
+				i++
+				continue
+			}
+			marker := b[i+1]
+			if marker == 0xD8 || marker == 0x01 || (marker >= 0xD0 && marker <= 0xD9) {
+				i += 2
+				continue
+			}
+			segLen := int(binary.BigEndian.Uint16(b[i+2 : i+4]))
+			if (marker >= 0xC0 && marker <= 0xC3) || (marker >= 0xC5 && marker <= 0xC7) || (marker >= 0xC9 && marker <= 0xCB) || (marker >= 0xCD && marker <= 0xCF) {
+				if i+9 <= len(b) {
+					h = int(binary.BigEndian.Uint16(b[i+5 : i+7]))
+					w = int(binary.BigEndian.Uint16(b[i+7 : i+9]))
+					return w, h, true
+				}
+				return 0, 0, false
+			}
+			i += 2 + segLen
+		}
+	}
+	return 0, 0, false
+}

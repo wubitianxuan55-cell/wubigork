@@ -300,6 +300,12 @@ func (t *FormatConvertTool) Execute(ctx context.Context, args json.RawMessage) (
 		detail := fmt.Sprintf("已转换并保存为 %s（%d 字）", p.Output, utf8.RuneCountInString(md))
 		detail += pageLine
 		detail += fmt.Sprintf("；标题 %d / 表格 %d / 图片 %d", st.Headings, st.Tables, st.Images)
+		// 无标题 PDF 大纲建议（fbmy4gi7dt-0：545 页实施方案回执「标题 1」，主控
+		// 只能自己 Select-String 还原章节结构）：PDF 源标题计数很低时主动指路
+		// proposal_save 的 detect_headings——编号形态认标题，主控免手工 grep。
+		if st.Headings <= 3 && strings.EqualFold(filepath.Ext(p.Path), ".pdf") {
+			detail += "；⚠ 标题计数很低（源 PDF 多半没有井号标题结构）——可用 proposal_save action=detect_headings 按编号形态认标题还原大纲，不必手工 grep"
+		}
 		if rep != nil {
 			detail += "；" + docxStructReport(rep)
 		}

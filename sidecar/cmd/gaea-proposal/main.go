@@ -235,6 +235,10 @@ func main() {
 	reg(docRenderTool.Name(), docRenderTool.Description(), json.RawMessage(docRenderTool.Schema()), true, docRenderTool.Execute)
 	mdValidateTool := officetools.NewMdValidateTool(workRoot)
 	reg(mdValidateTool.Name(), mdValidateTool.Description(), json.RawMessage(mdValidateTool.Schema()), true, mdValidateTool.Execute)
+	// 图件台账生成/核验（2026-12-26 夜间自进化批 fbmy4gi7fd-0 等四条合并）：章节
+	// md 的图题注×图引用逐图对账（存在性/像素/相对路径），并行分章插图核验用。
+	figInvTool := officetools.NewFigInventoryTool(workRoot)
+	reg(figInvTool.Name(), figInvTool.Description(), json.RawMessage(figInvTool.Schema()), true, figInvTool.Execute)
 	ocrTool := officetools.NewOcrTool(workRoot)
 	reg(ocrTool.Name(), ocrTool.Description(), json.RawMessage(ocrTool.Schema()), true, ocrTool.Execute)
 	visionTool := officetools.NewVisionTool(workRoot)
