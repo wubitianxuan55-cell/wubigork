@@ -4100,24 +4100,12 @@ function feedbackApply(ctx) {
 }
 var TITLEBAR_BAD = "DeepSeek Harness";
 var TITLEBAR_GOOD = "Gaea";
-var TITLEBAR_STYLE = [
-  // 手机/窄屏收掉这条：120px 下限在 390px 视口下占掉会话页近半屏（2026-12-19 真机）。
-  // 窄屏的 composer 下限由 boardHomes CONVERSATION_HOST_CSS 的 72px 档接管。
-  '@media (min-width: 701px) { [class$="_input"][contenteditable="true"] { min-height: 120px !important; } }'
-].join("\n");
 function titlebarStart() {
   const fix = () => {
     const title = document.title;
     if (title.indexOf(TITLEBAR_BAD) !== -1) document.title = title.split(TITLEBAR_BAD).join(TITLEBAR_GOOD);
   };
   fix();
-  try {
-    const style = document.createElement("style");
-    style.id = "gaea-titlebar-style";
-    style.textContent = TITLEBAR_STYLE;
-    document.head.appendChild(style);
-  } catch {
-  }
   try {
     const target = document.querySelector("title") || document.head;
     new MutationObserver(fix).observe(target, { childList: true, characterData: true, subtree: true });

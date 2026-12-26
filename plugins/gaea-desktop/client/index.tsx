@@ -476,11 +476,6 @@ function feedbackApply(ctx: any) {
 
 const TITLEBAR_BAD = 'DeepSeek Harness'
 const TITLEBAR_GOOD = 'Gaea'
-const TITLEBAR_STYLE = [
-  // 手机/窄屏收掉这条：120px 下限在 390px 视口下占掉会话页近半屏（2026-12-19 真机）。
-  // 窄屏的 composer 下限由 boardHomes CONVERSATION_HOST_CSS 的 72px 档接管。
-  '@media (min-width: 701px) { [class$="_input"][contenteditable="true"] { min-height: 120px !important; } }',
-].join('\n')
 
 function titlebarStart() {
   const fix = () => {
@@ -488,14 +483,6 @@ function titlebarStart() {
     if (title.indexOf(TITLEBAR_BAD) !== -1) document.title = title.split(TITLEBAR_BAD).join(TITLEBAR_GOOD)
   }
   fix()
-  try {
-    const style = document.createElement('style')
-    style.id = 'gaea-titlebar-style'
-    style.textContent = TITLEBAR_STYLE
-    document.head.appendChild(style)
-  } catch {
-    // 样式注入失败不拖累标题修复
-  }
   try {
     const target = document.querySelector('title') || document.head
     new MutationObserver(fix).observe(target, { childList: true, characterData: true, subtree: true })
