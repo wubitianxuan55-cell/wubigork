@@ -369,6 +369,47 @@ if (/语义路未接入/.test(propPersona?.config?.prefix || '')) {
 const chatPresetRow = doc.find((e) => e.id === 'preset-chat')
 const stdPresetRow = doc.find((e) => e.id === 'preset-standard')
 const codePreset = ins.insert.find((p) => p.config && p.config.id === 'code')
+
+// ── Gaea 根级工具 ↔ chat 预设 allow 对账（2026-12-26 审计）──────────────────────────
+// chat 预设的 tool-registry-native 带 allow：上游按名过滤 getAll/get（core/tool-registry-native
+// src/index.ts），Gaea 插件在根级 ctx.tools.register 的工具对别的预设天然可见，唯独 chat
+// 要在 allow 里点出名——12-23 记忆两件、12-26 ai_feedback 两次都是接入时忘了补这一行。
+// 这里扫各插件宿主半边的注册语句对账：根级注册的工具必须在 allow 里，或在豁免表里带理由。
+// 新增根级工具时这里会红：要么进 allow，要么进豁免表写清为什么聊天板块不吃。
+const CHAT_ALLOW_EXEMPT = { image_gen: '绘梦板块专属，聊天板块不吃（rc.4 升级时照抄上游清单的既定取舍）' }
+{
+  const registered = []
+  const pluginsDir = join(root, 'plugins')
+  for (const id of fs.readdirSync(pluginsDir)) {
+    // 众神殿九件是预设作用域内注册的编排工具面，不走 chat；面板构建件 client.js 不含宿主代码。
+    if (id === 'gaea-pantheon' || id.startsWith('_') || id.startsWith('.')) continue
+    const libDir = join(pluginsDir, id, 'lib')
+    if (!fs.existsSync(libDir)) continue
+    for (const file of fs.readdirSync(libDir)) {
+      if (!file.endsWith('.js') || file === 'client.js') continue
+      const src = fs.readFileSync(join(libDir, file), 'utf8')
+      for (const m of src.matchAll(/ctx\.tools\.register\(defineTool\(\{\s*name:\s*'([A-Za-z0-9_]+)'/g)) registered.push({ tool: m[1], where: `${id}/lib/${file}` })
+    }
+  }
+  const allowRow = (chatPresetRow?.config?.plugins || []).find((p) => p.id === 'tool-registry-native')
+  const allow = new Set(allowRow?.config?.allow || [])
+  const missing = registered.filter(({ tool }) => !allow.has(tool) && !(tool in CHAT_ALLOW_EXEMPT))
+  if (missing.length) {
+    console.error('FAIL: chat 预设 tool-registry-native 的 allow 缺 Gaea 根级工具（上游按名过滤，不补=聊天板块看不到它）：'
+      + `${missing.map(({ tool, where }) => `${tool}〔${where}〕`).join('、')}——补进 allow，或写进本脚本 CHAT_ALLOW_EXEMPT 并注明理由`)
+    process.exit(1)
+  }
+  const staleExempt = Object.keys(CHAT_ALLOW_EXEMPT).filter((tool) => allow.has(tool))
+  if (staleExempt.length) {
+    console.error('FAIL: CHAT_ALLOW_EXEMPT 里的工具已在 chat allow 里，豁免表该删：' + staleExempt.join('、'))
+    process.exit(1)
+  }
+  if (!registered.length) {
+    console.error('FAIL: 没扫到任何 Gaea 根级工具注册（源码写法变了？核对正则 ctx.tools.register(defineTool({ name: …）——对账面空转等于没守')
+    process.exit(1)
+  }
+  console.log(`chat allow 对账：根级工具 ${registered.map(({ tool }) => tool).join(' / ')}，allow=${[...allow].join(',')}`)
+}
 for (const [label, plugins] of [
   ['chat', chatPresetRow?.config?.plugins],
   ['standard', stdPresetRow?.config?.plugins],
@@ -885,8 +926,18 @@ console.log('pantheon rows: 独立主席根 pantheon（专属工具面 + 技能�
         + `（否则对话报 No API key for provider: ${p.config.provider}，请求不出宿主）`)
     }
   }
-  for (const id of ['llm-pi-ai-herdsman', 'llm-pi-ai-whirl']) {
+  for (const id of ['llm-pi-ai-herdsman', 'llm-pi-ai-whirl', 'llm-pi-ai-llama', 'llm-pi-ai-qwenox']) {
     if (!selfHosted.some((p) => p.id === id)) fail(`自托管路由 ${id} 不在 insert 的无钥匙 openai-completions 路由里（改名 / 加 apiKeyEnv / 换协议都要同步改这里）`)
+  }
+  // 补丁里自立的规矩此前无守门（2026-12-26 审计）：手写模型条目声明了思考线格式
+  //（compat.thinkingFormat）就必须同时声明 reasoningEfforts（`off:` 空值也算声明）——不声明
+  // 就按非思考模型对账，绑定带推理档即抛 UNSUPPORTED_REASONING_EFFORT（62ce6f0 事故形态）。
+  for (const p of selfHosted) {
+    for (const model of Array.isArray(p.config.models) ? p.config.models : []) {
+      if (model && model.compat && model.compat.thinkingFormat && !Object.hasOwn(model, 'reasoningEfforts')) {
+        fail(`自托管路由 ${p.id || p.config.provider} 的模型 ${model.id} 声明了 thinkingFormat=${model.compat.thinkingFormat} 却没有 reasoningEfforts（绑定带推理档会被宿主拒）`)
+      }
+    }
   }
   console.log(`self-hosted routes: ${selfHosted.map((p) => `${p.id}（${p.config.provider}，占位 Authorization 头）`).join(' + ')}`)
 }

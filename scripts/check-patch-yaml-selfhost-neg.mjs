@@ -1,8 +1,12 @@
 #!/usr/bin/env node
-// check-patch-yaml-selfhost-neg.mjs — check-patch-yaml.mjs 里「自托管对话路由必须自带凭据」守门块的
-// 负向自测：把守门块原文从守门脚本里切出来，接上内存里按用例改过的补丁文本，逐用例子进程跑，
-// 核对退出码与 FAIL 行。七个用例：原样 / 摘头 ×2 / 头值为空 / 头名不对 / cf-aig-authorization /
-// 路由行整条删掉。
+// check-patch-yaml-selfhost-neg.mjs — check-patch-yaml.mjs 里两段守门块的负向自测：把守门块
+// 原文从守门脚本里切出来，接上内存里按用例改过的补丁文本，逐用例子进程跑，核对退出码与
+// FAIL 行。
+//
+//   自托管路由块（标记「自托管对话路由必须自带凭据」）十三个用例：原样 / 摘头 ×2 / 头值为空 /
+//   头名不对 / cf-aig-authorization / 路由行整条删掉 ×3 / 声明思考线格式却没有 reasoningEfforts ×2。
+//   chat allow 对账块（标记「Gaea 根级工具 ↔ chat 预设 allow 对账」）三个用例：原样 / allow 缺
+//   ai_feedback / 豁免表里留着已进 allow 的工具。
 //
 //   node scripts/check-patch-yaml-selfhost-neg.mjs
 //
@@ -10,8 +14,13 @@
 // `work\tmp-ops-neg\build-sandbox.ps1` 用联接 / 硬链接搭那棵树。当天我往沙箱里换 node_modules
 // 覆盖层，脚本带着错误继续跑、透过联接把**真目录**里 dsh-boot-suite 的 package.json 原地覆盖了
 // ——pnpm 把包文件硬链接到全局 store，store 里那份同一 inode 一起坏（已按 store 文件名即 SHA512
-// 取回原件逐字节复原）。联接搭的树里，任何写操作都可能落到真目录；这个守门块只读一份补丁文本，
-// 根本不需要树——切块在内存里跑，零落盘。守门块靠首行标记定位，标记改了这个脚本会当场报错。
+// 取回原件逐字节复原）。联接搭的树里，任何写操作都可能落到真目录；这两个守门块只读一份补丁
+// 文本与各插件源码，根本不需要树——切块在内存里跑，零落盘。守门块靠首行标记定位，标记改了
+// 这个脚本会当场报错。
+//
+// 2026-12-26 审计：本脚本写完后从没被任何链调用（verify-all 不跑它），用例 F 的正则停在
+// 12-22 之前——whirl 路由行其后加了 reasoningEfforts 块，F 只删掉半行、剩下半截让 YAML 解析崩，
+// 烂了四天没人知道。现已接进 verify-all（check-patch-yaml 之后），用例随守门块同步维护。
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -20,52 +29,109 @@ import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..').replace(/\\/g, '/')
 const script = readFileSync(join(root, 'scripts/check-patch-yaml.mjs'), 'utf8')
-const startMarker = '// ── 自托管对话路由必须自带凭据'
-const a = script.indexOf(startMarker)
-const b = script.indexOf("console.log('patch check OK')", a)
-if (a < 0 || b < 0) throw new Error('守门块没找到：check-patch-yaml.mjs 里的标记行改了，同步改本脚本')
-const block = script.slice(a, b)
 const real = readFileSync(join(root, 'home/profiles/web/cordis.patch.yml'), 'utf8')
+
+const slice = (startMarker, endMarker) => {
+  const a = script.indexOf(startMarker)
+  const b = script.indexOf(endMarker, a)
+  if (a < 0 || b < 0) throw new Error(`守门块没找到（标记改了，同步改本脚本）：${startMarker} → ${endMarker}`)
+  return script.slice(a, b)
+}
+const selfhostBlock = slice('// ── 自托管对话路由必须自带凭据', "console.log('patch check OK')")
+const chatAllowBlock = slice('// ── Gaea 根级工具 ↔ chat 预设 allow 对账', 'for (const [label, plugins] of [')
 
 const WH = "        baseURL: 'http://127.0.0.1:8126/v1'\n        headers:\n          Authorization: 'Bearer local'\n"
 const HD = "        baseURL: 'http://127.0.0.1:8080/v1'\n        headers:\n          Authorization: 'Bearer local'\n"
+// whirl 模型条目的 reasoningEfforts 块（到下一行路由 llama 之前）——用例 G 摘它
+const WHIRL_RE = "            reasoningEfforts:\n              off:\n              low: low\n              high: high\n              max: max\n            compat:\n              thinkingFormat: qwen-chat-template\n    - id: llm-pi-ai-llama\n"
+const LLAMA_HEAD = '    - id: llm-pi-ai-llama\n'
+const QWENOX_HEAD = '    - id: llm-pi-ai-qwenox\n'
 const must = (text, needle) => { if (!text.includes(needle)) throw new Error('补丁里找不到锚点（路由行改了，同步改本脚本）：' + needle.slice(0, 50)) }
-must(real, WH)
-must(real, HD)
+for (const needle of [WH, HD, WHIRL_RE, LLAMA_HEAD, QWENOX_HEAD, '    - id: llm-pi-ai-whirl\n']) must(real, needle)
+/** 删掉以 head 开头、到 nextHead 之前（不含）的整条路由行。 */
+const dropRow = (text, head, nextHead) => {
+  const a = text.indexOf(head)
+  const b = text.indexOf(nextHead, a)
+  if (a < 0 || b < 0) throw new Error('整条删路由行失败：' + head.trim())
+  return text.slice(0, a) + text.slice(b)
+}
 
-const cases = [
-  ['原样（两条都带头）', real, 0, 'self-hosted routes: llm-pi-ai-herdsman'],
+// ── 自托管路由块 ──────────────────────────────────────────────────────────
+const selfhostCases = [
+  ['原样（每条都带头）', real, 0, 'self-hosted routes: llm-pi-ai-herdsman'],
   ['A 摘掉 whirl 的头', real.replace(WH, "        baseURL: 'http://127.0.0.1:8126/v1'\n"), 1, 'FAIL: 自托管路由 llm-pi-ai-whirl 没有凭据'],
   ['B 摘掉 herdsman 的头', real.replace(HD, "        baseURL: 'http://127.0.0.1:8080/v1'\n"), 1, 'FAIL: 自托管路由 llm-pi-ai-herdsman 没有凭据'],
   ['C 头值为空串', real.replace(WH, "        baseURL: 'http://127.0.0.1:8126/v1'\n        headers:\n          Authorization: ''\n"), 1, 'FAIL: 自托管路由 llm-pi-ai-whirl 没有凭据'],
   ['D 头名不对（X-Auth）', real.replace(WH, "        baseURL: 'http://127.0.0.1:8126/v1'\n        headers:\n          X-Auth: 'Bearer local'\n"), 1, 'FAIL: 自托管路由 llm-pi-ai-whirl 没有凭据'],
   ['E cf-aig-authorization 也算', real.replace(WH, "        baseURL: 'http://127.0.0.1:8126/v1'\n        headers:\n          cf-aig-authorization: 'Bearer local'\n"), 0, 'self-hosted routes:'],
-  ['F whirl 路由行整条删掉', real.replace(WH, "        baseURL: 'http://127.0.0.1:8126/v1'\n").replace(/    - id: llm-pi-ai-whirl\n      name: '@deepseek-ai\/dsh-llm-pi-ai\/provider'\n      config:\n        provider: whirl\n        displayName: WHIRL [^\n]*\n        api: openai-completions\n        baseURL: [^\n]*\n        models:\n          - id: qwen35_whirl\n            name: [^\n]*\n/, ''), 1, 'FAIL: 自托管路由 llm-pi-ai-whirl 不在 insert'],
+  ['F whirl 路由行整条删掉', dropRow(real, '    - id: llm-pi-ai-whirl\n', LLAMA_HEAD), 1, 'FAIL: 自托管路由 llm-pi-ai-whirl 不在 insert'],
+  ['G1 llama 路由行整条删掉', dropRow(real, LLAMA_HEAD, QWENOX_HEAD), 1, 'FAIL: 自托管路由 llm-pi-ai-llama 不在 insert'],
+  ['G2 qwenox 路由行整条删掉', real.replace(new RegExp(QWENOX_HEAD.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[\\s\\S]*?(?=\\n- id: llm-pi-ai-glm)'), ''), 1, 'FAIL: 自托管路由 llm-pi-ai-qwenox 不在 insert'],
+  // 声明了思考线格式却没有 reasoningEfforts = 62ce6f0 事故形态（绑定带推理档被宿主拒）
+  ['H1 whirl 声明 thinkingFormat 却没有 reasoningEfforts', real.replace(WHIRL_RE, "            compat:\n              thinkingFormat: qwen-chat-template\n    - id: llm-pi-ai-llama\n"), 1, 'FAIL: 自托管路由 llm-pi-ai-whirl 的模型 qwen35_whirl 声明了 thinkingFormat=qwen-chat-template 却没有 reasoningEfforts'],
 ]
+// llama 的 qwen4 条目：摘掉它的 reasoningEfforts（它紧挨着下一条路由 qwenox 的行首）
+{
+  const llamaQwen4Re = "            reasoningEfforts:\n              off:\n              low: low\n              high: high\n              max: max\n            compat:\n              thinkingFormat: qwen-chat-template\n    - id: llm-pi-ai-qwenox\n"
+  must(real, llamaQwen4Re)
+  selfhostCases.push(['H2 llama 的 qwen4 条目声明 thinkingFormat 却没有 reasoningEfforts', real.replace(llamaQwen4Re, "            compat:\n              thinkingFormat: qwen-chat-template\n    - id: llm-pi-ai-qwenox\n"), 1, 'FAIL: 自托管路由 llm-pi-ai-llama 的模型 qwen4 声明了 thinkingFormat=qwen-chat-template 却没有 reasoningEfforts'])
+}
+
+// ── chat allow 对账块 ─────────────────────────────────────────────────────
+// 用例文件多给三样：fs、root、chatPresetRow（守门块只读它们）。
+const chatPrelude = [
+  "import fs from 'node:fs'",
+  "import { join } from 'node:path'",
+  `const root = ${JSON.stringify(root)}`,
+]
+const allowRowOf = "const allowRow = (chatPresetRow?.config?.plugins || []).find((p) => p.id === 'tool-registry-native')"
+const chatCases = [
+  ['J 原样（根级工具都在 allow 里）', chatAllowBlock, real, 0, 'chat allow 对账：根级工具'],
+  ['K allow 缺 ai_feedback', chatAllowBlock, real.replace(', render_ui, ai_feedback ]', ', render_ui ]'), 1, 'FAIL: chat 预设 tool-registry-native 的 allow 缺 Gaea 根级工具'],
+  ['L allow 缺 remember', chatAllowBlock, real.replace('[ web_search, web_fetch, memory_search, remember, render_ui, ai_feedback ]', '[ web_search, web_fetch, memory_search, render_ui, ai_feedback ]'), 1, 'remember〔gaea-memory/lib/index.js〕'],
+  ['M 豁免表留着已进 allow 的工具', chatAllowBlock.replace('const CHAT_ALLOW_EXEMPT = {', "const CHAT_ALLOW_EXEMPT = { remember: ' stale ',"), real, 1, 'FAIL: CHAT_ALLOW_EXEMPT 里的工具已在 chat allow 里，豁免表该删：remember'],
+]
+must(real, ', render_ui, ai_feedback ]')
+must(chatAllowBlock, allowRowOf)
 
 // 用例文件只落系统临时目录（没有联接），跑完即删。
 const work = mkdtempSync(join(tmpdir(), 'gaea-selfhost-neg-'))
 let bad = 0
+const run = (name, lines, wantExit, wantText) => {
+  const file = join(work, 'case.mjs')
+  writeFileSync(file, lines.join('\n'))
+  const r = spawnSync(process.execPath, [file], { encoding: 'utf8' })
+  const out = (r.stdout || '') + (r.stderr || '')
+  const hit = r.status === wantExit && out.includes(wantText)
+  const last = out.trim().split('\n').filter(Boolean).slice(-1)[0] || `(no output, exit ${r.status})`
+  console.log(`${hit ? 'PASS' : 'FAIL'}  ${name}  exit=${r.status}  | ${last.slice(0, 160)}`)
+  if (!hit) bad += 1
+}
 try {
-  for (const [name, patch, wantExit, wantText] of cases) {
-    const file = join(work, 'case.mjs')
-    writeFileSync(file, [
+  for (const [name, patch, wantExit, wantText] of selfhostCases) {
+    run(name, [
       "import { createRequire } from 'node:module'",
       `const require = createRequire(${JSON.stringify(join(root, 'node_modules/@deepseek-ai/dsh/lib/bin.js'))})`,
       "const yaml = require('yaml')",
       `const doc = yaml.parse(${JSON.stringify(patch)}, { customTags: [{ tag: 'tag:yaml.org,2002:js', resolve: (value) => String(value) }] })`,
       "const ins = doc.find((e) => e.insert)",
+      selfhostBlock,
+    ], wantExit, wantText)
+  }
+  for (const [name, block, patch, wantExit, wantText] of chatCases) {
+    run(name, [
+      "import { createRequire } from 'node:module'",
+      ...chatPrelude,
+      `const require = createRequire(${JSON.stringify(join(root, 'node_modules/@deepseek-ai/dsh/lib/bin.js'))})`,
+      "const yaml = require('yaml')",
+      `const doc = yaml.parse(${JSON.stringify(patch)}, { customTags: [{ tag: 'tag:yaml.org,2002:js', resolve: (value) => String(value) }] })`,
+      "const chatPresetRow = doc.find((e) => e.id === 'preset-chat')",
       block,
-    ].join('\n'))
-    const r = spawnSync(process.execPath, [file], { encoding: 'utf8' })
-    const out = (r.stdout || '') + (r.stderr || '')
-    const hit = r.status === wantExit && out.includes(wantText)
-    const last = out.trim().split('\n').filter(Boolean).slice(-1)[0] || `(no output, exit ${r.status})`
-    console.log(`${hit ? 'PASS' : 'FAIL'}  ${name}  exit=${r.status}  | ${last.slice(0, 160)}`)
-    if (!hit) bad += 1
+    ], wantExit, wantText)
   }
 } finally {
   rmSync(work, { recursive: true, force: true })
 }
-console.log(bad ? `self-hosted route guard negative: ${bad} case(s) FAILED` : `self-hosted route guard negative: ${cases.length} passed`)
+const total = selfhostCases.length + chatCases.length
+console.log(bad ? `patch guard negative: ${bad} case(s) FAILED` : `patch guard negative: ${total} passed`)
 process.exit(bad ? 1 : 0)
