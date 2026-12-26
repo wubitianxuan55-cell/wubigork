@@ -1,3 +1,61 @@
+
+## 2026-12-26 晨 V5.0.16 发版（用户令「全部git打包推送V5.0.16做好文件记录和记忆更新」）
+
+- **批次链**：V5.0.16 分支（基 6a39c0b）→ FF 合入 selfevo/2026-12-26（夜间首跑书架缓存 85cfda6）→ 升版 bd01d19（package/lock、README、两份 AGENTS 头换代、绘梦 kicker V5.0.16 重建、pantheon ACP clientInfo 5.0.16）→ feat(selfevo) 7c87f8b（gaea-feedback 插件+监督面+探针+单测+两文档，12 文件）→ feat(sidecar) dba6298（内存批 memcap+DSN）→ fix(gaea-desktop) 48e4e64（输入框恢复上游）→ docs 22891c4（第三次梳理 archive 11 份+两处活指路+地图）→ chore(profiles) 6266470（反馈接线 link+bundles、genui 0.22/bloom 0.35.3/dsh-context 0.100.0、wenxue 绑定改 qwenox【用户设置面改】、主补丁扳机注释）→ docs(notes) 本节+发布记录。
+- **验证**：verify-all 22 步全绿（123s，acp-seat-models 本次凭据新鲜未红）；干净树验证 10/10 ALL GREEN（worktree 从 HEAD 全量重建：pnpm install 含反馈插件 link、旁车 vet/test/build、11 面板、静态五项、双冒烟、boot 冒烟 3095）。
+- **事故一笔（当次纠正）**：selfevo 批误扫入 gaea-desktop 两文件、且软回退退错笔（退成 sidecar 批）造成一笔错标提交——本地未推即整链 `git reset bd01d19` 重排六批，逐笔验 stat 后再走（教训：多批连发时 `&&` 链里 add 的文件名单要逐批核对 stat，软回退前先 `git log` 确认退的是哪笔）。
+- 发布记录 `docs/gaea-v5.0.16-release-notes-2026-12-26.md`（含已知未决三项：旁车孤儿上游方向、ai_feedback 描述补句、soffice 常驻托管待拍板）。导包与推送见下节补记。
+
+## 2026-12-25 傍晚 qwenox 长会话并发撞 KV 池 400（用户报「本地模型本轮运行失败 400」，引擎侧实证钉死；随问「如何解决」落地 KV 池扩容）
+
+- **现象**：会话轮 400 `invalid_request_error`，文案「the engine rejected this request. Check /health … the context is shared by concurrent requests, so it may also be full right now (retry later)」——pi-ai 对引擎原始 400 的包装。
+- **根因（/health + /reqstat 实测钉死）**：qwenox 8731 的 KV 分页池 262,144 tokens **物理共享**（4 slot × slot_ctx 262,144 是逻辑上限）。400 时长请求 req 111（prompt 176,725 + 输出 4,914，decode 73 秒）在跑、占 181,639；同会话下一轮 req 112（prompt 182,270，cached 181,639=上一轮 prompt+输出，滚动会话实锤）此时进来，剩余 80,505 装不下 → 引擎秒拒 400。111 完成释放 KV 后 112 重试成功（7.4s）、113（183,584）也成功——**retry 即过，实测自愈**。
+- **边界**：引擎 reqstat 只记完成请求，400 不留痕（events total 0）；报错文案三选一里命中的是「并发占满」，不是 build 不支持参数、也不是 prompt 超静态 context。不是父子代理共享上下文——上下文内容谁也不共享，共享的是装上下文的 KV 物理容量（任何两个并发请求加起来 > 池就拒，与代理层级无关）。
+- **现场**：另一会话 38K→50K 滚动并发跑（in_flight 1–2 摆动）——短请求（~50K×2）与长请求并发不撞，撞的只有两个长 prompt（180K 级）同时进。
+- **处置（用户问「如何解决」后落地）**：**KV 池 262144→524288**。内存账实测推翻了「没有扩容项」的初判——分页池**按需分配**（封顶值可调），当前引擎 commit 40GB（权重 36.2 + 262K 池现用 KV ~3.8GB ≈ 20KB/token q8）、物理空闲 40.8GB；512K 全满 KV ~10.5GB，最坏 commit ~50GB < MEMORY_CAP 53.6 < 物理 63.6。fork `start_win.sh` 64GB 级自适应压回值改 524288（源 `C:\AI\qwenox-src` gaea-fork 两笔提交 66459be/3d97462 + FORK-NOTES 更新，运行包已同步、`bash -n` 过）；**引擎已于同日晚重启生效**（用户令「开始」：对测结束空闲后托管链 qwenoxStop→qwenoxStart 12.1s，`/health` 实测 `kv_pool=524288`、单请求 context 262144 不变、托管 owned/ready，route-probe qwenox/qwen4-heretic 通——出话、默认模型还原、探针会话归档，首块 9.8s 属冷预填口径内）。生效后两支 250K 级长会话并发不再互挤。KV 快照（SSD prompt cache，KVSNAP_MAX_GB，现关）是可选增益——免多会话切换的冷 prefill（那次 48s），未开。
+- **残余边界**：单请求上限仍 MAX_CONTEXT=262144（YaRN 约束，service.conf 明说并发容量用 KV_POOL_TOKENS 扩、不拉伸 MAX_CONTEXT）——滚动会话到 262K 顶后单发还是 400，那时开新会话或压缩；宿主侧排队/重试不立项（上游 pi-ai 对 400 不自动重试、无现成排队机制，自研违背收敛期纪律）。
+
+## 2026-12-25 深夜 输入框恢复上游 DSH 样式（用户令「gaea的输入框恢复上游dsh的样式」）
+
+- **偏离点**：gaea-desktop 客户端 `TITLEBAR_STYLE` 里一条桌面规则 `@media (min-width:701px) { [class$="_input"][contenteditable] { min-height:120px !important } }`——强制把会话输入框垫高到 120px（原 2026-12-12 观感批所加）。撤除该规则与随之空掉的样式注入块，composer 回上游自然高度。
+- **不动**：窄屏 72px 档与 `data-gaea-phone` 手机档重塑（12-19/12-22 手机线单独拍板的，只作用窄视口/手机属性）。
+- **验证**：bundle 重建（构建件 0 命中 120px），IAB 重载页面——`#gaea-titlebar-style` 不在、聊天板块 composer `min-height=52px`（上游自然值，原 120px），截图存证。改动在树未提交，随下次打包。
+
+## 2026-12-25 深夜 重启记账（用户令「重启gaea」）
+
+- **停**：restart-3094 身份校验停法（node 28064 + 子进程全收）；孤儿清扫收掉 wenxue 面板守护（28960）与上一轮 lib 重载留下的旧实例（11528）；扫出 **qwenox 托管链孤儿**（bash 33596 start_win.sh，宿主 21:05 拉起的）SKIP——**有意保留**：引擎本体温热（qwenox-engine 9632，8.7GB，8731 /health 200），宿主死了它变 detached 外部实例继续服务，默认模型 qwenox 的路由直打 8731 不受影响，面板停止走端口兜底杀得住（别手杀，要用它接着用，不要了面板点停止）。
+- **起**：编排层 start-v5-app（natapp/caddy 复用，移动/直连信任清单照写），web-url.txt 令牌已换新，401 栅栏首字节 4ms。
+- **首批带上的**：旁车内存批新 exe（memcap 24MB 帽+GC50+SQLite 2MB×2 连接）——稳态实测 wenxue MCP 18.0MB / wenxue 面板面 20.4MB（旧 24–27MB），cost 23.3MB / proposal 21.2MB（闲态与旧持平，收益在带载时帽住膨胀）；gaea-feedback 首次冷启动装载（boot log items=2，反馈池 2 条种子在册）；自进化夜间自动化的宿主侧底座就位（今晚 00:30 首跑）。
+- **现场**：wenxue 双进程=正常形态（MCP stdio + 面板面 30968，都是新宿主 33628 子进程）；llama/Breeze 没跑（默认不跑口径）；浏览器侧用户开着的那页刷新即可（配对 cookie 有效，URL 里旧令牌作废）。
+
+## 2026-12-25 深夜 重启记账二（2026-12-26 晨用户令「重启gaea」——把夜间自进化批的书架缓存带活）
+
+- **停**：身份校验停法；幽灵 wenxue 面板守护收掉；qwenox 链再 SKIP（23:53 新起的链）——有意保留，引擎本体温热（qwenox-engine 2428，7.5GB，8731 /health 200），口径同昨晚（detached 外部实例，面板停止走端口兜底）。
+- **起**：编排层，令牌换新，401 栅栏首字节 3.5ms；旁车四件新拉（三 MCP stdio + wenxue 面板面 30968，面板面是宿主首击才拉——惰性位不是缺失）。
+- **本次目的达成**：夜间自进化批 85cfda6 的书架 15s TTL 缓存随新 exe（00:34 构建）上线——活体实测连续三发 /api/shelf **1.5–2.2ms**（昨晚账本 p50 81ms / p90 1590ms）。注意该提交还在 `selfevo/2026-12-26` 分支未合并，运行中的 exe 是工作树构建（00:34），合并与打包随用户令。
+- **旁车带载水位记一笔**：重启前 wenxue×2 / proposal 曾到 72–74MB（夜间文学会话带子代理写作的负载水位），重启后回 18–23MB——memcap 帽下闲/载差距是预期形态，别把 73MB 当泄漏。
+- **晨间追加（用户令「文学那个部分也重启，引擎关闭」）**：qwenox 引擎经托管链 qwenoxStop 关停（0.57s，端口兜底 35712+孤儿本体 2428 双杀，8731 熄灯，7.5GB 归还）——**默认模型就是 qwenox/qwen4-heretic，引擎停着期间新会话走默认模型会连不上**（ECONNREFUSED，同 whirl 口径），要用时模型中心点启动（12s 就绪）或切云端档；文学面板面重拉（杀 30348 → 宿主代理路径触发惰性重拉 → 直连 30968 200 @2.7ms，旁车回 4 件）；MCP stdio 实例 43840 是晨启新 exe 无旧可换，不动（杀了会悬空 wenxue 工具面）。
+
+## 2026-12-25 深夜 自我进化 M1+M2 落地（用户令「收敛期告别」+「像 V4 一样加模型自主反馈工具+夜间自动消化」；形态澄清=「ZCode 自己的自动化」；面拓宽=「父代理子代理都要可以反馈，反馈不限于工具，也可以是技能、提示词、插件、MCP 等的不足与建议、增减」）
+
+- **架构（两层一池）**：采集=`plugins/gaea-feedback` 新插件（`ai_feedback` 工具，根级注册→父/子代理全预设可用）；池=`home/storages/gaea-feedback/`（一池三源：`model/*.json` 模型+开发者反馈属本插件、`feedback.jsonl` 用户反馈属 gaea-desktop、`reports/` 晨报）；消化=ZCode CronCreate 自动化「Gaea 自我进化·夜间反馈消化（每天00:30）」（automation-ec2bfa26，常驻）按 `docs/gaea-selfevo-night.md` runbook 跑核实→修→测→提交（`selfevo/<日期>` 本地分支，永不 push、永不重启 3094）→晨报，用户晨间看报下令合入。
+- **工具契约（V4 ai_feedback 蒸馏 + 用户拓宽）**：`target`（对象域 tool/skill/prompt/plugin/mcp/ui/workflow/model/other）+`targetName`（具体名）两维定位；`kind`（bug/friction/missing=建议增/excess=建议减/change=建议改）；签名去重（同对象+归一化报错首行→并入 occ++，sessionIds 留 10 个）、七条密钥正则脱敏、8KiB 截断、原子写、ID 形态闸；上下文程序附带不信模型自报（V4 实盘自报错 4/6）：preset/sessionId/**rootSessionId**（子代理沿 parentSession 上溯）/model。V4 两红线照守：反馈不是记忆永不进模型上下文（插件不挂 systemPrompt 不回灌）；提不提模型自主（不问用户不走确认卡）。
+- **资产盘点**：V4 原型完整（工具+池+分诊面板，但**无任何自动消化**——批次文档明令不自动注入）；上游 schedule/goal 是现成「定时驱动会话」轨道（本线不用，留档给将来 Gaea 产品内无人值守环）；上游无模型自报告工具、无第二个 cron（不自造调度器）。
+- **验证**：单元 `scripts/host-smoke/gaea-feedback.test.mjs` 40/40；探针 `scripts/gaea-feedback-probe.mjs`（--subagent 走子代理档）两档全绿——主代理档落盘+假密钥 [REDACTED]，子代理档 sessionId=子代理/rootSessionId=父会话归属精确，活体去重同签名二跑 occ=2 并入；探针自检件已删，池播种 2 条开发者今日真实观察（书架接口 p90 1.6s、文学旁车孤儿进程）作首夜活。
+- **机制坑（记档）**：`pluginManager/listPlugins` 列的是插件页 UI 组件，宿主半边-only bundle（gaea-feedback/gaea-speech 同形）不进那张表——装载判据=启动日志 `[gaea-feedback] applied` 行；profiles/web/package.json 改动+pnpm link 没点燃 watcher，可靠扳机仍是主补丁注释行（内容比对，touch 无效），本线用了两次。
+- **M3 只读监督面当日提前落地（用户令「记忆板块增加反馈面板」+ 问「ZCode 处理后如何反馈到面板」）**：记忆库面板左栏新增「自我进化反馈」节（gaea-memory 客户端展示位）+ gaea-feedback 宿主半边新只读路由 `/api/gaea-selfevo`（pool/reports/report 三端点，report 文件名白名单+防穿越）。**回写链=夜间代理按 runbook 直接改条目 JSON（status/resolution/提交号）与晨报文件，面板展开/刷新现读池文件即见，零缓存零同步层**。惰性拉起（首次展开才取）+ 手动刷新。验证：panel smoke memory 场景 47→54 断言全绿（21 场景全套跑过）；3094 真机 IAB——展开即拉，2 条种子反馈徽标/meta/计数正确、晨报空态正确、截图存证；宿主路由靠主补丁重载三生效（401 栅栏确认路由在位）。剩余 M3：分诊操作面、设置面开关、循环守卫提醒、双入口投池。
+- **用户纠偏（同深夜）：「全程严格按它执行？不对，你应该判断是否值得？不是所有反馈都是好反馈」**——runbook §1.1 改「核实与评估两道关」（真伪 + 值不值得：与既定拍板冲突/收益不配成本 → wontfix 带理由，大改高风险 → blocked），判断理由进 resolution 面板可见；自动化提示词改「流程底线严守、处置自主判断」（CronUpdate 已生效，首跑不变）；设计文档栏杆表与长期记忆同步。
+- **用户补充（同深夜）：「遇到无法判断的保留到白天询问」**——状态机加独立状态 `ask`（白天问）：夜间代理拿不准的不硬判不硬修，resolution 写「拿不准什么、需要用户裁决什么」，晨报「白天问」段单列，白天用户裁决后主会话把条目改到相应状态收口；ask 未裁决期间同题反馈继续并入去重。落地：core.js 状态机（STATUSES+OPEN_STATUSES，重载四生效）、面板徽标/筛选/未结集合（bundle 重建）、smoke 夹具加 ask 条目断言（21 场景全绿）、单元 40→42（ask 合法+ask 参与合并）、runbook §1.1/晨报模板/收尾、CronUpdate、设计文档状态机、记忆同步。
+- 设计全文 `docs/gaea-selfevo-2026-12-25.md`；runbook `docs/gaea-selfevo-night.md`（版本化在仓库，白天可迭代=进化机制自身在进化）。首夜（今晚 00:30）用户看晨报验收；改动全部在树未提交（插件+接线+探针+测试+两文档+面板节），待用户令打包。
+- **工作空间文档第三次梳理（同深夜用户令「梳理工作空间文档，感觉现在有的多了」）**：照地图「下次整理照做」四步走（inventory + refs 扫引用 + 归档不删除 + 本文件增补）。**docs\ 新增 `archive\`**：11 份零活引用文档移入（立项期设计单七份、被 12-16 插件文档取代的 memory-2026-12-13、众神殿终稿后失引用的 backend-hardening 与 pantheon-ui；引用面扫了根/.gaea AGENTS、todos、plugins、scripts、sidecar、tools、skills、docs 交叉与记忆，只剩台账/work 旧备份引用的才算零），两处活指路随迁改带 `archive/` 前缀（system-plan §13、memory-plugin 头注）；release notes 全系/rc2 升级指南/三份 todos 引用的 pantheon 文档/手机线/手册/research 全部原地不动。**work\**：shell-expired-evidence-2026-12-22 与盘点 TSV 移进 `_archive\2026-12-25\`，其余 22 项引荐扫描全有活引用不动，junction 顶层复扫零命中。docs\ 顶层 47→36，work\ 23→22；地图文档增补第三次整理节与 docs\ 行。
+
+## 2026-12-25 晚 旁车内存批·第一批调参落地（用户驱动「提高响应速度，减少内存使用」；先答「Go 旁车能否 Rust 重写/内置化」两问，判定均不立项）
+
+- **判定（对话留档，闭题）**：① Rust 重写——7.8 万行 Go 重烧丰宁验证资本，且账本实测 95% 等待在 soffice 子进程冷启（xlsx_recalc p50 7.8s×181、doc_render 5–7.5s×152）与外部 OCR（50s），语言层零瓶颈（旁车启动 16ms、纯 Go 工具亚秒），内存收益每进程仅 12–18MB=最小杠杆×最大成本；② 内置化——宿主是 Node/TS，「内置」=全量移植或 native 插件更贵，且重活进宿主=dsh-ops 事故模式回归（主线程吃满→整体变慢，12.8s→12ms 有前科），MCP stdio 是上游原生扩展面、传输亚毫秒非瓶颈。结论：**形态不动**，真正的两大杠杆=①调参压内存（本批）②soffice 常驻托管提速（待拍板第二批，unoserver 类现成件+模型中心托管第四张卡、按需启停同 Breeze 模式，预期 5–8s→亚秒覆盖 400+ 调/日）。
+- **第一批改动（在树未提交）**：新包 `sidecar/internal/memcap`（`debug.SetMemoryLimit(24MB)` 软顶 + `SetGCPercent(50)`，GOMEMLIMIT/GOGC 环境变量在场则让位），三个 main（cost/proposal/wenxue）统一接线；cost+proposal SQLite 页缓存 8MB→2MB/连接、连接池 4→2（本地单文件库，重算/文档转换走 soffice 子进程不吃池），每进程最高砍约 30MB 膨胀空间。
+- **验证**：`go vet` + `go test ./...` 全绿、三 exe 重建（build.mjs）；临时拉起文学面实测——旧 exe 闲态 23.9–26.6MB → 新 exe 闲态 15.6MB、带载后 19.4MB（临时实例 characters 503 是探针壳没带 DSH_HOME 找不到角色库，非缺陷，活体账本同接口 200 次 p50 35ms）。
+- **生效条件**：旁车长驻单例，活着的 4 个进程还跑旧 exe——**下次用户令重启 3094 时换新+顺带收孤儿 wenxue**（12-25 lib 重载留的，账本同见）。soffice 常驻第二批待用户拍板。
+
 ## 2026-12-25 下午 记忆面板私密保护（用户令「记忆面板，文学类限制级增加隐私保护，不能直接被看到」）
 
 - **判定口径**：文学板块**工作空间级**记忆条目，其书在书架（`/gaea/wapi/shelf`，分级事实源=各书 书籍信息.md「成人等级」行）里分级 ≠「全年龄」即为限制级；书查不到（含文学面拉不到/超时 2.5s）一律按限制级算——保护优先。模式级文学条目（写作工艺类）不遮。现库命中：日本之家×3（深度成人（无限制））；孺子帝暂无记忆条目。
@@ -20,7 +78,7 @@
 - **验证**：qwenox-proc 冒烟 21/21（新写：装机解析/启动计划环境面/served 映射/四条 problem 拒启分支）+ llama 冒烟 30/30 + breeze 冒烟 31/31（engine-proc 动过，回归全绿）；实弹链：互斥卫拒 → llamaStop → qwenoxStart（**12.1s 就绪**，GGUF repack 缓存热）→ **route-probe qwenox/qwen4-heretic 通**（Gaea 会话 30K 预设冷预填、出话「好的。」、默认模型还原、探针会话归档）→ 推理三档线值全通 → qwenoxStop → llamaStart 恢复（curl 客户端 300s 先超时属预期，D 盘慢装服务侧完成，CHAMPION-READY）。收尾核验：冠军 ready 在位、Qwenox down。
 - **面板口文案与行为**：模型中心「本地引擎进程托管（Qwenox）」卡——启动文案「Heretic 36GB，至多 10 分钟」（实测 NVMe 12s、repack 缓存热时极快；冷 repack ~20s+装载）；卡片说明含键位口径与互斥提示。
 - **遗留**：① engines.json 是启动后 store 合并写——首启前后 `order`/`engines.qwenox` 已手工预置（与种子同形），下次 store 自写时不变；② qwenox 卡的探活行（probeLocal）随 engines.js 种子自动纳入；③ Qwenox 与 llama 卡之间的互斥只拦启动，不做自动停（保持用户对生产引擎的显式控制权）；④ verify-all 未整跑（本轮改动面=模型中心插件宿主半边+路由行+客户端包，冒烟三份+守门+panel smoke+route-probe 全绿已覆盖）。
-- **git 打包入库（2026-12-25 用户令「git打包」，本线 V5.0.15 补修线、不升版、未推送远端）**：四批——feat(modelcenter) Qwenox 接入全套（哈希见 git log，含 client/index.tsx、engine-proc pipe-ignore、llama-proc START_WAIT_MS=900s、qwenox-proc 新件、路由行 hunk、home/cordis.patch.yml 重载行）→ chore(profiles) 默认模型改 deepseek-account/deepseek-flash（用户设置面改，点名）+ glimmer15 退役注记 → chore(bench) FLM 实测 CSV + package-lock peer 归一 → docs 本行。**verify-all 21/22 绿**：唯一红步 acp-seat-models=pantheon-grok 目录缓存陈旧（642 分钟，只有 4.6/4.5）+ 刷新 fetch 失败——实测 cli-chat-proxy.grok.com 当下 ECONNRESET（网络侧），凭据续不了、与本批改动面无关，网络恢复后重跑收口；其余 21 步含 check-patch-yaml/panel smoke/三份托管冒烟/旁车 go test 全绿。
+- **git 打包入库（2026-12-25 用户令「git打包」，本线 V5.0.15 补修线、不升版、未推送远端）**：四批——feat(modelcenter) Qwenox 接入全套（哈希见 git log，含 client/index.tsx、engine-proc pipe-ignore、llama-proc START_WAIT_MS=900s、qwenox-proc 新件、路由行 hunk、home/cordis.patch.yml 重载行）→ chore(profiles) 默认模型改 deepseek-account/deepseek-flash（用户设置面改，点名）+ glimmer15 退役注记 → chore(bench) FLM 实测 CSV + package-lock peer 归一 → docs 本行。**verify-all 21/22 绿**：唯一红步 acp-seat-models=pantheon-grok 目录缓存陈旧（642 分钟，只有 4.6/4.5）+ 刷新 fetch 失败——实测 cli-chat-proxy.grok.com 当下 ECONNRESET（网络侧），凭据续不了、与本批改动面无关，网络恢复后重跑收口；其余 21 步含 check-patch-yaml/panel smoke/三份托管冒烟/旁车 go test 全绿。**→ 2026-12-25 傍晚已收口**（梯子开后）：宿主 60s 巡检续期成功落盘（mtime 12:23Z、expires 18:18Z）→ check-acp-seat-models 全绿（订阅 OAuth 在位、令牌过 cli-chat-proxy 身份核验、引擎目录实时含 grok-4.7 系四模型、context 256000 对账一致）→ verify-all 整链 **22 步 105s 全绿**。教训一枚：检查器跑在宿主续期落盘之前会假红（读到旧过期凭据判「订阅 OAuth 不在位」，本地 armGrokAcpAuth 判定纯文件不碰网络、与网络无关）——TUN 抖动恢复后先等宿主巡检一轮（约 60s）再跑。
 - **推送（同令「全部git打包」）**
 - **重启 3094（2026-12-25 11:55 用户令「重启gaea」）**：restart-3094 身份校验停宿主（隔代 wenxue 面板守护 12312 清；11:38 起的冠军实例 5336 成孤儿、restart 脚本白名单外 SKIP→手动 Stop-Process 清）→ start-v5-app.ps1 起（natapp/caddy 复用）→ 401 探活 5s、预设重组窗口 2 分钟守过 → llamaStart qwen4 恢复（324s，D 盘 USB 慢装口径内）→ ready 在位。本次重启同时清掉「新旁车映像与预设人格文案要重启才生效」的欠账（12-25 凌晨方案第二批的欠账行随 todos ✅）。：V5.0.15 → v4-origin 快进 677e728..9fb9d82，远端头已核对=9fb9d82；远端分支自此含全部发版后补修批（造价丰宁 923d892、方案两批 b553444/6048b4d、含表导出修复 dcab47f、重启记账 bae1082/bcffbf2、Qwenox 接入四件 8425c41/88fff41/ea6c0a7/9fb9d82）。发布工件（releases/5.0.15 四件）未重导——补修线不升版，重导待发版令。
 
