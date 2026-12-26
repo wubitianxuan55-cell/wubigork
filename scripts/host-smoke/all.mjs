@@ -37,6 +37,9 @@ const PLAN = [
   // engine-proc 此前没盖到的四条分支（stopOnTimeout:false / spawn 异步 error / 两种 starting /
   // stop 与 start 同窗）。全程假引擎，真引擎开着也能跑。
   ['engine-guards.test.mjs', 'plugins/gaea-modelcenter/lib'],
+  // 2026-12-26：向量 / 精排按需引擎托管（embed-proc.js：按需拉起 / 等不及放行 / 外部实例 / 熔断 /
+  // 空闲自停 / 巡检不重入 / 停止收尾中重启）+ 模型中心接线（注册表两行、能力绑定迁移、端点）。全程假引擎。
+  ['embed-proc.test.mjs', 'plugins/gaea-modelcenter/lib'],
   ['workspace-scaffold.test.mjs', 'plugins/gaea-workspace/lib'],
   ['wenxue-progress.test.mjs', 'plugins/gaea-wenxue/lib'], // 2026-12-26 审计：/gaea/wapi/progress 全链此前零自动化测试
 ]

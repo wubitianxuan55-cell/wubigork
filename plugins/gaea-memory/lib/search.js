@@ -204,10 +204,12 @@ export const DEFAULT_PARAMS = {
   //（2026-12-16 实测「回答太长怎么办」对「回复要简洁」余弦 0.63、精排 -1.28）
   maxHits: 5,
   embedTimeoutMs: 1500,
-  rerankTimeoutMs: 2500,
+  rerankTimeoutMs: 4000,
   embedQueryCap: 500, // 字：稠密臂的查询
   rerankQueryCap: 300, // 字
-  rerankDocCap: 600, // 字：实测 600 个汉字约 430 token，本地精排约 1024 token 上限
+  // 字：2026-12-26 起送 1500（约 1100 token）——原先的 600 是 Herdsman 那条「约 1024 token」的限制；
+  // 同一问句集上 bge-reranker-v2-m3 的范围首位命中 600 字 50/55 → 1500 字 54/55（Q4_K_M / FP16 同）。
+  rerankDocCap: 1500,
 }
 
 // bge-reranker-v2-m3 在 Herdsman 上批量请求里溢出的那篇会返回恰为 0 的假分；有的

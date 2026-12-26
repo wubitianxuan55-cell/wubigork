@@ -150,7 +150,12 @@ export function createEngine({ home, fetchImpl = globalThis.fetch, env = process
       const body = await res.json()
       const results = (body && body.results) || []
       if (!results.length) return null
-      return results.filter((r) => Number.isInteger(r.index) && r.index >= 0 && r.index < docs.length).map((r) => ({ index: r.index, score: Number(r.relevance_score) || 0 }))
+      // 显式按分降序（2026-12-26）：此前依赖服务端的返回顺序，管线也按返回顺序输出——换个服务端
+      //（llama-server / Herdsman 各自的排序细节）顺序一变，结果就跟着乱。
+      return results
+        .filter((r) => Number.isInteger(r.index) && r.index >= 0 && r.index < docs.length)
+        .map((r) => ({ index: r.index, score: Number(r.relevance_score) || 0 }))
+        .sort((a, b) => b.score - a.score || a.index - b.index)
     } catch (e) {
       lastError.rerank = String((e && e.message) || e)
       log.warn(`[gaea-memory] 精排不可用，沿用融合名次：${lastError.rerank}`)
@@ -186,5 +191,9 @@ export function createEngine({ home, fetchImpl = globalThis.fetch, env = process
     return out
   }
 
-  return { bindings, available, embed, rerank, vectorModel, status }
+  return {
+    bindings, available, embed, rerank, vectorModel, status,
+    /** 清掉「引擎清单」的探测缓存（按需引擎刚被拉起后调：否则一分钟内仍按「没有」算）。 */
+    forgetProbes: () => probeCache.clear(),
+  }
 }

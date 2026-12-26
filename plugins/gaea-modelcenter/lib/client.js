@@ -2045,6 +2045,15 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
       setQwenox({ fetchFailed: true });
     }
   }, []);
+  const [onDemand, setOnDemand] = (0, import_react.useState)(null);
+  const pullOnDemand = (0, import_react.useCallback)(async () => {
+    try {
+      const v = await rpc("localEnginesStatus");
+      setOnDemand(Array.isArray(v?.engines) ? v.engines : []);
+    } catch {
+      setOnDemand({ fetchFailed: true });
+    }
+  }, []);
   (0, import_react.useEffect)(() => {
     void probe();
     void pullWhirl();
@@ -2052,9 +2061,10 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
     void pullBreeze();
     void pullLlama();
     void pullQwenox();
+    void pullOnDemand();
     rpc("xaiAuthStatus").then((v) => setXaiAuth(v)).catch(() => {
     });
-  }, [probe, pullWhirl, pullComfy, pullBreeze, pullLlama, pullQwenox]);
+  }, [probe, pullWhirl, pullComfy, pullBreeze, pullLlama, pullQwenox, pullOnDemand]);
   (0, import_react.useEffect)(() => {
     if (!engines.length) {
       setSelectedEngineId("");
@@ -2086,6 +2096,8 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
   const customs = engines.filter((e) => e.type === "custom");
   const routeOf = (e) => providers.find((p) => p.id === e.id || p.id === e.id + "-account");
   const localRunning = [whirl, comfy, breeze, llama, qwenox].filter((row) => row?.running).length;
+  const onDemandRows = Array.isArray(onDemand) ? onDemand : [];
+  const onDemandRunning = onDemandRows.filter((row) => row?.ready).length;
   const selectedEngine = engines.find((engine) => engine.id === selectedEngineId) || engines[0];
   const engineQueryText = engineQuery.trim().toLowerCase();
   const visibleEngines = engines.filter((engine) => !engineQueryText || `${engine.label} ${engine.id} ${engine.type}`.toLowerCase().includes(engineQueryText));
@@ -2104,8 +2116,8 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", role: "tab", "aria-selected": view === "local", className: view === "local" ? "is-active" : "", onClick: () => setView("local"), children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u672C\u5730\u8FDB\u7A0B" }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("small", { children: [
-            localRunning,
-            " / 5 \u8FD0\u884C\u4E2D"
+            localRunning + onDemandRunning,
+            " / 7 \u8FD0\u884C\u4E2D"
           ] })
         ] }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", role: "tab", "aria-selected": view === "custom", className: view === "custom" ? "is-active" : "", onClick: () => setView("custom"), children: [
@@ -2338,8 +2350,8 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-runtime-overview-stats", children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
             /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { children: [
-              localRunning,
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: " / 5" })
+              localRunning + onDemandRunning,
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: " / 7" })
             ] }),
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u6B63\u5728\u8FD0\u884C" })
           ] }),
@@ -2348,7 +2360,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u542F\u52A8\u7B56\u7565" })
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u4E0D\u81EA\u52A8\u505C" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u5411\u91CF/\u7CBE\u6392\u7A7A\u95F2\u81EA\u505C" }),
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u7A7A\u95F2\u7B56\u7565" })
           ] })
         ] })
@@ -2527,6 +2539,59 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
               !breeze.paths.modelExists ? ` \u6A21\u578B GGUF \u7F3A\u5931\uFF08${breeze.paths.model}\uFF09` : ""
             ] })
           ] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", children: "\u72B6\u6001\u8BFB\u53D6\u4E2D\u2026" }) })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("article", { className: "gmc-runtime-item gmc-runtime-ondemand", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-runtime-title", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-runtime-glyph", "aria-hidden": "true", children: "\u68C0" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u8BB0\u5FC6\u68C0\u7D22 \xB7 8741 / 8742" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u5411\u91CF\u4E0E\u7CBE\u6392\uFF08\u6309\u9700\uFF09" })
+              ] })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-row gmc-runtime-controls", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", className: "gmc-runtime-refresh", onClick: () => void pullOnDemand(), children: "\u5237\u65B0" }) })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-stack", style: { marginTop: h(6), gap: h(4) }, children: [
+            onDemand?.fetchFailed ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", children: "\u72B6\u6001\u8BFB\u53D6\u5931\u8D25\uFF08\u70B9\u5237\u65B0\u91CD\u8BD5\uFF09" }) : !onDemand ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", children: "\u72B6\u6001\u8BFB\u53D6\u4E2D\u2026" }) : onDemandRows.map((row) => {
+              const kindLabel = row.kind === "embed" ? "\u5411\u91CF" : "\u7CBE\u6392";
+              const idleMin = Math.max(0, Math.ceil((row.idleMs - row.idleForMs) / 6e4));
+              const state = row.ready ? "done" : row.starting || row.running && !row.ready ? "ongoing" : "idle";
+              const text = row.ready ? `\u5DF2\u5C31\u7EEA \xB7 ${idleMin} \u5206\u949F\u540E\u81EA\u52A8\u505C` : row.starting || row.running && !row.ready ? "\u52A0\u8F7D\u4E2D\u2026" : row.breaker?.open ? `\u8D77\u4E0D\u6765\uFF08${row.lastError || row.breaker.reason}\uFF09\uFF0C${Math.ceil(row.breaker.retryInMs / 6e4)} \u5206\u949F\u540E\u81EA\u52A8\u91CD\u8BD5` : "\u672A\u8FD0\u884C\uFF08\u68C0\u7D22\u65F6\u81EA\u52A8\u62C9\u8D77\uFF0C\u7EA6 3\u20135 \u79D2\uFF09";
+              return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { gap: h(8), alignItems: "center" }, children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.StateDot, { state, size: 6 }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { style: { flex: 1, minWidth: 0 }, children: [
+                  kindLabel,
+                  " \xB7 ",
+                  row.model,
+                  " \xB7 ",
+                  row.port,
+                  " \xB7 ",
+                  text
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", disabled: busyId !== "" || row.ready || row.starting, onClick: () => {
+                  setBusyId(`ondemand-start-${row.kind}`);
+                  rpc("localEngineStart", { kind: row.kind }).then((v) => setMsg(v.ok ? `${kindLabel}\u5F15\u64CE\u5DF2\u5C31\u7EEA\uFF08${v.waitedMs ? `${Math.round(v.waitedMs / 1e3)}s` : "\u5DF2\u5728\u8DD1"}\uFF09` : `\u542F\u52A8\u5931\u8D25\uFF1A${v.error || v.reason}`)).catch((e) => setMsg(`\u542F\u52A8\u5931\u8D25\uFF1A${e?.message || e}`)).finally(() => {
+                    setBusyId("");
+                    void pullOnDemand();
+                    void probe();
+                  });
+                }, children: busyId === `ondemand-start-${row.kind}` ? "\u542F\u52A8\u4E2D\u2026" : "\u542F\u52A8" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", className: "gmc-runtime-stop", disabled: busyId !== "" || !row.running, onClick: () => {
+                  setBusyId(`ondemand-stop-${row.kind}`);
+                  rpc("localEngineStop", { kind: row.kind }).then((v) => setMsg(v.ok ? `${kindLabel}\u5F15\u64CE\u5DF2\u505C\u6B62` : `\u505C\u6B62\u5931\u8D25\uFF1A${v.error || ""}`)).catch((e) => setMsg(`\u505C\u6B62\u5931\u8D25\uFF1A${e?.message || e}`)).finally(() => {
+                    setBusyId("");
+                    void pullOnDemand();
+                    void probe();
+                  });
+                }, children: busyId === `ondemand-stop-${row.kind}` ? "\u505C\u6B62\u4E2D\u2026" : "\u505C\u6B62" })
+              ] }, row.kind);
+            }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", { className: "gmc-runtime-details", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", { children: "\u8D44\u6E90\u4E0E\u8BF4\u660E" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-runtime-detail-body", children: "\u8BB0\u5FC6\u68C0\u7D22\u4E0E\u65B9\u6848\u8BED\u4E49\u68C0\u7D22\u7684\u672C\u673A\u5F15\u64CE\uFF08\u539F\u501F Herdsman\uFF0C\u73B0\u7531 Gaea \u81EA\u6301\uFF09\u3002\u9ED8\u8BA4\u4E0D\u5E38\u9A7B\uFF1A\u8BB0\u5FC6\u68C0\u7D22\u524D\u81EA\u52A8\u62C9\u8D77\uFF0C\u7A7A\u95F2 10 \u5206\u949F\u81EA\u52A8\u505C\u6B62\uFF1B\u4E24\u4EF6\u5408\u8BA1\u7EA6 1.3 GB\u3002\u8D77\u4E0D\u6765\u65F6 5 \u5206\u949F\u5185\u4E0D\u518D\u91CD\u590D\u62C9\u8D77\uFF0C\u68C0\u7D22\u81EA\u52A8\u9000\u56DE\u5B57\u9762\u5339\u914D\u3002" })
+            ] }),
+            onDemandRows.filter((row) => row.paths && (!row.paths.binExists || !row.paths.modelExists)).map((row) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-runtime-warning", children: !row.paths.binExists ? `llama-server.exe \u7F3A\u5931\uFF08${row.paths.bin}\uFF09` : ` \u6A21\u578B GGUF \u7F3A\u5931\uFF08${row.paths.model}\uFF09` }, `${row.kind}-missing`))
+          ] })
         ] }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("article", { className: "gmc-runtime-item gmc-runtime-llama", children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", children: [

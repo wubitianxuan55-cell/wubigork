@@ -65,6 +65,16 @@ export default {
     }
     if (ep === 'breezeStart') { state.breezeReady = true; return { value: { ok: true, started: true, waitedMs: 8061 } } }
     if (ep === 'breezeStop') { state.breezeReady = false; return { value: { ok: true, stopped: true } } }
+    // 向量 / 精排按需引擎（2026-12-26）：形状同宿主 localEnginesStatus 的返回（embed-proc.js status()）
+    if (ep === 'localEnginesStatus') {
+      const row = (kind, model, port) => {
+        const on = kind === 'embed' ? !!state.ondemandEmbed : !!state.ondemandRerank
+        return { kind, model, port, running: on, ready: on, owned: on, autoStop: true, idleMs: 600000, idleForMs: on ? 120000 : 0, breaker: null, lastError: '', starting: false, paths: { binExists: true, modelExists: true } }
+      }
+      return { value: { engines: [row('embed', 'bge-m3', 8741), row('rerank', 'bge-reranker-v2-m3', 8742)] } }
+    }
+    if (ep === 'localEngineStart') { if (body.payload.kind === 'embed') state.ondemandEmbed = true; else state.ondemandRerank = true; return { value: { ok: true, started: true, waitedMs: 4063 } } }
+    if (ep === 'localEngineStop') { if (body.payload.kind === 'embed') state.ondemandEmbed = false; else state.ondemandRerank = false; return { value: { ok: true, stopped: true } } }
     // Llama 托管（2026-12-22 接入）：停着 / 就绪由 state.llamaReady 翻，形状同宿主 llama-proc.js 的返回
     if (ep === 'llamaStatus') {
       const on = !!state.llamaReady
@@ -232,7 +242,15 @@ export default {
     const cardTitles = qa('.gmc-runtime-item').map((item) => (item.querySelector('.gmc-runtime-title strong')?.textContent || '').trim()).filter(Boolean)
     t('引擎页：本地进程台按名称展示 WHIRL / ComfyUI / Breeze TTS', ['WHIRL', 'ComfyUI', 'Breeze TTS'].every((x) => cardTitles.includes(x)), cardTitles.join(' | '))
     t('本地进程：顶部先给出运行数与按需启动策略', qa('.gmc-runtime-overview').length === 1 && ['正在运行', '启动策略', '空闲策略'].every((x) => text().includes(x)))
-    t('本地进程：技术说明默认折叠，可按需展开', qa('.gmc-runtime-details').length === 5 && qa('.gmc-runtime-details').every((item) => !item.open && (item.querySelector('summary')?.textContent || '').includes('资源与说明')))
+    t('本地进程：技术说明默认折叠，可按需展开（五张托管卡 + 向量与精排卡）', qa('.gmc-runtime-details').length === 6 && qa('.gmc-runtime-details').every((item) => !item.open && (item.querySelector('summary')?.textContent || '').includes('资源与说明')))
+    // 向量与精排（按需，2026-12-26）：默认不跑、检索时自动拉起；能手动启停；运行数把它算进去
+    const odItem = runtimeItem('向量与精排（按需）')
+    const odText = () => runtimeText(odItem)
+    const odRow = (label) => odItem && [...odItem.querySelectorAll('span')].find((span) => (span.textContent || '').startsWith(`${label} · `))
+    t('引擎页：有「向量与精排（按需）」卡，两行都显示未运行、检索时自动拉起', !!odItem && /向量 · bge-m3 · 8741 · 未运行（检索时自动拉起/.test(odText()) && /精排 · bge-reranker-v2-m3 · 8742 · 未运行（检索时自动拉起/.test(odText()), odText().slice(0, 300))
+    t('引擎页：按需卡两行停止钮都禁用，运行数不含它们', [...odItem.querySelectorAll('button')].filter((b) => (b.textContent || '').trim() === '停止').every((b) => b.disabled) && /0 \/ 7 运行中/.test(text()), text().slice(0, 200))
+    await click(odItem && [...odItem.querySelectorAll('button')].find((b) => (b.textContent || '').trim() === '启动'))
+    t('引擎页：点启动后向量行显示已就绪与自动停倒计时', text().includes('向量引擎已就绪（4s）') && /向量 · bge-m3 · 8741 · 已就绪 · 8 分钟后自动停/.test(odText()), odText().slice(0, 300))
     const breezeBtn = (label) => runtimeButton(runtimeItem('Breeze TTS'), label)
     const breezeText = () => runtimeText(runtimeItem('Breeze TTS'))
     t('引擎页：Breeze 卡停着时显示「未运行」、停止钮禁用', /breeze-server · 8012 · 未运行/.test(breezeText()) && breezeBtn('停止')?.disabled === true, breezeText().slice(-300))

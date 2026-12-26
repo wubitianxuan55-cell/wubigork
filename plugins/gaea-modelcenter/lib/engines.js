@@ -21,6 +21,8 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import net from 'node:net'
 
+import { ENGINE_IDS, localEngineSeeds } from './embed-proc.js'
+
 export const GLM_BASE_STD = 'https://open.bigmodel.cn/api/paas/v4'
 export const GLM_BASE_CODING = 'https://open.bigmodel.cn/api/coding/paas/v4'
 
@@ -28,7 +30,7 @@ const HTTP_TIMEOUT_MS = 15000
 
 // ── 种子（V4 NewManager 预置） ─────────────────────────────────────
 
-export const SEED_ORDER = ['xai', 'herdsman', 'deepseek', 'glm', 'breeze', 'opencode-go', 'mimo', 'strata', 'llama', 'qwenox', 'whirl', 'comfyui']
+export const SEED_ORDER = ['xai', 'herdsman', 'deepseek', 'glm', 'breeze', 'opencode-go', 'mimo', 'strata', 'llama', 'qwenox', 'whirl', 'comfyui', ENGINE_IDS.embed, ENGINE_IDS.rerank]
 
 function seeds() {
   const list = [
@@ -64,6 +66,13 @@ function seeds() {
       // 处——2026-12-19 审计合流）。
       models: comfyCatalogModels() },
   ]
+  // 向量 / 精排：模型中心自持的本地引擎（lib/embed-proc.js 托管：按需拉起、空闲自停）。模型 id、端口
+  // 与别名从 embed-proc.js 取，能力绑定（embed / rerank）缺省指向这两行（index.js migrateLocalBindings）。
+  const local = localEngineSeeds()
+  list.push(
+    { id: ENGINE_IDS.embed, name: '本地向量引擎', type: 'embedding', label: '向量引擎 本地', icon: 'desktop', isLocal: true, managed: true, enabled: true, ...local[ENGINE_IDS.embed] },
+    { id: ENGINE_IDS.rerank, name: '本地精排引擎', type: 'rerank', label: '精排引擎 本地', icon: 'desktop', isLocal: true, managed: true, enabled: true, ...local[ENGINE_IDS.rerank] },
+  )
   return list
 }
 
@@ -233,13 +242,22 @@ export function createEngineStore(dir) {
       if (st.userPriceIn !== undefined) cur.userPriceIn = st.userPriceIn
       if (st.userPriceOut !== undefined) cur.userPriceOut = st.userPriceOut
     }
+    // 按需托管的向量 / 精排两行：地址（端口）、默认模型与目录由代码定（embed-proc.js），不随盘上旧值
+    // 走——换模型后盘上留的旧模型 id 会让能力绑定与旁车对不上号。
+    for (const [id, seed] of Object.entries(localEngineSeeds())) {
+      const cur = state.get(id)
+      if (!cur) continue
+      cur.baseUrl = seed.baseUrl
+      cur.defaultModel = seed.defaultModel
+      cur.models = seed.models.map((m) => ({ ...m }))
+    }
   }
 
   const publicList = () => order.map((id) => {
     const e = state.get(id)
     return e && {
       id: e.id, name: e.name, type: e.type, label: e.label, icon: e.icon,
-      isLocal: !!e.isLocal, baseUrl: e.baseUrl, enabled: e.enabled,
+      isLocal: !!e.isLocal, managed: !!e.managed, baseUrl: e.baseUrl, enabled: e.enabled,
       defaultModel: e.defaultModel, models: e.models || [], status: e.status || { connected: false, modelCount: 0 },
       userPriceIn: e.userPriceIn, userPriceOut: e.userPriceOut,
     }
@@ -264,6 +282,8 @@ export function createEngineStore(dir) {
       if (patch.label !== undefined && patch.label !== '') e.label = patch.label
       await save()
     },
+    // 把当前注册表整体落盘（种子新增行后需要：Go 旁车读 engines.json 找引擎行，等不到下一次保存）
+    flush: save,
     async setModels(id, models) {
       const e = state.get(id)
       if (!e) throw new Error(`引擎 ${id} 不存在`)
@@ -507,6 +527,7 @@ export async function localEngineDown(engine) {
     await dial(addr.hostname, addr.port, 1000)
     return null
   } catch {
+    if (engine.managed) return null // 按需引擎：没在听是常态，测试连接时顺手拉起（index.js）
     return `本地引擎未运行（${addr.hostname}:${addr.port} 无监听）——先在「引擎管理」页启动它，再测试连接`
   }
 }

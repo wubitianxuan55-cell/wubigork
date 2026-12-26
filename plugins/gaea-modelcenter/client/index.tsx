@@ -837,6 +837,17 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
     }
   }, [])
 
+  // 向量 / 精排按需引擎（2026-12-26：原借 Herdsman，改由模型中心自持托管）——两行状态
+  const [onDemand, setOnDemand] = useState<any>(null)
+  const pullOnDemand = useCallback(async () => {
+    try {
+      const v = await rpc('localEnginesStatus')
+      setOnDemand(Array.isArray(v?.engines) ? v.engines : [])
+    } catch {
+      setOnDemand({ fetchFailed: true })
+    }
+  }, [])
+
   useEffect(() => {
     void probe()
     void pullWhirl()
@@ -844,8 +855,9 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
     void pullBreeze()
     void pullLlama()
     void pullQwenox()
+    void pullOnDemand()
     rpc('xaiAuthStatus').then((v) => setXaiAuth(v)).catch(() => { /* 静默 */ })
-  }, [probe, pullWhirl, pullComfy, pullBreeze, pullLlama, pullQwenox])
+  }, [probe, pullWhirl, pullComfy, pullBreeze, pullLlama, pullQwenox, pullOnDemand])
 
   useEffect(() => {
     if (!engines.length) {
@@ -890,6 +902,8 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
   // 它，测试连接 401 不影响对话。
   const routeOf = (e: any) => providers.find((p) => p.id === e.id || p.id === e.id + '-account')
   const localRunning = [whirl, comfy, breeze, llama, qwenox].filter((row) => row?.running).length
+  const onDemandRows: any[] = Array.isArray(onDemand) ? onDemand : []
+  const onDemandRunning = onDemandRows.filter((row) => row?.ready).length
   const selectedEngine = engines.find((engine) => engine.id === selectedEngineId) || engines[0]
   const engineQueryText = engineQuery.trim().toLowerCase()
   const visibleEngines = engines.filter((engine) => !engineQueryText
@@ -903,7 +917,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
             <span>连接与凭据</span><small>{engines.filter((engine) => engine.status?.connected).length} / {engines.length} 在线</small>
           </button>
           <button type="button" role="tab" aria-selected={view === 'local'} className={view === 'local' ? 'is-active' : ''} onClick={() => setView('local')}>
-            <span>本地进程</span><small>{localRunning} / 5 运行中</small>
+            <span>本地进程</span><small>{localRunning + onDemandRunning} / 7 运行中</small>
           </button>
           <button type="button" role="tab" aria-selected={view === 'custom'} className={view === 'custom' ? 'is-active' : ''} onClick={() => setView('custom')}>
             <span>自定义</span><small>{customs.length} 个端点</small>
@@ -1106,9 +1120,9 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
           <p>按需启动，用完即停。测试连接不会自动拉起进程，停止始终由你决定。</p>
         </div>
         <div className="gmc-runtime-overview-stats">
-          <div><strong>{localRunning}<small> / 5</small></strong><span>正在运行</span></div>
+          <div><strong>{localRunning + onDemandRunning}<small> / 7</small></strong><span>正在运行</span></div>
           <div><strong>按需</strong><span>启动策略</span></div>
-          <div><strong>不自动停</strong><span>空闲策略</span></div>
+          <div><strong>向量/精排空闲自停</strong><span>空闲策略</span></div>
         </div>
       </div>
       <div className="gmc-runtime-grid">
@@ -1269,6 +1283,66 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
           ) : (
             <div className="gmc-dim">状态读取中…</div>
           )}
+        </div>
+        </article>
+        <article className="gmc-runtime-item gmc-runtime-ondemand">
+        <div className="gmc-row">
+          <div className="gmc-runtime-title">
+            <span className="gmc-runtime-glyph" aria-hidden="true">检</span>
+            <div><span>记忆检索 · 8741 / 8742</span><strong>向量与精排（按需）</strong></div>
+          </div>
+          <div className="gmc-row gmc-runtime-controls">
+            <Button size="sm" variant="outline" className="gmc-runtime-refresh" onClick={() => void pullOnDemand()}>刷新</Button>
+          </div>
+        </div>
+        <div className="gmc-stack" style={{ marginTop: h(6), gap: h(4) }}>
+          {onDemand?.fetchFailed ? (
+            <div className="gmc-dim">状态读取失败（点刷新重试）</div>
+          ) : !onDemand ? (
+            <div className="gmc-dim">状态读取中…</div>
+          ) : onDemandRows.map((row) => {
+            const kindLabel = row.kind === 'embed' ? '向量' : '精排'
+            const idleMin = Math.max(0, Math.ceil((row.idleMs - row.idleForMs) / 60000))
+            const state = row.ready ? 'done' : row.starting || (row.running && !row.ready) ? 'ongoing' : 'idle'
+            const text = row.ready
+              ? `已就绪 · ${idleMin} 分钟后自动停`
+              : row.starting || (row.running && !row.ready) ? '加载中…'
+                : row.breaker?.open ? `起不来（${row.lastError || row.breaker.reason}），${Math.ceil(row.breaker.retryInMs / 60000)} 分钟后自动重试`
+                  : '未运行（检索时自动拉起，约 3–5 秒）'
+            return (
+              <div className="gmc-row" key={row.kind} style={{ gap: h(8), alignItems: 'center' }}>
+                <StateDot state={state} size={6} />
+                <span style={{ flex: 1, minWidth: 0 }}>{kindLabel} · {row.model} · {row.port} · {text}</span>
+                <Button size="sm" disabled={busyId !== '' || row.ready || row.starting} onClick={() => {
+                  setBusyId(`ondemand-start-${row.kind}`)
+                  rpc('localEngineStart', { kind: row.kind })
+                    .then((v) => setMsg(v.ok ? `${kindLabel}引擎已就绪（${v.waitedMs ? `${Math.round(v.waitedMs / 1000)}s` : '已在跑'}）` : `启动失败：${v.error || v.reason}`))
+                    .catch((e) => setMsg(`启动失败：${e?.message || e}`))
+                    .finally(() => { setBusyId(''); void pullOnDemand(); void probe() })
+                }}>
+                  {busyId === `ondemand-start-${row.kind}` ? '启动中…' : '启动'}
+                </Button>
+                <Button size="sm" variant="outline" className="gmc-runtime-stop" disabled={busyId !== '' || !row.running} onClick={() => {
+                  setBusyId(`ondemand-stop-${row.kind}`)
+                  rpc('localEngineStop', { kind: row.kind })
+                    .then((v) => setMsg(v.ok ? `${kindLabel}引擎已停止` : `停止失败：${v.error || ''}`))
+                    .catch((e) => setMsg(`停止失败：${e?.message || e}`))
+                    .finally(() => { setBusyId(''); void pullOnDemand(); void probe() })
+                }}>
+                  {busyId === `ondemand-stop-${row.kind}` ? '停止中…' : '停止'}
+                </Button>
+              </div>
+            )
+          })}
+          <details className="gmc-runtime-details">
+            <summary>资源与说明</summary>
+            <div className="gmc-runtime-detail-body">记忆检索与方案语义检索的本机引擎（原借 Herdsman，现由 Gaea 自持）。默认不常驻：记忆检索前自动拉起，空闲 10 分钟自动停止；两件合计约 1.3 GB。起不来时 5 分钟内不再重复拉起，检索自动退回字面匹配。</div>
+          </details>
+          {onDemandRows.filter((row) => row.paths && (!row.paths.binExists || !row.paths.modelExists)).map((row) => (
+            <div className="gmc-runtime-warning" key={`${row.kind}-missing`}>
+              {!row.paths.binExists ? `llama-server.exe 缺失（${row.paths.bin}）` : ` 模型 GGUF 缺失（${row.paths.model}）`}
+            </div>
+          ))}
         </div>
         </article>
         <article className="gmc-runtime-item gmc-runtime-llama">

@@ -37,6 +37,7 @@ const CONTEXT_ORDER = 150
 const DEFAULTS = { unattendedWrites: false }
 const NEAR_DUPLICATE = 0.85 // 余弦 ≥0.85 判语义重复（V4 同值）
 const NEIGHBOR_TIMEOUT_MS = 2000 // 本地引擎冷启动要几秒，审批卡不能干等
+const WAKE_WAIT_MS = 8000 // 检索前等按需引擎拉起的上限：两件并行冷启动约 3–5 秒；等不及走字面臂
 const CONFIRM_LABEL = '确认' // 问答确认卡的放行项
 const REJECT_LABEL = '拒绝' // 问答确认卡的拒绝项
 const REJECT_TEXT = '用户拒绝了这次记忆写入（未保存）。用户说了原因就按原因调整；不要原样重试。'
@@ -177,6 +178,8 @@ export function createService({ home, config = {}, fetchImpl, env, log = console
   async function neighbors(draft, cands, excludeKey = '') {
     const out = []
     const pool = []
+    // 存前查重要用向量：按需引擎睡着时先在后台拉起（不等）——用户看完确认卡时它多半已就绪
+    void wakeEngines(0)
     const title = M.oneLine(draft.title).toLowerCase()
     for (const c of cands) {
       if (ref(c) === excludeKey) continue
@@ -205,9 +208,35 @@ export function createService({ home, config = {}, fetchImpl, env, log = console
 
   // ── 检索 ───────────────────────────────────────────────────────────────
 
-  /** 混合检索：候选先补向量（至多两批），再走管线。trace 给了就记中间结果（诊断端点用）。 */
+  /**
+   * 唤醒按需引擎（模型中心托管的向量 / 精排，2026-12-26：不再借用 Herdsman）：检索前调。引擎已在跑立即
+   * 返回；没在跑就拉起并至多等 waitMs。等不及、起不来（熔断）都不影响检索——走字面臂，拉起在后台继续，
+   * 下一次检索就快了。刚拉起就清掉引擎的清单探测缓存（否则一分钟内仍按「没有」算）。
+   */
+  async function wakeEngines(waitMs) {
+    const onDemand = getService('gaeaLocalEngines')
+    if (!onDemand || typeof onDemand.wake !== 'function') return
+    try {
+      const r = await onDemand.wake(['embed', 'rerank'], { waitMs })
+      if (r.some((x) => x.ok)) engine.forgetProbes()
+    } catch { /* 唤醒只是加速：失败不影响检索 */ }
+  }
+
+  /** 这次检索用上了哪几路（诊断与降级提示用）。 */
+  const armsOf = (trace) => ({ dense: !!(trace && trace.embedded), rerank: !!(trace && Array.isArray(trace.rerank) && trace.rerank.length) })
+
+  /** 两路引擎没全用上时如实告诉模型：这次不全是混合检索，结果可能不全。 */
+  function degradeNote(trace) {
+    const used = armsOf(trace)
+    if (used.dense && used.rerank) return ''
+    const missing = [used.dense ? '' : '向量', used.rerank ? '' : '精排'].filter(Boolean).join('与')
+    return `\n\n（注：本次${missing}引擎未就绪，结果可能不全——稍后重试，或到模型中心「引擎管理」页启动${missing}引擎。）`
+  }
+
+  /** 混合检索：先唤醒按需引擎，候选补向量（至多两批），再走管线。trace 给了就记中间结果（诊断端点用）。 */
   async function rank(query, cands, maxHits, trace) {
     if (!cands.length) return []
+    await wakeEngines(WAKE_WAIT_MS)
     await store.ensureVectors(cands, { maxBatches: 2 })
     const model = engine.vectorModel()
     return rankSearch({
@@ -224,7 +253,7 @@ export function createService({ home, config = {}, fetchImpl, env, log = console
   }
 
   /** 在会话可见集里检索（memory_search 工具用）。 */
-  const searchVisible = (scope, query, opts) => rank(query, store.visible(scope, { includeInvalid: false }), opts?.maxHits)
+  const searchVisible = (scope, query, opts) => rank(query, store.visible(scope, { includeInvalid: false }), opts?.maxHits, opts?.trace)
 
   // ── 写入 ───────────────────────────────────────────────────────────────
 
@@ -398,9 +427,10 @@ export function createService({ home, config = {}, fetchImpl, env, log = console
     }
     const query = String(args.query ?? '').trim()
     if (!query) throw new Error('query 与 name 至少给一个（query=关键词检索，name=按名读全文）')
-    const hits = await searchVisible(scope, query, { maxHits: Math.min(Math.max(Number(args.limit) || 5, 1), 10) })
+    const trace = {}
+    const hits = await searchVisible(scope, query, { maxHits: Math.min(Math.max(Number(args.limit) || 5, 1), 10), trace })
     store.touch(hits.map((h) => h.key), 'recall')
-    return renderResults(hits)
+    return renderResults(hits) + degradeNote(trace)
   }
 
   // ── 会话常驻块 ─────────────────────────────────────────────────────────
@@ -510,8 +540,9 @@ export function createService({ home, config = {}, fetchImpl, env, log = console
     const query = String(p.query ?? '').trim()
     if (!query) return { hits: [] }
     const cands = store.list({ level: p.level || undefined, mode: p.mode || undefined, ws: p.ws || undefined }).filter(M.isLive)
-    const hits = await rank(query, cands, Math.min(Math.max(Number(p.limit) || 12, 1), 30))
-    return { hits: hits.map((h) => ({ ...dto(h.e), score: round(h.score, 4), dense: round(h.dense, 2), coverage: round(h.coverage, 2), reranked: h.reranked })) }
+    const trace = {}
+    const hits = await rank(query, cands, Math.min(Math.max(Number(p.limit) || 12, 1), 30), trace)
+    return { hits: hits.map((h) => ({ ...dto(h.e), score: round(h.score, 4), dense: round(h.dense, 2), coverage: round(h.coverage, 2), reranked: h.reranked })), arms: armsOf(trace) }
   }
 
   /** 面板 RPC：{endpoint, payload} → 结果；出错抛 Error（外层包成 ok:false）。 */

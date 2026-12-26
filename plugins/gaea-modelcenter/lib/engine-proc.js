@@ -21,6 +21,11 @@
 //   - stop 与 start 同窗（2026-12-26 审计）：startOnce 在最后一次「端口空」之后、spawn 之前
 //     是同步段，中间不再有 await——stop() 起手置 stopRequested，startOnce 走到 spawn 前看到
 //     它就放弃（reason 'stopped'），不会出现「报了已停、引擎却正在起来」。
+//   - start 等在途的 stop（2026-12-26，embed-proc 回归钉出）：stop() 从置位到收尾（杀进程 /
+//     等端口释放，Windows 上一两秒）之间有多次 await，期间进来的 start() 先等它结束——否则那次
+//     停止的「端口监听 PID 兜底杀」会杀掉刚起的新实例（空闲自停撞上下一次按需拉起）。等待期间
+//     又被点了「停止」的，stopRequested 保持 true，startOnce 照旧放弃——后来的操作赢。多次 stop()
+//     串行执行，同理（交错时后一次的 netstat 可能认到前一次之后新起的实例）。
 //
 // 跨引擎互斥卫（2026-12-26 审计）：三个对话引擎（Llama 8124 / WHIRL 8126 / Qwenox 8731）
 // 都是 35B 级驻留，两份同驻顶满 63.6GB 物理内存。卫 = 端口探活 + 在途登记：只探端口有
@@ -30,12 +35,21 @@
 // 拉起；外部手起的实例仍靠端口探活。口径：Qwenox ↔ Llama（全档）、Qwenox ↔ WHIRL、
 // WHIRL ↔ Llama qwen4 档互拦；Llama qwen3.6 档（约 19GB）与 WHIRL 可同跑（2026-12-22 真机）。
 import { spawn, exec } from 'node:child_process'
-import { closeSync, mkdirSync, openSync } from 'node:fs'
+import { appendFileSync, closeSync, mkdirSync, openSync } from 'node:fs'
 import net from 'node:net'
 import { dirname } from 'node:path'
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const message = (e) => String((e && e.message) || e)
+// 排障追踪：环境变量 GAEA_ENGINE_PROC_TRACE 给了文件路径时，每次拉起 / 杀进程追加一行——查「谁在什么时候杀了谁」
+//（回归里出现过实例被外部强杀，靠它钉到是哪次停止）。不给就零开销。
+const trace = (line) => {
+  const file = String(process.env.GAEA_ENGINE_PROC_TRACE || '').trim()
+  if (!file) return
+  try {
+    appendFileSync(file, `${new Date().toISOString()} [${process.pid}] ${line}\n`)
+  } catch { /* 追踪写不进去不影响主流程 */ }
+}
 
 // 三个对话引擎的端口表（互斥卫查端口用；各 proc 文件从这里取，三份 proc 不互相 import）。
 export const ENGINE_PORTS = {
@@ -138,6 +152,7 @@ export function createEngineProc(spec) {
   const marks = spec.cmdlineMarks || ['--port', String(port)]
   const state = { pid: null, startedAt: 0 }
   let starting = null
+  let stopping = null
   let stopRequested = false
 
   // 登记的 PID 是否仍是本实例：只核进程名挡不住 PID 复用——再核命令行里的启动标记才放行。
@@ -166,6 +181,7 @@ export function createEngineProc(spec) {
       ready: !!facts,
       facts: facts || null,
       owned: state.pid !== null,
+      pid: state.pid, // 登记的自有进程 PID（没有 null）——按实例看护的调用方拿它核对「在看的还是不是同一个」
       startedAt: state.startedAt ? new Date(state.startedAt).toISOString() : null,
       paths: spec.paths(),
     }
@@ -179,7 +195,8 @@ export function createEngineProc(spec) {
     if (starting) return starting
     stopRequested = false
     claimStart(id, profile)
-    starting = startOnce().finally(() => {
+    const pendingStop = stopping
+    starting = (pendingStop ? pendingStop.catch(() => {}).then(() => startOnce()) : startOnce()).finally(() => {
       starting = null
       releaseStart(id)
     })
@@ -232,24 +249,28 @@ export function createEngineProc(spec) {
     if (logFd !== null) closeSync(logFd)
     let spawnError = null
     let spawnExited = false
+    let spawnExit = ""
     child.on('error', (e) => {
       spawnError = message(e)
       state.pid = null
     })
     // 就绪前退出要终止等待；就绪后退出生效的进程也及时清登记（状态不再显示「宿主托管」）。
-    child.on('exit', () => {
+    // 退出码 / 信号带进回执：被外部杀掉（taskkill /F → 代码 1）与自身崩溃（段错误的大负数）要分得开。
+    child.on('exit', (code, signal) => {
       spawnExited = true
+      spawnExit = signal ? `信号 ${signal}` : `代码 ${code}`
       if (state.pid === child.pid) state.pid = null
     })
     child.unref()
     state.pid = child.pid || null
     state.startedAt = Date.now()
+    trace(`spawn id=${id} port=${port} pid=${state.pid}`)
 
     const began = Date.now()
     for (;;) {
       await sleep(pollMs)
       if (spawnError) return { ok: false, started: false, reason: 'spawn-failed', error: `拉起失败: ${spawnError}`, paths: plan.paths }
-      if (spawnExited) return { ok: false, started: false, reason: 'spawn-exited', error: `${label} 进程在就绪前退出（日志 ${spec.logFile}）`, paths: plan.paths }
+      if (spawnExited) return { ok: false, started: false, reason: 'spawn-exited', error: `${label} 进程在就绪前退出（退出${spawnExit}；日志 ${spec.logFile}）`, paths: plan.paths }
       const ready = await probeOrNull()
       if (ready) return { ok: true, started: true, waitedMs: Date.now() - began, facts: ready, paths: plan.paths }
       if (Date.now() - began > startWaitMs) {
@@ -259,14 +280,38 @@ export function createEngineProc(spec) {
     }
   }
 
-  async function stop() {
+  /**
+   * @param {{ ownedOnly?: boolean }} [options] ownedOnly：只停登记的自有进程、不走端口兜底（按实例看护的
+   *   调用方用：端口上此刻可能是别的实例）。登记的进程已经不在就什么都不杀，回 skipped。
+   */
+  function stop(options) {
     stopRequested = true
+    const ownedOnly = !!(options && options.ownedOnly)
+    const run = () => runStop(ownedOnly)
+    const next = (stopping || Promise.resolve()).then(run, run)
+    stopping = next
+    const settle = () => { if (stopping === next) stopping = null }
+    next.then(settle, settle)
+    return next
+  }
+
+  async function runStop(ownedOnly) {
     let killed = false
     const pids = new Set()
-    if (state.pid && (await ownedAlive())) pids.add(state.pid) // PID 被复用成别的进程就不动它
-    const portPid = await portListenerPid()
-    if (portPid) pids.add(portPid)
+    let portPid = null
+    if (ownedOnly) {
+      if (!state.pid || !(await ownedAlive())) {
+        state.pid = null
+        return { ok: true, stopped: false, skipped: true, portPid: null }
+      }
+      pids.add(state.pid)
+    } else {
+      if (state.pid && (await ownedAlive())) pids.add(state.pid) // PID 被复用成别的进程就不动它
+      portPid = await portListenerPid()
+      if (portPid) pids.add(portPid)
+    }
     for (const pid of pids) {
+      trace(`kill id=${id} port=${port} pid=${pid} owned=${state.pid} viaPort=${portPid}`)
       await execOut(`taskkill /PID ${pid} /T /F`)
       killed = true
     }
@@ -279,5 +324,7 @@ export function createEngineProc(spec) {
     return { ok: false, stopped: false, error: `停止后端口 ${port} 仍有监听` }
   }
 
-  return { id, port, status, start, stop }
+  // listenerPid：端口上此刻的监听者 PID（没有 null）；ownedPid：登记的自有进程 PID（没有 null）——
+  // 调用方拿它们核对「在看的还是不是同一个实例」
+  return { id, port, status, start, stop, listenerPid: portListenerPid, ownedPid: () => state.pid }
 }

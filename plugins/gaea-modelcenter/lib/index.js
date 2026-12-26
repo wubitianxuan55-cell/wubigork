@@ -16,6 +16,9 @@
 //    Key 走 ctx.credentials（lib/keys.js），面板只回 configured 布尔。
 // ③ 能力包绑定：七路能力 engine+model（lib/caps.js，config.json），消费方
 //    （portraitgen 等）直接读文件。
+// ④ 按需托管的向量 / 精排引擎（lib/embed-proc.js，2026-12-26）：两个 llama-server 进程，记忆检索与
+//    方案语义检索用时拉起、闲了自停；embed / rerank 两路能力缺省指向它们（index.js
+//    migrateOnDemandBindings）。消费方经 ctx.get('gaeaLocalEngines').ensure / wake 唤醒。
 //
 // 与 V4 的偏离（声明）：健康巡检不自动跑（周期真实请求耗云端配额），面板
 // 测试按钮按需探；本地引擎进程托管以 dispatch 里成组的 *Status / *Start / *Stop 端点为准
@@ -39,6 +42,7 @@ import * as comfy from './comfyui-proc.js'
 import * as breeze from './breeze-proc.js'
 import * as llama from './llama-proc.js'
 import * as qwenox from './qwenox-proc.js'
+import { createEmbedEngines, ENGINE_IDS, KINDS, LOCAL_MODELS } from './embed-proc.js'
 
 export const name = 'gaea-modelcenter'
 
@@ -49,6 +53,16 @@ const BUILTIN_KEY_ENGINES = ['xai', 'deepseek', 'glm', 'opencode-go', 'mimo']
 let engineStore = null
 let capStore = null
 let storeReady = null
+let localEngineSet = null
+
+// 向量 / 精排按需引擎（宿主内单例；插件重载时随 apply 重建，在跑的引擎进程是 detached 的，新实例接手看护）
+const localEngines = () => localEngineSet || (localEngineSet = createEmbedEngines())
+// 引擎注册表里哪一行是哪种按需引擎：'' = 不是按需行
+const managedKindOf = (e) => (e && e.managed ? (e.id === ENGINE_IDS.embed ? 'embed' : e.id === ENGINE_IDS.rerank ? 'rerank' : '') : '')
+const managedHint = (kind) =>
+  `${LOCAL_MODELS[kind].label}引擎未运行——它是按需引擎：记忆检索时自动拉起，或到「引擎管理 → 本地进程」点启动`
+// 语义检索跑在 Go 旁车里的板块（方案库）：它们的会话一建立就后台唤醒向量与精排
+const SIDE_CAR_SEMANTIC_PRESETS = new Set(['cost', 'proposal'])
 
 function storeDir() {
   const home = (process.env.DSH_HOME || '').trim()
@@ -72,6 +86,33 @@ function ensureStores(ctx) {
     })
   }
   return storeReady
+}
+
+// 向量 / 精排能力绑定迁到本地按需引擎（2026-12-26 用户令「向量与精排改成我们自己按需挂载，不再借用
+// herdsman」）：此前两路缺省绑在 Herdsman（8080，起落无常），它不在时记忆检索悄悄退化成纯字面
+// （真实库 26 问 10 空）。绑在 herdsman 上或从没绑过的两路改指本地行；用户另选了别的引擎（远端向量
+// 服务）的不动。本地行的模型 id 由代码定（换模型后对齐）。每次启动都对一遍（幂等），并顺手把注册表
+// 落盘——Go 旁车按 engines.json 的引擎行找地址，等不到下一次面板保存。
+async function migrateOnDemandBindings() {
+  const { engineStore: engines, capStore: caps } = await ensureStores()
+  const current = caps.list()
+  const moves = []
+  for (const kind of KINDS) {
+    const cur = current[kind] || {}
+    const want = { engine: ENGINE_IDS[kind], model: LOCAL_MODELS[kind].id }
+    if (cur.engine === 'herdsman' || !cur.engine) {
+      if (cur.engine !== want.engine || cur.model !== want.model) {
+        await caps.set(kind, want.engine, want.model)
+        moves.push(`${kind}：${cur.engine ? `${cur.engine}/${cur.model || '?'}` : '未绑定'} → ${want.engine}/${want.model}`)
+      }
+    } else if (cur.engine === want.engine && cur.model !== want.model) {
+      await caps.set(kind, want.engine, want.model)
+      moves.push(`${kind}：模型对齐 → ${want.model}`)
+    }
+  }
+  await engines.flush()
+  if (moves.length) console.log(`[gaea-modelcenter] 向量 / 精排绑定迁到本地按需引擎：${moves.join('；')}`)
+  return moves
 }
 
 // ── ① 板块绑定 ──────────────────────────────────────────────────
@@ -427,6 +468,16 @@ async function dispatch(ctx, body) {
     // 面板复刻）。有直连 Key 仍走真探测（测的是 Key 与地址本身）。
     const { hasKey } = await import('./keys.js')
     const { localEngineDown } = await import('./engines.js')
+    // 按需托管的向量 / 精排：没在跑时「测试连接」顺手拉起——测的是真实可用性，不是一句 fetch failed。
+    const managedKind = managedKindOf(store.get(id))
+    if (managedKind) {
+      const r = await localEngines().ensure(managedKind, { waitMs: 30_000 })
+      if (!r.ok) {
+        const failed = { id, connected: false, modelCount: 0, error: r.error || managedHint(managedKind), lastChecked: nowStamp(), latencyMs: 0 }
+        await store.setStatus(id, failed)
+        throw Object.assign(new Error(failed.error), { status: failed })
+      }
+    }
     let route = null
     try {
       const hasDirect = await hasKey(ctx, id)
@@ -466,6 +517,9 @@ async function dispatch(ctx, body) {
     const e = store.get(id)
     if (!e) throw new Error(`引擎 ${id} 不存在`)
     const { fetchModels, localEngineDown } = await import('./engines.js')
+    // 按需引擎没在跑：如实报（刷新目录是轻操作，不顺手拉起；拉起走「测试连接」或检索时的唤醒）
+    const managedKind = managedKindOf(e)
+    if (managedKind && !(await localEngines().status(managedKind)).ready) throw new Error(managedHint(managedKind))
     // 路由感知刷目录：直连 Key 未配置且路由在线 → 目录取路由档（同 testEngine）。本地引擎
     // 没在听时如实报、不动已存的目录（路由档是声明模型，引擎没跑拉不到真目录）。
     const routeModels = await routeCatalogOf(id, e)
@@ -582,6 +636,28 @@ async function dispatch(ctx, body) {
     return await qwenox.qwenoxStop()
   }
 
+  // -- 向量 / 精排按需引擎（lib/embed-proc.js：按需拉起、空闲自停、失败熔断；与对话引擎不互斥） --
+  if (endpoint === 'localEnginesStatus') {
+    const engines = await Promise.all(KINDS.map((k) => localEngines().status(k)))
+    return { engines }
+  }
+  if (endpoint === 'localEngineEnsure') {
+    // 消费方（面板检索预览等）用：{ kind, waitMs } → ensure 结果（ok=false 时带 reason / error，调用方走字面臂）
+    const kind = String(payload.kind || '')
+    if (!KINDS.includes(kind)) throw new Error(`未知的引擎种类 ${kind}（embed / rerank）`)
+    return await localEngines().ensure(kind, { waitMs: Math.max(0, Number(payload.waitMs) || 0) })
+  }
+  if (endpoint === 'localEngineStart') {
+    const kind = String(payload.kind || '')
+    if (!KINDS.includes(kind)) throw new Error(`未知的引擎种类 ${kind}（embed / rerank）`)
+    return await localEngines().start(kind)
+  }
+  if (endpoint === 'localEngineStop') {
+    const kind = String(payload.kind || '')
+    if (!KINDS.includes(kind)) throw new Error(`未知的引擎种类 ${kind}（embed / rerank）`)
+    return await localEngines().stop(kind)
+  }
+
   throw new Error(`未知端点: ${endpoint}`)
 }
 
@@ -624,9 +700,45 @@ export const inject = ['loader']
 
 export function apply(ctx, config) {
   ctx.effect(() => registerRpc(ctx), 'gaea-modelcenter: bindings rpc')
-  void ensureStores(ctx).catch((e) => {
-    console.warn('[gaea-modelcenter] store init failed:', e?.message || e)
+  void ensureStores(ctx)
+    .then(migrateOnDemandBindings)
+    .catch((e) => {
+      console.warn('[gaea-modelcenter] store init failed:', e?.message || e)
+    })
+  // 向量 / 精排按需引擎：消费方的唯一入口是服务 gaeaLocalEngines（记忆插件检索前 ensure / wake）。
+  // 服务随本插件的 fiber 提供、回收即撤。
+  const onDemand = localEngines()
+  if (typeof ctx.provide === 'function') {
+    ctx.provide('gaeaLocalEngines', {
+      ensure: (kind, opts) => onDemand.ensure(kind, opts),
+      wake: (kinds, opts) => onDemand.wake(kinds, opts),
+      status: (kind) => onDemand.status(kind),
+      kinds: KINDS,
+      ids: ENGINE_IDS,
+      models: LOCAL_MODELS,
+    })
+  }
+  // 造价 / 方案会话一建立就在后台唤醒两件引擎：这两个板块的语义检索在 Go 旁车里（方案库），旁车不认
+  // 宿主服务、不会自己唤醒；引擎默认睡着，等它第一次用才发现要拉起就晚了几秒。空白会话后来被这两个
+  // 板块认领的（agent-preset/selected）同样算。现行预设读上游投影，不单看创建时的 header（2026-12-26）。
+  ctx.on('agent/created', (payload) => wakeForSideCar(payload?.agent?.session))
+  ctx.on('agent-preset/selected', (_sessionId, preset) => {
+    if (SIDE_CAR_SEMANTIC_PRESETS.has(String(preset || ''))) void onDemand.wake(KINDS, { waitMs: 0 })
   })
+  function wakeForSideCar(session) {
+    if (!session) return
+    let preset = ''
+    try {
+      preset = String(ctx.get('agentPresets')?.presetForSession?.(session) || '')
+    } catch {
+      preset = ''
+    }
+    if (SIDE_CAR_SEMANTIC_PRESETS.has(preset)) void onDemand.wake(KINDS, { waitMs: 0 })
+  }
+  ctx.effect(() => () => {
+    onDemand.dispose()
+    if (localEngineSet === onDemand) localEngineSet = null
+  }, 'gaea-modelcenter: on-demand engines')
   // 按预设绑模型（原 preset-model 插件，2026-12-13 并入）：config.bindings 在本包
   // 的 bundle patch 行配置（lib/preset-bind.js）。
   if (config && config.bindings) bindPresets(ctx, config)

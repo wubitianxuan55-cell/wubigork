@@ -341,7 +341,7 @@ const q = await run('memory_search', { query: '对白的引号怎么处理' }, s
 check('检索：字面 + 向量 + 精排后命中对白条目，带正文', q.text.includes('找到') && q.text.includes('[MEM:对白不加引号]') && q.text.includes('所有人物对白直接写'), q.text)
 check('检索走到了假引擎的向量与精排', engineCalls.includes('/embeddings') && engineCalls.includes('/rerank'), engineCalls.join(' '))
 const q2 = await run('memory_search', { query: '取费' }, sessA)
-check('检索隔离：文学会话搜不到造价条目', q2.text === '没有相关的记忆。', q2.text)
+check('检索隔离：文学会话搜不到造价条目', q2.text.startsWith('没有相关的记忆。'), q2.text)
 const q3 = await run('memory_search', { query: '取费' }, cost)
 check('造价会话搜得到自己的条目', q3.text.includes('[MEM:取费规矩]'), q3.text)
 // 精排略偏负（假精排：文档不含查询头两个字给 -3）但向量余弦很高 → 保留（denseRescue）。
@@ -417,6 +417,39 @@ writeBinding(FAKE)
 writeFileSync(join(mcDir, 'config.json'), JSON.stringify({ capabilities: { rerank: { engine: 'herdsman', model: 'bge-reranker-v2-m3' } } }), 'utf8')
 const unbound = resolveBindings({ home, env: {}, cache: {} })
 check('模型中心没绑定向量 → 关并说明原因', !unbound.embed.on && unbound.embed.reason.includes('未绑定') && unbound.rerank.on, JSON.stringify(unbound.embed))
+
+// ── 按需引擎唤醒与降级如实（2026-12-26：向量 / 精排改由模型中心托管，不再借用 Herdsman）──
+{
+  const wakes = []
+  const svc3 = mod.createService({
+    home,
+    getService: (n) => (n === 'approval' ? approval : n === 'gaeaLocalEngines' ? {
+      wake: async (kinds, opts) => { wakes.push([kinds.join('+'), opts && opts.waitMs]); return kinds.map((k) => ({ ok: false, kind: k, reason: 'timeout' })) },
+    } : undefined),
+  })
+  await svc3.ready
+  // 此刻绑定：向量未绑、精排在假引擎上——唤醒等不到（timeout），检索照常走完
+  const r = await svc3.memorySearch({ query: '取费' }, execOf(cost))
+  check('检索前唤醒向量与精排两种（带等待上限）', wakes.length === 1 && wakes[0][0] === 'embed+rerank' && wakes[0][1] > 0, JSON.stringify(wakes))
+  check('向量没用上：结果照给，并如实注明', r.includes('[MEM:取费规矩]') && r.includes('向量引擎未就绪') && !r.includes('精排引擎未就绪'), r)
+  // 唤醒服务抛错 / 不存在：检索不受影响
+  wakes.length = 0
+  const svc4 = mod.createService({ home, getService: (n) => (n === 'approval' ? approval : n === 'gaeaLocalEngines' ? { wake: async () => { throw new Error('boom') } } : undefined) })
+  await svc4.ready
+  const r4 = await svc4.memorySearch({ query: '取费' }, execOf(cost))
+  check('唤醒服务出错：检索照常完成', r4.includes('[MEM:取费规矩]'), r4)
+  const svc5 = mod.createService({ home, getService: (n) => (n === 'approval' ? approval : undefined) })
+  await svc5.ready
+  const r5 = await svc5.memorySearch({ query: '取费' }, execOf(cost))
+  check('宿主没有按需引擎服务（模型中心未装）：检索照常完成', r5.includes('[MEM:取费规矩]'), r5)
+  svc3.close(); svc4.close(); svc5.close()
+  writeBinding(FAKE)
+  // 精排结果显式按分降序：不依赖服务端的返回顺序
+  const { createEngine } = await import(pathToFileURL(join(lib, 'engine.js')).href)
+  const shuffled = createEngine({ home, fetchImpl: async () => new Response(JSON.stringify({ results: [{ index: 0, relevance_score: -2 }, { index: 2, relevance_score: 3.5 }, { index: 1, relevance_score: 1 }] }), { status: 200 }), log: { log() {}, warn() {}, error() {} } })
+  const ranked = await shuffled.rerank('q', ['a', 'b', 'c'])
+  check('精排显式按分降序（服务端乱序回也排好）', ranked.map((x) => x.index).join(',') === '2,1,0', JSON.stringify(ranked))
+}
 
 // ── 卸载 ──
 const closeFx = effects.find((e) => e.label === 'gaea-memory: store.close')
