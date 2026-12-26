@@ -32,7 +32,9 @@ type FeedbackItem = {
 }
 type FeedbackData = {
   items: FeedbackItem[]
-  user: { count: number; recent: { ts: string; type: string; text: string; preset: string; sessionId: string }[] }
+  // ts 的真实形状：gaea-desktop 落盘是数字 epoch 毫秒（Date.now()），gaea-feedback 池端点
+  // 又 String() 成数字串——所以这里按 string | number 收，解析统一走 parseFbTime。
+  user: { count: number; recent: { ts: string | number; type: string; text: string; preset: string; sessionId: string }[] }
 }
 type FbReport = { name: string; size: number; mtime: number; archived?: boolean }
 type FbView = 'timeline' | 'feedback' | 'reports'
@@ -64,6 +66,7 @@ const FB_FILTERS: { id: string; label: string }[] = [
   { id: 'open', label: '未结' },
   { id: 'new', label: '新反馈' },
   { id: 'fixed', label: '已修复' },
+  { id: 'wontfix', label: '不修' },
   { id: 'blocked', label: '留人' },
   { id: 'ask', label: '白天问' },
   { id: 'all', label: '全部' },
@@ -178,13 +181,21 @@ function workspaceScopeKey(mode: string, ws: string) {
   return `${mode || ''}\u0000${ws || ''}`
 }
 
-// isRestrictedEntry 文学工作空间条目是否属限制级：按工作区路径对书架分级，其次按
-// 工作区名；书架里没有的书（含书架还没拉到 / 拉取失败）一律按限制级算。
-function isRestrictedEntry(entry: Entry, levels: { byPath: Record<string, string>; byName: Record<string, string> }): boolean {
-  if (entry.mode !== 'wenxue' || entry.level !== 'workspace') return false
+// bookLevelOf 书架分级查找的唯一源：按工作区路径优先、工作区名兜底。遮蔽判定与
+// 遮蔽详情的档位文案都必须走它——两处查找顺序一旦不一致，就会出现「卡已遮蔽、
+// 档位却写全年龄」的自相矛盾。
+function bookLevelOf(entry: { wsName: string; wsPath: string }, levels: { byPath: Record<string, string>; byName: Record<string, string> }): string {
   const byPath = entry.wsPath ? levels.byPath[normPathKey(entry.wsPath)] : undefined
   const level = byPath !== undefined ? byPath : (entry.wsName ? levels.byName[entry.wsName] : undefined)
-  return level === undefined || level === '' ? true : level !== ADULT_LEVEL_SAFE
+  return level === undefined || level === '' ? '' : level
+}
+
+// isRestrictedEntry 文学工作空间条目是否属限制级；书架里没有的书（含书架还没拉到 /
+// 拉取失败）一律按限制级算。
+function isRestrictedEntry(entry: Entry, levels: { byPath: Record<string, string>; byName: Record<string, string> }): boolean {
+  if (entry.mode !== 'wenxue' || entry.level !== 'workspace') return false
+  const level = bookLevelOf(entry, levels)
+  return level === '' ? true : level !== ADULT_LEVEL_SAFE
 }
 
 const TYPE_OPTIONS = [
@@ -204,10 +215,29 @@ function fmtDate(ts: number) {
   return d.toLocaleDateString('zh-CN', opts)
 }
 
-function fmtFbTime(value: number | string) {
-  const d = new Date(value)
-  if (Number.isNaN(d.getTime())) return String(value || '').slice(5, 16)
-  return d.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
+function fmtFbTime(value: unknown) {
+  const ts = parseFbTime(value)
+  if (!ts) return '时间未知'
+  return new Date(ts).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
+}
+
+// 反馈时间解析：数字 epoch（毫秒与秒两档都认）、数字串、ISO 串（「2026-12-25 21:00」这类
+// 带空格的也归到 ISO）。解析不出回 0——展示层如实写「时间未知」，时间线排序沉底只影响
+// 这一条，不再拿 NaN 切片把数字串显示成半个 epoch。
+function parseFbTime(value: unknown): number {
+  if (typeof value === 'number' && Number.isFinite(value)) return normalizeEpochMs(value)
+  if (typeof value === 'string') {
+    const s = value.trim()
+    if (!s) return 0
+    if (/^\d+(?:\.\d+)?$/.test(s)) return normalizeEpochMs(Number(s))
+    const parsed = Date.parse(s.includes(' ') ? s.replace(' ', 'T') : s)
+    return Number.isNaN(parsed) ? 0 : parsed
+  }
+  return 0
+}
+
+function normalizeEpochMs(n: number): number {
+  return n > 0 && n < 1e11 ? n * 1000 : n // 秒级时间戳（约 10 位）放大到毫秒；毫秒级原样
 }
 
 /** 便签正文拆三段：第一行标题、第二行摘要、其余正文。只写两行时第二行当正文，摘要回落成标题。 */
@@ -450,6 +480,14 @@ function PanelIcon() {
   )
 }
 
+// 遮蔽卡的 DOM 身份用不透明形：引用键原文含条目名，而「条目名本身是内容提示」，
+// 不能进 DOM 属性（aria-label / 文案里的书名不是被遮内容，照旧）。djb2 足够当稳定 id。
+function opaqueKey(key: string): string {
+  let h = 5381
+  for (let i = 0; i < key.length; i++) h = ((h << 5) + h + key.charCodeAt(i)) >>> 0
+  return 'm' + h.toString(36)
+}
+
 // ── 念卡 ─────────────────────────────────────────────────────────────────
 
 type CardProps = {
@@ -474,7 +512,7 @@ function EntryCard({ entry, selected, badge, restricted, masked, onSelect }: Car
     <button
       type="button"
       className={'gm-card is-' + entry.level + (selected ? ' is-selected' : '') + (invalid ? ' is-invalid' : '') + (archived ? ' is-archived' : '') + (hidden ? ' is-masked' : '')}
-      data-key={entry.key}
+      data-key={hidden ? opaqueKey(entry.key) : entry.key}
       aria-pressed={selected}
       aria-label={hidden ? `限制级记忆，已遮蔽（${entry.wsName}）` : undefined}
       onClick={() => onSelect(entry.key)}
@@ -567,6 +605,9 @@ function MemoryPanel() {
   const [fbConfirmDelete, setFbConfirmDelete] = useState(false)
   const [fbDetail, setFbDetail] = useState<FbDetail | null>(null)
   const seq = useRef(0)
+  // 详情 read 的独立序号：快速连点时晚到的旧响应不得覆盖新选中（否则详情永远卡在骨架）。
+  // 与 seq 分开——reload 的库存对账和详情刷新是两条线，互不挤掉。
+  const readSeq = useRef(0)
   const selectedRef = useRef<string | null>(null)
   const searchRef = useRef<HTMLInputElement | null>(null)
 
@@ -582,7 +623,8 @@ function MemoryPanel() {
       setError('')
       rpc<Status>('status').then((s) => { if (n === seq.current) setStatus(s) }).catch(() => { /* 状态面尽力而为 */ })
       if (selectedRef.current) {
-        rpc<{ entry: Detail }>('read', { key: selectedRef.current }).then((r) => { if (n === seq.current) setDetail(r.entry) }).catch(() => { /* 条目可能已被删 */ })
+        const rn = ++readSeq.current
+        rpc<{ entry: Detail }>('read', { key: selectedRef.current }).then((r) => { if (rn === readSeq.current) setDetail(r.entry) }).catch(() => { /* 条目可能已被删 */ })
       }
     } catch (e) {
       if (n === seq.current) fail(e)
@@ -591,9 +633,11 @@ function MemoryPanel() {
 
   useEffect(() => { void reload() }, [reload])
 
-  // 有文学工作空间记忆才去拉书架分级（惰性拉起文学面；拿不到按遮蔽处理，不打扰面板）
+  // 有文学工作空间记忆才去拉书架分级（惰性拉起文学面；拿不到按遮蔽处理，不打扰面板）。
+  // 依赖只看「有没有」：任何写链后的 reload 都换新数组，按数组依赖会跟着无谓重拉。
+  const hasWenxueWorkspace = !!inv?.entries?.some((e) => e.mode === 'wenxue' && e.level === 'workspace')
   useEffect(() => {
-    if (!inv?.entries?.some((e) => e.mode === 'wenxue' && e.level === 'workspace')) return
+    if (!hasWenxueWorkspace) return
     let alive = true
     const controller = new AbortController()
     const timer = window.setTimeout(() => controller.abort(), SHELF_TIMEOUT_MS)
@@ -611,14 +655,15 @@ function MemoryPanel() {
         }
         if (alive) setBookLevels({ byPath, byName })
       } catch {
-        // 文学面不在 / 超时：书查不到 → isRestrictedEntry 一律按限制级算
+        // 文学面不在 / 超时 / 清理时掐掉：书查不到 → isRestrictedEntry 一律按限制级算
       }
     })()
     return () => {
       alive = false
       window.clearTimeout(timer)
+      controller.abort() // 卸载 / 依赖变化时掐掉在途请求，不让它白跑到超时
     }
-  }, [inv?.entries])
+  }, [hasWenxueWorkspace])
 
   const restrictedOf = useCallback((e: Entry) => isRestrictedEntry(e, bookLevels), [bookLevels])
   const togglePrivacy = useCallback(() => {
@@ -730,26 +775,8 @@ function MemoryPanel() {
     return () => { alive = false; clearTimeout(timer) }
   }, [query])
 
-  // 键盘：/ 聚焦检索，Esc 优先收起便签 / 侧栏，其次清空检索。
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null
-      const typing = !!target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)
-      if (!typing && event.key === '/') {
-        event.preventDefault()
-        searchRef.current?.focus()
-        return
-      }
-      if (event.key === 'Escape') {
-        if (composer) setComposer(null)
-        else if (event.target === searchRef.current && query) setQuery('')
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [composer, query])
-
   const openEntry = useCallback(async (key: string) => {
+    const n = ++readSeq.current
     selectedRef.current = key
     setSelected(key)
     setCenterView('memory')
@@ -761,8 +788,10 @@ function MemoryPanel() {
     setPurgeKey(null)
     try {
       const r = await rpc<{ entry: Detail }>('read', { key })
+      if (n !== readSeq.current) return // 期间又点了别的条目：这次是晚到的旧响应，丢弃
       setDetail(r.entry)
     } catch (e) {
+      if (n !== readSeq.current) return
       setDetail(null)
       fail(e)
     }
@@ -903,7 +932,7 @@ function MemoryPanel() {
     }
   }
 
-  const closeInspector = () => {
+  const closeInspector = useCallback(() => {
     if (utilityView) {
       setUtilityView(null)
       return
@@ -927,7 +956,26 @@ function MemoryPanel() {
       setPurgeKey(null)
       return
     }
-  }
+  }, [utilityView, fbDetail, centerView, composer, selected])
+
+  // 键盘：/ 聚焦检索，Esc 优先收起便签 / 侧栏（阅读台、工具、反馈详情同一出口），其次清空检索。
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null
+      const typing = !!target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)
+      if (!typing && event.key === '/') {
+        event.preventDefault()
+        searchRef.current?.focus()
+        return
+      }
+      if (event.key === 'Escape') {
+        if (composer || utilityView || fbDetail || (centerView === 'memory' && selected)) closeInspector()
+        else if (event.target === searchRef.current && query) setQuery('')
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [composer, query, utilityView, fbDetail, centerView, selected, closeInspector])
 
   const arms = status
     ? [
@@ -951,10 +999,10 @@ function MemoryPanel() {
   const fbScopedReports = fbReports.filter((r) => Boolean(r.archived) === (fbScope === 'archived'))
   const fbArchivedCount = fbAllFeedback.filter((it) => it.archived).length + fbReports.filter((r) => r.archived).length
   const fbTimeline: FbTimelineEntry[] = [
-    ...fbScopedFeedback.map((item): FbTimelineEntry => ({ key: `feedback:${item.id}`, type: 'feedback', time: Date.parse(item.updatedAt || item.createdAt) || 0, item })),
-    ...fbScopedReports.map((report): FbTimelineEntry => ({ key: `report:${report.name}`, type: 'report', time: report.mtime || 0, report })),
+    ...fbScopedFeedback.map((item): FbTimelineEntry => ({ key: `feedback:${item.id}`, type: 'feedback', time: parseFbTime(item.updatedAt || item.createdAt), item })),
+    ...fbScopedReports.map((report): FbTimelineEntry => ({ key: `report:${report.name}`, type: 'report', time: parseFbTime(report.mtime), report })),
     ...(fbScope === 'active' ? (fbData?.user.recent || []).map((user, ordinal): FbTimelineEntry => ({
-      key: `user:${ordinal}`, type: 'user', time: Date.parse(String(user.ts || '').replace(' ', 'T')) || 0, user, ordinal,
+      key: `user:${ordinal}`, type: 'user', time: parseFbTime(user.ts), user, ordinal,
     })) : []),
   ].sort((a, b) => b.time - a.time || a.key.localeCompare(b.key))
   const fbVisibleKeys = fbView === 'timeline'
@@ -987,7 +1035,8 @@ function MemoryPanel() {
   // 限制级详情遮蔽：私密保护开着且没点「显示」时，标题 / 摘要 / 正文 / 操作钮都不出
   const detailRestricted = detail ? restrictedOf(detail) : false
   const detailHidden = !!detail && detailRestricted && privacyMasked && !revealed[detail.key]
-  const detailLevelText = detail && detail.wsName ? bookLevels.byName[detail.wsName] || bookLevels.byPath[normPathKey(detail.wsPath || '')] : ''
+  // 档位文案与遮蔽判定同源（bookLevelOf）：按路径优先，不按书名另查一份
+  const detailLevelText = detail ? bookLevelOf(detail, bookLevels) : ''
   // 会话视角预览：含限制级条目时注入块也遮蔽（「显示」只放行这次预览）
   const previewRestrictedCount = preview ? preview.visible.filter((e) => restrictedOf(e)).length : 0
   const previewMasked = !!preview && previewRestrictedCount > 0 && privacyMasked && !previewRevealed
@@ -1472,7 +1521,7 @@ function MemoryPanel() {
                                       <span className="gm-fb-check is-readonly" title="用户原声来自 gaea-desktop，只读">只读</span>
                                       <span className="gm-fb-event-mark" aria-hidden="true" />
                                       <div className="gm-fb-timeline-main">
-                                        <span className="gm-fb-event-meta"><time>{fmtFbTime(entry.user.ts)}</time><span>用户原声</span></span>
+                                        <span className="gm-fb-event-meta"><time>{fmtFbTime(entry.time)}</time><span>用户原声</span></span>
                                         <span className="gm-fb-event-summary is-strong">{entry.user.text}</span>
                                         <span className="gm-fb-event-foot"><span>{entry.user.type || '反馈'}{entry.user.preset ? ` · ${entry.user.preset}` : ''}</span></span>
                                       </div>
@@ -1955,8 +2004,8 @@ const STYLES = `
 .gm-skip{position:absolute;left:14px;top:-48px;z-index:80;padding:8px 12px;border-radius:9px;background:var(--gm-ink);color:var(--gm-paper);text-decoration:none;transition:top .16s ease;}
 .gm-skip:focus{top:12px;}
 
-/* 顶部：身份与仅有的两枚动作 */
-.gm-head{position:relative;z-index:20;flex:none;display:flex;align-items:center;justify-content:space-between;gap:24px;min-width:0;padding:16px 192px 15px 24px;border-bottom:1px solid var(--gm-line);background:color-mix(in srgb,var(--gm-panel-strong) 84%,var(--gm-paper));}
+/* 顶部：身份与仅有的两枚动作（尺寸在下方「阅读室」段统一覆写） */
+.gm-head{position:relative;z-index:20;flex:none;display:flex;align-items:center;justify-content:space-between;gap:24px;min-width:0;border-bottom:1px solid var(--gm-line);}
 .gm-identity{min-width:0;display:flex;align-items:center;gap:13px;}
 .gm-mark{flex:none;width:42px;height:42px;display:grid;place-items:center;border:1px solid color-mix(in srgb,var(--gm-accent) 24%,var(--gm-line));border-radius:12px;background:linear-gradient(145deg,var(--gm-accent-wash-strong),var(--gm-panel-strong));color:var(--gm-accent-ink);box-shadow:inset 0 1px 0 color-mix(in srgb,white 36%,transparent);}
 .gm-id-text{min-width:0;}
@@ -1994,7 +2043,6 @@ const STYLES = `
 .gm-notice{border:1px solid color-mix(in srgb,var(--gm-accent) 34%,var(--gm-line));background:var(--gm-panel-strong);color:var(--gm-accent-ink);}
 .gm-error{border:1px solid color-mix(in srgb,var(--gm-danger) 36%,var(--gm-line));background:var(--gm-panel-strong);color:var(--gm-danger);}
 .gm-muted{color:var(--gm-muted);}
-.gm-count{display:inline-flex;align-items:center;justify-content:center;min-width:23px;height:20px;padding:0 7px;border-radius:7px;background:color-mix(in srgb,var(--gm-ink) 7%,transparent);color:var(--gm-muted);font-size:10.5px;font-weight:650;font-variant-numeric:tabular-nums;}
 
 /* 主体骨架 */
 .gm-workspace{position:relative;flex:1;min-height:0;min-width:0;display:grid;grid-template-columns:222px minmax(0,1fr) minmax(380px,420px);overflow:hidden;}
@@ -2004,24 +2052,12 @@ const STYLES = `
 .gm-rail-total{display:flex;align-items:baseline;gap:7px;margin-bottom:14px;}
 .gm-rail-total strong{font-size:36px;font-weight:720;letter-spacing:-.055em;line-height:1;}
 .gm-rail-total span{color:var(--gm-muted);font-size:11.5px;}
-.gm-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;}
-.gm-chip{display:inline-flex;align-items:center;gap:5px;min-width:0;color:var(--gm-muted);font-size:11px;line-height:1.35;}
-.gm-chip strong{color:var(--gm-ink);font-weight:680;}
-.gm-metric{justify-content:space-between;min-height:34px;padding:0 9px;border:1px solid var(--gm-line);border-radius:9px;background:color-mix(in srgb,var(--gm-panel) 66%,transparent);}
-.gm-metric:last-child:nth-child(odd){grid-column:1/-1;}
 .gm-filter-list{display:flex;flex-direction:column;gap:3px;}
 .gm-filter{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:36px;padding:0 9px;border:0;border-radius:9px;background:transparent;color:var(--gm-secondary);text-align:left;font-size:12px;transition:background .15s ease,color .15s ease;}
 .gm-filter:hover{background:color-mix(in srgb,var(--gm-ink) 5%,transparent);color:var(--gm-ink);}
 .gm-filter.is-active{background:var(--gm-accent-wash-strong);color:var(--gm-accent-ink);font-weight:660;}
 .gm-filter-count{color:var(--gm-muted);font-size:10.5px;font-variant-numeric:tabular-nums;}
 .gm-filter.is-active .gm-filter-count{color:var(--gm-accent-ink);}
-.gm-arms{display:flex;flex-direction:column;align-items:flex-start;gap:9px;}
-.gm-chip.is-arm{align-items:flex-start;gap:7px;white-space:normal;font-size:10.5px;line-height:1.45;}
-.gm-arm-dot{flex:none;width:7px;height:7px;margin-top:4px;border-radius:50%;background:var(--gm-faint);box-shadow:0 0 0 3px color-mix(in srgb,var(--gm-ink) 5%,transparent);}
-.gm-chip.is-arm.is-on{color:var(--gm-secondary);}
-.gm-chip.is-arm.is-on .gm-arm-dot{background:var(--gm-ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--gm-ok) 13%,transparent);}
-.gm-chip.is-warn{color:var(--gm-danger);}
-.gm-pending{padding:5px 8px;border:1px solid var(--gm-line);border-radius:8px;background:var(--gm-panel);}
 .gm-rail-foot{display:flex;flex-direction:column;gap:5px;margin:auto 0 0;color:var(--gm-faint);font-size:9.5px;}
 .gm-rail-foot span{font-weight:650;letter-spacing:.05em;}
 .gm-rail-foot code{font-family:var(--gm-mono);font-size:9.5px;line-height:1.55;overflow-wrap:anywhere;}
@@ -2035,7 +2071,7 @@ const STYLES = `
 .gm-search input{flex:1;min-width:0;height:40px;padding:0;border:0;outline:0!important;background:transparent;color:var(--gm-ink);font-size:13.5px;}
 .gm-search input::placeholder{color:var(--gm-muted);opacity:.84;}
 .gm-search input::-webkit-search-cancel-button{display:none;}
-.gm-search kbd,.gm-inspector-empty kbd{display:inline-grid;place-items:center;min-width:23px;height:23px;padding:0 6px;border:1px solid var(--gm-line-strong);border-bottom-width:2px;border-radius:6px;background:var(--gm-paper);color:var(--gm-muted);font-family:var(--gm-mono);font-size:10.5px;line-height:1;}
+.gm-search kbd{display:inline-grid;place-items:center;min-width:23px;height:23px;padding:0 6px;border:1px solid var(--gm-line-strong);border-bottom-width:2px;border-radius:6px;background:var(--gm-paper);color:var(--gm-muted);font-family:var(--gm-mono);font-size:10.5px;line-height:1;}
 .gm-search-state{flex:none;color:var(--gm-muted);font-size:11px;white-space:nowrap;}
 .gm-clear{min-height:29px!important;}
 .gm-main-scroll{flex:1;min-height:0;overflow-y:auto;scroll-behavior:smooth;padding:22px 22px 52px;}
@@ -2044,20 +2080,7 @@ const STYLES = `
 .gm-section-title{margin:0;font-size:19px;font-weight:700;letter-spacing:-.025em;line-height:1.25;text-wrap:balance;}
 .gm-content-note{flex:none;padding-bottom:2px;color:var(--gm-muted);font-size:10.5px;white-space:nowrap;}
 .gm-tree{display:flex;flex-direction:column;gap:29px;}
-.gm-group{min-width:0;}
-.gm-group-head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:30px;margin-bottom:8px;padding:0 1px;}
-.gm-group-toggle{display:inline-flex;align-items:center;gap:8px;min-width:0;min-height:30px;padding:2px 4px;border:0;border-radius:8px;background:transparent;text-align:left;}
-.gm-group-toggle:hover{background:color-mix(in srgb,var(--gm-ink) 4%,transparent);}
-.gm-group-toggle h3{margin:0;font-size:13px;font-weight:700;letter-spacing:-.005em;color:var(--gm-secondary);}
-.gm-group-toggle:hover h3{color:var(--gm-ink);}
-.gm-chevron{flex:none;color:var(--gm-muted);transition:transform .18s ease;}
-.gm-chevron.is-open{transform:rotate(90deg);}
-.gm-group-add{min-height:28px!important;padding:0 7px!important;font-size:11px!important;}
-.gm-subhead{display:flex;align-items:center;gap:8px;min-height:27px;padding:4px 2px 5px 5px;color:var(--gm-secondary);font-size:11px;font-weight:660;}
-.gm-subhead .gm-muted{font-weight:400;font-size:10.5px;}
-.gm-subhead-workspace{margin-top:10px;}
 .gm-list{display:flex;flex-direction:column;gap:0;overflow:hidden;border:1px solid var(--gm-line);border-radius:15px;background:var(--gm-panel);box-shadow:0 1px 2px color-mix(in srgb,var(--gm-ink) 3%,transparent);}
-.gm-list>.gm-empty-line{border:0;}
 .gm-card{position:relative;display:block;width:100%;min-width:0;padding:14px 15px 13px 18px;border:0;border-bottom:1px solid var(--gm-line);border-radius:0;background:transparent;color:var(--gm-ink);text-align:left;transition:background .15s ease,box-shadow .15s ease,opacity .15s ease;}
 .gm-card:last-child{border-bottom:0;}
 .gm-card::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:2px;border-radius:2px;background:var(--gm-accent);opacity:.34;transform:scaleY(.58);transform-origin:center;transition:transform .18s ease,opacity .18s ease,background .18s ease;}
@@ -2081,16 +2104,6 @@ const STYLES = `
 .gm-card-summary{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;color:var(--gm-secondary);font-size:12px;line-height:1.55;overflow-wrap:anywhere;text-wrap:pretty;}
 .gm-card-meta{display:flex;flex-wrap:wrap;gap:2px 10px;color:var(--gm-muted);font-size:10.5px;line-height:1.45;}
 .gm-state-reason{color:var(--gm-danger);}
-.gm-ws{position:relative;margin:3px 0 8px 18px;padding-left:13px;border-left:1px solid var(--gm-line-strong);}
-.gm-ws-toggle{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;width:100%;min-height:49px;padding:6px 4px 7px;border:0;border-radius:9px;background:transparent;text-align:left;}
-.gm-ws-toggle:hover{background:color-mix(in srgb,var(--gm-ink) 4%,transparent);}
-.gm-ws-heading{display:flex;flex-direction:column;gap:2px;min-width:0;}
-.gm-ws-name{color:var(--gm-secondary);font-size:12px;font-weight:670;}
-.gm-ws-path{overflow:hidden;color:var(--gm-muted);font-family:var(--gm-mono);font-size:9.5px;line-height:1.45;text-overflow:ellipsis;white-space:nowrap;}
-.gm-ws>.gm-list{border-radius:13px;}
-.gm-ws>.gm-list>.gm-card{padding-top:12px;padding-bottom:12px;}
-.gm-empty-line{margin:0;padding:14px 15px;font-size:11.5px;line-height:1.6;}
-.gm-ws-empty{padding-left:4px;}
 .gm-empty{display:flex;align-items:flex-start;gap:15px;padding:24px;border:1px solid var(--gm-line);border-radius:17px;background:var(--gm-panel);box-shadow:var(--gm-shadow);}
 .gm-empty-mark{flex:none;width:46px;height:46px;display:grid;place-items:center;border:1px solid color-mix(in srgb,var(--gm-accent) 25%,var(--gm-line));border-radius:13px;background:var(--gm-accent-wash);color:var(--gm-accent-ink);}
 .gm-empty h3,.gm-no-results h3,.gm-filter-empty h3{margin:0 0 4px;font-size:15px;font-weight:690;letter-spacing:-.015em;}
@@ -2113,13 +2126,6 @@ const STYLES = `
 /* 右栏：阅读台 / 便签 / 会话视角 */
 .gm-inspector{position:relative;min-width:0;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:16px;padding:22px 20px 38px;border-left:1px solid var(--gm-line);background:linear-gradient(180deg,color-mix(in srgb,var(--gm-panel) 84%,var(--gm-paper)),var(--gm-paper) 66%);}
 .gm-inspector-close,.gm-inspector-scrim{display:none;}
-.gm-inspector-empty{display:flex;flex-direction:column;justify-content:center;min-height:calc(100% - 90px);max-width:340px;padding:8px 8px 48px;}
-.gm-inspector-mark{width:50px;height:50px;display:grid;place-items:center;margin-bottom:25px;border:1px solid color-mix(in srgb,var(--gm-accent) 24%,var(--gm-line));border-radius:15px;background:var(--gm-accent-wash);color:var(--gm-accent-ink);box-shadow:inset 0 1px 0 color-mix(in srgb,white 34%,transparent);}
-.gm-inspector-empty h2{margin:0 0 8px;font-size:23px;font-weight:710;letter-spacing:-.035em;line-height:1.15;}
-.gm-inspector-empty>p{margin:0;color:var(--gm-muted);font-size:12.5px;line-height:1.72;text-wrap:pretty;}
-.gm-empty-facts{display:flex;flex-direction:column;gap:0;margin-top:27px;border-top:1px solid var(--gm-line);}
-.gm-empty-facts>div{display:flex;align-items:center;justify-content:space-between;min-height:39px;border-bottom:1px solid var(--gm-line);color:var(--gm-muted);font-size:11.5px;}
-.gm-empty-facts strong{color:var(--gm-ink);font-size:12.5px;font-weight:680;}
 .gm-detail-loading{display:flex;flex-direction:column;gap:8px;padding:10px 2px;}
 .gm-panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;}
 .gm-panel-head h2,.gm-detail-head h2{margin:0;font-weight:710;letter-spacing:-.03em;line-height:1.24;text-wrap:balance;}
@@ -2199,18 +2205,6 @@ const STYLES = `
 .gm-composer-actions{padding-top:3px;}
 
 /* 会话视角 */
-.gm-preview{margin-top:auto;border:1px solid var(--gm-line);border-radius:14px;background:var(--gm-panel);overflow:hidden;}
-.gm-preview summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:47px;padding:0 13px;cursor:pointer;list-style:none;}
-.gm-preview summary::-webkit-details-marker{display:none;}
-.gm-preview summary:hover{background:color-mix(in srgb,var(--gm-accent-wash) 58%,transparent);}
-.gm-preview-title{display:inline-flex;align-items:center;gap:7px;color:var(--gm-secondary);font-size:11.5px;font-weight:680;}
-.gm-preview-title svg{color:var(--gm-accent-ink);}
-.gm-preview-hint{color:var(--gm-muted);font-size:10px;text-align:right;}
-.gm-preview[open] summary{border-bottom:1px solid var(--gm-line);}
-.gm-preview-body{display:flex;flex-direction:column;gap:11px;padding:13px;}
-.gm-preview-desc{margin:0;color:var(--gm-muted);font-size:10.5px;line-height:1.6;}
-.gm-preview .gm-fields{grid-template-columns:1fr;}
-.gm-preview>.gm-preview-body>.gm-btn{align-self:flex-start;}
 .gm-preview-visible{margin:2px 0 0;font-size:10.5px;line-height:1.55;}
 .gm-pre{margin:0;max-height:360px;overflow:auto;padding:12px;border:1px solid var(--gm-line);border-radius:10px;background:var(--gm-paper);color:var(--gm-secondary);font-family:var(--gm-mono);font-size:10.5px;line-height:1.62;white-space:pre-wrap;overflow-wrap:anywhere;}
 
@@ -2223,81 +2217,9 @@ const STYLES = `
 @keyframes gm-pulse{0%,100%{opacity:.5}50%{opacity:.9}}
 @keyframes gm-inspector-in{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:translateX(0)}}
 
-@container gaea-memory (max-width:1080px){
-  .gm-workspace{grid-template-columns:212px minmax(0,1fr);}
-  .gm-loading{grid-template-columns:212px minmax(0,1fr);}
-  .gm-loading-reader{display:none;}
-  .gm-inspector{display:none;}
-  .gm-root.has-inspector .gm-inspector{position:absolute;z-index:30;inset:0 0 0 auto;display:flex;width:min(440px,88%);border-left:1px solid var(--gm-line-strong);box-shadow:-20px 0 60px color-mix(in srgb,var(--gm-ink) 18%,transparent);animation:gm-inspector-in .2s ease-out;}
-  .gm-root.has-inspector .gm-inspector-close{display:inline-flex;align-self:flex-end;margin:-8px -6px -5px 0;}
-  .gm-root.has-inspector .gm-inspector-scrim{position:absolute;z-index:25;inset:0;display:block;width:100%;height:100%;padding:0;border:0;background:color-mix(in srgb,var(--gm-ink) 22%,transparent);backdrop-filter:blur(1.5px);}
-}
-
-@container gaea-memory (max-width:760px){
-  .gm-head{align-items:flex-start;gap:12px;padding:13px 15px 12px;}
-  .gm-mark{width:38px;height:38px;border-radius:11px;}
-  .gm-id-text h1{font-size:23px;}
-  .gm-id-text p{margin-top:3px;font-size:10.5px;line-height:1.5;}
-  .gm-revision{display:none;}
-  .gm-workspace{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);}
-  .gm-rail{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:9px 13px;overflow:visible;padding:11px 14px;border-right:0;border-bottom:1px solid var(--gm-line);}
-  .gm-rail-overview{display:flex;align-items:center;gap:11px;flex:1 1 auto;}
-  .gm-rail-overview .gm-rail-eyebrow,.gm-rail-total span{display:none;}
-  .gm-rail-total{margin:0;}
-  .gm-rail-total strong{font-size:24px;}
-  .gm-metrics{display:flex;flex-wrap:wrap;gap:5px;}
-  .gm-metric{min-height:27px;padding:0 7px;border-radius:8px;font-size:10px;}
-  .gm-metric:last-child:nth-child(odd){grid-column:auto;}
-  .gm-rail-filters{flex:1 0 100%;}
-  .gm-rail-filters .gm-rail-eyebrow{display:none;}
-  /* 筛选标签横排成钮：36px 高才点得准（触控下限），字号跟着到 12px */
-  .gm-filter-list{flex-direction:row;flex-wrap:wrap;gap:6px;}
-  .gm-filter{width:auto;min-height:36px;padding:0 11px;border:1px solid var(--gm-line);border-radius:9px;background:var(--gm-panel);font-size:12px;}
-  .gm-filter.is-active{border-color:color-mix(in srgb,var(--gm-accent) 30%,var(--gm-line));}
-  .gm-rail-engine,.gm-rail-foot{display:none;}
-  .gm-main-head{padding:11px 14px;}
-  .gm-main-scroll{padding:18px 14px 42px;}
-  .gm-content-note{display:none;}
-  .gm-root.has-inspector .gm-inspector{width:min(440px,92%);}
-}
-
-@container gaea-memory (max-width:540px){
-  .gm-head{padding:11px 12px;}
-  .gm-identity{gap:9px;}
-  .gm-mark{width:35px;height:35px;}
-  .gm-title-line{gap:7px;}
-  .gm-id-text h1{font-size:21px;}
-  .gm-seal{padding:1px 5px;font-size:9.5px;}
-  .gm-id-text p{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;}
-  .gm-head-actions{gap:6px;}
-  .gm-refresh{width:36px;padding:0;}
-  .gm-refresh .gm-btn-label{display:none;}
-  .gm-head-actions .is-primary{min-height:36px;padding:0 10px;}
-  .gm-rail{padding:9px 11px;}
-  .gm-rail-total strong{font-size:21px;}
-  .gm-metric{padding:0 6px;}
-  .gm-main-head{padding:10px 11px;}
-  .gm-main-scroll{padding:16px 11px 38px;}
-  .gm-section-title{font-size:17px;}
-  .gm-card{padding:13px 12px 12px 16px;}
-  .gm-group-add{display:none;}
-  .gm-ws{margin-left:8px;padding-left:9px;}
-  .gm-hit{grid-template-columns:minmax(0,1fr);gap:5px;}
-  .gm-score{justify-self:end;min-width:0;padding:3px 7px;}
-  .gm-empty,.gm-no-results,.gm-filter-empty{flex-wrap:wrap;padding:18px;}
-  .gm-empty>.gm-btn{margin-left:0;}
-  .gm-filter-empty>.gm-btn{margin-left:0;}
-  .gm-fields,.gm-detail-actions{grid-template-columns:1fr;}
-  .gm-root.has-inspector .gm-inspector{width:100%;padding:16px 14px 28px;box-shadow:none;}
-  .gm-root.has-inspector .gm-inspector-scrim{display:none;}
-  .gm-detail-head h2{font-size:22px;}
-  .gm-detail-body-wrap{padding:18px 17px 20px;}
-  .gm-preview-hint{display:none;}
-}
-
-@media (prefers-reduced-motion:reduce){
-  .gm-root *,.gm-root *::before,.gm-root *::after{scroll-behavior:auto!important;animation:none!important;transition:none!important;}
-}
+/* 响应式三档（1080 / 760 / 540）与 prefers-reduced-motion 统一收在文件末尾：这里是
+   旧重做残留的第二套同名容器块，已删——其中仍独一份活着的规则（关闭钮对齐、窄屏
+   命中列表、540 档的馆藏大字与阅读台内距）并进了末尾那套同名块。 */
 /* ── 记忆库阅读室：先馆藏，后工具；阅读台按需出现 ───────────────────── */
 .gm-head{min-height:72px;padding:14px 20px 13px 24px;background:color-mix(in srgb,var(--gm-panel-strong) 94%,var(--gm-paper));}
 .gm-mark{width:38px;height:38px;border-radius:11px;}
@@ -2350,7 +2272,6 @@ const STYLES = `
 .gm-main-scroll{padding:26px clamp(20px,3.5vw,52px) 64px;}
 .gm-tree,.gm-results{width:100%;max-width:1040px;margin-inline:0;}
 .gm-tree{gap:0;}
-.gm-group+.gm-group{margin-top:32px;}
 .gm-content-head{align-items:center;margin-bottom:22px;padding:0 0 12px;border-bottom:1px solid var(--gm-line-strong);}
 .gm-section-title{font-size:21px;font-weight:720;letter-spacing:-.03em;}
 .gm-content-note{font-size:10.5px;}
@@ -2358,13 +2279,6 @@ const STYLES = `
 .gm-dimension-filter label{display:flex;align-items:center;gap:10px;min-width:0;color:var(--gm-secondary);font-size:11px;font-weight:650;}
 .gm-dimension-filter select{min-width:220px;max-width:100%;min-height:34px;padding:0 30px 0 10px;border:1px solid var(--gm-line-strong);border-radius:8px;background:var(--gm-panel-strong);color:var(--gm-ink);font-size:11.5px;}
 .gm-dimension-filter .gm-btn{min-height:32px;font-size:11px;}
-.gm-group-head{min-height:31px;margin-bottom:4px;padding:0;}
-.gm-group-toggle{gap:7px;padding:2px 3px;}
-.gm-group-toggle h3{font-size:15px;font-weight:710;letter-spacing:-.018em;color:var(--gm-ink);}
-.gm-count{min-width:0;height:auto;padding:0;border-radius:0;background:transparent;color:var(--gm-muted);font-size:11px;font-weight:620;}
-.gm-group-add{font-size:11px!important;}
-.gm-subhead{min-height:25px;padding:7px 4px 5px;}
-.gm-subhead-workspace{margin-top:7px;padding-top:11px;border-top:1px solid var(--gm-line);}
 .gm-list{overflow:visible;border:0;border-radius:0;background:transparent;box-shadow:none;}
 .gm-card{padding:12px 15px 12px 17px;border-bottom:1px solid var(--gm-line);border-radius:0;}
 .gm-card::before{top:11px;bottom:11px;width:2px;}
@@ -2377,14 +2291,6 @@ const STYLES = `
 .gm-card:hover{background:color-mix(in srgb,var(--gm-accent-wash) 52%,transparent);border-radius:10px;}
 .gm-card.is-selected{border-radius:10px;background:var(--gm-accent-wash-strong);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gm-accent) 20%,transparent);}
 .gm-card:last-child{border-bottom:1px solid var(--gm-line);}
-.gm-empty-line{margin:0;padding:12px 14px;border-bottom:1px solid var(--gm-line);color:var(--gm-muted);}
-.gm-ws{margin:0;padding:0;border-left:0;}
-.gm-ws-toggle{min-height:52px;padding:9px 7px;border-bottom:1px solid var(--gm-line);border-radius:9px;}
-.gm-ws-toggle:hover{background:color-mix(in srgb,var(--gm-ink) 4%,transparent);}
-.gm-ws-name{font-size:12.5px;}
-.gm-ws-path{font-size:9px;color:var(--gm-muted);}
-.gm-ws>.gm-list{margin:0 0 6px 20px;padding-left:9px;border-left:1px solid var(--gm-line-strong);border-radius:0;}
-.gm-ws>.gm-list>.gm-card{padding-top:11px;padding-bottom:11px;}
 .gm-empty,.gm-no-results,.gm-filter-empty{box-shadow:none;background:var(--gm-panel);}
 .gm-hit-list{gap:2px;}
 .gm-hit{padding:0 2px;}
@@ -2550,6 +2456,7 @@ button.gm-fb-timeline-main{cursor:pointer;}
   .gm-loading{grid-template-columns:200px minmax(0,1fr);}
   .gm-inspector{display:none;}
   .gm-root.has-inspector .gm-inspector{position:absolute;z-index:30;inset:0 0 0 auto;display:flex;width:min(460px,88%);border-left:1px solid var(--gm-line-strong);box-shadow:-20px 0 60px color-mix(in srgb,var(--gm-ink) 18%,transparent);animation:gm-inspector-in .2s ease-out;}
+  .gm-root.has-inspector .gm-inspector-close{align-self:flex-end;margin:-8px -6px -5px 0;}
   .gm-root.has-inspector .gm-inspector-scrim{position:absolute;z-index:25;inset:0;display:block;width:100%;height:100%;padding:0;border:0;background:color-mix(in srgb,var(--gm-ink) 22%,transparent);backdrop-filter:blur(1.5px);}
 }
 
@@ -2602,6 +2509,7 @@ button.gm-fb-timeline-main{cursor:pointer;}
   .gm-head-actions{gap:6px;}
   .gm-head-actions .is-primary{min-height:36px;padding:0 10px;}
   .gm-rail{padding:9px 11px;}
+  .gm-rail-total strong{font-size:21px;}
   .gm-main-head{padding:10px 11px;}
   .gm-main-scroll{padding:16px 11px 38px;}
   .gm-section-title{font-size:18px;}
@@ -2610,12 +2518,12 @@ button.gm-fb-timeline-main{cursor:pointer;}
   .gm-dimension-filter select{width:100%;min-width:0;min-height:38px;}
   .gm-dimension-filter .gm-btn{align-self:flex-start;}
   .gm-card{padding:12px 11px 11px 15px;}
-  .gm-group-add{display:none;}
-  .gm-ws>.gm-list{margin-left:9px;padding-left:8px;}
+  .gm-hit{grid-template-columns:minmax(0,1fr);gap:5px;}
+  .gm-score{justify-self:end;min-width:0;padding:3px 7px;}
   .gm-empty,.gm-no-results,.gm-filter-empty{flex-wrap:wrap;padding:18px;}
   .gm-empty>.gm-btn,.gm-filter-empty>.gm-btn{margin-left:0;}
   .gm-fields,.gm-detail-actions{grid-template-columns:1fr;}
-  .gm-root.has-inspector .gm-inspector{width:100%;padding-bottom:28px;box-shadow:none;}
+  .gm-root.has-inspector .gm-inspector{width:100%;padding:16px 14px 28px;box-shadow:none;}
   .gm-root.has-inspector .gm-inspector-scrim{display:none;}
   .gm-inspector-top{padding-left:16px;}
   .gm-inspector>.gm-detail,.gm-inspector>.gm-composer,.gm-inspector>.gm-utility,.gm-inspector>.gm-detail-loading{margin:18px 15px 0;}
