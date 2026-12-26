@@ -2468,12 +2468,28 @@ function DeleteDialog({ target, onClose, onDeleted }) {
 var PROPOSAL_LAUNCH_WAIT_MS = 12e3;
 function ProposalLaunch() {
   const launched = (0, import_react.useRef)(false);
+  const watchdog = (0, import_react.useRef)(null);
   const [failed, setFailed] = (0, import_react.useState)(false);
+  const disarm = () => {
+    if (watchdog.current !== null) {
+      window.clearTimeout(watchdog.current);
+      watchdog.current = null;
+    }
+  };
   const attempt = () => {
     const pending = startProposalConversation();
     if (!pending) return false;
-    Promise.resolve(pending).catch((error) => {
+    disarm();
+    watchdog.current = window.setTimeout(() => {
+      watchdog.current = null;
+      setFailed(true);
+    }, PROPOSAL_LAUNCH_WAIT_MS);
+    Promise.resolve(pending).then(() => {
+      disarm();
+      setFailed(false);
+    }).catch((error) => {
       console.warn("[gaea-proposal] start proposal conversation failed:", error);
+      disarm();
       setFailed(true);
     });
     return true;
@@ -2482,8 +2498,7 @@ function ProposalLaunch() {
     if (launched.current) return;
     launched.current = true;
     if (!attempt()) setFailed(true);
-    const timer = window.setTimeout(() => setFailed(true), PROPOSAL_LAUNCH_WAIT_MS);
-    return () => window.clearTimeout(timer);
+    return disarm;
   }, []);
   if (failed) {
     return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
@@ -2491,7 +2506,8 @@ function ProposalLaunch() {
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gpl-launch", role: "alert", "aria-label": "\u65B9\u6848\u65B0\u4F1A\u8BDD\u6253\u5F00\u5931\u8D25", style: { display: "flex", alignItems: "center", justifyContent: "center", gap: 8, color: "var(--dsw-alias-label-secondary)", fontSize: 13 }, children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u6CA1\u80FD\u6253\u5F00\u65B9\u6848\u65B0\u4F1A\u8BDD\uFF1A\u5DE5\u4F5C\u7A7A\u95F4\u670D\u52A1\u4E0D\u53EF\u7528\uFF0C\u6216\u8FD8\u6CA1\u6709\u53EF\u7528\u7684\u5DE5\u4F5C\u7A7A\u95F4\u3002" }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", onClick: () => {
-          if (attempt()) setFailed(false);
+          if (!attempt()) setFailed(true);
+          else setFailed(false);
         }, children: "\u91CD\u8BD5" })
       ] })
     ] });

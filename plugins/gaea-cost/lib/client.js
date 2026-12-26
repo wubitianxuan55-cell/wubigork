@@ -2585,6 +2585,8 @@ function ProjectsWorkspace({ refreshKey, onChanged }) {
 }
 function QuotasWorkspace({ refreshKey, onChanged }) {
   const { ref, narrow } = useNarrowWorkspace();
+  const listSeq = (0, import_react.useRef)(0);
+  const loadMoreBusy = (0, import_react.useRef)(false);
   const [page, setPage] = (0, import_react.useState)({ items: [], total: 0, offset: 0, hasMore: false });
   const [phase, setPhase] = (0, import_react.useState)("loading");
   const [detailPhase, setDetailPhase] = (0, import_react.useState)("idle");
@@ -2625,6 +2627,7 @@ function QuotasWorkspace({ refreshKey, onChanged }) {
     setPhase("loading");
     setError("");
     const timer = window.setTimeout(() => {
+      listSeq.current += 1;
       const params = new URLSearchParams({ keyword: query, specialty, offset: "0" });
       api(`/quotas?${params}`).then((payload) => {
         if (!alive) return;
@@ -2684,6 +2687,7 @@ function QuotasWorkspace({ refreshKey, onChanged }) {
   }, [detailOpen]);
   const reload = (0, import_react.useCallback)(async (selectedOverride) => {
     const activeCode = selectedOverride === void 0 ? selectedCode : selectedOverride;
+    listSeq.current += 1;
     const params = new URLSearchParams({ keyword: query, specialty, offset: "0" });
     const payload = await api(`/quotas?${params}`);
     const quotas = pageOf(payload.quotas);
@@ -2700,12 +2704,19 @@ function QuotasWorkspace({ refreshKey, onChanged }) {
     }
   }, [query, specialty, selectedCode]);
   const loadMore = async () => {
+    if (loadMoreBusy.current) return;
+    loadMoreBusy.current = true;
+    const requestId = ++listSeq.current;
     const params = new URLSearchParams({ keyword: query, specialty, offset: String(page.items.length) });
     try {
       const payload = await api(`/quotas?${params}`);
+      if (requestId !== listSeq.current) return;
       setPage(pageOf({ ...payload.quotas, items: [...page.items, ...payload.quotas?.items || []] }));
     } catch (reason) {
+      if (requestId !== listSeq.current) return;
       setError(messageOf(reason));
+    } finally {
+      loadMoreBusy.current = false;
     }
   };
   const rows = (0, import_react.useMemo)(() => {
@@ -3130,6 +3141,8 @@ function QuotasWorkspace({ refreshKey, onChanged }) {
 }
 function ResourcesWorkspace({ refreshKey, onChanged }) {
   const { ref, narrow } = useNarrowWorkspace();
+  const listSeq = (0, import_react.useRef)(0);
+  const loadMoreBusy = (0, import_react.useRef)(false);
   const [page, setPage] = (0, import_react.useState)({ items: [], total: 0, offset: 0, hasMore: false });
   const [phase, setPhase] = (0, import_react.useState)("loading");
   const [detailPhase, setDetailPhase] = (0, import_react.useState)("idle");
@@ -3168,6 +3181,7 @@ function ResourcesWorkspace({ refreshKey, onChanged }) {
     setPhase("loading");
     setError("");
     const timer = window.setTimeout(() => {
+      listSeq.current += 1;
       const params = new URLSearchParams({ keyword: query, kind, offset: "0" });
       api(`/resources?${params}`).then((payload) => {
         if (!alive) return;
@@ -3277,6 +3291,7 @@ function ResourcesWorkspace({ refreshKey, onChanged }) {
   };
   const reload = (0, import_react.useCallback)(async (selectedOverride) => {
     const activeId = selectedOverride === void 0 ? selectedId : selectedOverride;
+    listSeq.current += 1;
     const params = new URLSearchParams({ keyword: query, kind, offset: "0" });
     const payload = await api(`/resources?${params}`);
     setPage(pageOf(payload.resources));
@@ -3294,12 +3309,19 @@ function ResourcesWorkspace({ refreshKey, onChanged }) {
     setIndexRevision((value) => value + 1);
   }, [query, kind, selectedId]);
   const loadMore = async () => {
+    if (loadMoreBusy.current) return;
+    loadMoreBusy.current = true;
+    const requestId = ++listSeq.current;
     try {
       const params = new URLSearchParams({ keyword: query, kind, offset: String(page.items.length) });
       const payload = await api(`/resources?${params}`);
+      if (requestId !== listSeq.current) return;
       setPage(pageOf({ ...payload.resources, items: [...page.items, ...payload.resources?.items || []] }));
     } catch (reason) {
+      if (requestId !== listSeq.current) return;
       setError(messageOf(reason));
+    } finally {
+      loadMoreBusy.current = false;
     }
   };
   const indexedFilterActive = subcategory !== "" || regionFilter !== "" || periodFilter !== "" || specOnly;
@@ -4027,12 +4049,28 @@ function RailIcon() {
 var COST_LAUNCH_WAIT_MS = 12e3;
 function CostLaunch() {
   const launched = (0, import_react.useRef)(false);
+  const watchdog = (0, import_react.useRef)(null);
   const [failed, setFailed] = (0, import_react.useState)(false);
+  const disarm = () => {
+    if (watchdog.current !== null) {
+      window.clearTimeout(watchdog.current);
+      watchdog.current = null;
+    }
+  };
   const attempt = () => {
     const pending = startCostConversation();
     if (!pending) return false;
-    Promise.resolve(pending).catch((error) => {
+    disarm();
+    watchdog.current = window.setTimeout(() => {
+      watchdog.current = null;
+      setFailed(true);
+    }, COST_LAUNCH_WAIT_MS);
+    Promise.resolve(pending).then(() => {
+      disarm();
+      setFailed(false);
+    }).catch((error) => {
       console.warn("[gaea-cost] start cost conversation failed:", error);
+      disarm();
       setFailed(true);
     });
     return true;
@@ -4041,8 +4079,7 @@ function CostLaunch() {
     if (launched.current) return;
     launched.current = true;
     if (!attempt()) setFailed(true);
-    const timer = window.setTimeout(() => setFailed(true), COST_LAUNCH_WAIT_MS);
-    return () => window.clearTimeout(timer);
+    return disarm;
   }, []);
   if (failed) {
     return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
@@ -4050,7 +4087,8 @@ function CostLaunch() {
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-launch", role: "alert", "aria-label": "\u9020\u4EF7\u65B0\u4F1A\u8BDD\u6253\u5F00\u5931\u8D25", style: { display: "flex", alignItems: "center", justifyContent: "center", gap: 8, color: "var(--dsw-alias-label-secondary)", fontSize: 13 }, children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u6CA1\u80FD\u6253\u5F00\u9020\u4EF7\u65B0\u4F1A\u8BDD\uFF1A\u5DE5\u4F5C\u7A7A\u95F4\u670D\u52A1\u4E0D\u53EF\u7528\uFF0C\u6216\u8FD8\u6CA1\u6709\u53EF\u7528\u7684\u5DE5\u4F5C\u7A7A\u95F4\u3002" }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", onClick: () => {
-          if (attempt()) setFailed(false);
+          if (!attempt()) setFailed(true);
+          else setFailed(false);
         }, children: "\u91CD\u8BD5" })
       ] })
     ] });

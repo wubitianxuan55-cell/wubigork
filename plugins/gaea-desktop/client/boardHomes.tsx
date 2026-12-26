@@ -645,7 +645,11 @@ const CONVERSATION_HOST_CSS = `
 [data-gaea-v4-preview] { display: none !important; }
 /* 手机/窄屏（2026-12-19 真机）：composer 编辑区空态 min-height 实测 120px，加工具条
    占去会话页近半屏。上游规则散在 adoptedStyleSheets（读不出原文），!important 压下限；
-   data-composer-input 是上游稳定的编辑区钩子。 */
+   data-composer-input 是上游稳定的编辑区钩子。
+   层叠关系：手机档（data-gaea-phone 在场）实际下限是 mobile/panelStyles.ts 的
+   80px 档——html[data-gaea-phone] [data-composer-input] 特异性 (0,2,1) 恒压过本条
+   (0,1,0)，视口 ≤700px 必然已进手机模式。这条只在 matchMedia 不可用、手机模式
+   起不来的环境里对 ≤700px 视口兜底生效；两档都别动（用户拍板手机档重塑不动）。 */
 @media (max-width: 700px) {
   [data-composer-input] { min-height: 72px !important; }
 }

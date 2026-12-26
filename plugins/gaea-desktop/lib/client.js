@@ -734,122 +734,6 @@ html[data-gaea-home-active] .dshp-dock { display: none !important; }
   .gah-tool { min-height: 42px; }
 }
 
-/* \u624B\u673A\u6A21\u5F0F\uFF082026-12-19\uFF0C\u4E0E phone.tsx \u540C\u7EBF\u542F\u52A8\uFF0C\u684C\u9762\u7AEF\u4E0D\u547D\u4E2D\uFF09\uFF1A\u9996\u9875\u4ECE\u5C55\u793A\u9875\u6539\u6210
-   \u542F\u52A8\u5668\u2014\u2014\u300C\u7EE7\u7EED\u300D\u5361\u4E0E\u677F\u5757\u7F51\u683C\u9996\u5C4F\u53EF\u89C1\uFF0C\u5927\u5B57 hero / \u5730\u5F62\u7EBF / \u9875\u811A\u6536\u8D77\u3002
-   html[data-gaea-phone] \u524D\u7F00\u538B\u8FC7\u4E0A\u9762\u7684\u5BB9\u5668\u6863\u4E0E\u57FA\u7840\u89C4\u5219\u3002 */
-@media (max-width: 767px) {
-  html[data-gaea-phone] .gah-root::before,
-  html[data-gaea-phone] .gah-root::after { display: none; }
-  html[data-gaea-phone] .gah-shell { padding: 10px 14px 18px; }
-  html[data-gaea-phone] .gah-head { min-height: 0; gap: 10px; padding-bottom: 10px; }
-  html[data-gaea-phone] .gah-brand img { width: 26px; height: 26px; }
-  html[data-gaea-phone] .gah-stage { display: block; padding: 14px 0 0; }
-
-  /* hero \u2192\u300C\u7EE7\u7EED\u300D\u5361\uFF1A\u56FE\u6807 | \u677F\u5757\u540D + \u4E00\u53E5\u8BDD | \u8FDB\u5165 */
-  html[data-gaea-phone] .gah-hero {
-    overflow: hidden;
-    padding: 12px 14px 14px;
-    border: 1px solid var(--gah-line);
-    border-radius: 16px;
-    background: color-mix(in srgb, var(--gah-layer) 72%, transparent);
-    box-shadow: inset 0 1px 0 var(--gah-line-soft);
-  }
-  html[data-gaea-phone] .gah-topography { top: -30%; right: -24%; width: 88%; opacity: .1; }
-  html[data-gaea-phone] .gah-hero-meta,
-  html[data-gaea-phone] .gah-preview { animation: none; }
-  html[data-gaea-phone] .gah-hero-number { display: none; }
-  html[data-gaea-phone] .gah-preview {
-    max-width: none;
-    margin-top: 10px;
-    display: grid;
-    grid-template-columns: 46px minmax(0, 1fr) auto;
-    grid-template-areas: "glyph title btn" "glyph sub btn";
-    align-items: center;
-    column-gap: 12px;
-    row-gap: 2px;
-  }
-  html[data-gaea-phone] .gah-preview-glyph {
-    grid-area: glyph;
-    width: 46px;
-    height: 46px;
-    margin: 0;
-    border-radius: 14px;
-    background: color-mix(in srgb, var(--gah-accent) 13%, transparent);
-  }
-  html[data-gaea-phone] .gah-preview h1 {
-    grid-area: title;
-    margin: 0;
-    font-family: var(--gah-sans);
-    font-size: 22px;
-    font-weight: 650;
-    line-height: 1.15;
-    letter-spacing: 0;
-  }
-  html[data-gaea-phone] .gah-preview h1 span { display: none; }
-  html[data-gaea-phone] .gah-preview-title {
-    grid-area: sub;
-    margin: 0;
-    color: var(--gah-copy);
-    font-size: 12px;
-    font-weight: 450;
-    line-height: 1.4;
-    letter-spacing: 0;
-  }
-  html[data-gaea-phone] .gah-preview-copy,
-  html[data-gaea-phone] .gah-hero-foot { display: none; }
-  html[data-gaea-phone] .gah-enter { grid-area: btn; min-height: 40px; margin: 0; padding: 4px 4px 4px 14px; gap: 6px; font-size: 12px; }
-  html[data-gaea-phone] .gah-enter-arrow { width: 32px; height: 32px; }
-
-  /* \u7D22\u5F15 \u2192 \u677F\u5757\u7F51\u683C\uFF08\u4E09\u5217\uFF09 */
-  html[data-gaea-phone] .gah-index { display: block; margin-top: 18px; padding: 18px 0 0; border-top: 1px solid var(--gah-line); animation: none; }
-  html[data-gaea-phone] .gah-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-  html[data-gaea-phone] .gah-row {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 7px;
-    min-height: 88px;
-    padding: 10px 4px;
-    border: 1px solid var(--gah-line-soft);
-    border-radius: 14px;
-    background: color-mix(in srgb, var(--gah-layer) 60%, transparent);
-    text-align: center;
-    animation: gah-list-in 320ms calc(var(--gah-index, 0) * 18ms) var(--gah-ease) backwards;
-  }
-  html[data-gaea-phone] .gah-row::before,
-  html[data-gaea-phone] .gah-row::after,
-  html[data-gaea-phone] .gah-row-number,
-  html[data-gaea-phone] .gah-row-arrow,
-  html[data-gaea-phone] .gah-row-current,
-  html[data-gaea-phone] .gah-row-copy small { display: none; }
-  html[data-gaea-phone] .gah-row-glyph {
-    width: 44px;
-    height: 44px;
-    border-radius: 13px;
-    background: color-mix(in srgb, var(--gah-text) 6%, transparent);
-  }
-  html[data-gaea-phone] .gah-row-copy { align-items: center; gap: 0; }
-  html[data-gaea-phone] .gah-row-copy strong { font-size: 13px; font-weight: 600; letter-spacing: 0; }
-  html[data-gaea-phone] .gah-row[data-previewed="true"] .gah-row-glyph,
-  html[data-gaea-phone] .gah-row[data-previewed="true"] .gah-row-copy { transform: none; }
-  html[data-gaea-phone] .gah-row[data-current="true"] { border-color: color-mix(in srgb, var(--gah-accent) 48%, transparent); }
-  html[data-gaea-phone] .gah-row[data-current="true"] .gah-row-glyph {
-    color: var(--gah-accent);
-    background: color-mix(in srgb, var(--gah-accent) 15%, transparent);
-    transform: none;
-  }
-
-  /* \u5DE5\u5177\u4E0E\u8BBE\u7F6E\uFF1A\u4E24\u5217\u7D27\u51D1\u884C */
-  html[data-gaea-phone] .gah-utilities { margin-top: 18px; }
-  html[data-gaea-phone] .gah-tool {
-    min-height: 46px;
-    animation: gah-list-in 320ms calc(200ms + var(--gah-index, 0) * 16ms) var(--gah-ease) backwards;
-  }
-  html[data-gaea-phone] .gah-tool-copy strong { font-size: 13px; }
-  html[data-gaea-phone] .gah-foot { display: none; }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .gah-root *,
   .gah-root *::before,
@@ -2008,7 +1892,11 @@ var CONVERSATION_HOST_CSS = `
 [data-gaea-v4-preview] { display: none !important; }
 /* \u624B\u673A/\u7A84\u5C4F\uFF082026-12-19 \u771F\u673A\uFF09\uFF1Acomposer \u7F16\u8F91\u533A\u7A7A\u6001 min-height \u5B9E\u6D4B 120px\uFF0C\u52A0\u5DE5\u5177\u6761
    \u5360\u53BB\u4F1A\u8BDD\u9875\u8FD1\u534A\u5C4F\u3002\u4E0A\u6E38\u89C4\u5219\u6563\u5728 adoptedStyleSheets\uFF08\u8BFB\u4E0D\u51FA\u539F\u6587\uFF09\uFF0C!important \u538B\u4E0B\u9650\uFF1B
-   data-composer-input \u662F\u4E0A\u6E38\u7A33\u5B9A\u7684\u7F16\u8F91\u533A\u94A9\u5B50\u3002 */
+   data-composer-input \u662F\u4E0A\u6E38\u7A33\u5B9A\u7684\u7F16\u8F91\u533A\u94A9\u5B50\u3002
+   \u5C42\u53E0\u5173\u7CFB\uFF1A\u624B\u673A\u6863\uFF08data-gaea-phone \u5728\u573A\uFF09\u5B9E\u9645\u4E0B\u9650\u662F mobile/panelStyles.ts \u7684
+   80px \u6863\u2014\u2014html[data-gaea-phone] [data-composer-input] \u7279\u5F02\u6027 (0,2,1) \u6052\u538B\u8FC7\u672C\u6761
+   (0,1,0)\uFF0C\u89C6\u53E3 \u2264700px \u5FC5\u7136\u5DF2\u8FDB\u624B\u673A\u6A21\u5F0F\u3002\u8FD9\u6761\u53EA\u5728 matchMedia \u4E0D\u53EF\u7528\u3001\u624B\u673A\u6A21\u5F0F
+   \u8D77\u4E0D\u6765\u7684\u73AF\u5883\u91CC\u5BF9 \u2264700px \u89C6\u53E3\u515C\u5E95\u751F\u6548\uFF1B\u4E24\u6863\u90FD\u522B\u52A8\uFF08\u7528\u6237\u62CD\u677F\u624B\u673A\u6863\u91CD\u5851\u4E0D\u52A8\uFF09\u3002 */
 @media (max-width: 700px) {
   [data-composer-input] { min-height: 72px !important; }
 }

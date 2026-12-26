@@ -125,9 +125,11 @@ function registerFileRoute(ctx, route, filePath, mime) {
       let bytes
       try {
         bytes = await readFile(filePath)
-      } catch (error) {
-        res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' })
-        res.end(`brand asset not found: ${filePath} — ${String((error && error.message) || error)}`)
+      } catch {
+        // 404 与壳更新路由同款：空体不回显服务器路径 + no-store（404 落进启发式
+        // 缓存的话，文件补上后浏览器还可能吃一段缓存的 404——2026-12-26 审计）。
+        res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' })
+        res.end()
         return
       }
       res.writeHead(200, {

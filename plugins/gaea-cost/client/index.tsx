@@ -2867,6 +2867,11 @@ function ProjectsWorkspace({ refreshKey, onChanged }: { refreshKey: number; onCh
 
 function QuotasWorkspace({ refreshKey, onChanged }: { refreshKey: number; onChanged: () => void }) {
   const { ref, narrow } = useNarrowWorkspace()
+  // 列表查询的代次计数与在途位：reload（权威重查）与 loadMore 共用一把计数器，
+  // 谁后发起谁作废对方——双击不重复追加、切筛选后旧分页响应不混进新列表
+  //（2026-12-26 审计，照方案面板检索的写法补）。
+  const listSeq = useRef(0)
+  const loadMoreBusy = useRef(false)
   const [page, setPage] = useState<PageResult<Quota>>({ items: [], total: 0, offset: 0, hasMore: false })
   const [phase, setPhase] = useState<LoadPhase>('loading')
   const [detailPhase, setDetailPhase] = useState<LoadPhase>('idle')
@@ -2912,6 +2917,8 @@ function QuotasWorkspace({ refreshKey, onChanged }: { refreshKey: number; onChan
     setPhase('loading')
     setError('')
     const timer = window.setTimeout(() => {
+      // 权威重查发起：作废在途的 loadMore（旧筛选的分页不许拼进新列表）
+      listSeq.current += 1
       const params = new URLSearchParams({ keyword: query, specialty, offset: '0' })
       api<{ quotas: PageResult<Quota> }>(`/quotas?${params}`)
         .then((payload) => {
@@ -2973,6 +2980,8 @@ function QuotasWorkspace({ refreshKey, onChanged }: { refreshKey: number; onChan
   // 闭包里的 selectedCode 仍是旧值，照旧值回拉只会得到 404）。
   const reload = useCallback(async (selectedOverride?: string | null) => {
     const activeCode = selectedOverride === undefined ? selectedCode : selectedOverride
+    // 增删改后的整单重拉同样作废在途 loadMore（同 loadMore 注）
+    listSeq.current += 1
     const params = new URLSearchParams({ keyword: query, specialty, offset: '0' })
     const payload = await api<{ quotas: PageResult<Quota> }>(`/quotas?${params}`)
     const quotas = pageOf(payload.quotas)
@@ -2992,12 +3001,20 @@ function QuotasWorkspace({ refreshKey, onChanged }: { refreshKey: number; onChan
   const loadMore = async () => {
     // offset 以本列表已加载条数为准：page.offset 是服务端回的「本页起点」，loadMore
     // 后被载荷展开覆盖成最后一块的起点，再加累计条数会从第三页起跳条（2026-12-19 审计）。
+    // busy 位挡双击连发；seq 对账（与 reload 共用 listSeq）挡「重查后旧分页响应混列表」。
+    if (loadMoreBusy.current) return
+    loadMoreBusy.current = true
+    const requestId = ++listSeq.current
     const params = new URLSearchParams({ keyword: query, specialty, offset: String(page.items.length) })
     try {
       const payload = await api<{ quotas: PageResult<Quota> }>(`/quotas?${params}`)
+      if (requestId !== listSeq.current) return
       setPage(pageOf({ ...payload.quotas, items: [...page.items, ...(payload.quotas?.items || [])] }))
     } catch (reason) {
+      if (requestId !== listSeq.current) return
       setError(messageOf(reason))
+    } finally {
+      loadMoreBusy.current = false
     }
   }
 
@@ -3353,6 +3370,11 @@ function QuotasWorkspace({ refreshKey, onChanged }: { refreshKey: number; onChan
 
 function ResourcesWorkspace({ refreshKey, onChanged }: { refreshKey: number; onChanged: () => void }) {
   const { ref, narrow } = useNarrowWorkspace()
+  // 列表查询的代次计数与在途位：reload（权威重查）与 loadMore 共用一把计数器，
+  // 谁后发起谁作废对方——双击不重复追加、切筛选后旧分页响应不混进新列表
+  //（2026-12-26 审计，照方案面板检索的写法补，同定额列表）。
+  const listSeq = useRef(0)
+  const loadMoreBusy = useRef(false)
   const [page, setPage] = useState<PageResult<Resource>>({ items: [], total: 0, offset: 0, hasMore: false })
   const [phase, setPhase] = useState<LoadPhase>('loading')
   const [detailPhase, setDetailPhase] = useState<LoadPhase>('idle')
@@ -3394,6 +3416,8 @@ function ResourcesWorkspace({ refreshKey, onChanged }: { refreshKey: number; onC
     setPhase('loading')
     setError('')
     const timer = window.setTimeout(() => {
+      // 权威重查发起：作废在途的 loadMore（旧筛选的分页不许拼进新列表）
+      listSeq.current += 1
       const params = new URLSearchParams({ keyword: query, kind, offset: '0' })
       api<{ resources: PageResult<Resource> }>(`/resources?${params}`)
         .then((payload) => {
@@ -3507,6 +3531,8 @@ function ResourcesWorkspace({ refreshKey, onChanged }: { refreshKey: number; onC
   // 闭包里的 selectedId 仍是旧值，照旧值回拉只会得到 404）。
   const reload = useCallback(async (selectedOverride?: number | null) => {
     const activeId = selectedOverride === undefined ? selectedId : selectedOverride
+    // 增删改后的整单重拉同样作废在途 loadMore（同定额列表注）
+    listSeq.current += 1
     const params = new URLSearchParams({ keyword: query, kind, offset: '0' })
     const payload = await api<{ resources: PageResult<Resource> }>(`/resources?${params}`)
     setPage(pageOf(payload.resources))
@@ -3525,14 +3551,23 @@ function ResourcesWorkspace({ refreshKey, onChanged }: { refreshKey: number; onC
   }, [query, kind, selectedId])
 
   const loadMore = async () => {
+    // busy 位挡双击连发；seq 对账（与 reload 共用 listSeq）挡「重查后旧分页响应混列表」
+    // （2026-12-26 审计，照方案面板检索的写法补）。
+    if (loadMoreBusy.current) return
+    loadMoreBusy.current = true
+    const requestId = ++listSeq.current
     try {
       // offset 以本列表已加载条数为准：page.offset 是「本页起点」，翻一页后就不再等于
       // 列表起点，加上累计条数会跳条（2026-12-19 审计，同定额列表）。
       const params = new URLSearchParams({ keyword: query, kind, offset: String(page.items.length) })
       const payload = await api<{ resources: PageResult<Resource> }>(`/resources?${params}`)
+      if (requestId !== listSeq.current) return
       setPage(pageOf({ ...payload.resources, items: [...page.items, ...(payload.resources?.items || [])] }))
     } catch (reason) {
+      if (requestId !== listSeq.current) return
       setError(messageOf(reason))
+    } finally {
+      loadMoreBusy.current = false
     }
   }
 
@@ -4152,13 +4187,29 @@ const COST_LAUNCH_WAIT_MS = 12000
 
 function CostLaunch() {
   const launched = useRef(false)
+  const watchdog = useRef<number | null>(null)
   const [failed, setFailed] = useState(false)
-  // 发起一次；拒绝与超时都走失败面。返回 false = 服务不可用（同步就失败）
+  // 发起一次；拒绝与超时都走失败面。返回 false = 服务不可用（同步就失败）。
+  // 看门狗随每次发起重新武装、startSession 一有结果就拆（2026-12-26 审计：慢启动
+  // 成功不再被 12s 兜底误报失败；重试后悬着也有新的兜底，不再靠 mount 期武装的
+  // 那一只老钟）。
+  const disarm = () => {
+    if (watchdog.current !== null) {
+      window.clearTimeout(watchdog.current)
+      watchdog.current = null
+    }
+  }
   const attempt = (): boolean => {
     const pending = startCostConversation()
     if (!pending) return false
-    Promise.resolve(pending).catch((error) => {
+    disarm()
+    watchdog.current = window.setTimeout(() => { watchdog.current = null; setFailed(true) }, COST_LAUNCH_WAIT_MS)
+    Promise.resolve(pending).then(() => {
+      disarm()
+      setFailed(false)
+    }).catch((error) => {
       console.warn('[gaea-cost] start cost conversation failed:', error)
+      disarm()
       setFailed(true)
     })
     return true
@@ -4168,8 +4219,7 @@ function CostLaunch() {
     launched.current = true
     // 启动失败不再白屏：给出提示与重试（2026-12-19 审计）。
     if (!attempt()) setFailed(true)
-    const timer = window.setTimeout(() => setFailed(true), COST_LAUNCH_WAIT_MS)
-    return () => window.clearTimeout(timer)
+    return disarm
   }, [])
   if (failed) {
     return (
@@ -4177,7 +4227,7 @@ function CostLaunch() {
         <style>{ROOT_CSS}</style>
         <div className="gcl-launch" role="alert" aria-label="造价新会话打开失败" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, color: 'var(--dsw-alias-label-secondary)', fontSize: 13 }}>
           <span>没能打开造价新会话：工作空间服务不可用，或还没有可用的工作空间。</span>
-          <Button size="sm" variant="outline" onClick={() => { if (attempt()) setFailed(false) }}>重试</Button>
+          <Button size="sm" variant="outline" onClick={() => { if (!attempt()) setFailed(true); else setFailed(false) }}>重试</Button>
         </div>
       </>
     )

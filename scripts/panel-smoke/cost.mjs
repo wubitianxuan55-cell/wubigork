@@ -1,8 +1,12 @@
 // cost.mjs — 造价面板冒烟：经门卫挂出真面板，五个页签带数据渲染、项目切换、
-// 取费编辑（小数输入草稿）、清单项展开、定额删除的强制入口、官方产物收口、空页兜底。
+// 取费编辑（小数输入草稿）、清单项展开、定额删除的强制入口、官方产物收口、空页兜底、
+// 加载更多的 busy/seq 守卫（双击只发一发、重查后旧分页响应不混列表）。
+// --variant=launch：改挂 main 槽的启动器 CostLaunch，验启动看门狗（成功拆钟、重试重置）。
 // 造价面的 HTTP 回包是 {ok, 字段…} 平铺（不走 {ok,value} 信封）。
 const API = '/gaea/api'
 const ok = (fields) => ({ body: { ok: true, ...fields } })
+// launch 变体不进门卫（挂 main = CostLaunch）；12s 看门狗压成 600ms（真钟等不起）
+const LAUNCH_VARIANT = process.argv.some((a) => a.startsWith('--variant=launch'))
 
 const project = (id, name) => ({
   id, name, fileName: `p${id}.xlsx`, source: 'xlsx', location: '杭州', duration: '365 天', pricing: '清单计价',
@@ -32,23 +36,57 @@ const compose = () => ({
 
 export default {
   id: 'gaea-cost',
-  gate: { preset: 'cost', sessionId: 's-cost' , gateId: 'cost-db-gate' },
+  gate: LAUNCH_VARIANT ? undefined : { preset: 'cost', sessionId: 's-cost' , gateId: 'cost-db-gate' },
+  // 长钟压缩：组件里的 setTimeout ≥5s 一律压到 600ms（启动看门狗 12s → 600ms），
+  // 短钟（320ms 回执条、去抖）照旧。挂 main 的 launch 变体与门卫运行都受益。
+  stubs: (React) => {
+    const win = globalThis.window
+    if (win && !win.__gclLongTimerCompressed) {
+      win.__gclLongTimerCompressed = true
+      const real = win.setTimeout.bind(win)
+      win.setTimeout = (fn, ms, ...rest) => real(fn, typeof ms === 'number' && ms >= 5000 ? 600 : ms, ...rest)
+    }
+    return {}
+  },
+  // 启动器的 uiWorkspace 替身（真实客户端经 ctx.get('uiWorkspace') 拿到它）：
+  // startSession 的节奏由 steps 往 state 里放闸指挥——首单 startGate、重试单 nextGate，
+  // 都由 steps 决定何时回包（launch 变体）；不设闸就是立即成功
+  uiWorkspace: (state) => ({
+    workspaces: { list: { getSnapshot: () => ({ items: [{ workspaceId: 'ws-cost', title: '造价', path: 'C:/w/造价' }] }) } },
+    startSession: (workspaceId, opts) => {
+      state.startSessionCalls = [...(state.startSessionCalls || []), { workspaceId, opts }]
+      for (const key of ['startGate', 'nextGate']) {
+        if (state[key]) { const gate = state[key]; state[key] = null; return gate }
+      }
+      return Promise.resolve({ ok: true })
+    },
+  }),
   respond(route, body, state, q) {
     if (!route.startsWith(API)) return
     const path = route.slice(API.length)
     state.projects = state.projects || [project(1, '滨江安置房一期'), project(2, '城北学校改扩建')]
     if (path === '/projects') return ok({ projects: state.projects })
     if (path === '/quotas') {
-      if (state.emptyQuotas) return ok({ quotas: { total: 0, offset: 0, hasMore: false, items: null } })
-      // 分页假数据：每页 2 条共 6 条；把每次请求的 offset 记进账本，给「加载更多不跳条」断言用
-      const all = [
-        quota(11, 'A1-1', '挖基础土方'), quota(12, 'A1-2', '回填土夯实', { usageCount: 0 }),
-        quota(13, 'A1-3', '打预制方桩'), quota(14, 'A1-4', '运余土'),
-        quota(15, 'A1-5', '浇垫层'), quota(16, 'A1-6', '砌砖基础'),
-      ]
       const offset = Number(q.offset) || 0
       state.quotaOffsetLog = [...(state.quotaOffsetLog || []), offset]
-      return ok({ quotas: { items: all.slice(offset, offset + 2), total: 25, offset, hasMore: offset + 2 < all.length } })
+      const pageBody = () => {
+        if (state.emptyQuotas) return { quotas: { total: 0, offset: 0, hasMore: false, items: null } }
+        // 分页假数据：每页 2 条共 6 条，给「加载更多不跳条」断言用；
+        // state.quotaMore = 取之不尽模式（每页 2 条合成行、hasMore 恒真），给 busy/seq 守卫断言用
+        if (state.quotaMore) {
+          const items = [quota(100 + offset, 'Z' + (offset + 1), '合成定额' + (offset + 1)), quota(101 + offset, 'Z' + (offset + 2), '合成定额' + (offset + 2))]
+          return { quotas: { items, total: 999, offset, hasMore: true } }
+        }
+        const all = [
+          quota(11, 'A1-1', '挖基础土方'), quota(12, 'A1-2', '回填土夯实', { usageCount: 0 }),
+          quota(13, 'A1-3', '打预制方桩'), quota(14, 'A1-4', '运余土'),
+          quota(15, 'A1-5', '浇垫层'), quota(16, 'A1-6', '砌砖基础'),
+        ]
+        return { quotas: { items: all.slice(offset, offset + 2), total: 25, offset, hasMore: offset + 2 < all.length } }
+      }
+      // loadMore 在途闸：offset>0 的分页请求挂住等 steps 释放（权威重查 offset=0 不受闸）
+      if (state.holdQuotaLoadMore && offset > 0 && state.holdQuotaPromise) return { wait: state.holdQuotaPromise, body: { ok: true, ...pageBody() } }
+      return ok(pageBody())
     }
     if (path === '/resources') {
       const items = [resource(21, 'C0101', '螺纹钢 HRB400 Φ20'), resource(22, 'C0102', '商品混凝土 C30')]
@@ -155,6 +193,33 @@ export default {
       t('强制删除带 force=true', (state.quotaDeletes || []).some((x) => x.force === true), JSON.stringify(state.quotaDeletes))
     }
 
+    // 加载更多的 busy/seq 守卫（2026-12-26 审计）：双击只发一发；重查后旧分页响应不混列表
+    state.quotaMore = true
+    state.quotaOffsetLog = []
+    await click(btn('刷新'))
+    await act(async () => { await sleep(150) })
+    t('守卫前置：分页模式重置、加载更多在', !!btn('加载更多定额') && text().includes('合成定额1'), text().slice(-200))
+    state.holdQuotaLoadMore = true
+    state.holdQuotaPromise = new Promise((r) => { state.releaseQuotaPage = r })
+    const moreBtn = btn('加载更多定额')
+    await click(moreBtn)
+    await click(moreBtn)
+    // 账本里 offset=0 的行混着 loadStats 的概览请求，只数真正的分页请求（offset=2）
+    t('双击加载更多：只发出一次分页请求（busy 位吞掉第二发）', state.quotaOffsetLog.filter((o) => o === 2).length === 1, state.quotaOffsetLog.join(','))
+    state.releaseQuotaPage()
+    await act(async () => { await sleep(120) })
+    t('释放后那一页照常追加', text().includes('合成定额3'), text().slice(-200))
+    state.holdQuotaPromise = new Promise((r) => { state.releaseQuotaPage2 = r })
+    await click(btn('加载更多定额'))
+    await click(btn('刷新'))
+    await act(async () => { await sleep(150) })
+    t('权威重查后列表回到首页两条', text().includes('合成定额2') && !text().includes('合成定额4'), state.quotaOffsetLog.join(','))
+    state.releaseQuotaPage2()
+    await act(async () => { await sleep(120) })
+    t('旧 loadMore 响应不混入重查后的列表', !text().includes('合成定额6') && !text().includes('合成定额4') && text().includes('合成定额2'), text().slice(-300))
+    state.holdQuotaLoadMore = false
+    state.quotaMore = false
+
     // 工料机页签
     await click(tab('工料机'))
     await act(async () => { await sleep(80) })
@@ -175,5 +240,39 @@ export default {
     await click(btn('刷新'))
     await act(async () => { await sleep(120) })
     t('空数据（null 列表）：不崩且不出现 NaN', !text().includes('NaN'), (text().match(/.{30}NaN.{30}/) || [''])[0])
+  },
+
+  // launch 变体（--variant=launch，gate 退出、改挂 main 槽的 CostLaunch）：验启动
+  // 看门狗两处修复（2026-12-26 审计）——① startSession 慢回的成功不再被 12s 兜底
+  // 误报失败（成功信号拆钟并撤失败面）；② 重试重新武装兜底（挂死的下一单仍会在
+  // 窗口过后再次露出失败面，不再靠 mount 期那只一次性老钟）。
+  variants: {
+    launch: {
+      seedState: (() => {
+        let release
+        const gate = new Promise((r) => { release = r })
+        return { startGate: gate, releaseStart: () => release() }
+      })(),
+      async steps(ctx) {
+        const { t, click, qa, text, state, act, sleep } = ctx
+        const btn = (label) => qa('button').find((b) => (b.textContent || '').trim() === label)
+        const failFace = () => text().includes('没能打开造价新会话')
+        await act(async () => { await sleep(80) })
+        t('启动器：startSession 已发起、兜底未到不误报', (state.startSessionCalls || []).length === 1 && !failFace(), JSON.stringify(state.startSessionCalls))
+        await act(async () => { await sleep(700) })
+        t('启动器：startSession 悬着时兜底露出失败面与重试', failFace() && !!btn('重试'), text().slice(0, 200))
+        // 重试单走可闸的 nextGate：点重试先回启动面（乐观），挂着的第二单在窗口过后
+        // 再次露出失败面（重试重新武装兜底），随后慢成功到达撤下失败面
+        let releaseNext
+        state.nextGate = new Promise((r) => { releaseNext = r })
+        await click(btn('重试'))
+        t('启动器：点重试发起第二单并回到启动面（乐观）', !failFace() && (state.startSessionCalls || []).length === 2, JSON.stringify(state.startSessionCalls))
+        await act(async () => { await sleep(700) })
+        t('启动器：重试重新武装兜底——挂着的第二单再次露出失败面', failFace() && !!btn('重试'), text().slice(0, 200))
+        releaseNext()
+        await act(async () => { await sleep(120) })
+        t('启动器：慢成功到达后失败面撤下（成功信号拆看门狗）', !failFace(), text().slice(0, 200))
+      },
+    },
   },
 }

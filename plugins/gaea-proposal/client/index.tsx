@@ -2904,13 +2904,28 @@ const PROPOSAL_LAUNCH_WAIT_MS = 12000
 
 function ProposalLaunch() {
   const launched = useRef(false)
+  const watchdog = useRef<number | null>(null)
   const [failed, setFailed] = useState(false)
-  // 发起一次；拒绝与超时都走失败面。返回 false = 服务不可用（同步就失败）
+  // 发起一次；拒绝与超时都走失败面。返回 false = 服务不可用（同步就失败）。
+  // 看门狗随每次发起重新武装、startSession 一有结果就拆（2026-12-26 审计，同造价
+  // 面板：慢启动成功不再被 12s 兜底误报失败；重试后悬着也有新的兜底）。
+  const disarm = () => {
+    if (watchdog.current !== null) {
+      window.clearTimeout(watchdog.current)
+      watchdog.current = null
+    }
+  }
   const attempt = (): boolean => {
     const pending = startProposalConversation()
     if (!pending) return false
-    Promise.resolve(pending).catch((error) => {
+    disarm()
+    watchdog.current = window.setTimeout(() => { watchdog.current = null; setFailed(true) }, PROPOSAL_LAUNCH_WAIT_MS)
+    Promise.resolve(pending).then(() => {
+      disarm()
+      setFailed(false)
+    }).catch((error) => {
       console.warn('[gaea-proposal] start proposal conversation failed:', error)
+      disarm()
       setFailed(true)
     })
     return true
@@ -2920,8 +2935,7 @@ function ProposalLaunch() {
     launched.current = true
     // 启动失败不再白屏：给出提示与重试（2026-12-19 审计，同造价面板）。
     if (!attempt()) setFailed(true)
-    const timer = window.setTimeout(() => setFailed(true), PROPOSAL_LAUNCH_WAIT_MS)
-    return () => window.clearTimeout(timer)
+    return disarm
   }, [])
   if (failed) {
     return (
@@ -2929,7 +2943,7 @@ function ProposalLaunch() {
         <style>{ROOT_CSS}</style>
         <div className="gpl-launch" role="alert" aria-label="方案新会话打开失败" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, color: 'var(--dsw-alias-label-secondary)', fontSize: 13 }}>
           <span>没能打开方案新会话：工作空间服务不可用，或还没有可用的工作空间。</span>
-          <Button size="sm" variant="outline" onClick={() => { if (attempt()) setFailed(false) }}>重试</Button>
+          <Button size="sm" variant="outline" onClick={() => { if (!attempt()) setFailed(true); else setFailed(false) }}>重试</Button>
         </div>
       </>
     )

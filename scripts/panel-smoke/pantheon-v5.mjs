@@ -23,6 +23,25 @@ const armConversationTabs = ({ window }) => {
 
 export default {
   ...legacy,
+  // 长钟压缩（2026-12-26 审计 Pn1）：PANTHEON_LOAD_WAIT_MS(12s) 压成 60ms，慢载兜底
+  // 才在冒烟里可观察；其余 setTimeout（1600ms 剪贴板收尾等）低于 5s 阈，不受影响
+  stubs: (React) => {
+    const win = globalThis.window
+    if (win && !win.__gp5LongTimerCompressed) {
+      win.__gp5LongTimerCompressed = true
+      const real = win.setTimeout.bind(win)
+      win.setTimeout = (fn, ms, ...rest) => real(fn, typeof ms === 'number' && ms >= 5000 ? 60 : ms, ...rest)
+    }
+    return legacy.stubs ? legacy.stubs(React) : {}
+  },
+  // legacy 夹具外包一层：slowIssue 变体用 state.holdGet 闸住议题详情回包
+  //（get 挂住不回结果也不报错——慢载分支的原型故障）
+  respond(route, body, state, q) {
+    if (String(route).includes('pantheon') && body && body.endpoint === 'get' && state.holdGet) {
+      return { wait: state.holdGet }
+    }
+    return legacy.respond(route, body, state, q)
+  },
   variants: {
     error: {
       seedState: legacy.variants.error.seedState,
@@ -58,6 +77,25 @@ export default {
         t('点击运行中席位先申请真实 DSH Child Session', prepare?.id === 'pan_run' && calls.some((c) => c.body?.endpoint === 'prepareSeat'))
         t('主软件切到主席根会话并打开官方 subagentchat', state.openedSession === 'session-root-smoke' && state.layoutPanel === null && opened?.address === 'dsh-resource://subagentchat/session/child-codex-smoke?parent=session-root-smoke&mode=continuable' && opened?.options?.kind === 'subagentchat')
         t('不再挂自绘聊天或第二套 composer', qa('[data-testid="gp-agent-pane"],.has-session-pane,[data-testid="gp-chat-live"],[data-testid="gp-agent-composer"]').length === 0 && qa('[data-testid="gp5-flow"]').length === 1)
+      },
+    },
+    slowIssue: {
+      // 议题视图的慢载兜底（2026-12-26 审计 Pn1）：get 挂住时「正在载入议题…」
+      // 此前永久转圈且慢钟从不武装（只有首页首拉武装）；现在钟不挑阶段，慢载一过
+      // 给「重新连接」
+      async steps(ctx) {
+        const { t, click, qa, byText, text, state } = ctx
+        await settle(ctx)
+        const card = byText('[data-testid="gp5-issue-card"]', '审计底稿勾稽方案')
+        state.holdGet = new Promise((r) => { state.releaseGet = r })
+        await click(card.querySelector('.gp5-unbound-main'))
+        await settle(ctx, 150)
+        t('议题载入中：占位在', text().includes('正在载入议题…'), text().slice(0, 200))
+        t('议题载入中：慢载兜底露出「重新连接」', !!qa('button').find((b) => (b.textContent || '').trim() === '重新连接'), text().slice(0, 300))
+        state.holdGet = null
+        await click(qa('button').find((b) => (b.textContent || '').trim() === '重新连接'))
+        await settle(ctx, 150)
+        t('重新连接后议题画布出来', qa('[data-testid="gp5-issue"]').length === 1 && !text().includes('正在载入议题…'), text().slice(0, 200))
       },
     },
   },

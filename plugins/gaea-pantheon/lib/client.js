@@ -2170,7 +2170,6 @@ function PantheonV5Panel({ sessionId: roomRootId } = {}) {
   const refresh = (0, import_react.useCallback)(() => setRefreshKey((k) => k + 1), []);
   (0, import_react.useEffect)(() => {
     setSlow(false);
-    if (phase !== "loading") return;
     const timer = window.setTimeout(() => setSlow(true), PANTHEON_LOAD_WAIT_MS);
     return () => window.clearTimeout(timer);
   }, [phase, refreshKey]);
@@ -2332,7 +2331,11 @@ function PantheonV5Panel({ sessionId: roomRootId } = {}) {
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: "\u6B63\u5728\u8F7D\u5165\u4F17\u795E\u6BBF\u2026" }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u8BFB\u53D6\u8BAE\u9898\u3001\u4F1A\u8BDD\u548C Agent \u72B6\u6001\u3002" }),
       slow && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gp5-btn is-primary", onClick: refresh, children: "\u91CD\u65B0\u8FDE\u63A5" })
-    ] }) }) }) }) : view === "issue" && detail ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(V5IssueCanvas, { session: detail, seats, agentSeat, onAgentSeat: (id) => void openSeat(id), onBack: goHome, onRefresh: refresh }) : view === "issue" && selected ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-shell", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-empty", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: "\u6B63\u5728\u8F7D\u5165\u8BAE\u9898\u2026" }) }) }) }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(V5Home, { sessions, seats, workspaces, onOpen: open, onStart: startFromLobby, onRemove: (row) => void remove(row), onRefresh: refresh })
+    ] }) }) }) }) : view === "issue" && detail ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(V5IssueCanvas, { session: detail, seats, agentSeat, onAgentSeat: (id) => void openSeat(id), onBack: goHome, onRefresh: refresh }) : view === "issue" && selected ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-shell", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-empty", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: "\u6B63\u5728\u8F7D\u5165\u8BAE\u9898\u2026" }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u8BFB\u53D6\u8BAE\u9898\u5185\u5BB9\u4E0E\u5E2D\u4F4D\u72B6\u6001\u3002" }),
+      slow && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gp5-btn is-primary", onClick: refresh, children: "\u91CD\u65B0\u8FDE\u63A5" })
+    ] }) }) }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(V5Home, { sessions, seats, workspaces, onOpen: open, onStart: startFromLobby, onRemove: (row) => void remove(row), onRefresh: refresh })
   ] });
 }
 var disposeDbTab = null;

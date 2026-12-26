@@ -2286,7 +2286,9 @@ function PantheonV5Panel({ sessionId: roomRootId }: { sessionId?: string } = {})
   const refresh = useCallback(() => setRefreshKey((k) => k + 1), [])
   useEffect(() => {
     setSlow(false)
-    if (phase !== 'loading') return
+    // 兜底钟不挑阶段（2026-12-26 审计）：首页首拉与议题详情（get）都可能挂住不回——
+    // 此前只有 phase=loading（首页首拉）才武装，议题视图连钟都没有、永久转圈。钟只在
+    // 两个载入分支里渲染，其余阶段到点置位也不可见。
     const timer = window.setTimeout(() => setSlow(true), PANTHEON_LOAD_WAIT_MS)
     return () => window.clearTimeout(timer)
   }, [phase, refreshKey])
@@ -2409,7 +2411,7 @@ function PantheonV5Panel({ sessionId: roomRootId }: { sessionId?: string } = {})
       ) : phase === 'loading' && view === 'home' ? (
         <div className="gp5-shell"><div className="gp5-home"><div className="gp5-empty"><div><h3>正在载入众神殿…</h3><p>读取议题、会话和 Agent 状态。</p>{slow && <button type="button" className="gp5-btn is-primary" onClick={refresh}>重新连接</button>}</div></div></div></div>
       ) : view === 'issue' && detail ? <V5IssueCanvas session={detail} seats={seats} agentSeat={agentSeat} onAgentSeat={(id) => void openSeat(id)} onBack={goHome} onRefresh={refresh} />
-          : view === 'issue' && selected ? <div className="gp5-shell"><div className="gp5-empty"><div><h3>正在载入议题…</h3></div></div></div>
+          : view === 'issue' && selected ? <div className="gp5-shell"><div className="gp5-empty"><div><h3>正在载入议题…</h3><p>读取议题内容与席位状态。</p>{slow && <button type="button" className="gp5-btn is-primary" onClick={refresh}>重新连接</button>}</div></div></div>
             : <V5Home sessions={sessions} seats={seats} workspaces={workspaces} onOpen={open} onStart={startFromLobby} onRemove={(row) => void remove(row)} onRefresh={refresh} />}
     </div>
   )
