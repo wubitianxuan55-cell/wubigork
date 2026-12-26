@@ -22,8 +22,8 @@ const cleanup = () => {
 }
 setTimeout(() => { console.error('WATCHDOG: 测试 150s 内没跑完'); cleanup(); process.exit(3) }, 150_000).unref()
 
-const { createEmbedEngines, parseMetrics, localEngineSeeds, resolveInstall, buildCommand, ENGINE_IDS, KINDS, LOCAL_MODELS, EMBED_PORT, RERANK_PORT } =
-  await import(pathToFileURL(join(lib, 'embed-proc.js')).href)
+const { createEmbedEngines, parseMetrics, localEngineSeeds, resolveInstall, buildCommand, ENGINE_IDS, KINDS, LOCAL_MODELS, EMBED_PORT, RERANK_PORT,
+  WAKE_PORT, parseWakeLine, createWakeServer } = await import(pathToFileURL(join(lib, 'embed-proc.js')).href)
 const { SEED_ORDER } = await import(pathToFileURL(join(lib, 'engines.js')).href)
 
 let pass = 0, fail = 0
@@ -410,9 +410,18 @@ say('⑧ 模型中心接线：注册表两行 / 能力绑定迁移 / 端点')
   const origHome = process.env.DSH_HOME
   const origRoot = process.env.GAEA_EMBED_LLAMA_ROOT
   const origFetch = globalThis.fetch
+  const origWake = process.env.GAEA_EMBED_WAKE_PORT
+  // 引擎端口也指到临时口：这一段走的是 index.js 的缺省实例，缺省端口是真引擎的——活宿主的引擎
+  // 醒着时会被当成「自己的引擎在加载」（2026-12-26 活体生效后复跑抓到）
+  const pCfgEmbed = await freePort()
+  const pCfgRerank = await freePort()
+  const origPorts = { embed: process.env.GAEA_EMBED_PORT, rerank: process.env.GAEA_RERANK_PORT }
+  process.env.GAEA_EMBED_PORT = String(pCfgEmbed)
+  process.env.GAEA_RERANK_PORT = String(pCfgRerank)
   process.env.DSH_HOME = home
-  // 装机根指到空目录 + 联网安全网：本段里任何真实拉起 / 真实端口探测都是缺陷
+  // 装机根指到空目录 + 联网安全网：本段里任何真实拉起 / 真实端口探测都是缺陷；唤醒口关掉（本段不占真端口）
   process.env.GAEA_EMBED_LLAMA_ROOT = join(work, 'nope')
+  process.env.GAEA_EMBED_WAKE_PORT = '0'
   globalThis.fetch = () => Promise.reject(new Error('测试安全网：本段不联网'))
   try {
     mkdirSync(join(home, 'storages', 'gaea-modelcenter'), { recursive: true })
@@ -490,11 +499,103 @@ say('⑧ 模型中心接线：注册表两行 / 能力绑定迁移 / 端点')
     check('刷新目录对没在跑的按需引擎：如实报、不拉起', refresh.ok === false && /未运行/.test(refresh.error.message), JSON.stringify(refresh).slice(0, 200))
     const status = await rpc('localEnginesStatus')
     check('状态端点：两种各一行', status.ok && status.value.engines.length === 2 && status.value.engines.map((e) => e.kind).join(',') === 'embed,rerank', JSON.stringify(status).slice(0, 300))
+    // 环境变量把唤醒口关掉了：本进程里不许有监听在缺省口上的服务（真端口是活宿主的，测试不碰）
+    const held = process._getActiveHandles().some((h) => { try { const a = typeof h.address === 'function' ? h.address() : null; return !!a && a.port === WAKE_PORT } catch { return false } })
+    check('apply 在唤醒口关掉时不占缺省端口', held === false)
   } finally {
     process.env.DSH_HOME = origHome || ''
     if (origRoot === undefined) delete process.env.GAEA_EMBED_LLAMA_ROOT; else process.env.GAEA_EMBED_LLAMA_ROOT = origRoot
+    if (origWake === undefined) delete process.env.GAEA_EMBED_WAKE_PORT; else process.env.GAEA_EMBED_WAKE_PORT = origWake
+    for (const k of ['embed', 'rerank']) {
+      const name = k === 'embed' ? 'GAEA_EMBED_PORT' : 'GAEA_RERANK_PORT'
+      if (origPorts[k] === undefined) delete process.env[name]; else process.env[name] = origPorts[k]
+    }
     globalThis.fetch = origFetch
     rmSync(home, { recursive: true, force: true })
+  }
+}
+
+say('⑨ 旁车唤醒口：行协议 / 真把引擎叫起来 / 端口被占降级 / 两头常量一致')
+{
+  // 行协议解析（纯函数）
+  check('wake embed', JSON.stringify(parseWakeLine('wake embed')) === '["embed"]')
+  check('wake embed,rerank：两种都叫', JSON.stringify(parseWakeLine('wake embed,rerank')) === '["embed","rerank"]')
+  check('大小写、首尾空白、重复项都认', JSON.stringify(parseWakeLine('  WAKE  Rerank, rerank ')) === '["rerank"]')
+  check('认不出的请求返回 null', parseWakeLine('') === null && parseWakeLine('wake') === null && parseWakeLine('wake nope') === null && parseWakeLine('ping') === null && parseWakeLine(null) === null)
+  check('端口 0 = 不开（空壳）', (await createWakeServer({ ensure: async () => ({ ok: true }), port: 0 })).port === 0)
+  // 真开一个口：一行请求回一行 OK，ensure 按种类各调一次（waitMs 0 = 受理即回、不等待）
+  const pWake = await freePort()
+  const asked = []
+  const srv = await createWakeServer({ ensure: async (kind, opts) => { asked.push([kind, opts?.waitMs]); return { ok: true } }, port: pWake })
+  const talk = (line) => new Promise((resolvePromise, reject) => {
+    const s = net.connect(pWake, '127.0.0.1')
+    let out = ''
+    s.setTimeout(3000, () => { s.destroy(); reject(new Error('timeout')) })
+    s.on('connect', () => s.write(line))
+    s.on('data', (d) => { out += d.toString('utf8') })
+    s.on('error', reject)
+    s.on('close', () => resolvePromise(out))
+  })
+  check('开在挑好的端口上', srv.port === pWake)
+  check('合法请求回 OK', (await talk('wake embed,rerank\n')) === 'OK\n')
+  check('两种各 ensure 一次，waitMs=0', asked.length === 2 && asked[0][0] === 'embed' && asked[1][0] === 'rerank' && asked.every((a) => a[1] === 0), JSON.stringify(asked))
+  check('坏请求回 ERR、不 ensure', (await talk('hello\n')) === 'ERR bad-request\n' && asked.length === 2)
+  await srv.close()
+  check('关闭后端口释放', (await until(async () => !(await tcpUp(pWake)), 3_000)) === true)
+  // 经 createEmbedEngines.openWake：旁车的一行请求真的把引擎拉起来
+  const pEmbed2 = await freePort()
+  const rig2 = makeRig({ ports: { embed: pEmbed2, rerank: pRerank }, o: { wakePort: pWake, idleMs: 60_000 } })
+  check('openWake 开在指定端口', (await rig2.openWake()).port === pWake)
+  check('openWake 幂等', (await rig2.openWake()).port === pWake)
+  check('旁车一行 wake embed：引擎被拉起', (await talk('wake embed\n')) === 'OK\n' && (await until(async () => (await rig2.status('embed')).ready, 15_000)) === true)
+  check('只叫了向量，精排没起', (await tcpUp(pRerank)) === false)
+  await rig2.dispose()
+  check('dispose 连唤醒口一起关', (await until(async () => !(await tcpUp(pWake)), 3_000)) === true && (await tcpUp(pEmbed2)) === true)
+  await rig2.stop('embed')
+  // 端口被别的程序占着：重试几轮后降级为 port=0，不抛、不影响引擎
+  const blocker = net.createServer()
+  const pBusy = await new Promise((r) => { blocker.listen(0, '127.0.0.1', () => r(blocker.address().port)) })
+  const rig3 = makeRig({ ports: { embed: pEmbed, rerank: pRerank }, o: { wakePort: pBusy } })
+  const began = Date.now()
+  check('端口被占：openWake 回 0（降级，不抛）', (await rig3.openWake()).port === 0 && Date.now() - began >= 1_500)
+  check('降级后引擎照常可用', (await rig3.ensure('embed', { waitMs: 15_000 })).ok === true)
+  await rig3.stop('embed')
+  await rig3.dispose()
+  await new Promise((r) => blocker.close(() => r()))
+  // 两头常量一致：旁车侧 sidecar/internal/retrieval/wake.go 的 LocalWakePort 必须就是这个号
+  const goSrc = readFileSync(join(lib, '..', '..', '..', 'sidecar', 'internal', 'retrieval', 'wake.go'), 'utf8')
+  check(`旁车侧 wake.go 的 LocalWakePort = ${WAKE_PORT}（两头同号）`, new RegExp(`LocalWakePort\\s*=\\s*${WAKE_PORT}\\b`).test(goSrc))
+  // 插件 apply 真开唤醒口、卸载时跟着关（换个模块实例：带 query 重新 import；环境变量指到空闲端口）
+  {
+    const home = mkdtempSync(join(tmpdir(), 'gaea-modelcenter-home-'))
+    const origFetch = globalThis.fetch
+    const saved = { home: process.env.DSH_HOME, root: process.env.GAEA_EMBED_LLAMA_ROOT, wake: process.env.GAEA_EMBED_WAKE_PORT }
+    process.env.DSH_HOME = home
+    process.env.GAEA_EMBED_LLAMA_ROOT = join(work, 'nope')
+    process.env.GAEA_EMBED_WAKE_PORT = String(pWake)
+    globalThis.fetch = () => Promise.reject(new Error('测试安全网：本段不联网'))
+    try {
+      const index2 = await import(pathToFileURL(join(lib, 'index.js')).href + '?wake=1')
+      const disposers = []
+      const ctx = {
+        effect: (fn) => { const d = fn(); if (typeof d === 'function') disposers.push(d) },
+        on: () => {},
+        inject: (_deps, cb) => cb({ connection: { fetch: { register: () => {} } } }),
+        loader: { entries: () => [], update: async () => {} },
+        get: () => undefined,
+        provide: () => {},
+      }
+      index2.apply(ctx, {})
+      check('插件 apply 把唤醒口开起来（环境变量指定的端口）', (await until(() => tcpUp(pWake), 5_000)) === true)
+      for (const d of disposers.reverse()) d()
+      check('插件卸载（dispose）时唤醒口跟着关', (await until(async () => !(await tcpUp(pWake)), 3_000)) === true)
+    } finally {
+      globalThis.fetch = origFetch
+      for (const [k, v] of [['home', 'DSH_HOME'], ['root', 'GAEA_EMBED_LLAMA_ROOT'], ['wake', 'GAEA_EMBED_WAKE_PORT']]) {
+        if (saved[k] === undefined) delete process.env[v]; else process.env[v] = saved[k]
+      }
+      rmSync(home, { recursive: true, force: true })
+    }
   }
 }
 

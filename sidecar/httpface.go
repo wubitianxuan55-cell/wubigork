@@ -61,6 +61,9 @@ func runHTTP(addr, dbPath, workRoot string) error {
 	if !store.Available() {
 		return fmt.Errorf("工料机造价库不可用")
 	}
+	// 面板里的编辑同样要进向量索引（索引正文只放「是什么」，调价不触发重嵌）：这个常驻进程
+	// 也跑一份后台索引器，不依赖有没有开着的造价会话（对账幂等，多进程各跑各的）。
+	newSemantic(dbh, store).run()
 	rec := evidence.NewRecorder(workRoot, "panel")
 	httpLog := xlog.New(logsDirFor(path), "http")
 	queryLog := xlog.New(logsDirFor(path), "")

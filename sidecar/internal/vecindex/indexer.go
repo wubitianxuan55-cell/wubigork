@@ -173,6 +173,43 @@ func (ix *Indexer) Model() string {
 	if ix == nil {
 		return ""
 	}
+	ix.mu.Lock()
+	defer ix.mu.Unlock()
+	return ix.model
+}
+
+// SetModel 换向量模型的标签（「引擎地址|模型」）：与现用的不同就换掉并把全部类目打回待办——
+// 下一轮对账把旧模型嵌的行逐条重嵌。绑定在模型中心的文件里、旁车惰性读：换了绑定索引器跟走，
+// 不必重启。返回是否换了。
+func (ix *Indexer) SetModel(model string) bool {
+	if ix == nil || model == "" {
+		return false
+	}
+	ix.mu.Lock()
+	if ix.model == model {
+		ix.mu.Unlock()
+		return false
+	}
+	ix.model = model
+	for _, k := range ix.kinds {
+		ix.pending[k] = true
+	}
+	cooling := time.Now().Before(ix.coolUntil)
+	ix.mu.Unlock()
+	if cooling {
+		return true // 退避期内：待办已记下，到点由重试定时器处理
+	}
+	select {
+	case ix.wake <- struct{}{}:
+	default:
+	}
+	return true
+}
+
+// modelTag 当前模型标签（加锁读；Apply 用它比对行上的模型名）。
+func (ix *Indexer) modelTag() string {
+	ix.mu.Lock()
+	defer ix.mu.Unlock()
 	return ix.model
 }
 
@@ -213,7 +250,7 @@ func (ix *Indexer) ApplyNow(ctx context.Context, kind string) (Stats, error) {
 		ix.record(kind, Stats{}, err)
 		return Stats{}, err
 	}
-	st, err := ix.st.Apply(ctx, kind, ix.model, src, emb, EmbedBatch)
+	st, err := ix.st.Apply(ctx, kind, ix.modelTag(), src, emb, EmbedBatch)
 	ix.record(kind, st, err)
 	return st, err
 }
@@ -284,13 +321,13 @@ func (ix *Indexer) runPending(ctx context.Context) bool {
 			todo = append(todo, k)
 		}
 	}
+	ix.mu.Unlock()
 	if len(todo) == 0 {
-		ix.mu.Unlock()
 		return true
 	}
+	// 取模型在锁外：取值函数要读配置，还可能反过来给索引器换模型标签（SetModel）——锁里调它会死锁
 	emb := ix.embed()
 	if emb == nil {
-		ix.mu.Unlock()
 		ix.logger().Debug("vecindex: embedding 模型不可用，索引待办保留", "kinds", todo)
 		for _, k := range todo {
 			ix.record(k, Stats{}, errEmbedUnavailable)
@@ -298,9 +335,11 @@ func (ix *Indexer) runPending(ctx context.Context) bool {
 		return false
 	}
 	// 取走待办：对账期间新来的脏标记留到下一轮（那一轮会看到这期间的全部改动）
+	ix.mu.Lock()
 	for _, k := range todo {
 		delete(ix.pending, k)
 	}
+	model := ix.model // 锁已持有，直接读
 	ix.mu.Unlock()
 
 	ok := true
@@ -313,7 +352,7 @@ func (ix *Indexer) runPending(ctx context.Context) bool {
 		if src == nil {
 			continue
 		}
-		st, err := ix.st.Apply(ctx, k, ix.model, src, emb, EmbedBatch)
+		st, err := ix.st.Apply(ctx, k, model, src, emb, EmbedBatch)
 		if err != nil {
 			// 失败的类目留在待办里，但不唤醒：到点由重试定时器再来（requeue 进入退避）。
 			fails, _ := ix.record(k, st, err)

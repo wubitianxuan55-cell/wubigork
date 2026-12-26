@@ -7,7 +7,9 @@ V4 造价域引擎的 V5 旁车形态：一个 exe，经 MCP stdio 按 `serverNa
 ## M2.1 范围
 
 - `cost_project` 只读统一读口（projects/items/summary/quotas/quota/resources/bills）
-- 检索：关键词路（向量依赖传 nil，`workcost.NewSearcher` 天然退化）
+- 检索：起初只有关键词路（向量依赖传 nil）；**2026-12-26 起接通混合路**——编码精确 →
+  关键词 → 向量 → 融合 → 精排（`semantic.go`：惰性读模型中心绑定、引擎按需叫醒；没绑定 /
+  引擎起不来时退化关键词路，回执如实注明）
 
 ## M2.2 范围（2026-12-12）
 
@@ -61,12 +63,12 @@ retrieval/ proposal/ docmd/ xlsxedit/`）逐字节拷贝自 V4 仓库 `C:\AI\wub
 |---|---|
 | `internal/db/` | `internal/gaea/db/`（schema 47 版迁移链 + `schema_version.go` 旁车新增） |
 | `internal/strutil/` | `internal/gaea/strutil/`（含 embed 的 `output_budget.json`） |
-| `internal/vecindex/` | `internal/gaea/vecindex/`（workcost 的向量索引；造价 main 不注入 embedder/reranker，语义路休眠、只打脏标记） |
+| `internal/vecindex/` | `internal/gaea/vecindex/`（workcost 的向量索引 + 后台索引器；2026-12-26 起造价 main / 面板面各跑一份索引器，`Indexer.SetModel` 随绑定换标签整库重嵌） |
 | `internal/workcost/` | `internal/gaea/workcost/`（领域内核，只依赖 db 句柄） |
 | `internal/costtools/` | 移植层：V4 `internal/app/office_cost_tools.go` 的 cost_project + 帮手函数，重接线 `hubWorkcostStore/costSearcher` → 注入的 `store/searcher` |
 | `internal/wspath/` | `internal/gaea/wspath/`（当前唯一引用方=`officetools` 的 COM 实时档工具） |
 | `internal/fileutil/` | `internal/gaea/fileutil/`（`encoding/` M3.1 前随办公编辑链已拷；顶层 `atomic.go`、`corrupt.go` 同源） |
-| `internal/retrieval/` | `internal/gaea/retrieval/`（M3.1 拷入 embed/rerank 本地客户端；方案 main 注入 `SemanticSource`，模型中心绑定 embed/rerank 后启用语义路，未绑=关键词路如实退化） |
+| `internal/retrieval/` | `internal/gaea/retrieval/`（M3.1 拷入 embed/rerank 本地客户端；2026-12-26 加 `wake.go`：回环引擎没在听时经宿主唤醒口〔127.0.0.1:8740，一行 `wake <kind>`〕叫醒；方案 main 注入 `SemanticSource`，模型中心绑定 embed/rerank 后启用语义路，未绑=关键词路如实退化） |
 | `internal/proposal/` | `internal/gaea/proposal/`（M3.1，方案库引擎；导入路径改写两处：wspath、retrieval。**一处声明偏离**在 `assets.go`：图片读口径按 V5 P1-①，相对路径 Clean 后允许 `../` 指向来源目录外的兄弟目录、绝对路径直通，不再要求落在来源目录内；其余 8 文件与 V4 一致） |
 | `internal/diagtools/` | 移植层（M3.3）：V4 `builtin/{diagram_gen,chart_gen,site_plan,figure_layout,pyresolve}.go` 图件三件，机械改写=包名/导入/tool.WrapText→裸串/hideBashWindow→proc.HideWindow/resolveIn→P1-① 口径；echart_render 未迁（Wails 壳依赖），描述内 echart_render/vision 指引改 V5 口径 |
 | `internal/docmd/` | `internal/docmd/`（M3.4，20 文件：md/docx/pdf 解析渲染、soffice/wps 链、OCR；仅 proc 导入改写） |
@@ -119,6 +121,7 @@ V4 源码树与 V4 库。
 - `costtools/costproject.go`：检索口径文案与实际一致（字面 + 别名展开，删〈语义〉
   宣称——工具描述 / schema / 无匹配文案 / clViaNote 图例四处）；quotas /
   resources 无匹配给词面相近候选（检索词切字片多路查询并集 Top 5，本文件自实现）。
+  （2026-12-26 向量 / 精排接线后这四处改回：重新交代语义召回在、引擎未就绪时回执注明只走了字面。）
 - `workcost/intake.go`：同名归并含量 diff 上限 6→10（多档定额的小额差异易截断，
   演练回执的同名归并段是差异的唯一显形处）。
 - `docmd/office.go`：xlsx→md 一行格子全空不再输出成空表行；表头随首个非空行前移
@@ -191,7 +194,7 @@ V4 源码树与 V4 库。
   记档不立项（含前两轮已否维持）：价格状态/置信度 schema 字段（共享 schema
   迁移牵 V4，待拍板）、综合单价统计离群黄牌（噪声面先看系数规则实战）、
   名称语义错套 INFO（intake same/near/param 已有体系）、单资源人工缺失机检
-  （纪律条已入技能）、语义检索接线（预留位在、接 embedding 规模大）、信息价
+  （纪律条已入技能）、语义检索接线（预留位在、接 embedding 规模大——2026-12-26 已接，见 M2.1 节）、信息价
   内置数据集与单位换算（数据工程；bulk_price/import 链可承载用户已爬 CSV）、
   项目级快照/检查点与 scorecard（操作级证据卡+文件基线已全覆盖）、move_file
   （025A 已否）、记忆确认卡（025A 已有出路）。
@@ -343,5 +346,5 @@ node scripts/mcp-smoke.mjs "" '{"action":"summary","project_id":22}'   # 现算�
 ## 后续增量
 
 - M2.4：CAD 解析渲染（cad_ask 拆分形态）
-- 语义检索：接入 `vecindex` + embedding 客户端（依赖本地 bge-m3 服务）
+- ~~语义检索：接入 `vecindex` + embedding 客户端~~（2026-12-26 已接：`semantic.go` + 模型中心按需托管的 bge-m3 / bge-reranker-v2-m3）
 - UsageHint loop-guard（MCP 无对应钩子，现由 action=help 兜底）按需再评估

@@ -1,4 +1,4 @@
-// Package retrieval 成本库等条目的本地语义精排：调用 Herdsman（或任意
+// Package retrieval 成本库等条目的本地语义精排：调用模型中心按需托管的精排引擎（或任意
 // OpenAI 兼容服务）的 /v1/rerank 对粗召回候选做 cross-encoder 重排。
 // 纯本地推理，不消耗云端 API token；服务不可用时调用方回退 SQL/BM25 结果。
 package retrieval
@@ -50,14 +50,20 @@ func New(baseURL, model string) *Reranker {
 	}
 }
 
-// Available 探测模型是否已安装/可加载（结果缓存 60 秒）。
+// Available 探测模型是否已安装/可加载（结果缓存：可用 60 秒、不可用 5 秒）。探测前先叫醒回环上
+// 的按需引擎（ensureLocal，见 wake.go）。
 func (r *Reranker) Available(ctx context.Context) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if time.Since(r.checkedAt) < 60*time.Second {
+	ttl := unavailableTTL
+	if r.available {
+		ttl = availableTTL
+	}
+	if time.Since(r.checkedAt) < ttl {
 		return r.available
 	}
 	r.checkedAt = time.Now()
+	ensureLocal(ctx, r.BaseURL, "rerank")
 	r.available = r.checkModel(ctx)
 	return r.available
 }
@@ -100,6 +106,7 @@ func (r *Reranker) Rerank(ctx context.Context, query string, docs []string, topN
 	if topN <= 0 || topN > len(docs) {
 		topN = len(docs)
 	}
+	ensureLocal(ctx, r.BaseURL, "rerank")
 	body, err := json.Marshal(map[string]any{
 		"model":     r.Model,
 		"query":     query,

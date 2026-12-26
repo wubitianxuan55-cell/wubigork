@@ -3,7 +3,7 @@ name: cad-takeoff
 description: "CAD 图纸算量：从 gaea CAD 识图工具产出的识别数据到算量表与组价的工作流与纪律（数量只来自工具数据、待确认清单先行）。"
 ---
 
-> 【工具面·DSH 会话侧】（2026-12-16 校准）read_file→read、write_file→write；format_convert **已开通**；office_edit 属 **COM 实时档七件**（本机装 Office/WPS 时在工具列）；**move_file 未开通**——正名交付直接用 write 按绝对路径写最终文件名，文件被占用时走 COM 实时档或另名交付并点明。xlsx_apply / xlsx_recalc / xlsx_audit 已接入会话工具面（全名 mcp__gaea-cost__xlsx_recalc 等）。检索口径：字面匹配 + 别名展开（砼↔混凝土），无同义语义召回。
+> 【工具面·DSH 会话侧】（2026-12-16 校准）read_file→read、write_file→write；format_convert **已开通**；office_edit 属 **COM 实时档七件**（本机装 Office/WPS 时在工具列）；**move_file 未开通**——正名交付直接用 write 按绝对路径写最终文件名，文件被占用时走 COM 实时档或另名交付并点明。xlsx_apply / xlsx_recalc / xlsx_audit 已接入会话工具面（全名 mcp__gaea-cost__xlsx_recalc 等）。检索口径：字面匹配 + 别名展开（砼↔混凝土）+语义召回（同义说法也找得到；向量引擎未就绪时回执会注明只走了字面）。
 
 
 你收到了 gaea CAD 识图工具产出的图纸识别数据（对话消息中带【CAD 图纸算量】前缀）。

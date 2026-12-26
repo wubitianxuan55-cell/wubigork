@@ -17,8 +17,9 @@
 // ③ 能力包绑定：七路能力 engine+model（lib/caps.js，config.json），消费方
 //    （portraitgen 等）直接读文件。
 // ④ 按需托管的向量 / 精排引擎（lib/embed-proc.js，2026-12-26）：两个 llama-server 进程，记忆检索与
-//    方案语义检索用时拉起、闲了自停；embed / rerank 两路能力缺省指向它们（index.js
-//    migrateOnDemandBindings）。消费方经 ctx.get('gaeaLocalEngines').ensure / wake 唤醒。
+//    方案 / 造价语义检索用时拉起、闲了自停；embed / rerank 两路能力缺省指向它们（index.js
+//    migrateOnDemandBindings）。消费方经 ctx.get('gaeaLocalEngines').ensure / wake 唤醒；Go 旁车
+//    经回环唤醒口（WAKE_PORT，一行 wake <kind>）。
 //
 // 与 V4 的偏离（声明）：健康巡检不自动跑（周期真实请求耗云端配额），面板
 // 测试按钮按需探；本地引擎进程托管以 dispatch 里成组的 *Status / *Start / *Stop 端点为准
@@ -718,9 +719,16 @@ export function apply(ctx, config) {
       models: LOCAL_MODELS,
     })
   }
-  // 造价 / 方案会话一建立就在后台唤醒两件引擎：这两个板块的语义检索在 Go 旁车里（方案库），旁车不认
-  // 宿主服务、不会自己唤醒；引擎默认睡着，等它第一次用才发现要拉起就晚了几秒。空白会话后来被这两个
-  // 板块认领的（agent-preset/selected）同样算。现行预设读上游投影，不单看创建时的 header（2026-12-26）。
+  // 旁车唤醒口：Go 旁车（造价库 / 方案库的语义检索）发请求前往回环 WAKE_PORT 写一行就叫醒引擎——
+  // 引擎空闲自停后，长会话里的旁车检索不必等下一次会话建立才恢复语义路。测试可用环境变量关掉。
+  if (onDemand.wakePort > 0) {
+    onDemand.openWake().then((r) => {
+      if (!r.port) console.warn('[gaea-modelcenter] 向量 / 精排唤醒口未开：旁车在引擎睡着时只能走关键词路')
+    })
+  }
+  // 造价 / 方案会话一建立就在后台唤醒两件引擎：这两个板块的语义检索在 Go 旁车里，等它第一次用才
+  // 叫醒就晚几秒（旁车自己也会经唤醒口叫，见上）。空白会话后来被这两个板块认领的（agent-preset/selected）
+  // 同样算。现行预设读上游投影，不单看创建时的 header（2026-12-26）。
   ctx.on('agent/created', (payload) => wakeForSideCar(payload?.agent?.session))
   ctx.on('agent-preset/selected', (_sessionId, preset) => {
     if (SIDE_CAR_SEMANTIC_PRESETS.has(String(preset || ''))) void onDemand.wake(KINDS, { waitMs: 0 })
@@ -736,7 +744,7 @@ export function apply(ctx, config) {
     if (SIDE_CAR_SEMANTIC_PRESETS.has(preset)) void onDemand.wake(KINDS, { waitMs: 0 })
   }
   ctx.effect(() => () => {
-    onDemand.dispose()
+    void onDemand.dispose()
     if (localEngineSet === onDemand) localEngineSet = null
   }, 'gaea-modelcenter: on-demand engines')
   // 按预设绑模型（原 preset-model 插件，2026-12-13 并入）：config.bindings 在本包

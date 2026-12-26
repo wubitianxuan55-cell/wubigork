@@ -6,7 +6,8 @@
 //   - 向量路：查询词向量化一次，在类目的内存矩阵上取相似度最高的若干条——同义说法
 //     （「挖机」对「挖掘机」、「砼」对「混凝土」）在这里被召回；
 //   - 两路命中按 vecindex.Order 融合（0.55·向量 + 0.30·关键词 + 0.15·标题），候选超过
-//     8 条且精排模型可用时再排一次；
+//     8 条且精排模型可用时再排一次；带分数的精排还给「只有向量路命中」的候选设相关度门槛
+//     （searchRerankFloor）——库里没有的叫法不端一排弱相关的条目出来；
 //   - 每条结果标注命中方式（code / keyword / semantic）。
 //
 // 向量模型没开、索引没建、维度对不上——向量路一律静默让路，关键词路照常可用。
@@ -18,6 +19,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -88,6 +90,32 @@ const (
 // embed / rerank 是取值函数：每次检索取一次，返回 nil 表示模型当前不可用。
 func NewSearcher(s *Store, vs *vecindex.Store, embed func() SearchEmbedder, rerank func() SearchReranker) *Searcher {
 	return &Searcher{store: s, vec: vs, embed: embed, rerank: rerank}
+}
+
+type vecNoteKey struct{}
+
+// WithVecNote 把「本次检索的向量路结果回调」挂在 ctx 上：并发调用各看各的。Searcher.VecNote 是
+// 检索器级回调（多路并发时分不清是谁的），工具回执要「这一回向量路用没用上」用它。code 见 VecOK
+// 一组；err 是原始错误（可能为 nil）。
+func WithVecNote(ctx context.Context, fn func(kind, code string, err error)) context.Context {
+	return context.WithValue(ctx, vecNoteKey{}, fn)
+}
+
+// VecNoteText 向量路结果码给模型看的一句话（VecOK = 用上了，返回空串）。
+func VecNoteText(code string) string {
+	switch code {
+	case VecNoStore:
+		return "向量索引存储不可用"
+	case VecNoIndex:
+		return "本类目还没建向量索引（后台正在建，稍后重试即有）"
+	case VecNoModel:
+		return "向量引擎未绑定（模型中心 → 能力包 → embed）"
+	case VecFailEmbed:
+		return "向量引擎未就绪（没叫醒或超时）"
+	case VecFailSearch:
+		return "向量检索失败（索引与模型对不上）"
+	}
+	return ""
 }
 
 // SearchQuery 一次检索的条件。
@@ -358,7 +386,9 @@ func runSearch[T any](ctx context.Context, h *Searcher, spec kindSpec[T], q Sear
 		vecText = kw + " " + strings.Join(terms[1:], " ")
 	}
 	vecHits, vecCode, vecErr := h.vecHits(ctx, spec.indexKind, vecText, limit)
-	if h.VecNote != nil {
+	if note, _ := ctx.Value(vecNoteKey{}).(func(kind, code string, err error)); note != nil {
+		note(spec.indexKind, vecCode, vecErr)
+	} else if h.VecNote != nil {
 		h.VecNote(spec.indexKind, vecCode, vecErr)
 	}
 	vecScore := map[string]float64{}
@@ -405,12 +435,27 @@ func runSearch[T any](ctx context.Context, h *Searcher, spec kindSpec[T], q Sear
 			if len(head) > searchRerankDocs {
 				head = head[:searchRerankDocs]
 			}
+			tail := ordered[len(head):]
 			docs := make([]string, len(head))
 			for i, c := range head {
 				docs[i] = spec.text(byKey[c.ID])
 			}
-			if rank, err := r.Rerank(ctx, vecText, docs, len(docs)); err == nil {
-				ordered = append(applyRank(head, rank), ordered[len(head):]...)
+			if sr, ok := r.(ScoredReranker); ok {
+				scored, err := sr.RerankScored(ctx, vecText, docs, len(docs))
+				if err != nil {
+					slog.Debug("workcost: 精排失败，按融合分返回", "kind", spec.indexKind, "error", err)
+				} else {
+					kept, best := gateByScore(head, scored)
+					if best < searchRerankFloor {
+						// 融合序最靠前的都没有一个相关的：尾部的向量分只会更低、更不会相关——
+						// 只有向量路命中的整体让路（不然「铲车」这种库里没有的叫法会端出一排挖掘机）。
+						tail = keepKeyword(tail)
+					}
+					next := make([]vecindex.Cand, 0, len(kept)+len(tail))
+					ordered = append(append(next, kept...), tail...)
+				}
+			} else if rank, err := r.Rerank(ctx, vecText, docs, len(docs)); err == nil {
+				ordered = append(applyRank(head, rank), tail...)
 			} else {
 				slog.Debug("workcost: 精排失败，按融合分返回", "kind", spec.indexKind, "error", err)
 			}
@@ -491,6 +536,76 @@ func applyRank(ordered []vecindex.Cand, rank []int) []vecindex.Cand {
 		}
 	}
 	return next
+}
+
+// searchRerankFloor 只有向量路命中的候选的相关度门槛（带分数的精排可用时生效）：bge 精排的分是
+// logit，0 = 五五开；低于 0 的是「看着像、其实不是」（2026-12-26 接线实测：「铲车」对库里一排
+// 挖掘机 / 汽车吊 / 洒水车是 −0.07 ~ −4.8，向量模型不认这个俗名——这类靠库里的别名表）。字面
+// 命中的候选不受此限；没有带分数的精排时不设门槛。
+const searchRerankFloor = 0.0
+
+// ScoredDoc 带分数的一条精排结果：Index 是 docs 的下标。
+type ScoredDoc struct {
+	Index int
+	Score float64
+}
+
+// ScoredReranker 带分数的精排（SearchReranker 之外的可选能力）：实现它的精排器让管线能按分
+// 设相关度门槛（searchRerankFloor）。结果顺序不要求有序。
+type ScoredReranker interface {
+	RerankScored(ctx context.Context, query string, docs []string, topN int) ([]ScoredDoc, error)
+}
+
+// gateByScore 按精排分降序重排头部，并剔掉「只有向量路命中且分低于门槛」的候选；没被打到分的
+// 原序跟在后面。best 是头部里最高的分（一条都没打到分时为负无穷）——调用方据此判断尾部要不要
+// 整体让路。
+func gateByScore(head []vecindex.Cand, scored []ScoredDoc) (kept []vecindex.Cand, best float64) {
+	scores := make([]float64, len(head))
+	got := make([]bool, len(head))
+	for _, s := range scored {
+		if s.Index >= 0 && s.Index < len(head) {
+			scores[s.Index], got[s.Index] = s.Score, true
+		}
+	}
+	best = math.Inf(-1)
+	for i := range head {
+		if !got[i] {
+			continue
+		}
+		if scores[i] > best {
+			best = scores[i]
+		}
+	}
+	type entry struct {
+		c vecindex.Cand
+		s float64
+	}
+	var ranked []entry
+	var unscored []vecindex.Cand
+	for i, c := range head {
+		switch {
+		case !got[i]:
+			unscored = append(unscored, c)
+		case c.Keyword() || scores[i] >= searchRerankFloor:
+			ranked = append(ranked, entry{c, scores[i]})
+		}
+	}
+	sort.SliceStable(ranked, func(a, b int) bool { return ranked[a].s > ranked[b].s })
+	for _, e := range ranked {
+		kept = append(kept, e.c)
+	}
+	return append(kept, unscored...), best
+}
+
+// keepKeyword 只留关键词路命中的候选（只有向量路命中的让路）。
+func keepKeyword(in []vecindex.Cand) []vecindex.Cand {
+	out := make([]vecindex.Cand, 0, len(in))
+	for _, c := range in {
+		if c.Keyword() {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 func sortByKey[T any](hits []Hit[T], key func(T) string) {

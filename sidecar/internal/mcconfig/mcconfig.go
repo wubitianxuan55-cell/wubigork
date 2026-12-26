@@ -1,6 +1,7 @@
 // Package mcconfig — 模型中心共享配置读取器（V5 自有，2026-12-14 能力消费接线批）。
 //
-// 读 $DSH_HOME/storages/gaea-modelcenter/{config.json,engines.json}：
+// 读模型中心配置目录（缺省 $DSH_HOME/storages/gaea-modelcenter/；宿主拉起的旁车里 DSH_HOME 被
+// 上游抹掉，按装机布局兜底——见 modelCenterDir）：
 //   - config.json 的 capabilities 七路绑定（image/vision/tts/asr/ocr/embed/rerank，
 //     各 {engine, model}；gaea-modelcenter lib/caps.js 同源同形）；
 //   - engines.json 的引擎行（engines.<id>：baseUrl/enabled/models——与
@@ -40,12 +41,36 @@ type enginesFile struct {
 	Engines map[string]engineRow `json:"engines"`
 }
 
+// modelCenterDir 模型中心的配置目录；推不出来返回 ""（按未配置处理）。
+//
+// 取用顺序：显式 $DSH_HOME → 显式 $GAEA_MODEL_CENTER_DIR → 按装机布局推（旁车 exe 在
+// <仓库>/runtime/bin/，数据家在 <仓库>/home/）。
+//
+// 为什么要兜底（2026-12-26 造价旁车接线活体实测才发现）：宿主拉起 MCP 子进程时会把全部 DSH_*
+// 环境变量抹掉（上游 dsh-subprocess 的 scrubbedParentEnv——宿主身份不经环境外泄，要转发得在
+// MCP 行的 env 里显式写）。所以宿主拉起的旁车里 $DSH_HOME 是空的，这个读取器一直回「未配置」：
+// 方案库语义检索因此在生产里从没生效过，日志里也不报（只是悄悄走了关键词路）。
 func modelCenterDir() string {
-	home := strings.TrimSpace(os.Getenv("DSH_HOME"))
-	if home == "" {
+	return modelCenterDirFor(os.Getenv, os.Executable, os.Stat)
+}
+
+// modelCenterDirFor modelCenterDir 的纯函数形态（测试直接调）。
+func modelCenterDirFor(getenv func(string) string, executable func() (string, error), stat func(string) (os.FileInfo, error)) string {
+	if home := strings.TrimSpace(getenv("DSH_HOME")); home != "" {
+		return filepath.Join(home, "storages", "gaea-modelcenter")
+	}
+	if dir := strings.TrimSpace(getenv("GAEA_MODEL_CENTER_DIR")); dir != "" {
+		return dir
+	}
+	exe, err := executable()
+	if err != nil {
 		return ""
 	}
-	return filepath.Join(home, "storages", "gaea-modelcenter")
+	dir := filepath.Clean(filepath.Join(filepath.Dir(exe), "..", "..", "home", "storages", "gaea-modelcenter"))
+	if st, err := stat(dir); err == nil && st.IsDir() {
+		return dir
+	}
+	return ""
 }
 
 // CapabilityBinding 读一路能力绑定（engine/model 是否都已配置）。

@@ -16,7 +16,7 @@ import (
 
 // Embedder 是本地 embedding 客户端（OpenAI 兼容 POST /v1/embeddings）。
 // 用于语义召回：关键词召回不足时，把候选库向量化后按余弦相似度补召回。
-// 纯本地推理（如 Herdsman bge-m3），不消耗云端 token。
+// 纯本地推理（模型中心按需托管的 bge-m3，或任意 OpenAI 兼容服务），不消耗云端 token。
 type Embedder struct {
 	BaseURL string
 	Model   string
@@ -27,7 +27,14 @@ type Embedder struct {
 	available bool
 }
 
-// NewEmbedder 构造 embedding 客户端；baseURL 如 "http://localhost:8080/v1"。
+// 探测结果的缓存期：可用 60 秒；不可用只缓存 5 秒——回环上的按需引擎多半只是还没醒（叫醒要
+// 几秒），按可用期那么久缓存负结果会让语义路平白关一分钟。
+const (
+	availableTTL   = 60 * time.Second
+	unavailableTTL = 5 * time.Second
+)
+
+// NewEmbedder 构造 embedding 客户端；baseURL 如 "http://127.0.0.1:8741/v1"。
 func NewEmbedder(baseURL, model string) *Embedder {
 	if model == "" {
 		model = "bge-m3"
@@ -43,14 +50,20 @@ func NewEmbedder(baseURL, model string) *Embedder {
 	}
 }
 
-// Available 探测模型是否可用（结果缓存 60 秒）。
+// Available 探测模型是否可用（结果缓存：可用 60 秒、不可用 5 秒）。探测前先叫醒回环上的按需
+// 引擎（ensureLocal：引擎口没在听才叫，远端地址不动）。
 func (e *Embedder) Available(ctx context.Context) bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if time.Since(e.checkedAt) < 60*time.Second {
+	ttl := unavailableTTL
+	if e.available {
+		ttl = availableTTL
+	}
+	if time.Since(e.checkedAt) < ttl {
 		return e.available
 	}
 	e.checkedAt = time.Now()
+	ensureLocal(ctx, e.BaseURL, "embed")
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, e.BaseURL+"/models", nil)
 	if err != nil {
 		e.available = false
@@ -86,6 +99,7 @@ func (e *Embedder) Embed(ctx context.Context, texts []string) ([][]float32, erro
 	if len(texts) == 0 {
 		return nil, nil
 	}
+	ensureLocal(ctx, e.BaseURL, "embed")
 	body, err := json.Marshal(map[string]any{"model": e.Model, "input": texts})
 	if err != nil {
 		return nil, err

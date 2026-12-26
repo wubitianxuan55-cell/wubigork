@@ -7,7 +7,9 @@
 //   - 库读写打开（V5 自有数据，2026-12-12 用户拍板）；不跑迁移，schema 版本
 //     不对即拒绝服务（迁移链建库走 -provision / -migrate-from，见 migrate.go）。
 //   - 写入一律过 confirm 写入闸（costtools / costlib）并落证据卡（可回滚）。
-//   - 检索器向量依赖传 nil：自然退化关键词路，与 V4 无索引时同口径。
+//   - 检索是混合路：编码精确 → 关键词 → 向量 → 融合 → 精排（internal/workcost）。向量 / 精排
+//     的模型依赖惰性读模型中心绑定、引擎按需叫醒（semantic.go，2026-12-26 接线）；没绑定或
+//     引擎起不来时自然退化成关键词路，回执里如实注明。
 //   - 每个会话一个进程（DSH dsh-mcp-client stdio 默认形态）；stdout 是 MCP
 //     通道，日志只准写 stderr。
 //
@@ -37,6 +39,7 @@ import (
 	"gaea-sidecar/internal/officetools"
 	"gaea-sidecar/internal/costtools"
 	"gaea-sidecar/internal/db"
+	"gaea-sidecar/internal/vecindex"
 	"gaea-sidecar/internal/workcost"
 	"gaea-sidecar/internal/xlog"
 )
@@ -128,9 +131,11 @@ func main() {
 	if !store.Available() {
 		log.Fatalf("工料机造价库不可用（workcost.Open 后 Available=false）")
 	}
-	// 向量依赖（索引存储/embedder/reranker）全 nil：关键词检索路，M2.x 需要语义
-	// 检索时再接入 vecindex 与 embedding 客户端。
-	searcher := workcost.NewSearcher(store, nil, nil, nil)
+	// 混合检索的模型依赖（semantic.go，2026-12-26）：向量索引存在库文件里；embedder / reranker
+	// 每次检索按模型中心的现行绑定惰性取；后台索引器把三类条目向量化、写入后增量对账。
+	sem := newSemantic(dbh, store)
+	sem.run()
+	searcher := workcost.NewSearcher(store, vecindex.Open(dbh), sem.embedder, sem.reranker)
 	readTool := costtools.NewTool(store, searcher)
 	// cost_library 文件参数（import_project 的 path、*_file、template.path）的
 	// 解析根：GAEA_COST_WORKDIR → DSH_HOME → 进程 cwd。越界防护圈定在该根内

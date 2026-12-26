@@ -53,10 +53,11 @@ func NewTool(store *workcost.Store, searcher *workcost.Searcher) *Tool {
 // Name 工具名（MCP 全名由服务端前缀生成：mcp__gaea-cost__cost_project）。
 func (t *Tool) Name() string { return "cost_project" }
 
-// Description 与 V4 保持逐字一致（含对未开通工具的指引；M2.1 阶段由
-// persona 顶部说明覆盖未开通部分）。
+// Description 检索口径与实现一致（2026-12-26 向量 / 精排接线后改写：此前向量依赖传 nil，
+// 文案如实写「无同义语义召回」；现在语义召回在、引擎未就绪时回执注明）。其余与 V4 一致
+// （含对未开通工具的指引）。
 func (t *Tool) Description() string {
-	return "读取工料机造价库（workcost）：测算项目（封面+四费率+控制价）、项目清单行、消耗定额（含含量行）、工料机资源。带 keyword 检索时编码精确优先，字面匹配+别名展开（砼↔混凝土），无同义语义召回——名称对不上就换叫法再搜；bills 跨项目找清单项。测算前先用它了解定额与资源存量；写入口用 cost_project_apply，机检用 cost_audit。"
+	return "读取工料机造价库（workcost）：测算项目（封面+四费率+控制价）、项目清单行、消耗定额（含含量行）、工料机资源。带 keyword 检索时编码精确优先，字面匹配+别名展开（砼↔混凝土）+语义召回（同义说法也找得到，标〈语义〉；向量引擎未就绪时回执会注明本回只有字面）——名称对不上先换叫法再搜；bills 跨项目找清单项。测算前先用它了解定额与资源存量；写入口用 cost_project_apply，机检用 cost_audit。"
 }
 
 // Schema 入参 JSON Schema（与 V4 逐字一致）。
@@ -71,7 +72,7 @@ func (t *Tool) Schema() json.RawMessage {
   "specialty":{"type":"string","description":"定额专业过滤（可选）"},
   "kind":{"type":"string","description":"资源类型过滤（人工/材料/机械等，可选）"},
   "region":{"type":"string","description":"工料机地区过滤（resources 可选，字典值；工料机按地区分行）"},
-  "keyword":{"type":"string","description":"检索词（可选）：编码精确命中优先；名称或规格含它即可召回；别名自动展开（砼↔混凝土）。无同义语义召回——名称对不上就换叫法（降水井↔成井这类），无匹配回执会列词面相近候选"},
+  "keyword":{"type":"string","description":"检索词（可选）：编码精确命中优先；名称或规格含它即可召回；别名自动展开（砼↔混凝土）；同义说法经本机向量引擎召回（标〈语义〉；引擎未就绪时回执注明、此时只有字面，同义说法可能漏——稍后重试）。无匹配回执会列词面相近候选"},
   "exact":{"type":"boolean","description":"仅字面匹配（配合 keyword，quotas/resources）：名称/规格/编码里含这个词的才召回，不混语义近似；按编码稳定排序，可配合 offset 翻页，回执给字面匹配总数——全量盘点、批量改造前读全库用这个"},
   "limit":{"type":"integer","description":"返回条数上限（默认 50，上限 200；回执给总数与是否还有更多）"},
   "offset":{"type":"integer","description":"翻页起点（quotas/resources 的列表模式、以及 exact=true 的字面匹配生效）：跳过前 N 条再取；回执「还有更多」时按提示的 offset 续读，翻到 hasMore 消失即拿全量"}
@@ -195,7 +196,8 @@ func (t *Tool) Execute(ctx context.Context, args json.RawMessage) (string, error
 		// exact=true（2026-11-27 AI 反馈 #8）：只认字面匹配——检索层把全部匹配排好
 		// 交回，这里按 offset 切片，回执给匹配总数。
 		exact := clExactOn(p.Exact, p.Keyword)
-		hits, err := t.searcher.Quotas(ctx, workcost.SearchQuery{Text: p.Keyword, Specialty: p.Specialty, Exact: exact, Limit: p.Limit + 1, Offset: p.Offset})
+		vec := &vecArm{}
+		hits, err := t.searcher.Quotas(workcost.WithVecNote(ctx, vec.note), workcost.SearchQuery{Text: p.Keyword, Specialty: p.Specialty, Exact: exact, Limit: p.Limit + 1, Offset: p.Offset})
 		if err != nil {
 			return "", err
 		}
@@ -219,7 +221,7 @@ func (t *Tool) Execute(ctx context.Context, args json.RawMessage) (string, error
 				return "定额库无匹配——**库是空的**（库内定额 0 条）。清库后重编：定额体系按规范重新编制（先读 cost-estimate 技能「清单 / 定额 / 工料机」一节与编定额自查清单），并与用户对齐口径（重新编制，还是从别处沿用；价格从哪来）；本专业没有的，可用 cost_library borrow_quota 以外专业同类定额为底生成。", nil
 			}
 			var nb strings.Builder
-			fmt.Fprintf(&nb, "定额库无匹配（specialty=%q keyword=%q exact=%t offset=%d）。本版本检索=字面匹配+别名展开（砼↔混凝土），没有同义语义召回——换叫法再搜（如「降水井成井」改搜「成井」）；确认库里没有才新建工序定额，可让用户提供定额编码。", p.Specialty, p.Keyword, exact, p.Offset)
+			fmt.Fprintf(&nb, "定额库无匹配（specialty=%q keyword=%q exact=%t offset=%d）。%s换叫法再搜（如「降水井成井」改搜「成井」）；确认库里没有才新建工序定额，可让用户提供定额编码。", p.Specialty, p.Keyword, exact, p.Offset, vec.text())
 			if sims := t.similarQuotas(ctx, p.Keyword, p.Specialty); len(sims) > 0 {
 				nb.WriteString("\n词面相近的候选（按共同字片计分，是否同一道工序自行判断）：\n")
 				for _, q := range sims {
@@ -267,7 +269,8 @@ func (t *Tool) Execute(ctx context.Context, args json.RawMessage) (string, error
 		return b.String(), nil
 	case "resources":
 		exact := clExactOn(p.Exact, p.Keyword)
-		hits, err := t.searcher.Resources(ctx, workcost.SearchQuery{Text: p.Keyword, Kind: p.Kind, Region: p.Region, Exact: exact, Limit: p.Limit + 1, Offset: p.Offset})
+		vec := &vecArm{}
+		hits, err := t.searcher.Resources(workcost.WithVecNote(ctx, vec.note), workcost.SearchQuery{Text: p.Keyword, Kind: p.Kind, Region: p.Region, Exact: exact, Limit: p.Limit + 1, Offset: p.Offset})
 		if err != nil {
 			return "", err
 		}
@@ -286,7 +289,7 @@ func (t *Tool) Execute(ctx context.Context, args json.RawMessage) (string, error
 				return fmt.Sprintf("字面匹配共 %d 条，offset=%d 已到末尾。", total, p.Offset), nil
 			}
 			var nb strings.Builder
-			fmt.Fprintf(&nb, "工料机库无匹配（kind=%q region=%q keyword=%q exact=%t offset=%d）。字面匹配+别名展开，没有语义召回——换叫法再搜。", p.Kind, p.Region, p.Keyword, exact, p.Offset)
+			fmt.Fprintf(&nb, "工料机库无匹配（kind=%q region=%q keyword=%q exact=%t offset=%d）。%s换叫法再搜。", p.Kind, p.Region, p.Keyword, exact, p.Offset, vec.text())
 			if sims := t.similarResources(ctx, p.Keyword, p.Kind, p.Region); len(sims) > 0 {
 				nb.WriteString("\n词面相近的候选：\n")
 				for _, r := range sims {
@@ -314,7 +317,8 @@ func (t *Tool) Execute(ctx context.Context, args json.RawMessage) (string, error
 		return b.String(), nil
 	case "bills":
 		// 跨项目清单行检索：找某个清单项在哪些项目里出现过、按名称 / 项目特征找清单项。
-		hits, err := t.searcher.BillItems(ctx, workcost.SearchQuery{
+		vec := &vecArm{}
+		hits, err := t.searcher.BillItems(workcost.WithVecNote(ctx, vec.note), workcost.SearchQuery{
 			Text: p.Keyword, Specialty: p.Specialty, ProjectID: p.ProjectID, Limit: p.Limit + 1,
 		})
 		if err != nil {
@@ -325,7 +329,7 @@ func (t *Tool) Execute(ctx context.Context, args json.RawMessage) (string, error
 			hits = hits[:p.Limit]
 		}
 		if len(hits) == 0 {
-			return fmt.Sprintf("清单库无匹配（specialty=%q keyword=%q project_id=%d）。换几个叫法再搜；没有招标清单时用 cost_library action=bill_template name=清单名称 取库内同类清单的拆解模板；确认库里没有就按业主计量口径自拟。", p.Specialty, p.Keyword, p.ProjectID), nil
+			return fmt.Sprintf("清单库无匹配（specialty=%q keyword=%q project_id=%d）%s。换几个叫法再搜；没有招标清单时用 cost_library action=bill_template name=清单名称 取库内同类清单的拆解模板；确认库里没有就按业主计量口径自拟。", p.Specialty, p.Keyword, p.ProjectID, vec.gap()), nil
 		}
 		// 标准清单项（2026-11-30）：各项目里项目编码 / 单位写法不同的同一个清单项归到一处，
 		// 这里印它的码与「多少个项目有这个清单项」——复用信号，也是取拆解模板的钥匙。
@@ -428,16 +432,57 @@ func clScale(listTotal, exactTotal int, exact bool, offset, shown int, hasMore b
 	return s + "）"
 }
 
-// clViaNote / clViaMark 检索结果的命中方式标注。V5（2026-12-16）向量路未接入
-// （searcher 向量依赖传 nil），只会出现〈编码〉标注——图例只写它；将来接通向量
-// 路时这里补回〈语义〉半句。
+// clViaNote / clViaMark 检索结果的命中方式标注：〈编码〉= 编码精确命中，〈语义〉= 只有向量路
+// 命中的同义说法（2026-12-26 向量 / 精排接线后两种都会出现）。
 func clViaNote[T any](hits []workcost.Hit[T]) string {
+	code, sem := false, false
 	for _, h := range hits {
-		if h.Via != workcost.ViaKeyword && h.Via != workcost.ViaList {
-			return "（标〈编码〉= 编码精确命中）"
+		switch h.Via {
+		case workcost.ViaCode:
+			code = true
+		case workcost.ViaSemantic:
+			sem = true
 		}
 	}
+	switch {
+	case code && sem:
+		return "（标〈编码〉= 编码精确命中；〈语义〉= 同义说法召回）"
+	case code:
+		return "（标〈编码〉= 编码精确命中）"
+	case sem:
+		return "（标〈语义〉= 同义说法召回）"
+	}
 	return ""
+}
+
+// vecArm 这一回检索里向量路的结果（workcost.WithVecNote 的回调收下）。零值 = 没经向量路
+// （仅字面匹配、或编码精确命中短路了）。
+type vecArm struct {
+	seen bool
+	code string
+}
+
+func (v *vecArm) note(_ string, code string, _ error) { v.seen, v.code = true, code }
+
+// text 无匹配回执里的检索口径说明：向量路用上了 = 「语义也找过」，这时无匹配才是真的没有；
+// 没用上 = 说原因，模型据此知道同义说法可能漏在这一回之外，该稍后重试而不是断定库里没有。
+func (v *vecArm) text() string {
+	switch {
+	case !v.seen:
+		return "本回是字面匹配。"
+	case v.code == workcost.VecOK:
+		return "检索=字面匹配+别名展开（砼↔混凝土）+语义召回，同义说法也找过——"
+	default:
+		return fmt.Sprintf("本回只有字面匹配+别名展开（砼↔混凝土），语义召回没生效（%s）——同义说法可能漏，稍后重试或到模型中心启动向量引擎；", workcost.VecNoteText(v.code))
+	}
+}
+
+// gap 有结果时只在向量路没生效的情况下补一句括注（用上了不打扰）。
+func (v *vecArm) gap() string {
+	if !v.seen || v.code == workcost.VecOK {
+		return ""
+	}
+	return fmt.Sprintf("（本回语义召回没生效：%s）", workcost.VecNoteText(v.code))
 }
 
 func clViaMark(via string) string {

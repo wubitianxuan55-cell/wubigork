@@ -20,13 +20,20 @@
 //   - 与对话引擎不互斥：两件合计约 2 GB，不进 35B 级对话引擎的内存互斥卫。
 //   - 进程 detached、生命周期核在 engine-proc.js（幂等 / 就绪等待 / 两级停止）：宿主重启不连坐，
 //     重启后它成了「外部实例」，仍能停、仍被空闲策略接管。
+//   - 唤醒口（2026-12-26 晚补）：Go 旁车（造价库 / 方案库的语义检索在旁车进程里）没有宿主 RPC 的
+//     凭据，叫不醒引擎——引擎空闲自停后，长会话里的旁车检索会一直退回关键词。宿主在本机回环另开
+//     一个 TCP 口（WAKE_PORT）：本地进程写一行「wake embed,rerank」就把对应引擎拉起来。无鉴权——
+//     回环 + 能做的仅限「把本机引擎叫醒」，与本机任何进程自己起一个进程同一信任级。旁车侧同号常量在
+//     sidecar/internal/retrieval/wake.go（回归钉两头一致）。
 import { accessSync, constants as fsConstants } from 'node:fs'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createEngineProc, tcpUp } from './engine-proc.js'
 
 export const EMBED_PORT = 8741
 export const RERANK_PORT = 8742
+export const WAKE_PORT = 8740 // 旁车唤醒口（createWakeServer）；0 / null = 不开
 export const KINDS = ['embed', 'rerank']
 export const IDLE_MS_DEFAULT = 10 * 60 * 1000
 export const FAIL_BACKOFF_MS = 5 * 60 * 1000
@@ -70,6 +77,77 @@ export function localEngineSeeds() {
   }
 }
 
+/**
+ * 唤醒口的请求行解析（纯函数，测试直接调）：「wake embed」「wake embed,rerank」；认不出返回 null。
+ * @param {string} line - 一行请求（不含换行）。
+ */
+export function parseWakeLine(line) {
+  const m = /^\s*wake\s+([a-z,\s]+)$/i.exec(String(line || ''))
+  if (!m) return null
+  const kinds = [...new Set(m[1].split(',').map((s) => s.trim().toLowerCase()).filter(Boolean))]
+  return kinds.length && kinds.every((k) => KINDS.includes(k)) ? kinds : null
+}
+
+/**
+ * 旁车唤醒口：回环上的一个行协议 TCP 服务，一行「wake <kind[,kind]>」回一行并处理：
+ *   OK     受理（已在跑，或正在后台拉起——旁车按自己的预算等就绪）
+ *   LATER  熔断中（引擎刚起不来，backoffMs 内不再试）——旁车不必干等
+ *   FAIL   起不来（缺件等）——同上
+ *   ERR bad-request  认不出的请求行
+ * 端口被占（上一个宿主代的口还没释放 / 被别的程序占了）时 resolve 成 port=0 的空壳：功能降级为
+ * 「旁车叫不醒」，不影响引擎本身。
+ * @param {(kind: string, opts: object) => Promise<object>} ensure - ensure(kind, { waitMs: 0 })。
+ * @param {object} [o]
+ * @param {number} [o.port] 监听端口（0 = 不开；测试传已挑好的空闲端口）。
+ * @param {Console} [o.log]
+ * @returns {Promise<{ port: number, close: () => Promise<void> }>}
+ */
+export function createWakeServer({ ensure, port = WAKE_PORT, log = console } = {}) {
+  if (!port || port <= 0) return Promise.resolve({ port: 0, close: async () => {} })
+  return new Promise((resolve) => {
+    const sockets = new Set()
+    const server = createServer((socket) => {
+      sockets.add(socket)
+      socket.on('close', () => sockets.delete(socket))
+      socket.on('error', () => {})
+      socket.setTimeout(5000, () => socket.destroy()) // 只写半行就断的连接不许挂着
+      let buf = ''
+      socket.on('data', (chunk) => {
+        buf += chunk.toString('utf8')
+        const nl = buf.indexOf('\n')
+        if (nl < 0) {
+          if (Buffer.byteLength(buf) > 256) socket.end('ERR bad-request\n')
+          return
+        }
+        const line = buf.slice(0, nl)
+        buf = ''
+        const kinds = parseWakeLine(line)
+        if (!kinds) {
+          socket.end('ERR bad-request\n')
+          return
+        }
+        Promise.all(kinds.map((kind) => ensure(kind, { waitMs: 0 }).catch((e) => ({ ok: false, reason: 'error', error: message(e) }))))
+          .then((results) => {
+            const refused = results.filter((r) => !r.ok && r.reason !== 'starting')
+            const reply = !refused.length ? 'OK' : refused.some((r) => r.breaker) ? 'LATER' : 'FAIL'
+            if (socket.writable) socket.end(`${reply}\n`)
+          })
+          .catch((e) => {
+            log.warn?.(`[gaea-modelcenter] 唤醒口处理出错：${message(e)}`)
+            if (socket.writable) socket.end('FAIL\n')
+          })
+      })
+    })
+    server.on('error', (err) => {
+      log.warn?.(`[gaea-modelcenter] 向量 / 精排唤醒口 ${port} 没开起来（旁车将无法主动唤醒引擎）：${message(err)}`)
+      resolve({ port: 0, close: async () => {} })
+    })
+    server.listen(port, '127.0.0.1', () => {
+      resolve({ port, close: () => new Promise((done) => { for (const s of sockets) s.destroy(); server.close(() => done()) }) })
+    })
+  })
+}
+
 function exists(file) {
   if (!file) return false
   try {
@@ -78,6 +156,14 @@ function exists(file) {
   } catch {
     return false
   }
+}
+
+/** 唤醒口端口：显式参数 > 环境变量 GAEA_EMBED_WAKE_PORT（0 = 不开；测试与多实例用）> 缺省 WAKE_PORT。 */
+function wakePortOf(explicit, env) {
+  if (explicit !== undefined && explicit !== null) return Number(explicit) || 0
+  const raw = String(env.GAEA_EMBED_WAKE_PORT ?? '').trim()
+  if (raw !== '') return Number(raw) || 0
+  return WAKE_PORT
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -148,15 +234,23 @@ export function parseMetrics(text) {
  * @param {RegExp} [o.processName] 登记进程的进程名（测试用假引擎时换）
  * @param {(plan: object) => { program: string, args: string[], cwd?: string }} [o.launch] 把启动计划换成
  *   可执行形态（测试用假引擎：node 脚本）；缺省原样
+ * @param {number|null} [o.wakePort] 旁车唤醒口（openWake 时监听；null / 0 = 不开）。
  * @param {Console} [o.log]
  */
 export function createEmbedEngines(o = {}) {
   const {
     env = process.env, ports = {}, idleMs = IDLE_MS_DEFAULT, tickMs = TICK_MS_DEFAULT, fetchImpl = globalThis.fetch,
     processName = /llama-server\.exe/i, launch = (plan) => plan, log = console,
-    startWaitMs = START_WAIT_MS, backoffMs = FAIL_BACKOFF_MS, pollMs = 1000,
+    startWaitMs = START_WAIT_MS, backoffMs = FAIL_BACKOFF_MS, pollMs = 1000, wakePort,
   } = o
-  const portOf = (kind) => (kind === 'embed' ? ports.embed ?? EMBED_PORT : ports.rerank ?? RERANK_PORT)
+  const wake = { port: wakePortOf(wakePort, env) }
+  // 端口：显式参数 > 环境变量（GAEA_EMBED_PORT / GAEA_RERANK_PORT，测试与多实例用）> 缺省
+  const portOf = (kind) => {
+    const given = kind === 'embed' ? ports.embed : ports.rerank
+    if (given !== undefined && given !== null) return given
+    const fromEnv = Number(env[kind === 'embed' ? 'GAEA_EMBED_PORT' : 'GAEA_RERANK_PORT']) || 0
+    return fromEnv || (kind === 'embed' ? EMBED_PORT : RERANK_PORT)
+  }
   const labelOf = (kind) => LOCAL_MODELS[kind].label
   const activity = {} // kind → { tokens, at, pid }：在跑的引擎最近一次有请求的时刻 + 看护的那个实例（端口监听者 PID）
   const breaker = {} // kind → { until, reason, error }
@@ -165,6 +259,7 @@ export function createEmbedEngines(o = {}) {
   const gen = { embed: 0, rerank: 0 } // 每次停止递增：停止之前发起的拉起，晚到的结果一律过时不记账
   let timer = null
   let ticking = false
+  let wakeSrv = null // 旁车唤醒口（openWake 之后才有）
 
   const getJson = (port, pathname, timeoutMs = PROBE_TIMEOUT_MS) =>
     fetchImpl(`http://127.0.0.1:${port}${pathname}`, { signal: AbortSignal.timeout(timeoutMs) }).then(async (r) => {
@@ -413,6 +508,8 @@ export function createEmbedEngines(o = {}) {
 
   return {
     portOf,
+    /** 唤醒口的配置端口（0 = 不开；环境变量 / 显式参数可关）。实际监听结果看 openWake()。 */
+    wakePort: wake.port,
     ensure,
     /** 一次唤醒多种（并发）；返回各 ensure 的结果数组。 */
     wake: (kinds, opts) => Promise.all((Array.isArray(kinds) ? kinds : [kinds]).map((k) => ensure(k, opts))),
@@ -428,6 +525,26 @@ export function createEmbedEngines(o = {}) {
       gen[kind]++ // 在途拉起的结果从此过时
       return procs[kind].stop()
     },
-    dispose: disarm,
+    /**
+     * 开旁车唤醒口（幂等；插件 apply 时调）。端口被占时重试几轮——上一个宿主代的口可能晚几百毫秒
+     * 才释放；仍不行就回 port=0（旁车叫不醒，引擎照常可用）。
+     * @returns {Promise<{ port: number }>}
+     */
+    async openWake() {
+      if (wakeSrv) return { port: wakeSrv.port }
+      for (let attempt = 0; attempt < 6; attempt++) {
+        wakeSrv = await createWakeServer({ ensure, port: wake.port, log })
+        if (wakeSrv.port) return { port: wakeSrv.port }
+        await sleep(400)
+      }
+      wakeSrv = null
+      return { port: 0 }
+    },
+    dispose: async () => {
+      disarm()
+      const srv = wakeSrv
+      wakeSrv = null
+      if (srv) await srv.close()
+    },
   }
 }
