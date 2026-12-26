@@ -1,4 +1,9 @@
 
+## 2026-12-26 傍晚 自建插件版本纪律补齐（用户指出「自建插件大部分一直是 1.0，每次变动都没有升级版本」）
+- **现状**：入库自建插件 17 件里 16 件 package.json 定版后从不随变更走（定版 2026-12-12～12-26，其后 1～33 笔代码提交全没动版本；唯一有版本线的是 dsh-wubi 2.3.0）；vendored `@goodjin2/dsh-acp-agent` 不守门、`dsh-logo-swap` 是 .gitignore 本地件（:41，整目录）、`_shared` 非插件。
+- **守门量具** `scripts/check-plugin-versions.mjs`：报告 / `--strict`（verify-all 接链）/ `--apply`（按分档就地追平，只动 `"version"` 一行）/ `--self-test`（临时 git 仓库 5 断言）。判定=插件目录最后一次「非 package.json」提交晚于最后一次真改 version 的提交（pickaxe `-G` 只认 `"version":` 行——只改 description 不算升版）；工作树已改未提交=「升版待提交」不判红（verify-all 提交前跑也绿）；守门只读 git 记录，批做到一半不会误红。**升版规矩（semver）**：patch=修缺陷 / 文案、minor=新功能批次 / 新工具 / 新面板 / 行为变化、major=破坏性（数据格式、工具面移除、语义反转）；升版随批内最后一笔提交（或紧随其后的单独一笔）。
+- **一次性追平 16 件**（分档=定版以来 1–7 笔 +1 minor、8–20 +2、21–40 +3、41–70 +4、>70 +5；0.x 稳定件扶正 1.x）：dsh-workspace-settings 1.1.0→1.2.0、dsh-wubi 2.3.0→2.4.0（保持自身 2.x 线）、gaea-cost 0.2.0→1.2.0、gaea-desktop 0.2.0→1.3.0、gaea-dream 0.2.0→1.3.0、gaea-feedback 0.1.0→1.1.0、gaea-memory 0.1.0→1.2.0、gaea-modelcenter 0.2.0→1.3.0、gaea-pantheon 0.1.0→1.3.0、gaea-proposal 0.1.0→1.2.0、gaea-sidebar 0.2.0→1.3.0、gaea-sidepanel 0.1.0→1.1.0、gaea-speech 0.1.0→1.1.0、gaea-toolbox 0.1.0→1.2.0、gaea-wenxue 0.1.0→1.3.0、gaea-workspace 0.1.0→1.1.0。
+- **验证**：self-test 5 断言全过；apply 后全表「升版待提交」、`--strict` 绿；diff 对账 16 份 package.json 各只动 `"version"` 一行；verify-all 29 步——两步新步（插件版本守门 5.4s / 守门自测）绿，停在 check-patch-yaml 的 boot-suite 钉版漂移（2.16.20 vs 2.16.21，在途并行状态非本批，同 Sculta 批）。插件页版本显示下次重启 / 重载可见；版本是纯元数据、依赖全 `link:` 协议，不影响装载。
 ## 2026-12-26 午后 V5.0.16 补修批打包（用户令「git打包，做好文件记录」；不升版、四件重导、未推送）
 
 - **口径**：V5.0.16 当日晨已发版推送（首包 `8baaffb`、远端头 `5d18082`），其后本线 22 笔（含晨间补推记录 `5d18082`；内容提交 `34a3454`→`cd265f6` 共 21 笔，142 文件，+7942 / −1447）按补修线先例（V5.0.10 / V5.0.13）**不升版**，`releases/V5.0.16/` 四件按新提交重导、覆写晨间首包的四件；「git打包」不带「推送」= 只入库出包、不推远端（远端头仍在 `5d18082`）。

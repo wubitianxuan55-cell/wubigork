@@ -41,6 +41,10 @@ steps.push(
   // ZCode 记忆索引量具自测 + 本机 MEMORY.md 现况（2026-12-26：索引硬上限 25,000 字符，超限后排在前面的会话
   // 看不到后面的记忆）。自测红了才红；现况超限只在 ✓ 行尾提示——那是开发机自己的状态，不卡发版门。
   ['记忆索引量具自测', [node, 'scripts/memory-index-check.mjs', '--self-test'], root, { note: true }],
+  // 自建插件版本纪律（2026-12-26 用户指出：插件 package.json 定版后从不随变更升版）。批做到
+  // 一半（改动未提交）不会误红；发版时 HEAD 里有「代码提交晚于最后一次升版」的插件就会拦下。
+  ['插件版本守门', [node, 'scripts/check-plugin-versions.mjs', '--strict'], root, { note: true }],
+  ['插件版本守门自测', [node, 'scripts/check-plugin-versions.mjs', '--self-test'], root],
   ['check-patch-yaml', [node, 'scripts/check-patch-yaml.mjs'], root],
   // 守门块的负向自测（2026-12-26 审计接链：写完后从没被调用，用例 F 烂了四天没人知道）
   ['patch 守门负向', [node, 'scripts/check-patch-yaml-selfhost-neg.mjs'], root],

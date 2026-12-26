@@ -1,6 +1,6 @@
 {
   "name": "gaea-speech",
-  "version": "0.1.0",
+  "version": "1.1.0",
   "description": "Gaea 自建：本地语音桥——把本机 Breeze-TTS-2 按上游 SynthesisProvider 契约登记进 text-to-speech 注册表（朗读 bundle 的合成 Provider），回复朗读全程本机。",
   "private": true,
   "type": "module",
