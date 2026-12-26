@@ -12,8 +12,8 @@ importers:
         specifier: 2.17.0
         version: 2.17.0
       '@changfenhuang/dsh-genui':
-        specifier: 0.21.0
-        version: 0.21.0
+        specifier: 0.22.0
+        version: 0.22.0
       '@goodjin2/dsh-acp-agent':
         specifier: link:C:/AI/Gaea/plugins/@goodjin2/dsh-acp-agent
         version: link:../../../plugins/@goodjin2/dsh-acp-agent
@@ -27,14 +27,14 @@ importers:
         specifier: 0.36.0
         version: 0.36.0(@deepseek-ai/schemastery@3.20.1)
       dsh-bloom-theme:
-        specifier: ^0.34.0
-        version: 0.34.0
+        specifier: 0.35.3
+        version: 0.35.3
       dsh-boot-suite:
         specifier: 2.16.20
         version: 2.16.20
       dsh-context:
-        specifier: 0.99.0
-        version: 0.99.0(@deepseek-ai/schemastery@3.20.1)
+        specifier: 0.100.0
+        version: 0.100.0(@deepseek-ai/schemastery@3.20.1)
       dsh-unlag:
         specifier: 1.17.20
         version: 1.17.20
@@ -48,8 +48,8 @@ importers:
         specifier: ^0.1.6
         version: 0.1.6
       dshmarket:
-        specifier: 1.88.8
-        version: 1.88.8(@deepseek-ai/schemastery@3.20.1)
+        specifier: 1.88.11
+        version: 1.88.11(@deepseek-ai/schemastery@3.20.1)
       gaea-cost:
         specifier: link:C:/AI/Gaea/plugins/gaea-cost
         version: link:../../../plugins/gaea-cost
@@ -59,6 +59,9 @@ importers:
       gaea-dream:
         specifier: link:C:/AI/Gaea/plugins/gaea-dream
         version: link:../../../plugins/gaea-dream
+      gaea-feedback:
+        specifier: link:C:/AI/Gaea/plugins/gaea-feedback
+        version: link:../../../plugins/gaea-feedback
       gaea-memory:
         specifier: link:C:/AI/Gaea/plugins/gaea-memory
         version: link:../../../plugins/gaea-memory
@@ -117,29 +120,31 @@ packages:
     resolution: {integrity: sha512-CvlZdpED5dsu21yK0DfpXksJWt1zeW09lY49hp7P9cA5Qedx/QkwEs1PfluSJjijH9i94oT9LmtgGWlPY8ISzw==}
     engines: {node: '>=6.9.0'}
 
-  '@changfenhuang/dsh-genui@0.21.0':
-    resolution: {integrity: sha512-gBRvgfzrUFBhKoRCawbhyBMurgJ2XPnB6WTxY+WbSKDm+frTtBKPSmezFwlOUflX/2xERA44Gc9T85gLK0w08Q==}
-    engines: {dsh: ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0, node: ^22.19.0 || >=24.0.0, pnpm: '>=11.7.0 <12'}
+  '@changfenhuang/dsh-genui@0.22.0':
+    resolution: {integrity: sha512-AB3cjen96l7xzoxxSr8TnbY1UnDDK23PEh/QICVC97zY/hPz/hjr/n6P+4Ef+3T8h7ycvZm50BOVZTpc0NyyQw==}
+    engines: {dsh: ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.4.1-0, node: ^22.19.0 || >=24.0.0, pnpm: '>=11.7.0 <12'}
     peerDependencies:
-      '@deepseek-ai/cordis': ^4.0.1 || ^4.0.6-alpha.1 || ^4.2.0-alpha.2
-      '@deepseek-ai/dsh-agent': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0
-      '@deepseek-ai/dsh-agent-loop': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0
-      '@deepseek-ai/dsh-api-session-controller': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0
-      '@deepseek-ai/dsh-client-ui-chat': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0
-      '@deepseek-ai/dsh-client-ui-conversation': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0
-      '@deepseek-ai/dsh-client-ui-input-trigger': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0
-      '@deepseek-ai/dsh-client-ui-primitives': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0
-      '@deepseek-ai/dsh-client-ui-renderer': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0
-      '@deepseek-ai/dsh-client-ui-session': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0
-      '@deepseek-ai/dsh-client-ui-slots': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0
-      '@deepseek-ai/dsh-client-ui-tool': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0
-      '@deepseek-ai/dsh-llm': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0
-      '@deepseek-ai/dsh-session': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0
-      '@deepseek-ai/dsh-session-store': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0
-      '@deepseek-ai/dsh-skill': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0
-      '@deepseek-ai/dsh-system-prompt': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0
-      '@deepseek-ai/dsh-tools': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0
-      '@deepseek-ai/dsh-util-values': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0
+      '@deepseek-ai/cordis': ^4.0.1 || ^4.0.6-alpha.1 || ^4.2.0-alpha.2 || ^4.2.2-alpha.1
+      '@deepseek-ai/dsh-agent': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.4.1-0
+      '@deepseek-ai/dsh-agent-loop': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.4.1-0
+      '@deepseek-ai/dsh-api-session-controller': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.4.1-0
+      '@deepseek-ai/dsh-client-ui-chat': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.4.1-0
+      '@deepseek-ai/dsh-client-ui-conversation': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.4.1-0
+      '@deepseek-ai/dsh-client-ui-input-trigger': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.4.1-0
+      '@deepseek-ai/dsh-client-ui-primitives': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.4.1-0
+      '@deepseek-ai/dsh-client-ui-renderer': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.4.1-0
+      '@deepseek-ai/dsh-client-ui-session': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.4.1-0
+      '@deepseek-ai/dsh-client-ui-settings': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.4.1-0
+      '@deepseek-ai/dsh-client-ui-slots': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.4.1-0
+      '@deepseek-ai/dsh-client-ui-tool': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.4.1-0
+      '@deepseek-ai/dsh-llm': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.4.1-0
+      '@deepseek-ai/dsh-session': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.4.1-0
+      '@deepseek-ai/dsh-session-store': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.4.1-0
+      '@deepseek-ai/dsh-settings': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.4.1-0
+      '@deepseek-ai/dsh-skill': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.4.1-0
+      '@deepseek-ai/dsh-system-prompt': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.4.1-0
+      '@deepseek-ai/dsh-tools': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.4.1-0
+      '@deepseek-ai/dsh-util-values': ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.4.1-0
     peerDependenciesMeta:
       '@deepseek-ai/cordis':
         optional: true
@@ -155,6 +160,8 @@ packages:
         optional: true
       '@deepseek-ai/dsh-client-ui-session':
         optional: true
+      '@deepseek-ai/dsh-client-ui-settings':
+        optional: true
       '@deepseek-ai/dsh-client-ui-slots':
         optional: true
       '@deepseek-ai/dsh-client-ui-tool':
@@ -164,6 +171,8 @@ packages:
       '@deepseek-ai/dsh-session':
         optional: true
       '@deepseek-ai/dsh-session-store':
+        optional: true
+      '@deepseek-ai/dsh-settings':
         optional: true
       '@deepseek-ai/dsh-skill':
         optional: true
@@ -1366,21 +1375,21 @@ packages:
       '@deepseek-ai/dsh-client-ui-sidebar-right':
         optional: true
 
-  dsh-bloom-theme@0.34.0:
-    resolution: {integrity: sha512-VQ9ncbnfxwrGEHigcKgm77jDyEPQC6ir+NMRgc6Ml/tGcXb75qnaX16IUyz24l4IxRkZySmqyS820825Z9L+Ng==}
+  dsh-bloom-theme@0.35.3:
+    resolution: {integrity: sha512-CFWkTe6dpCmQDozXlM/GLH8eCLcbhUUlnMOr9i2tevPrkM3YMrR490ldsqN2ADU7gGvu8za9rzMdrw8KPyx8Wg==}
     engines: {dsh: '>=0.2.2-rc.1'}
 
   dsh-boot-suite@2.16.20:
     resolution: {integrity: sha512-F/VroDfPhhfJJJibQt9fLCNqd01BKVqKB9Vg6CxmrGzz636kxA3I/u1pO1JDmRSSQDiRfq34zjccvUbBnZULFw==}
     engines: {node: '>=20'}
 
-  dsh-context@0.99.0:
-    resolution: {integrity: sha512-ktP2UOdIUiAag5juzYxt236ZsH/NQGjKtL4OpWhTQIBuzPQ0Cfm8+BCHgvaYj/f4zbNYMzQh9AjlnRacw5/uEA==}
-    engines: {dsh: '>=0.2.0-rc.2 || >=0.2.1-rc.2 || >=0.2.2-rc.1 || >=0.3.0-rc.2', node: ^22.19.0 || >=24.0.0}
+  dsh-context@0.100.0:
+    resolution: {integrity: sha512-+xkJYJsXdajZOq2VpHBpx2XtIgGBYWzNBtPEYAhxVv/y0Qak70JTkeyPMHILnMTuqV7gDHfcPXO/XWNKMuKfoA==}
+    engines: {dsh: '>=0.2.0-rc.2 || >=0.2.1-rc.2 || >=0.2.2-rc.1 || >=0.3.0-rc.5', node: ^22.19.0 || >=24.0.0}
     peerDependencies:
       '@deepseek-ai/cordis': ^4.0.4 || >=4.0.6-alpha.2 <5.0.0
-      '@deepseek-ai/dsh-client-ui-primitives': '>=0.2.0-rc.2 || >=0.2.1-rc.2 || >=0.2.2-rc.1 || >=0.3.0-rc.2'
-      '@deepseek-ai/dsh-session': '>=0.2.0-rc.2 || >=0.2.1-rc.2 || >=0.2.2-rc.1 || >=0.3.0-rc.2'
+      '@deepseek-ai/dsh-client-ui-primitives': '>=0.2.0-rc.2 || >=0.2.1-rc.2 || >=0.2.2-rc.1 || >=0.3.0-rc.5'
+      '@deepseek-ai/dsh-session': '>=0.2.0-rc.2 || >=0.2.1-rc.2 || >=0.2.2-rc.1 || >=0.3.0-rc.5'
       '@deepseek-ai/schemastery': ^3.18.2 || >=3.18.6-alpha.2 <4.0.0
       react: ^18.3.1 || ^19.3.1
       react-dom: ^18.3.1 || ^19.3.1
@@ -1409,11 +1418,12 @@ packages:
       '@deepseek-ai/dsh-credentials': ^0.1.0-rc.5 || ^0.2.0-rc.1 || ^0.3.0-rc.1
       '@deepseek-ai/dsh-home-paths': ^0.1.0-rc.5 || ^0.2.0-rc.1 || ^0.3.0-rc.1
 
-  dshmarket@1.88.8:
-    resolution: {integrity: sha512-cTuFGUcswTWHlo3eFz+yefy19LCNwAYUMQtTOyeYC7kVp48apkhYLhzfyNfRf+XuBME2E51XfD3eKqc48E6/4w==}
+  dshmarket@1.88.11:
+    resolution: {integrity: sha512-+XKFDwDvEc+pidRxedVB+DMb8+KXeHZ13Te1w9Jzrh+930KBpdZbAB1XvMQKuQ+VVkeF6w9e5npIfc696rgKjw==}
+    engines: {dsh: '>=0.1.0-rc.7'}
     peerDependencies:
       '@deepseek-ai/cordis': ^4.0.1
-      '@deepseek-ai/dsh-settings': ^0.1.0-rc.7 || ^0.1.1-rc.2 || ^0.1.2-alpha.2 || ^0.2.0-rc.1 || ^0.2.1-alpha.3 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1
+      '@deepseek-ai/dsh-settings': ^0.1.0-rc.7 || ^0.1.1-rc.2 || ^0.1.2-alpha.2 || ^0.2.0-rc.1 || ^0.2.1-alpha.3 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1 || ^0.4.0-alpha.1
       '@deepseek-ai/schemastery': ^3.18.1
     peerDependenciesMeta:
       '@deepseek-ai/dsh-settings':
@@ -1906,7 +1916,7 @@ snapshots:
 
   '@babel/runtime@7.29.17': {}
 
-  '@changfenhuang/dsh-genui@0.21.0':
+  '@changfenhuang/dsh-genui@0.22.0':
     dependencies:
       '@deepseek-ai/schemastery': 3.20.1
       katex: 0.16.47
@@ -3693,11 +3703,11 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  dsh-bloom-theme@0.34.0: {}
+  dsh-bloom-theme@0.35.3: {}
 
   dsh-boot-suite@2.16.20: {}
 
-  dsh-context@0.99.0(@deepseek-ai/schemastery@3.20.1):
+  dsh-context@0.100.0(@deepseek-ai/schemastery@3.20.1):
     dependencies:
       '@deepseek-ai/schemastery': 3.20.1
       zod: 4.6.7
@@ -3710,7 +3720,7 @@ snapshots:
     dependencies:
       '@deepseek-ai/schemastery': 3.19.0
 
-  dshmarket@1.88.8(@deepseek-ai/schemastery@3.20.1):
+  dshmarket@1.88.11(@deepseek-ai/schemastery@3.20.1):
     dependencies:
       js-yaml: 4.3.3
       undici: 7.30.5

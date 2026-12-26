@@ -17,8 +17,9 @@
 - id: agent-default-model
   name: "@deepseek-ai/dsh-agent-default-model"
   config:
-    provider: deepseek-account
-    model: deepseek-flash
+    provider: qwenox
+    model: qwen4-heretic
+    reasoningEffort: high
 # dsh-ops 已摘除（2026-12-20 用户令）：0.5.8 的会话 bash 层对账（lib/session-shells.js
 # reconcile）陷入「撤下→重新发布」循环（由何种会话状态触发未钉死），每轮触发全量工具面重算，
 # 宿主主线程单核 100% 阵发满载、持续数小时——所有请求排队，桌面与手机端页面首字节 4–20 秒
@@ -1644,3 +1645,7 @@
   name: "@changfenhuang/dsh-genui"
   config:
     fenceSection: strict
+- id: dsh-context
+  name: dsh-context
+  config:
+    defaultOverviewRange: today

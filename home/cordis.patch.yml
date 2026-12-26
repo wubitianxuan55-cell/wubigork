@@ -1,6 +1,11 @@
 # home 层覆盖块：面板「板块绑定」页写入（整表替换 gaea-modelcenter 条目的 config）。
 # （本文件内容一变，宿主会热重载已加载插件的宿主半边；只 touch 不触发。）
 
+
+# reload 2026-12-25 champion->D: START_WAIT_MS 900s
+
+# reload 2026-12-25 qwenox proc pipe-ignore
+
 - id: gaea-modelcenter
   # gaea-modelcenter 面板写入：按预设绑模型（config 整对象覆盖 bundle/profile 层）
   config:
@@ -31,10 +36,8 @@
         provider: zai-coding-cn
         model: glm-5.3-flash
       wenxue:
-        provider: llama
-        model: qwen4
+        provider: qwenox
+        model: qwen4-heretic
 
-# reload 2026-12-25 champion->D: START_WAIT_MS 900s
-
-# reload 2026-12-25 qwenox proc pipe-ignore
 # 2026-12-25 gaea-wenxue lib 重载触发：阅读进度宿主侧存档路由上线
+# 2026-12-25 gaea-feedback 插件接线重载触发：模型自主反馈通道（自我进化采集件）上线；重载二=去重扫描字段修正重读；重载三=/api/gaea-selfevo 面板数据路由上线；重载四=状态机加 ask（拿不准留白天问）
