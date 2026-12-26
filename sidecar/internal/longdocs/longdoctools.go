@@ -17,7 +17,9 @@ package longdocs
 // pan_1795202763988 终案：长文方案编制的失败面拆分——清单机检廉价高频 /
 // 整册构建昂贵事务）。
 //
-//   - longdoc_manifest：章节清单维护（JSON 常驻工作区 .gaea/work/longdoc/）
+//   - longdoc_manifest：章节清单维护（JSON 是交付件的源，2026-12-26 起按工作区文件
+//     规范放会话工作区的 方案/编制/<成果名>_manifest.json，章节路径相对清单目录；
+//     落点口径的事实时源=工作区 AGENTS.md「文件存放规范」节）
 //     + 确定性机检：缺章/空章/重复章节/悬空来源/未映射评分点/未闭合占位符/
 //     清单漂移（正文与清单脱节）。复用 md_validate 的正则骨架思想（确定性
 //     判定），但锚清单结构而非单文件修订。
@@ -459,7 +461,7 @@ func (t longdocManifestTool) Schema() json.RawMessage {
 "properties":{
   "action":{"type":"string","enum":["init","set","get","check"],"description":"init=建空清单（登记标题）；set=整册覆盖写清单（清单是唯一事实源，整册提交）；get=读清单；check=跑确定性机检"},
   "confirm":{"type":"boolean","description":"V5 写入闸：init/set 写清单文件，用户确认后带 confirm=true；不带时被拒绝（get/check 只读不受影响）"},
-  "manifest":{"type":"string","description":"清单文件路径（建议绝对路径：<会话工作目录>/.gaea/work/longdoc/<文档名>/manifest.json。相对路径须带 workspace，或本调用里有能推出会话工作区的绝对路径如 chapters[].sources）"},
+  "manifest":{"type":"string","description":"清单文件路径（建议绝对路径；落点按工作区 AGENTS.md「文件存放规范」——方案模式默认 <会话工作目录>/方案/编制/<成果名>_manifest.json，章节路径相对清单目录写 章节/…。相对路径须带 workspace，或本调用里有能推出会话工作区的绝对路径如 chapters[].sources）"},
   "workspace":{"type":"string","description":"可选：会话工作目录的绝对路径——manifest/章节路径写相对路径时用它作锚"},
   "title":{"type":"string","description":"整册标题（init/set）"},
   "requirements":{"type":"array","description":"评分点/硬性要求登记（set）","items":{"type":"object","properties":{"id":{"type":"string"},"text":{"type":"string"}}}},
