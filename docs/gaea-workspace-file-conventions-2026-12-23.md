@@ -46,4 +46,5 @@
 - 播种日志：宿主日志 grep `gaea-workspace`（只在有实际变更时打一行）。
 - 插件相位：RPC `pluginManager/listPlugins` 查 `fiberPhase`（信封 `{type:'client-request',rpcId,method,payload:{args}}`；注意 `args` 里参数要嵌在 `request` 键下）。
 - 规范文案要改：改 `lib/index.js` 的 `MODE_SPECS` + bump `CONVENTIONS_VERSION` → 下次会话该模式块自动整块刷新（同模式有多份块的异常文件全换；替换走函数，块文本里的 `$&` / `$1` 不会被当替换模式展开）。
+- 会话到底跑在哪个模式 / 记忆块在不在：`node scripts/session-log-scan.mjs --since <日期> --roots-only`——每会话一行，header 预设 ≠ 现行预设的行就是被认领的草稿，`mem=` 列是每条 runtime-context 里的记忆块；单个会话 `--id <子串>` 看详情。
 - 回归：`node scripts/host-smoke/workspace-scaffold.test.mjs plugins/gaea-workspace/lib`（45 项，2026-12-26）。

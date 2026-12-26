@@ -105,3 +105,16 @@ chat / code / cost / proposal / wenxue 的 persona 各带一条：记忆分三�
 ## 顺带核实
 
 `dsh-ops` 被插件页 / 并行线从 0.5.7 升到了 0.5.8，`engines.dsh` 原生覆盖 `0.3.0-rc.2`，宿主兼容性预检不再拦它（`check-patch-yaml.mjs` 的断言已从「必须被拒」改成「无需豁免」）。它在补丁里仍是挂起（`disabled: true`）——2026-12-14 的事故根因在 0.5.7，0.5.8 没有真机验证过，启不启用由用户定。
+
+
+## 排障：记忆块有没有进上下文（2026-12-26 第二轮审计补）
+
+判「记忆块没进上下文」之前按顺序走三步，别跳到「监听器没收到」：
+
+1. **先核这个会话的范围里有没有可见记忆**：`node scripts/host-call.mjs gaea-memory preview`，载荷给 `{"mode":"<预设>","wsPath":"<会话目录>"}`（带中文的路径落 JSON 文件用 `@` 引用）。`text` 为空、`visible` 为空 = 三层隔离按设计工作（该模式 / 工作空间一条都没存），不是缺陷。2026-12-26 上午在 standard 预设 + 仓库根上自己踩过一回——池里 16 条全是模式级 / 工作空间级，standard 范围里本来就一条都看不见。
+2. **再看会话日志**：`node scripts/session-log-scan.mjs --since <日期> --id <会话 id 子串>`。记忆块只认 `user/message` 里 `source.kind === 'runtime-context'` 那一条的正文有没有 `## 记忆`；`request/header` 的工具描述里也有「记忆索引」「[MEM:」字样，那不是块（当天上午的假阳性就是搜到了它）。
+3. **范围里有、日志里没有，才是缺陷**。正面样本：`node scripts/route-probe.mjs <provider> <model> "<一句问话>" --preset code --json`，code 模式有两条模式级记忆，首轮 `runtime-context` 必带块。
+
+**挂点事实（更正 2026-12-23 的旧结论）**：`agent/created`、`agent/disposed` 用普通 `ctx.on` 就收得到——上游 dsh-agent 的载体是 `scopeTarget(agent, agent)`，agent 是普通对象不是 cordis Service，载体上没有服务隔离过滤，profile 根上的插件不带 scope 标签一律放行（上游 cua 件同款）。12-23 记的「插件收不到」是误诊，当天据此加的 `{ global: true }` 已撤。四个挂点各管一段：`agent/created`（新建 / 恢复 / 清空 / 压缩，返回的 Promise 被 announce 逐个 await，首个模型步之前拼好）· `agent-preset/selected`（活体切预设：空白草稿被别的板块认领时 `presets.select` 作用在已存在的 agent 上，不走 `agent/created`；事件在 setup 里落日志，可能早于 agent 进登记簿，所以分四拍轮询）· `systemPrompt.context`（只按会话取现成文本）· 插件加载时对在场会话补播。
+
+**会话的现行预设**：`scopeOf` 取 `agentPresets.presetForSession`（上游投影 = 创建时 header + 之后每条 `agent-preset/selected`），不单看 header——header 记的是创建时的预设且不可变，板块草稿被聊天认领后只有日志在变（本机带选档事件的根会话九成 header ≠ 现行）。此前读 header：被认领的会话一直按原板块模式取可见范围。回归 `memory.test.mjs`「被认领的草稿按现行预设取范围」一条（负向对照：改回读 header 即红）。
