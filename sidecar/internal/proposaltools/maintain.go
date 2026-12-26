@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"gaea-sidecar/internal/proposal"
+	"gaea-sidecar/internal/wspath"
 )
 
 // proposalResolve 取方案；不存在时给带清单指引的错误。
@@ -315,14 +316,15 @@ func NewExportTool(store *proposal.Store, workRoot string) *ExportTool {
 
 func (t *ExportTool) Name() string { return "proposal_export" }
 func (t *ExportTool) Description() string {
-	return "把方案库里的一份方案导回 Markdown 文件：按标题层级写成 # ~ ####，正文原样；正文里的托管图片落成文件，存到输出文件同名的 -assets 目录并改为相对引用。output 为 .md 文件路径（建议一律给绝对路径）。"
+	return "把方案库里的一份方案导回 Markdown 文件：按标题层级写成 # ~ ####，正文原样；正文里的托管图片落成文件，存到输出文件同名的 -assets 目录并改为相对引用。output 为 .md 文件路径（建议一律给绝对路径；相对路径须带 workspace 锚，推不出即拒绝——旁车启动根不是会话工作区）。"
 }
 func (t *ExportTool) Schema() json.RawMessage {
 	return json.RawMessage(`{
 "type":"object",
 "properties":{
   "proposal":{"type":"string","description":"要导出的方案（标题）"},
-  "output":{"type":"string","description":"导出的 Markdown 文件路径（.md）。建议一律给绝对路径"}
+  "output":{"type":"string","description":"导出的 Markdown 文件路径（.md，建议绝对路径）。相对路径按会话工作区解析（锚=workspace），推不出即拒绝——不再静默落旁车启动根（2026-12-26 审计 B5）"},
+  "workspace":{"type":"string","description":"可选：会话工作目录的绝对路径——output 写相对路径时用它作锚"}
 },
 "required":["proposal","output"]}`)
 }
@@ -338,7 +340,12 @@ func (t *ExportTool) Execute(_ context.Context, args json.RawMessage) (string, e
 	if strings.TrimSpace(p.Output) == "" {
 		return "", errors.New("output（导出的 .md 文件路径）为必填项")
 	}
-	out := resolveIn(t.workRoot, p.Output)
+	// 新文件落点（2026-12-26 审计 B5，与 officetools writeNew 同口径）：相对
+	// output 推不出会话工作区即拒——不再静默落启动根。
+	out, err := wspath.ResolveNewFile(t.workRoot, args, p.Output, "output")
+	if err != nil {
+		return "", err
+	}
 	if err := sessionFence("写入导出文件", out); err != nil {
 		return "", err
 	}

@@ -404,9 +404,12 @@ def decorate_toc_entries(entries, fmts, title):
             c1 += 1
             c2 = 0
             text = fmts[0].replace("%1", str(c1)) + " " + text
-        elif numbered and lvl == 2:
+        elif numbered and lvl == 2 and len(fmts) > 1:
             c2 += 1
             text = fmts[1].replace("%1", str(c1)).replace("%2", str(c2)) + " " + text
+        # 层级不足的条目不编号（2026-12-26 审计 B7）：模板 schema 允许 numbering
+        # 只给 1~3 层，1 层 + 目录含 level-2 条目时 fmts[1] 越界裸 traceback——
+        # 改沿用剥前缀后的字面（与正文同层级的缺省编号行为一致）。
         e["text"] = text
         out.append(e)
     return out
@@ -693,7 +696,8 @@ def _row_no_split(tr):
     trPr.append(cant)
 
 
-# 版心宽兜底值（twips）：A4 12240 − 3.17cm×2（1797×2）= 8646，取整留余。
+# 版心宽兜底值（twips）：A4 页宽 11906 twips − 3.17cm×2（1797×2）= 8312，取整留余。
+# （12240 是 Letter 的页宽——2026-12-26 审计 B13 改注释，常量本身不动。）
 FALLBACK_TEXT_WIDTH_TWIPS = 9000
 
 
@@ -796,6 +800,9 @@ def render_blocks(doc, blocks, font, size, line_spacing, style,
     heading_styles = style["headingStyles"]
     first_heading = True
     for bidx, b in enumerate(blocks):
+        # 当前块记账（2026-12-26 审计 B10）：构建中途炸掉时 main 的人话闸报
+        # 「第 N 块附近」，不再让模型对着无定位的裸堆栈猜。
+        _RENDER_BLOCK_NO[0] = bidx + 1
         btype = b.get("type", "paragraph")
         nxt = blocks[bidx + 1] if bidx + 1 < len(blocks) else None
         nxt_type = nxt.get("type") if nxt is not None else None
@@ -877,12 +884,47 @@ def render_blocks(doc, blocks, font, size, line_spacing, style,
             shd.set(qn("w:val"), "clear")
             shd.set(qn("w:fill"), "F2F2F2")
             pPr.append(shd)
+    _RENDER_BLOCK_NO[0] = 0
 
 
 
 MARKDOWN_TABLE_RE = re.compile(r"^\s*\|.*\|\s*$")
 # 独占一行的图引；容忍引用前缀「> 」（题注行同款：引用块里的图也是图）。
 IMAGE_LINE_RE = re.compile(r"^(?:>\s*)*!\[([^\]]*)\]\(([^)]+)\)\s*$")
+
+# GFM 分隔行形态：每个格子都是 :?-+:?（收集时已剥空白；容忍 :---: 与 ---）。
+_TABLE_SEPARATOR_CELL_RE = re.compile(r"^:?-+:?$")
+
+
+def _is_table_separator(cells):
+    return bool(cells) and all(_TABLE_SEPARATOR_CELL_RE.match(c) for c in cells)
+
+
+# XML 1.0 不收的控制字符（\t \n \r 合法，保留）：PDF 复制粘贴常见的 \x0c 换页符
+# 等混进正文时，python-docx/lxml 在 add_run 处抛 ValueError 裸堆栈、无从定位
+# （2026-12-26 审计 B10）。顺带剥 JSON 允许、XML 不收的孤立代理对。
+_XML_CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff]")
+
+
+def xml_safe(s):
+    return _XML_CTRL_RE.sub("", s)
+
+
+def sanitize_json_strings(obj):
+    """递归剥 JSON spec 全部字符串值里的 XML 控制字符（2026-12-26 审计 B10）：
+    title/header/footer/blocks[].text/表格单元格/list 项/目录条目最终全部经
+    add_run 进 XML。键名不剥（键是 schema 语义，剥了会改结构）。"""
+    if isinstance(obj, str):
+        return xml_safe(obj)
+    if isinstance(obj, list):
+        return [sanitize_json_strings(x) for x in obj]
+    if isinstance(obj, dict):
+        return {k: sanitize_json_strings(v) for k, v in obj.items()}
+    return obj
+
+
+# 非致命告警（2026-12-26 审计 B8）：进收尾回执的 warnings，Go 侧透传不解析。
+WARNINGS = []
 
 
 def parse_markdown(md_text):
@@ -904,27 +946,45 @@ def parse_markdown(md_text):
                 code.append(lines[i])
                 i += 1
             i += 1
-            blocks.append({"type": "code", "text": "\n".join(code)})
+            blocks.append({"type": "code", "text": xml_safe("\n".join(code))})
             continue
         # headings（字面编号前缀在渲染层按联动开关剥——off 模式必须原样保留，
         # 剥了没引擎接管=编号凭空消失）
         m = re.match(r"^(#{1,3})\s+(.*)$", stripped)
         if m:
-            blocks.append({"type": f"heading{len(m.group(1))}", "text": m.group(2).strip()})
+            blocks.append({"type": f"heading{len(m.group(1))}", "text": xml_safe(m.group(2).strip())})
+            i += 1
+            continue
+        m = re.match(r"^(#{4,})\s+(.*)$", stripped)
+        if m:
+            # 四级以下标题（2026-12-26 审计 B1）：块 schema 只有三级标题样式，
+            # 按 heading3 处理——此前落进下面的段落累积分支后，内层 while 的
+            # break 条件含 startswith("#") 对当前行立即 break、i 不前进，外层
+            # 原行重跑 → 死循环（python 100% CPU，Go 侧 300s 超时，整册导出失败）。
+            blocks.append({"type": "heading3", "text": xml_safe(m.group(2).strip())})
             i += 1
             continue
         # table (collect consecutive |-| rows)
         if MARKDOWN_TABLE_RE.match(stripped):
+            start = i
             rows = []
             while i < len(lines) and MARKDOWN_TABLE_RE.match(lines[i].strip()):
-                cells = [c.strip() for c in lines[i].strip().strip("|").split("|")]
+                cells = [xml_safe(c.strip()) for c in lines[i].strip().strip("|").split("|")]
                 rows.append(cells)
                 i += 1
-            if len(rows) >= 2:
+            if len(rows) >= 2 and _is_table_separator(rows[1]):
                 # row 1 = header, row 2 = separator (---) — drop it
                 header = rows[0]
                 data = [r for r in rows[2:]] if len(rows) > 2 else []
                 blocks.append({"type": "table", "header": header, "rows": data})
+            else:
+                # GFM 口径（2026-12-26 审计 B8）：没有分隔行的 |-| 块不是表——
+                # 此前 `if len(rows) >= 2` 之外整块静默丢弃，且 data=rows[2:] 无条件
+                # 把第 2 行当分隔行吃掉（两行表丢一行数据且回执照报成功）。改按
+                # 段落文本原样保留（诚实：模型写什么就渲染什么，不擅自编造表格
+                # 结构），并进收尾回执的告警清单供对账。
+                WARNINGS.append("Markdown 表缺分隔行（| --- |），未按表格渲染、按段落文本保留（%d 行）" % len(rows))
+                blocks.append({"type": "paragraph", "text": "\n".join(l.strip() for l in lines[start:i])})
             continue
         # list (bulleted or numbered), collect consecutive
         list_m = re.match(r"^(\s*)([-*+]|\d+[.)])\s+(.*)$", stripped)
@@ -935,7 +995,7 @@ def parse_markdown(md_text):
                 lm = re.match(r"^\s*([-*+]|\d+[.)])\s+(.*)$", lines[i].strip())
                 if not lm:
                     break
-                items.append(lm.group(2))
+                items.append(xml_safe(lm.group(2)))
                 i += 1
             blocks.append({"type": "list", "ordered": ordered, "items": items})
             continue
@@ -944,11 +1004,12 @@ def parse_markdown(md_text):
         # 的段落累积吃进上一段——两种都把 Markdown 原样印进交付物，图引对账也数不到。
         img = IMAGE_LINE_RE.match(stripped)
         if img:
-            blocks.append({"type": "image", "path": img.group(2), "alt": img.group(1)})
+            blocks.append({"type": "image", "path": img.group(2), "alt": xml_safe(img.group(1))})
             i += 1
             continue
         # paragraph — merge consecutive non-empty lines; 题注行单独拆出（转域）
         buf = []
+        enter = i
         while i < len(lines):
             s = lines[i].strip()
             if (not s or s.startswith("#") or s.startswith("```") or MARKDOWN_TABLE_RE.match(s)
@@ -958,7 +1019,14 @@ def parse_markdown(md_text):
                 flush_para(blocks, buf)
                 blocks.append(caption_block(s))
             else:
-                buf.append(s)
+                buf.append(xml_safe(s))
+            i += 1
+        if i == enter:
+            # 进度保证（2026-12-26 审计 B1 第二层）：当前行不满足任何 break 条件
+            # 却一行未消费（i 未前进）——无条件把当前行吃进 buf 前进一行，杜绝任何
+            # 未来新形态的原地重跑死循环（`##无空格标签` 这类 # 开头但不满足标题
+            # 形态的行按普通段落文本从这里走）。
+            buf.append(xml_safe(lines[i].strip()))
             i += 1
         flush_para(blocks, buf)
         continue
@@ -974,7 +1042,8 @@ def flush_para(blocks, buf):
 def caption_block(line):
     m = CAPTION_LINE_RE.match(line.strip())
     return {"type": "caption", "kind": m.group(1), "chap": m.group(2),
-            "seq": m.group(3), "suffix": m.group(4) or "", "title": m.group(5).strip()}
+            "seq": m.group(3), "suffix": m.group(4) or "",
+            "title": xml_safe(m.group(5).strip())}
 
 
 def caption_key(b):
@@ -1029,6 +1098,12 @@ _CAPTION_KEYS = {"font": "字体名", "size": "字号 pt（数字）", "bold": "
 
 class TemplateError(Exception):
     """登记格式模板的字段级错误（人话消息，不带堆栈）。"""
+
+
+class BuildError(Exception):
+    """文档构建失败的块级人话错误（2026-12-26 审计 B10）：带块序号，main 里进
+    人话闸——此前 lxml 的 ValueError / JSONDecodeError 全裸堆栈到 stderr，
+    「哪块哪行」无从定位。"""
 
 
 def _is_num(v):
@@ -1160,6 +1235,11 @@ def normalize_template(raw, base_key):
     cap = merged.get("caption") or {}
     spec = {
         "bid": bool(merged.get("bid", base_key == "标书")),
+        # 编号缺省层的事实源（2026-12-26 审计 B4）：模板自己的 base——build 按
+        # bid 反推伪 base 会把 {"base":"公文"} 的登记模板当成通用，标题挂上
+        # 「第1章/1.1」叠在公文字面编号上（HEADING_NUMBERING 注释点名的「内容
+        # 损伤」形态）。build 只读这个键，不再自算。
+        "numberingBase": base_key,
         "font": font,
         "fontSize": size,
         "lineSpacing": float(merged.get("lineSpacing") or 1.5),
@@ -1255,15 +1335,16 @@ def build(doc, title, subtitle, author, opts, blocks):
     template_file = opts.get("templateFile") or ""
     if template_file:
         spec = load_format_template(template_file)
-        base_key = "标书" if spec["bid"] else "通用"
     else:
         tmpl_key = opts.get("template") or "通用"
         spec = builtin_spec(tmpl_key)
-        base_key = tmpl_key
     bid = spec["bid"]
     n = spec["numbering"]
+    # 编号缺省层按模板自己的 base 查（2026-12-26 审计 B4，normalize_template
+    # 带进 spec 的 numberingBase）——此前按 bid 反推伪 base，「公文」这一特例
+    # 失效、登记 base=公文 的模板被当通用挂多级编号。
     if n is _INHERIT or n is None:
-        numbering_fmts = HEADING_NUMBERING.get(base_key, _NUM_STD)
+        numbering_fmts = HEADING_NUMBERING.get(spec.get("numberingBase") or "通用", _NUM_STD)
     elif n is False:
         numbering_fmts = None
     else:
@@ -1337,6 +1418,10 @@ def build(doc, title, subtitle, author, opts, blocks):
 
 # 图片加载失败记账（A3：失败即整体拒绝导出，见 main 的硬失败闸）。
 FAILED_IMAGES = []
+
+# 当前渲染中的块序号（1-based；render_blocks 每 block 记账、收尾归零）——
+# 构建错误人话闸的定位线索（2026-12-26 审计 B10）。
+_RENDER_BLOCK_NO = [0]
 
 # 图片相对路径的解析基点（main 里按 --output/--base-dir 赋值）。
 OUTPUT_PATH = ""
@@ -1508,7 +1593,15 @@ def main():
         raw = f.read()
 
     if args.spec:
-        spec = json.loads(raw)
+        try:
+            spec = json.loads(raw)
+        except json.JSONDecodeError as e:
+            # 坏 spec 人话闸（2026-12-26 审计 B10）：JSONDecodeError 裸堆栈不带
+            # 文件名，模型对着堆栈猜；行号列号 JSONDecodeError 自带。
+            print("文档 spec 不是合法 JSON：%s（第 %d 行第 %d 列）——检查引号/逗号/截断后重试"
+                  % (args.input, e.lineno, e.colno), file=sys.stderr)
+            return 3
+        spec = sanitize_json_strings(spec)
         opts = spec
         title = spec.get("title") or "未命名文档"
         subtitle = spec.get("subtitle") or ""
@@ -1516,25 +1609,25 @@ def main():
         blocks = spec.get("blocks", [])
     else:
         blocks = parse_markdown(raw)
-        title = args.title or next((b["text"] for b in blocks if b["type"] == "heading1"), "未命名文档")
-        subtitle = args.subtitle
-        author = args.author
+        title = xml_safe(args.title) or next((b["text"] for b in blocks if b["type"] == "heading1"), "未命名文档")
+        subtitle = xml_safe(args.subtitle)
+        author = xml_safe(args.author)
         opts = {
             "cover": args.cover,
             "toc": args.toc,
-            "header": args.header,
-            "footer": args.footer,
+            "header": xml_safe(args.header),
+            "footer": xml_safe(args.footer),
             "font": args.font,
             "template": args.template,
-            "bidCopy": args.bid_copy,
-            "bidDate": args.bid_date,
+            "bidCopy": xml_safe(args.bid_copy),
+            "bidDate": xml_safe(args.bid_date),
             "headingNumbering": args.heading_numbering,
             "templateFile": args.template_file,
             "titleInBody": args.title_in_body,
         }
         if args.toc_spec:
             with open(args.toc_spec, encoding="utf-8") as tf:
-                opts["tocEntries"] = json.load(tf)
+                opts["tocEntries"] = sanitize_json_strings(json.load(tf))
 
     doc = Document()
     try:
@@ -1542,6 +1635,18 @@ def main():
     except TemplateError as e:
         # 模板字段级错误：人话消息、不带堆栈（此前 KeyError: 0 一路抛到 python-docx 深处）。
         print(str(e), file=sys.stderr)
+        return 3
+    except BuildError as e:
+        print(str(e), file=sys.stderr)
+        return 3
+    except Exception as e:
+        # 未预期构建错误也进人话闸（2026-12-26 审计 B10）：裸堆栈对模型无用，
+        # 报异常类型+消息+当前块号；排查时设 GAEA_DOCX_DEBUG=1 重跑看完整堆栈。
+        if os.environ.get("GAEA_DOCX_DEBUG") == "1":
+            raise
+        at = "（第 %d 块附近）" % _RENDER_BLOCK_NO[0] if _RENDER_BLOCK_NO[0] else ""
+        print("文档构建失败%s：%s：%s——先查这块内容是否含特殊字符/字段是否合 spec；设 GAEA_DOCX_DEBUG=1 重跑可看完整堆栈"
+              % (at, type(e).__name__, e), file=sys.stderr)
         return 3
     # A3 硬失败闸：有图片没嵌进去就拒绝产出——绝不导出「图全是失败提示」的整册。
     if FAILED_IMAGES:
@@ -1552,9 +1657,13 @@ def main():
 
     # verify by reopening
     check = Document(args.output)
-    print(json.dumps({"ok": True, "path": args.output, "paragraphs": len(check.paragraphs),
-                      "tables": len(check.tables), "images": len(check.inline_shapes),
-                      "images_detail": IMAGE_METRICS}, ensure_ascii=False))
+    receipt = {"ok": True, "path": args.output, "paragraphs": len(check.paragraphs),
+               "tables": len(check.tables), "images": len(check.inline_shapes),
+               "images_detail": IMAGE_METRICS}
+    if WARNINGS:
+        # 非致命告警（B8：缺分隔行的 Markdown 表等）——如实记账，不静默。
+        receipt["warnings"] = list(WARNINGS)
+    print(json.dumps(receipt, ensure_ascii=False))
     return 0
 
 

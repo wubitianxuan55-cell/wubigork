@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"gaea-sidecar/internal/proc"
+	"gaea-sidecar/internal/wspath"
 )
 
 type chartGen struct{ workDir string }
@@ -34,7 +35,8 @@ func (chartGen) Schema() json.RawMessage {
   "series":{"type":"array","description":"多系列数据（对比场景）：每组 {name, values}，values 与 labels 等长；配合 grouped_bar/stacked_bar/bar/line 使用","items":{"type":"object","properties":{"name":{"type":"string","description":"系列名（图例显示）"},"values":{"type":"array","items":{"type":"number"},"description":"该系列数据值，与 labels 等长"}},"required":["values"]}},
   "chart_type":{"type":"string","description":"图表类型：bar（柱状）、line（折线）、pie（饼图）、scatter（散点）、hbar（横向条形）、area（面积）、donut（环形）、waterfall（瀑布/桥图：values=各因素增减量，正绿负红+连接线，show_total=true 追加合计柱）、grouped_bar（分组柱状，多系列）、stacked_bar（堆叠柱状，多系列）、tornado（龙卷风/敏感性：恰 2 个系列围绕 baseline 左右展开）","default":"bar"},
   "title":{"type":"string","description":"图表标题"},
-  "output":{"type":"string","description":"输出图片路径（.png 或 .svg）","default":"chart.png"},
+  "output":{"type":"string","description":"输出图片路径（.png 或 .svg，建议绝对路径）。相对路径按会话工作区解析（锚=workspace），推不出即拒绝——不再静默落旁车启动根（2026-12-26 审计 B5，新文件落点口径补全）；缺省 chart.png 同口径","default":"chart.png"},
+  "workspace":{"type":"string","description":"可选：会话工作目录的绝对路径——output 写相对路径时用它作锚"},
   "width_in":{"type":"number","description":"图宽（英寸，2..20；缺省 10）。文档用图按落纸宽度出图：16cm 版心≈6.3，图上 9pt 字落纸即 9pt；缺省 10in 宽插进文档会缩到约 60%、字号跟着缩","default":10},
   "height_in":{"type":"number","description":"图高（英寸，1..20；缺省 6）。版心图建议 3.5 左右","default":6},
   "dpi":{"type":"integer","description":"输出分辨率（72..300；缺省 150）","default":150},
@@ -60,7 +62,14 @@ func (c chartGen) WritePaths(args json.RawMessage) ([]string, error) {
 	if strings.TrimSpace(p.Output) == "" {
 		p.Output = "chart.png"
 	}
-	return []string{resolveIn(c.workDir, p.Output)}, nil
+	// 新文件落点（2026-12-26 审计 B5，与 officetools writeNew 同口径）：相对
+	// output 推不出会话工作区即拒——不再静默落启动根；缺省 chart.png 相对名
+	// 同口径（拒绝并指路是这条规矩的本意）。
+	abs, err := wspath.ResolveNewFile(c.workDir, args, p.Output, "output")
+	if err != nil {
+		return nil, err
+	}
+	return []string{abs}, nil
 }
 
 type chartSeriesInput struct {
@@ -279,7 +288,7 @@ elif multi and ctype == 'tornado':
     ax.barh(y, hi - base, left=base, height=0.55, color='#2E7D32',
             label=series[1].get('name') or '高情景', edgecolor=EDGE)
     for i in range(len(labels)):
-        ax.text(lo[i] + (0 if lo[i] >= base else 0), i, fmt_num(lo[i]),
+        ax.text(lo[i], i, fmt_num(lo[i]),
                 va='center', ha='right' if lo[i] < base else 'left', fontsize=8)
         ax.text(hi[i], i, fmt_num(hi[i]), va='center',
                 ha='left' if hi[i] >= base else 'right', fontsize=8)
@@ -305,11 +314,14 @@ elif ctype == 'waterfall':
         colors.append('#37474F')
     x = range(len(cats))
     ax.bar(x, heights, bottom=bottoms, width=0.6, color=colors, edgecolor=EDGE)
-    # 连接线：上一根柱的端点拉到下一根柱。
+    # 连接线：上一根柱的端点拉到下一根柱。循环跑到 len(cats)（2026-12-26 审计
+    # B14）：此前 i+1<len(values) 把末根因素柱→合计柱的连线跳过，描述宣称
+    # 「累计台阶+虚线连接线」而合计柱悬空；无合计柱时 len(cats)==len(values)
+    # 行为不变。
     run = 0.0
     for i, v in enumerate(values):
         end = run + v
-        if i + 1 < len(values):
+        if i + 1 < len(cats):
             ax.plot([i + 0.3, i + 1 - 0.3], [end, end], color='#999999',
                     linewidth=0.9, linestyle='--')
         lab_y = max(run, end)
@@ -437,7 +449,13 @@ func (c chartGen) Execute(ctx context.Context, args json.RawMessage) (string, er
 	if p.Output == "" {
 		p.Output = "chart.png"
 	}
-	p.Output = resolveIn(c.workDir, p.Output)
+	// 落点与 WritePaths 同一解析（2026-12-26 审计 B5）：相对 output 推不出会话
+	// 工作区即拒——不再静默落启动根。
+	outAbs, rerr := wspath.ResolveNewFile(c.workDir, args, p.Output, "output")
+	if rerr != nil {
+		return "", rerr
+	}
+	p.Output = outAbs
 	// 确保输出目录存在
 	if dir := filepath.Dir(p.Output); dir != "." {
 		_ = os.MkdirAll(dir, 0755)
@@ -468,7 +486,7 @@ func (c chartGen) Execute(ctx context.Context, args json.RawMessage) (string, er
 	inputJSON, _ := json.Marshal(input)
 
 	cmd := exec.CommandContext(ctx, python, "-c", chartScript)
-	cmd.Env = proc.CommandEnv()
+	cmd.Env = pythonExecEnv()
 	proc.HideWindow(cmd) // Windows: 防止弹出 cmd 黑框
 	cmd.Stdin = strings.NewReader(string(inputJSON))
 	output, err := cmd.CombinedOutput()

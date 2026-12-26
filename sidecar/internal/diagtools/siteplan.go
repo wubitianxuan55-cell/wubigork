@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"gaea-sidecar/internal/proc"
+	"gaea-sidecar/internal/wspath"
 )
 
 // sitePlan 平面布置图绘制：在项目真实底图（红线图/卫星图截图/场地平面图等）
@@ -37,7 +38,7 @@ func (sitePlan) Schema() json.RawMessage {
 	return json.RawMessage(`{
 "type":"object",
 "properties":{
-  "base_image":{"type":"string","description":"底图图片路径（项目实际地图/红线图/卫星图截图，jpg/png/bmp）"},
+  "base_image":{"type":"string","description":"底图图片路径（项目实际地图/红线图/卫星图截图，jpg/png/bmp；建议绝对路径）。相对路径按会话工作区解析（锚=workspace），没有锚时退回旁车启动根找、找不到如实报"},
   "items":{"type":"array","description":"叠绘要素列表","items":{"type":"object","properties":{
     "label":{"type":"string","description":"要素名称（进图例；area 自动标注在形心附近，line/point 标注在起点/点旁）"},
     "kind":{"type":"string","enum":["area","line","point"],"description":"area=分区多边形（半透明填充+实线边界）；line=动线/道路折线（末端带箭头，表达单向流动）；point=点位圆标记"},
@@ -51,8 +52,9 @@ func (sitePlan) Schema() json.RawMessage {
   "grid":{"type":"boolean","description":"true=叠加 0.1 间隔参考网格与坐标刻度（校准坐标用，正式出图关闭）"},
   "scale_note":{"type":"string","description":"比例/来源说明（如：底图为项目红线图，布置未按比例校核）"},
   "drawio":{"type":"boolean","description":"true=同时导出 .drawio（底图内嵌 base64+分区外接矩形+动线 waypoint 边，drawio 桌面版可人工精修）"},
-  "drawio_output":{"type":"string","description":".drawio 输出路径（可选，缺省=输出图同目录同名 .drawio）"},
-  "output":{"type":"string","description":"输出图片路径（.png）","default":"site_plan.png"}
+  "drawio_output":{"type":"string","description":".drawio 输出路径（可选，缺省=输出图同目录同名 .drawio）。相对路径口径同 output"},
+  "output":{"type":"string","description":"输出图片路径（.png，建议绝对路径）。相对路径按会话工作区解析（锚=workspace，或 base_image 是工作区内的绝对路径时由它推出），推不出即拒绝——不再静默落旁车启动根（2026-12-26 审计，与 chart_gen / diagram_gen 同口径）；缺省 site_plan.png 同口径","default":"site_plan.png"},
+  "workspace":{"type":"string","description":"可选：会话工作目录的绝对路径——output / drawio_output / base_image 写相对路径时用它作锚"}
 },
 "required":["base_image","items"]
 }`)
@@ -72,11 +74,40 @@ func (d sitePlan) WritePaths(args json.RawMessage) ([]string, error) {
 	if strings.TrimSpace(p.Output) == "" {
 		p.Output = "site_plan.png"
 	}
-	paths := []string{resolveIn(d.workDir, p.Output)}
+	// 新文件落点（2026-12-26 审计，与 chart_gen / diagram_gen / officetools writeNew 同
+	// 口径）：相对 output 推不出会话工作区即拒——不再静默落启动根。base_image 是绝对
+	// 路径时可由它推出工作区（keys）。
+	abs, err := wspath.ResolveNewFile(d.workDir, args, p.Output, "output", "base_image")
+	if err != nil {
+		return nil, err
+	}
+	paths := []string{abs}
 	if p.Drawio {
-		paths = append(paths, resolveIn(d.workDir, d.drawioPathOf(p.Output, p.DrawioOutput)))
+		if strings.TrimSpace(p.DrawioOutput) == "" {
+			paths = append(paths, d.drawioPathOf(abs, ""))
+		} else {
+			dAbs, derr := wspath.ResolveNewFile(d.workDir, args, p.DrawioOutput, "drawio_output", "base_image", "output")
+			if derr != nil {
+				return nil, derr
+			}
+			paths = append(paths, dAbs)
+		}
 	}
 	return paths, nil
+}
+
+// resolveBase 底图（读路径）的解析：绝对直通；相对路径有锚（显式 workspace）按锚，
+// 没有锚退回旁车启动根——读文件允许回落，找不到时错误里点明是按启动根找的。
+func (d sitePlan) resolveBase(args json.RawMessage, raw string) string {
+	q := strings.TrimSpace(raw)
+	fromSlash := filepath.FromSlash(q)
+	if filepath.IsAbs(fromSlash) {
+		return filepath.Clean(fromSlash)
+	}
+	if ws, _ := wspath.CallAnchor(args); ws != "" {
+		return filepath.Join(ws, fromSlash)
+	}
+	return resolveIn(d.workDir, q)
 }
 
 // drawioPathOf 解析 .drawio 落点：显式路径优先，缺省=输出图同目录同名 .drawio。
@@ -455,17 +486,34 @@ func (d sitePlan) Execute(ctx context.Context, args json.RawMessage) (string, er
 			}
 		}
 	}
-	base := resolveIn(d.workDir, p.BaseImage)
+	base := d.resolveBase(args, p.BaseImage)
 	if _, err := os.Stat(base); err != nil {
-		return "", fmt.Errorf("底图不存在: %s", base)
+		note := ""
+		if !filepath.IsAbs(filepath.FromSlash(strings.TrimSpace(p.BaseImage))) {
+			note = "（入参是相对路径且本次调用推不出会话工作区，已按旁车启动根 " + strings.TrimSpace(d.workDir) + " 找——文件在会话工作区时请传文件的绝对路径，或带 workspace=<会话工作目录的绝对路径>）"
+		}
+		return "", fmt.Errorf("底图不存在: %s%s", base, note)
 	}
 	if p.Output == "" {
 		p.Output = "site_plan.png"
 	}
-	p.Output = resolveIn(d.workDir, p.Output)
+	// 落点与 WritePaths 同一解析（2026-12-26 审计）：相对 output 推不出会话工作区即拒
+	outAbs, rerr := wspath.ResolveNewFile(d.workDir, args, p.Output, "output", "base_image")
+	if rerr != nil {
+		return "", rerr
+	}
+	p.Output = outAbs
 	if p.Drawio {
-		// .drawio 落点同样走 resolveIn（同 diagram_gen 根修）
-		p.DrawioOutput = d.drawioPathOf(p.Output, resolveIn(d.workDir, p.DrawioOutput))
+		if strings.TrimSpace(p.DrawioOutput) == "" {
+			// 缺省 = 输出图（已解析）同目录同名
+			p.DrawioOutput = d.drawioPathOf(p.Output, "")
+		} else {
+			dAbs, derr := wspath.ResolveNewFile(d.workDir, args, p.DrawioOutput, "drawio_output", "base_image", "output")
+			if derr != nil {
+				return "", derr
+			}
+			p.DrawioOutput = dAbs
+		}
 		if dir := filepath.Dir(p.DrawioOutput); dir != "." {
 			_ = os.MkdirAll(dir, 0755)
 		}
@@ -518,7 +566,7 @@ func (d sitePlan) Execute(ctx context.Context, args json.RawMessage) (string, er
 		return "", fmt.Errorf("写入渲染脚本失败: %w", err)
 	}
 	cmd := exec.CommandContext(ctx, py, scriptPath)
-	cmd.Env = proc.CommandEnv()
+	cmd.Env = pythonExecEnv()
 	proc.HideWindow(cmd) // Windows: 防止弹出 cmd 黑框
 	cmd.Stdin = strings.NewReader(string(payload))
 	out, err := cmd.CombinedOutput()

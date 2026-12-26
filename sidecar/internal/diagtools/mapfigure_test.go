@@ -5,6 +5,7 @@ package diagtools
 // 片服务，不打真端点）。
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -16,6 +17,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"gaea-sidecar/internal/wspath"
 )
 
 func TestMapProject(t *testing.T) {
@@ -115,8 +118,10 @@ func TestMapFigureComposeSmoke(t *testing.T) {
 
 	root := t.TempDir()
 	tool := NewMapFigure(root)
+	// 相对 output / 缺省名要有锚（2026-12-26 审计：新文件落点口径与 chart_gen 同款，
+	// 推不出会话工作区即拒、不再静默落启动根）——显式 workspace 指到临时根
 	out, err := tool.Execute(nil, json.RawMessage(`{
-		"title":"冒烟","route":true,
+		"title":"冒烟","route":true,"workspace":`+string(mustJSON(t, root))+`,
 		"places":[{"name":"甲","lat":37.75,"lng":112.56},{"name":"乙","lat":37.78,"lng":112.60}]
 	}`))
 	if err != nil {
@@ -144,5 +149,9 @@ func TestMapFigureComposeSmoke(t *testing.T) {
 	// 经纬越界
 	if _, err := tool.Execute(nil, json.RawMessage(`{"places":[{"name":"x","lat":999,"lng":0}]}`)); err == nil {
 		t.Fatal("越界经纬应报错")
+	}
+	// 缺省相对 output 没有锚 → 拒（2026-12-26 审计：不再静默落启动根）
+	if _, err := tool.Execute(nil, json.RawMessage(`{"places":[{"name":"x","lat":37.75,"lng":112.56}]}`)); !errors.Is(err, wspath.ErrNoWorkspace) {
+		t.Fatalf("缺省 map_figure.png 无锚应拒: %v", err)
 	}
 }

@@ -210,9 +210,20 @@ func containsString(list []string, s string) bool {
 	return false
 }
 
+// pythonExecEnv python 子进程的环境（2026-12-26 审计 B3）：CommandEnv 只注入
+// LANG/LC_ALL，而 Windows Python 不吃这两者——没设用户级 PYTHONUTF8 的机器上
+// 管道输出按 GBK 编码（本机实测去掉两变量后 stdout.encoding=gbk），脚本收尾
+// 回执里的中文路径/失败清单/图中文本清单到 Go 这头全是乱码；回执含 GBK 外字
+// 符时 print 直接 UnicodeEncodeError，文件已 save 却报失败。两键显式钉 UTF-8，
+// 走 CommandEnv 合并点（父环境同名键让位；GAEA_EXEC_ENV_RAW=1 阀门语义不变）。
+func pythonExecEnv() []string {
+	return proc.CommandEnv("PYTHONUTF8=1", "PYTHONIOENCODING=utf-8")
+}
+
 // runPythonOut 直跑 python（V4 gaea_pptx.go 同款；超时杀进程）。
 func runPythonOut(args []string, timeoutSec int) (string, error) {
 	cmd := exec.Command("python", args...)
+	cmd.Env = pythonExecEnv()
 	proc.HideWindow(cmd) // Windows: 防止弹出 cmd 黑框
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout

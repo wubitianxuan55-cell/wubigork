@@ -161,6 +161,23 @@ func (a longdocAnchor) resolve(raw, what string) (string, error) {
 	return "", fmt.Errorf("%w：%s=%q 是相对路径，本次调用推不出会话工作区（启动根 %s 不是会话工作区）。改传绝对路径（<会话工作目录>/%s），或带 workspace=<会话工作目录的绝对路径>", ErrNoWorkspace, what, raw, boot, q)
 }
 
+// resolveRead 读路径解析（longdoc_verify 六门与 ReadTarget 用，2026-12-26 审计
+// B6）：锚在时相对路径按锚解析——与 longdoc_build/manifest 的口径一致，模型按
+// build 学到的 workspace 参数在 verify 里同样生效（此前 verify 各门无视
+// workspace、恒锚启动根，文件不在启动根时报「不存在」且指路里没有 workspace
+// 字样）。锚推不出时退回启动根：verify 全门只读，根不对=「不存在」报错，不会
+// 写错地方——与 officetools pathBase.read 的读语义同思想。
+func (a longdocAnchor) resolveRead(raw, what string) (string, error) {
+	q := strings.TrimSpace(raw)
+	if q == "" {
+		return "", fmt.Errorf("缺少 %s", what)
+	}
+	if a.ws != "" && !filepath.IsAbs(filepath.FromSlash(q)) {
+		return filepath.Join(a.ws, filepath.FromSlash(q)), nil
+	}
+	return longdocResolvePath(q)
+}
+
 func (a longdocAnchor) display() string {
 	if a.ws == "" {
 		return "（未推出——文件不在任何工作区内）"
@@ -899,18 +916,32 @@ func measureTocEntries(in ExportDeliverableInput,
 	for i := range entries {
 		keys[i] = longdocNormForMatch(entries[i].Text)
 	}
-	// 目录页自匹配防护（2026-12-19 审计）：pass-1 的占位目录页本身含全部条目
-	// 文本，「首个命中页」会命到目录页自己（每条页码恒=目录页）。先按「单页
-	// 命中过半且 ≥2 条」判出目录页，匹配时整页跳过。
+	// 目录页自匹配防护（2026-12-19 审计；2026-12-26 审计 B16 补单条目目录）：
+	// pass-1 的占位目录页本身含全部条目文本，「首个命中页」会命到目录页自己
+	// （每条页码恒=目录页）。多条目按「单页命中过半且 ≥2 条」判；单条目目录上
+	// 该判据永不成立（hits 最多 1）——退化为「命中=全部条目」，但正文章页
+	// （标题恰同文）同样满足这个条件，须再有点线引导符证据（目录行
+	// 「题名····页码」的渲染形态，与 verify 的 ldvTocPage 同源：LibreOffice 渲
+	// 染链 pdftotext 的目录行带点串）才判目录页，否则单章小册的正文页会被误标、
+	// 唯一条目永远匹配不上。
 	tocPage := make([]bool, len(normPages))
+	keyLeaders := make([]*regexp.Regexp, len(keys))
+	for i, k := range keys {
+		if k != "" {
+			keyLeaders[i] = regexp.MustCompile(regexp.QuoteMeta(k) + `\.{3,}`)
+		}
+	}
 	for pi, np := range normPages {
-		hits := 0
-		for _, k := range keys {
+		hits, leader := 0, false
+		for j, k := range keys {
 			if k != "" && strings.Contains(np, k) {
 				hits++
+				if keyLeaders[j] != nil && keyLeaders[j].MatchString(np) {
+					leader = true
+				}
 			}
 		}
-		if hits >= 2 && hits*2 >= len(entries) {
+		if (hits >= 2 && hits*2 >= len(entries)) || (hits == len(entries) && hits >= 1 && leader) {
 			tocPage[pi] = true
 		}
 	}
@@ -1047,6 +1078,11 @@ func longdocQuotaSummary(m *longdocManifestFile, manifestPath string) string {
 		q := chQuota{No: ch.No, Title: ch.Title, Target: ch.Words, FigExp: ch.Figs, TablExp: ch.Tables}
 		if len(ch.WordsRange) == 2 && ch.WordsRange[0] <= ch.WordsRange[1] {
 			q.RangeLo, q.RangeHi = ch.WordsRange[0], ch.WordsRange[1]
+		} else if len(ch.WordsRange) > 0 {
+			// 非法区间点名（2026-12-26 审计 B15）：[50,10]（逆序）/[100]（单值）
+			// 此前整条静默忽略，配额校验悄悄退化成 words±30%——按区间判的反馈
+			// 7.1 形态失效且无人知晓。
+			warns = append(warns, fmt.Sprintf("第 %d 章 words_range=%v 非法（须 [下限, 上限] 两个整数且下限≤上限）——本次按无区间处理，不会按区间判字数", ch.No, ch.WordsRange))
 		}
 		p := ch.Path
 		if p != "" && !filepath.IsAbs(p) {

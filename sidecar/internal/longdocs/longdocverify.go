@@ -143,6 +143,9 @@ type ldvParams struct {
 	Required     []string  `json:"required"` // provenance：现行口径必备词（缺一 fail）
 	Allow        []string  `json:"allow"`    // provenance：允许语境（命中所在分句含其一=不计）
 	Tone         bool      `json:"tone"`     // provenance：扫内部口吻/过程口径词（LdvTonePatterns）
+	// anchor 本次调用的会话工作区锚（Execute 里从 args 推，2026-12-26 审计 B6）；
+	// 非入参字段（无 json 标签，Unmarshal 恒零值）。
+	anchor longdocAnchor
 }
 
 type longdocVerifyTool struct{}
@@ -165,10 +168,11 @@ func (longdocVerifyTool) Schema() json.RawMessage {
   "png":{"type":"string","description":"ink：页 PNG 路径（可选；给了直用）"},
   "page":{"type":"integer","description":"ink：docx 直入时渲染的页码（1-based，缺省 1）"},
   "bands":{"type":"array","items":{"type":"object","properties":{"label":{"type":"string"},"top":{"type":"number"},"bottom":{"type":"number"}}},"description":"ink：水平采样条带（y 比例 0-1）；缺省 页眉/标题行/正文两段/页脚"},
+  "workspace":{"type":"string","description":"可选：会话工作目录的绝对路径——path/docx/png/paths 写相对路径时用它作锚（与 longdoc_build 同口径，2026-12-26 审计 B6：模型按 build 的口径带了 workspace 却在 verify 里不生效）；不给且推不出时相对路径按旁车启动根解析（读语义：根不对=「不存在」，不会写错地方）"},
   "forbidden":{"type":"array","items":{"type":"string"},"description":"禁用词（真命中计 fail；前 30 字含否定语境——不以/避免/禁止/不得等——不计）"},
   "keys":{"type":"array","items":{"type":"string"},"description":"口径词（各文件出现次数矩阵，只报不判）"},
   "bad_keys":{"type":"array","items":{"type":"string"},"description":"旧口径残留词（出现即 fail；逐段匹配不跨段拼接，命中回执带位置与前后文）"},
-  "allow":{"type":"array","items":{"type":"string"},"description":"provenance：允许语境（白名单）。允许短语本身含命中词=短语级放行，只放行落在该短语里的命中（排桩 只许出现在「带排桩方案比选图」里：allow=[\"带排桩方案比选图\"]，别处的 排桩 照报）；允许短语不含命中词=语境级放行，命中所在分句含它即不计"},
+	"allow":{"type":"array","items":{"type":"string"},"description":"provenance：允许语境（白名单）。允许短语本身含命中词=短语级放行，只放行落在该短语里的命中（排桩 只许出现在「带排桩方案比选图」里：allow=[\"带排桩方案比选图\"]，别处的 排桩 照报）；允许短语不含命中词=语境级放行，命中所在分句含它即不计"},
   "tone":{"type":"boolean","description":"provenance：扫内部口吻与过程口径词（按用户…确认/确认意见/已确认口径/底稿/过程稿/版本1222/本次修改/已删除 等）——正式交付里出现即 fail，带位置与上下文；交稿前必开"},
   "required":{"type":"array","items":{"type":"string"},"description":"provenance：现行口径必备词（正文/表格/页眉/页脚全文层缺一 fail，如现行成本版本号）"},
   "expect_figs":{"type":"integer","description":"chapter：期望图题注数（缺省只查连续性与对账不查总数）"},
@@ -176,6 +180,13 @@ func (longdocVerifyTool) Schema() json.RawMessage {
   "placeholders":{"type":"array","items":{"type":"string"},"description":"docx 占位残留词（默认 图片加载失败/TODO/【待补充】/【占位）"}
 }
 }`)
+}
+
+// ldvAnchorFromArgs 从调用参数推会话工作区锚（2026-12-26 审计 B6）：显式
+// workspace > docx/png/path/paths 里第一个能推出工作区的绝对路径。verify 的
+// 入参里没有别的文件类参数（bands/词表都不是路径），keys 就这四个。
+func ldvAnchorFromArgs(args json.RawMessage) longdocAnchor {
+	return longdocCallAnchor(args, "docx", "png", "path", "paths")
 }
 
 // ReadTarget 主读目标（访问策略面）：按 action 取 path/docx/png/paths[0]。
@@ -213,7 +224,8 @@ func (longdocVerifyTool) ReadTarget(args json.RawMessage) (string, bool) {
 	if strings.TrimSpace(primary) == "" {
 		return "", false
 	}
-	abs, err := longdocResolvePath(primary)
+	// 相对路径按锚解析（workspace 在时生效）；锚推不出退回启动根（读语义）。
+	abs, err := ldvAnchorFromArgs(args).resolveRead(primary, "path")
 	if err != nil {
 		return "", false
 	}
@@ -225,6 +237,10 @@ func (t longdocVerifyTool) Execute(ctx context.Context, args json.RawMessage) (s
 	if err := json.Unmarshal(args, &p); err != nil {
 		return "", fmt.Errorf("longdoc_verify 参数解析失败: %w", err)
 	}
+	// 路径锚（2026-12-26 审计 B6）：workspace 在时相对路径按锚解析——此前 verify
+	// 各门无视 workspace、恒锚启动根，模型按 longdoc_build 的口径带了 workspace
+	// 却不生效。
+	p.anchor = ldvAnchorFromArgs(args)
 	switch p.Action {
 	case "chapter":
 		if strings.TrimSpace(p.Path) == "" {
@@ -249,7 +265,7 @@ func (t longdocVerifyTool) Execute(ctx context.Context, args json.RawMessage) (s
 			if src == "" {
 				return "", fmt.Errorf("ink 门需要 png=<页 PNG> 或 docx=<docx 文件>（本版本由工具内部渲染页图）")
 			}
-			abs, rerr := longdocResolvePath(src)
+			abs, rerr := p.anchor.resolveRead(src, "docx")
 			if rerr != nil {
 				return "", rerr
 			}
@@ -277,7 +293,11 @@ func (t longdocVerifyTool) Execute(ctx context.Context, args json.RawMessage) (s
 				return "", terr
 			}
 			defer func() { _ = os.RemoveAll(pngDir) }()
-			pngs, rerr := docmd.RenderPDFPageRange(ctx, pdfPath, filepath.Join(pngDir, "page"), 110, page-1, page)
+			// 页码区间（2026-12-26 审计 B2）：RenderPDFPageRange 的 first/last 是
+			// **1-based 含端点**——此前传 page-1 当首页，page=3 时渲染 2~3 页、
+			// pngs[0] 是第 2 页，判色的是错页（默认 page=1 碰巧正确，page≥2 全错
+			// 且无任何提示）。
+			pngs, rerr := ldvRenderPageRange(ctx, pdfPath, filepath.Join(pngDir, "page"), 110, page, page)
 			if rerr != nil {
 				return "", fmt.Errorf("ink 门渲染第 %d 页失败: %w", page, rerr)
 			}
@@ -342,7 +362,7 @@ func ldvNormSeg(s string) string {
 // ── chapter：单章四对账 ─────────────────────────────────────────────────────
 
 func (t longdocVerifyTool) runChapter(p *ldvParams) (string, error) {
-	mdPath, err := longdocResolvePath(p.Path)
+	mdPath, err := p.anchor.resolveRead(p.Path, "path")
 	if err != nil {
 		return "", err
 	}
@@ -492,7 +512,7 @@ func (t longdocVerifyTool) runChapter(p *ldvParams) (string, error) {
 
 	// ③ docx 对照（给了才跑）：内嵌 md5 逐一比对+drawing 对账+占位残留。
 	if strings.TrimSpace(p.Docx) != "" {
-		dxPath, derr := longdocResolvePath(p.Docx)
+		dxPath, derr := p.anchor.resolveRead(p.Docx, "docx")
 		if derr != nil {
 			return "", derr
 		}
@@ -717,7 +737,7 @@ func (t longdocVerifyTool) runCross(p *ldvParams) (string, error) {
 	}
 	var chs []chText
 	for _, raw := range p.Paths {
-		abs, err := longdocResolvePath(raw)
+		abs, err := p.anchor.resolveRead(raw, "paths")
 		if err != nil {
 			return "", err
 		}
@@ -947,7 +967,7 @@ func ldvFmtCounts(per map[string]int) string {
 // ── book：整册终验 ───────────────────────────────────────────────────────────
 
 func (t longdocVerifyTool) runBook(p *ldvParams) (string, error) {
-	dxPath, err := longdocResolvePath(p.Docx)
+	dxPath, err := p.anchor.resolveRead(p.Docx, "docx")
 	if err != nil {
 		return "", err
 	}
@@ -968,7 +988,7 @@ func (t longdocVerifyTool) runBook(p *ldvParams) (string, error) {
 	ldvPlaceholders(r, docText, p.Placeholders)
 	// ② 各章源文件：在盘+章标题（首个一级标题）在整册正文中。
 	for _, raw := range p.Paths {
-		abs, aerr := longdocResolvePath(raw)
+		abs, aerr := p.anchor.resolveRead(raw, "paths")
 		if aerr != nil {
 			return "", aerr
 		}
@@ -1418,7 +1438,7 @@ func (t longdocVerifyTool) runProvenance(p *ldvParams) (string, error) {
 	if len(bad) == 0 && len(p.Required) == 0 && !p.Tone {
 		return "", fmt.Errorf("provenance 门需要词表：bad_keys/forbidden（禁用与旧口径词）与 required（现行口径必备词）至少给其一；或 tone=true 扫内部口吻")
 	}
-	abs, err := longdocResolvePath(src)
+	abs, err := p.anchor.resolveRead(src, "docx")
 	if err != nil {
 		return "", err
 	}
@@ -1509,6 +1529,9 @@ func ldvHeaderFooterSections(path string) (bool, string, int) {
 
 // ── ink：像素判色 ───────────────────────────────────────────────────────────
 
+// ldvRenderPageRange 渲染缝（2026-12-26 审计 B2 回归钉用；生产=docmd 真链）。
+var ldvRenderPageRange = docmd.RenderPDFPageRange
+
 // ldvMaxDecodePixels 判色图解码的像素总数上限（2026-12-19 审计）：image.Decode
 // 按声明尺寸整幅解压，超大图（伪造的宽高头）会把内存打爆。先 DecodeConfig
 // 读头核尺寸再解码；上限 40M 像素（≈ A4@300dpi 的 4.6 倍，正常渲染页远够用）。
@@ -1532,7 +1555,7 @@ func ldvDecodeImage(f *os.File) (image.Image, error) {
 }
 
 func (t longdocVerifyTool) runInk(p *ldvParams) (string, error) {
-	pngPath, err := longdocResolvePath(p.PNG)
+	pngPath, err := p.anchor.resolveRead(p.PNG, "png")
 	if err != nil {
 		return "", err
 	}
@@ -1612,7 +1635,7 @@ func (t longdocVerifyTool) runInk(p *ldvParams) (string, error) {
 // xMax>页宽=物理裁切）。表格断表/图题同页等语义面留技能层（qc_geom）。
 
 func (t longdocVerifyTool) runLayout(ctx context.Context, p *ldvParams) (string, error) {
-	src, err := longdocResolvePath(p.Docx)
+	src, err := p.anchor.resolveRead(p.Docx, "docx")
 	if err != nil {
 		return "", err
 	}
@@ -1907,11 +1930,4 @@ func pngDecode(f *os.File) (image.Image, error) {
 		return nil, err
 	}
 	return png.Decode(f)
-}
-
-func pct(a, b float64) float64 {
-	if b <= 0 {
-		return 0
-	}
-	return a / b * 100
 }

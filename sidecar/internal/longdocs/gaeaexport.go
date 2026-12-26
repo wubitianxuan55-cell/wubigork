@@ -436,7 +436,8 @@ func exportDocxNotes(in ExportDeliverableInput, title, outPath string) (string, 
 		args = append(args, "--heading-numbering", hn)
 	}
 	// 文档标题进正文首行（longdoc_build 无封面时的缺省；见 ExportDeliverableInput
-	// .TitleInBody）。旧脚本不认不发——标题由 markdown 首个一级标题承担（旧行为）。
+	// .TitleInBody）。旧脚本不认不发——标题只上封面/页眉，两者都没配则整册无
+	// 标题（longdoc_build 已不把标题拼进正文，2026-12-26 审计 B17 措辞对齐）。
 	if in.TitleInBody && want("--title-in-body") {
 		args = append(args, "--title-in-body")
 	}
@@ -662,13 +663,15 @@ func runPython(args []string, timeoutSec int) error {
 	return runProcess("python", args, timeoutSec)
 }
 
-// safeDeliverableName 生成交付物文件名（保留中文，去掉非法路径字符）。
+// safeDeliverableName 生成交付物文件名（保留中文，去掉非法路径字符）。截断按
+// rune（2026-12-26 审计 B11）：按字节截 60 会把双字节汉字劈半，Go 写盘时坏序
+// 列变 U+FFFD，交付文件名带乱码字符——同包 ldvShort 是现成的 rune 截法。
 func safeDeliverableName(s string) string {
 	re := deliverableNameRe
 	s = re.ReplaceAllString(s, "-")
 	s = strings.TrimSpace(s)
-	if len(s) > 60 {
-		s = s[:60]
+	if rs := []rune(s); len(rs) > 60 {
+		s = string(rs[:60])
 	}
 	if s == "" {
 		s = "deliverable"

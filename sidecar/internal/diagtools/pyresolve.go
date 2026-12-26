@@ -66,7 +66,7 @@ func probeMatplotlib(py string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, py, "-c", "import matplotlib")
-	cmd.Env = proc.CommandEnv()
+	cmd.Env = pythonExecEnv()
 	proc.HideWindow(cmd)
 	if err := cmd.Run(); err != nil {
 		// 超时被 CommandContext 杀掉时 err 是 deadline exceeded，如实区分

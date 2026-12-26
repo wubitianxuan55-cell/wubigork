@@ -15,6 +15,7 @@ import (
 
 	fileenc "gaea-sidecar/internal/fileutil/encoding"
 	"gaea-sidecar/internal/proposal"
+	"gaea-sidecar/internal/wspath"
 )
 
 // SaveTool proposal_save。
@@ -42,8 +43,9 @@ func (t *SaveTool) Schema() json.RawMessage {
   "summary":{"type":"string","description":"一段话摘要"},
   "mode":{"type":"string","enum":["replace","append"],"description":"replace=新建或整册覆盖（默认）；append=续录同一份方案"},
   "overwrite":{"type":"boolean","description":"方案库已有同名方案时，整册覆盖须显式 true"},
-  "source_file":{"type":"string","description":"已转成 Markdown 的源文件路径（.md/.txt）；按 outline 录入、认标题时必填。建议一律给绝对路径"},
-  "outline_file":{"type":"string","description":"outline 的文件形态（JSON 数组，元素同 outline 条目）：录入时从这里读，几百个标题不必抄进参数；action=detect_headings 时反过来——把认出的标题草稿写到这个路径。建议一律给绝对路径"},
+  "source_file":{"type":"string","description":"已转成 Markdown 的源文件路径（.md/.txt）；按 outline 录入、认标题时必填。建议一律给绝对路径；相对路径有锚（workspace，或 outline_file 是工作区内的绝对路径）按会话工作区解析，没有锚退回旁车启动根找"},
+  "outline_file":{"type":"string","description":"outline 的文件形态（JSON 数组，元素同 outline 条目）：录入时从这里读，几百个标题不必抄进参数；action=detect_headings 时反过来——把认出的标题草稿写到这个路径。建议一律给绝对路径；写草稿时相对路径推不出会话工作区即拒（不再静默落旁车启动根，2026-12-26 审计）"},
+  "workspace":{"type":"string","description":"可选：会话工作目录的绝对路径——source_file / outline_file 写相对路径时用它作锚"},
   "outline":{"type":"array","description":"你认定的标题与层级，按文档顺序（不必带正文；与 outline_file 二选一）","items":{"type":"object","properties":{
     "level":{"type":"integer","description":"标题层级 1~4"},
     "title":{"type":"string","description":"定位用：源文件里标题的写法（照原文，OCR 错字也照写）"},
@@ -102,7 +104,7 @@ func (t *SaveTool) Execute(ctx context.Context, args json.RawMessage) (string, e
 		if p.DryRun || p.Confirm || p.Mode != "" || strings.TrimSpace(p.Title) != "" || len(p.Outline) > 0 || len(p.Sections) > 0 {
 			return "", errors.New("action=detect_headings 只认标题，不能同时带录入内容（title/outline/sections/mode/dry_run）")
 		}
-		text, err := t.detectHeadings(p.SourceFile, p.OutlineFile)
+		text, err := t.detectHeadings(args, p.SourceFile, p.OutlineFile)
 		if err != nil {
 			return "", err
 		}
@@ -130,7 +132,7 @@ func (t *SaveTool) Execute(ctx context.Context, args json.RawMessage) (string, e
 		return "", errors.New("outline 与 outline_file 只能给一个")
 	}
 	if p.OutlineFile != "" {
-		loaded, err := outlineFromFile(t.workRoot, p.OutlineFile)
+		loaded, err := outlineFromFile(t.workRoot, args, p.OutlineFile)
 		if err != nil {
 			return "", err
 		}
@@ -143,10 +145,12 @@ func (t *SaveTool) Execute(ctx context.Context, args json.RawMessage) (string, e
 		in.Sections = append(in.Sections, proposal.Section{Level: s.Level, Title: s.Title, Body: s.Body})
 	}
 	if len(in.Outline) > 0 || (in.Append && in.Finalize && in.SourceFile != "") {
-		abs, lines, err := t.sourceLines(in.SourceFile)
+		abs, lines, err := t.sourceLines(args, in.SourceFile)
 		if err != nil {
 			return "", err
 		}
+		// 留痕用解析后的绝对路径：之后 action=status 重读它时不再依赖本次调用的锚
+		in.SourceFile = abs
 		in.Lines = lines
 		in.AssetBaseDir = filepath.Dir(abs)
 		if in.Meta.Source == "" {
@@ -187,8 +191,8 @@ type outlineArg struct {
 
 // outlineFromFile 读 outline_file：标准形态是 JSON 数组（元素同 outline 条目，
 // 草稿每行一条，便于逐行编辑）；每行一个对象的写法也认。
-func outlineFromFile(workRoot, path string) ([]outlineArg, error) {
-	abs := resolveIn(workRoot, path)
+func outlineFromFile(workRoot string, args json.RawMessage, path string) ([]outlineArg, error) {
+	abs := resolveSaveRead(workRoot, args, path, "outline_file", "source_file")
 	if err := sessionFence("当 outline 文件", abs); err != nil {
 		return nil, err
 	}
@@ -216,11 +220,29 @@ func outlineFromFile(workRoot, path string) ([]outlineArg, error) {
 	return entries, nil
 }
 
+// resolveSaveRead proposal_save 读路径（source_file / outline_file 读）的解析（2026-12-26
+// 审计，与图件链同口径）：绝对直通；相对路径有锚（显式 workspace，或 keys 里推得出工作区
+// 的绝对路径）按锚；没有锚退回旁车启动根——读允许回落，找不到时错误里带着解析后的路径。
+// args 为 nil（action=status 重读库里留痕的路径）时只走启动根。
+func resolveSaveRead(workRoot string, args json.RawMessage, raw string, keys ...string) string {
+	q := strings.TrimSpace(raw)
+	fromSlash := filepath.FromSlash(q)
+	if filepath.IsAbs(fromSlash) {
+		return filepath.Clean(fromSlash)
+	}
+	if args != nil {
+		if ws, _ := wspath.CallAnchor(args, keys...); ws != "" {
+			return filepath.Join(ws, fromSlash)
+		}
+	}
+	return resolveIn(workRoot, q)
+}
+
 // detectHeadings 认标题（proposal_save action=detect_headings）：按编号形态
 // 列出标题样行与建议层级。给了 outlineFile 就把拿得准的那些写成 outline 草稿
 // （每行一条 JSON），拿不准的只在回执里列出来。
-func (t *SaveTool) detectHeadings(sourceFile, outlineFile string) (string, error) {
-	_, lines, err := t.sourceLines(sourceFile)
+func (t *SaveTool) detectHeadings(args json.RawMessage, sourceFile, outlineFile string) (string, error) {
+	_, lines, err := t.sourceLines(args, sourceFile)
 	if err != nil {
 		return "", err
 	}
@@ -265,7 +287,13 @@ func (t *SaveTool) detectHeadings(sourceFile, outlineFile string) (string, error
 	fmt.Fprintf(&b, "；形态：%s\n", strings.Join(kinds, "、"))
 
 	if outlineFile != "" {
-		out := resolveIn(t.workRoot, outlineFile)
+		// 新文件落点（2026-12-26 审计，与 chart_gen / proposal_export 同口径）：相对路径
+		// 推不出会话工作区即拒——此前 resolveIn 静默落旁车启动根，模型按会话工作区的
+		// 路径再去读 outline_file 就「读不到」。锚可由 source_file 的绝对路径推出。
+		out, err := wspath.ResolveNewFile(t.workRoot, args, outlineFile, "outline_file", "source_file")
+		if err != nil {
+			return "", err
+		}
 		if err := sessionFence("把 outline 草稿写进去", out); err != nil {
 			return "", err
 		}
@@ -342,12 +370,12 @@ func listCandidates(b *strings.Builder, label string, cs []proposal.HeadingCandi
 // sourceLines 读源文件为行数组（行号一致才可续录）。只收 Markdown/文本——
 // Word/PDF 先用 format_convert 转 Markdown，转换只做一次，分批续录时行号才
 // 稳定。编码按 V4 同一套检测（UTF-8/UTF-16/GBK，fileenc 机械拷贝）。
-func (t *SaveTool) sourceLines(path string) (abs string, lines []string, err error) {
+func (t *SaveTool) sourceLines(args json.RawMessage, path string) (abs string, lines []string, err error) {
 	path = strings.TrimSpace(path)
 	if path == "" {
 		return "", nil, errors.New("按 outline 录入需要 source_file（已转成 Markdown 的源文件路径）")
 	}
-	abs = resolveIn(t.workRoot, path)
+	abs = resolveSaveRead(t.workRoot, args, path, "source_file", "outline_file")
 	if err := sessionFence("作为方案库的来源文件", abs); err != nil {
 		return "", nil, err
 	}
@@ -523,7 +551,7 @@ func (t *SaveTool) ingestStatus(title string) (string, error) {
 	}
 	b.WriteString("**状态**: 录入中——最后一批的末节正文还没截取，全部录完前这份方案在库里不算完整。\n")
 	if p.SourceFile != "" {
-		if abs, lines, err := t.sourceLines(p.SourceFile); err == nil {
+		if abs, lines, err := t.sourceLines(nil, p.SourceFile); err == nil {
 			fmt.Fprintf(&b, "**源文件**: %s（共 %d 行，已录到第 %d 行）\n", abs, len(lines), p.IngestLine)
 		} else {
 			fmt.Fprintf(&b, "**源文件**: %s（现在读不到：%v）\n", p.SourceFile, err)

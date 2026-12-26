@@ -179,9 +179,13 @@ func InferWorkspace(absPath string) string {
 		dir = filepath.Dir(dir)
 	}
 	home, _ := os.UserHomeDir()
-	home = filepath.Clean(home)
 	for {
-		if dir != home && isWorkspaceRoot(dir) {
+		// 主目录排除（2026-12-26 审计 B9）：Windows 路径大小写不敏感——
+		// UserHomeDir 给 C:\Users\X 而入参是 c:\users\x 时按 != 比较排除失效，
+		// 主目录（用户级 ~/.gaea + 自建 AGENTS.md 是现实组合）会被认成工作区
+		// 锚。EqualFold 归一；UserHomeDir 出错（home=""）时不排除——没法排，
+		// 特征判定（.gaea+工作区特征）兜着，这里只不装作排过了。
+		if !sameHomeDir(dir, home) && isWorkspaceRoot(dir) {
 			return dir
 		}
 		parent := filepath.Dir(dir)
@@ -190,6 +194,16 @@ func InferWorkspace(absPath string) string {
 		}
 		dir = parent
 	}
+}
+
+// sameHomeDir 目录等同（2026-12-26 审计 B9）：Clean + 大小写不敏感（Windows
+// 文件系统语义，与 Within 的 Rel 判定口径一致）；任一侧为空=取不到主目录，
+// 不视为同目录（不排除）。
+func sameHomeDir(a, b string) bool {
+	if strings.TrimSpace(a) == "" || strings.TrimSpace(b) == "" {
+		return false
+	}
+	return strings.EqualFold(filepath.Clean(filepath.FromSlash(a)), filepath.Clean(filepath.FromSlash(b)))
 }
 
 func isWorkspaceRoot(dir string) bool {
@@ -240,6 +254,48 @@ func CallAnchor(args json.RawMessage, keys ...string) (string, string) {
 		}
 	}
 	return "", ""
+}
+
+// ErrNoWorkspace 新文件落点推不出会话工作区（ResolveNewFile 返回；调用方
+// errors.Is 分辨）。措辞与 officetools/longdocs 各自的旧 sentinel 同口径——
+// 那两处是独立实例（声明顺序早于本帮手），不强行合并。
+var ErrNoWorkspace = errors.New("相对路径无法定位会话工作区")
+
+// ResolveNewFile 新文件落点的路径解析（2026-12-26 审计 B5：把 officetools
+// pathBase.writeNew 的口径提成本包共享帮手——diagram_gen / chart_gen /
+// proposal_export 这些 2026-12-24 新口径落地时漏掉的写点统一换上）。语义与
+// writeNew 逐字一致：
+//
+//	绝对路径                          → 直通（显式意图，Clean 归一）
+//	相对 + 锚（显式 workspace，或 keys 里推出的绝对路径）→ 锚下解析
+//	相对 + workspace 给了但不是绝对路径 → 报错（ErrNoWorkspace）
+//	相对 + 推不出锚                   → 报错并指路——不再静默落启动根
+//	                                    （旁车是常驻单例，启动根是宿主根不是会话
+//	                                    工作区；缺省名 chart.png/diagram.png 这类
+//	                                    相对名同样按本口径拒绝并指路）
+//
+// 锚只在本次调用的参数里推（CallAnchor），进程级不留「上次的工作区」。
+func ResolveNewFile(boot string, args json.RawMessage, raw, what string, keys ...string) (string, error) {
+	q := strings.TrimSpace(raw)
+	if q == "" {
+		return "", fmt.Errorf("缺少 %s", what)
+	}
+	fromSlash := filepath.FromSlash(q)
+	if filepath.IsAbs(fromSlash) {
+		return filepath.Clean(fromSlash), nil
+	}
+	ws, badWs := CallAnchor(args, keys...)
+	if ws != "" {
+		return filepath.Join(ws, fromSlash), nil
+	}
+	if badWs != "" {
+		return "", fmt.Errorf("%w：workspace 必须是会话工作目录的绝对路径，收到 %q", ErrNoWorkspace, badWs)
+	}
+	bootName := strings.TrimSpace(boot)
+	if bootName == "" {
+		bootName = "（旁车进程目录）"
+	}
+	return "", fmt.Errorf("%w：%s=%q 是相对路径，本次调用推不出会话工作区（启动根 %s 不是会话工作区）。改传绝对路径（<会话工作目录>/%s），或带 workspace=<会话工作目录的绝对路径>", ErrNoWorkspace, what, raw, bootName, q)
 }
 
 func anchorInValue(v any) string {

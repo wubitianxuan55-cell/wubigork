@@ -164,9 +164,12 @@ func TestDiagramGenShowTitleReceipt(t *testing.T) {
 	g := diagramGen{workDir: dir}
 	title := "太化南厂基坑支护总体流程"
 	longLabel := "第一区段基坑支护结构剖面（约-9.0 m平台开挖至设计标高段）"
+	// workspace=临时目录（2026-12-26 审计 B5 起新口径）：相对 output 须带会话
+	// 工作区锚——落点=workspace 下（此前静默落 workDir/启动根）。
 	base := map[string]any{
-		"title": title,
-		"kind":  "framework",
+		"title":     title,
+		"kind":      "framework",
+		"workspace": dir,
 		"nodes": []map[string]any{
 			{"id": "a", "label": longLabel, "level": 0},
 			{"id": "b", "label": "第二区段支护", "level": 1},
@@ -300,9 +303,11 @@ func TestChartGenPrintScaleReceipt(t *testing.T) {
 	}
 	dir := t.TempDir()
 	g := chartGen{workDir: dir}
+	// workspace=临时目录（2026-12-26 审计 B5 起新口径）：相对 output 须带锚。
 	base := map[string]any{
 		"labels": []string{"一", "二", "三"}, "values": []float64{3, 1, 2},
 		"chart_type": "bar",
+		"workspace":  dir,
 	}
 	wide := cloneMap(base)
 	wide["output"] = "c_wide.png"

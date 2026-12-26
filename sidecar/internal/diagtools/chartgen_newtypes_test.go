@@ -78,10 +78,13 @@ func TestChartGenNewTypesRender(t *testing.T) {
 	dir := t.TempDir()
 	g := chartGen{workDir: dir}
 
+	// workspace=临时目录（2026-12-26 审计 B5 起新口径）：相对 output 须带会话
+	// 工作区锚——落点=workspace 下（此前静默落 workDir/启动根）。
 	wfRaw := mustJSON(t, map[string]any{
-		"labels": []string{"中标价", "量差", "价差", "取费"},
-		"values": []float64{100, -20, 15, -5},
+		"labels":     []string{"中标价", "量差", "价差", "取费"},
+		"values":     []float64{100, -20, 15, -5},
 		"chart_type": "waterfall", "title": "量差归因", "output": "wf.png",
+		"workspace":  dir,
 		"show_total": true, "thousands": true, "width_in": 6.3, "height_in": 3.5,
 	})
 	out, err := g.Execute(t.Context(), wfRaw)
@@ -96,9 +99,10 @@ func TestChartGenNewTypesRender(t *testing.T) {
 	}
 
 	tnRaw := mustJSON(t, map[string]any{
-		"labels": []string{"人工", "药剂", "处置"},
+		"labels":     []string{"人工", "药剂", "处置"},
 		"chart_type": "tornado", "title": "单因素敏感性", "output": "tn.png",
-		"baseline": 100.0,
+		"workspace": dir,
+		"baseline":  100.0,
 		"series": []map[string]any{
 			{"name": "低情景", "values": []float64{90, 40, 70}},
 			{"name": "高情景", "values": []float64{110, 60, 130}},

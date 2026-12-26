@@ -40,6 +40,8 @@ import (
 	"github.com/golang/freetype"
 	"github.com/golang/freetype/truetype"
 	xdraw "golang.org/x/image/draw"
+
+	"gaea-sidecar/internal/wspath"
 )
 
 // ── Web Mercator slippy 数学（上游 mapMath.ts 同式）──────────────────────
@@ -430,7 +432,8 @@ func (t mapFigureTool) Schema() json.RawMessage {
   }},"description":"点位清单（至少 1 个；顺序=序号，route=true 时也是连线顺序）"},
   "route":{"type":"boolean","description":"true=按点位顺序画交通连线（运输/服务路线示意）"},
   "title":{"type":"string","description":"图名（画在图顶部）"},
-  "output":{"type":"string","description":"输出图片路径（.png）","default":"map_figure.png"},
+  "output":{"type":"string","description":"输出图片路径（.png，建议绝对路径）。相对路径按会话工作区解析（锚=workspace），推不出即拒绝——不再静默落旁车启动根（2026-12-26 审计，与 chart_gen / diagram_gen / site_plan 同口径）；缺省 map_figure.png 同口径","default":"map_figure.png"},
+  "workspace":{"type":"string","description":"可选：会话工作目录的绝对路径——output 写相对路径时用它作锚"},
   "width":{"type":"integer","description":"图宽像素（缺省 1400，300~4000）"},
   "height":{"type":"integer","description":"图高像素（缺省 700，300~3000）"},
   "zoom":{"type":"integer","description":"固定缩放级别（3~17；缺省按点位自动适配，上限 15）"},
@@ -548,12 +551,16 @@ func (t mapFigureTool) Execute(_ context.Context, args json.RawMessage) (string,
 		drawText(canvas, font, 24, 14, 34, strings.TrimSpace(p.Title), color.RGBA{20, 20, 20, 255})
 	}
 
-	// 落盘。
+	// 落盘。新文件落点与 chart_gen / diagram_gen / site_plan 同口径（2026-12-26 审计）：
+	// 相对 output 推不出会话工作区即拒——不再静默落启动根。
 	output := strings.TrimSpace(p.Output)
 	if output == "" {
 		output = "map_figure.png"
 	}
-	outPath := resolveIn(t.workRoot, output)
+	outPath, rerr := wspath.ResolveNewFile(t.workRoot, args, output, "output")
+	if rerr != nil {
+		return "", rerr
+	}
 	if dir := filepath.Dir(outPath); dir != "" && dir != "." {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return "", fmt.Errorf("创建输出目录失败: %w", err)

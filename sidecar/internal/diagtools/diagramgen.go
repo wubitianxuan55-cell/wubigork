@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"gaea-sidecar/internal/proc"
+	"gaea-sidecar/internal/wspath"
 )
 
 // diagramGen 生成框架图/流程图（matplotlib 确定性渲染，中文清晰）。
@@ -60,8 +61,9 @@ func (diagramGen) Schema() json.RawMessage {
   "nodes":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"label":{"type":"string","description":"节点文字（过长按实测宽度+标点禁则自动折行，数字量纲片段如 -9.0 m 整体不拆）"},"level":{"type":"integer","description":"framework 模式的分层号，0 为顶层"},"group":{"type":"string","description":"framework 模式的层名（同 level 节点建议同一 group）"}},"required":["id","label"]},"description":"节点列表"},
   "edges":{"type":"array","items":{"type":"object","properties":{"from":{"type":"string"},"to":{"type":"string"},"label":{"type":"string"}},"required":["from","to"]},"description":"连线（flow 模式决定拓扑分层，支持分支/汇合；framework 模式提供时按节点连线，不提供则层间画聚合箭头）"},
   "drawio":{"type":"boolean","description":"true=同时导出 .drawio（mxGraphModel XML，drawio 桌面版可人工精修）"},
-  "drawio_output":{"type":"string","description":".drawio 输出路径（可选，缺省=输出图同目录同名 .drawio）"},
-  "output":{"type":"string","description":"输出图片路径（.png）","default":"diagram.png"}
+  "drawio_output":{"type":"string","description":".drawio 输出路径（可选，缺省=输出图同目录同名 .drawio）。相对路径按会话工作区解析（锚=workspace），推不出即拒绝——不再静默落旁车启动根（2026-12-26 审计 B5）"},
+  "output":{"type":"string","description":"输出图片路径（.png，建议绝对路径）。相对路径按会话工作区解析（锚=workspace），推不出即拒绝——不再静默落旁车启动根（2026-12-26 审计 B5，新文件落点口径补全）；缺省 diagram.png 同口径","default":"diagram.png"},
+  "workspace":{"type":"string","description":"可选：会话工作目录的绝对路径——output/drawio_output 写相对路径时用它作锚"}
 },
 "required":["nodes"]
 }`)
@@ -81,9 +83,25 @@ func (d diagramGen) WritePaths(args json.RawMessage) ([]string, error) {
 	if strings.TrimSpace(p.Output) == "" {
 		p.Output = "diagram.png"
 	}
-	paths := []string{resolveIn(d.workDir, p.Output)}
+	// 新文件落点（2026-12-26 审计 B5，与 officetools writeNew 同口径）：相对
+	// output/drawio_output 推不出会话工作区即拒——不再静默落启动根；缺省
+	// diagram.png 相对名同口径。
+	outAbs, err := wspath.ResolveNewFile(d.workDir, args, p.Output, "output")
+	if err != nil {
+		return nil, err
+	}
+	paths := []string{outAbs}
 	if p.Drawio {
-		paths = append(paths, resolveIn(d.workDir, d.drawioPathOf(p.Output, p.DrawioOutput)))
+		drawio := p.DrawioOutput
+		if strings.TrimSpace(drawio) != "" {
+			drawio, err = wspath.ResolveNewFile(d.workDir, args, drawio, "drawio_output")
+			if err != nil {
+				return nil, err
+			}
+		} else {
+			drawio = d.drawioPathOf(outAbs, "") // 输出已是绝对路径，派生即绝对
+		}
+		paths = append(paths, drawio)
 	}
 	return paths, nil
 }
@@ -1417,11 +1435,27 @@ func (d diagramGen) Execute(ctx context.Context, args json.RawMessage) (string, 
 	if p.Output == "" {
 		p.Output = "diagram.png"
 	}
-	p.Output = resolveIn(d.workDir, p.Output)
+	// 落点与 WritePaths 同一解析（2026-12-26 审计 B5）：相对 output 推不出会话
+	// 工作区即拒——不再静默落启动根。
+	outAbs, rerr := wspath.ResolveNewFile(d.workDir, args, p.Output, "output")
+	if rerr != nil {
+		return "", rerr
+	}
+	p.Output = outAbs
 	if p.Drawio {
-		// .drawio 落点同样走 resolveIn（2026-11-29 工具级故障根修：相对路径
-		// 原样进 payload，python 按壳进程 cwd 解析 → FileNotFoundError）
-		p.DrawioOutput = d.drawioPathOf(p.Output, resolveIn(d.workDir, p.DrawioOutput))
+		// .drawio 落点同一口径（2026-11-29 工具级故障根修：相对路径原样进
+		// payload，python 按壳进程 cwd 解析 → FileNotFoundError；B5 起相对路径
+		// 还须能推出会话工作区）。
+		drawio := p.DrawioOutput
+		if strings.TrimSpace(drawio) != "" {
+			drawio, rerr = wspath.ResolveNewFile(d.workDir, args, drawio, "drawio_output")
+			if rerr != nil {
+				return "", rerr
+			}
+		} else {
+			drawio = d.drawioPathOf(p.Output, "")
+		}
+		p.DrawioOutput = drawio
 		if dir := filepath.Dir(p.DrawioOutput); dir != "." {
 			_ = os.MkdirAll(dir, 0755)
 		}
@@ -1455,7 +1489,7 @@ func (d diagramGen) Execute(ctx context.Context, args json.RawMessage) (string, 
 		return "", fmt.Errorf("写入渲染脚本失败: %w", err)
 	}
 	cmd := exec.CommandContext(ctx, py, scriptPath)
-	cmd.Env = proc.CommandEnv()
+	cmd.Env = pythonExecEnv()
 	proc.HideWindow(cmd) // Windows: 防止弹出 cmd 黑框
 	cmd.Stdin = strings.NewReader(string(payload))
 	out, err := cmd.CombinedOutput()

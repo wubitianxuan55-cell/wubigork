@@ -7,7 +7,18 @@ package diagtools
 import (
 	"path/filepath"
 	"strings"
+
+	"gaea-sidecar/internal/proc"
 )
+
+// pythonExecEnv 图件链 python 子进程的环境（2026-12-26 审计 B3，与 longdocs
+// 同款）：Windows Python 不吃 LANG/LC_ALL，没设用户级 PYTHONUTF8 的机器上管道
+// 输出按 GBK 编码，回执的图中文本清单/中文路径到 Go 这头全是乱码；含 GBK 外字
+// 符时 print 直接 UnicodeEncodeError。两键显式钉 UTF-8，走 CommandEnv 合并点
+// （GAEA_EXEC_ENV_RAW=1 阀门语义不变）。
+func pythonExecEnv() []string {
+	return proc.CommandEnv("PYTHONUTF8=1", "PYTHONIOENCODING=utf-8")
+}
 
 func resolveIn(workRoot, p string) string {
 	p = strings.TrimSpace(p)
