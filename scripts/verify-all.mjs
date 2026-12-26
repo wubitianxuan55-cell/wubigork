@@ -33,7 +33,12 @@ steps.push(
   // 手机局域网入口的静态钉子：监听钉回环、信任清单只走环境变量、防火墙只放行
   // 专用网络+本地子网（2026-12-19 计划阶段 1）。
   ['check-mobile-entry', [node, 'scripts/check-mobile-entry.mjs'], root],
+  // 手机入口三份手工清单的对账 + 负向自测（2026-12-26 审计：导轨加板块手机没跟是静默缺入口）
+  ['check-phone-entries', [node, 'scripts/check-phone-entries.mjs'], root],
+  ['手机入口对账负向', [node, 'scripts/check-phone-entries.mjs', '--self-test'], root],
   ['check-patch-yaml', [node, 'scripts/check-patch-yaml.mjs'], root],
+  // 守门块的负向自测（2026-12-26 审计接链：写完后从没被调用，用例 F 烂了四天没人知道）
+  ['patch 守门负向', [node, 'scripts/check-patch-yaml-selfhost-neg.mjs'], root],
   // 席位预设的模型表 ↔ 引擎实际提供的模型（2026-12-18：Grok 席因声明 grok-4.7 而 CLI 只给
   // grok-4.6/4.5 连续缺席）。只发 session/new，不花令牌；引擎未装/未登录如实 SKIP。
   ['acp-seat-models', [node, 'scripts/check-acp-seat-models.mjs'], root],

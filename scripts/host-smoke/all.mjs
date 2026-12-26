@@ -29,7 +29,16 @@ const PLAN = [
   ['proposal-proxy.test.mjs', 'plugins/gaea-proposal/lib'],
   ['speech-bridge.test.mjs', 'plugins/gaea-speech/lib'],
   ['breeze-proc.test.mjs', 'plugins/gaea-modelcenter/lib'],
+  // llama / qwenox 两份 2026-12-25 落地时只手跑过、没接进本表（verify-all 从没跑过它们）；
+  // 2026-12-26 审计补接。
+  ['llama-proc.test.mjs', 'plugins/gaea-modelcenter/lib'],
+  ['qwenox-proc.test.mjs', 'plugins/gaea-modelcenter/lib'],
+  // 2026-12-26 审计：三个对话引擎的内存互斥卫（WHIRL 这一侧此前没有卫）+ 在途登记 +
+  // engine-proc 此前没盖到的四条分支（stopOnTimeout:false / spawn 异步 error / 两种 starting /
+  // stop 与 start 同窗）。全程假引擎，真引擎开着也能跑。
+  ['engine-guards.test.mjs', 'plugins/gaea-modelcenter/lib'],
   ['workspace-scaffold.test.mjs', 'plugins/gaea-workspace/lib'],
+  ['wenxue-progress.test.mjs', 'plugins/gaea-wenxue/lib'], // 2026-12-26 审计：/gaea/wapi/progress 全链此前零自动化测试
 ]
 let failed = 0
 const summaries = []

@@ -12,12 +12,17 @@ import { fileURLToPath } from 'node:url'
 const here = dirname(fileURLToPath(import.meta.url))
 const PLAN = [
   ['dream.mjs', []], ['dream.mjs', ['--variant=resume']], ['dream.mjs', ['--variant=resume-fail']],
-  ['modelcenter.mjs', []], ['toolbox.mjs', []], ['toolbox.mjs', ['--variant=pending']], ['cost.mjs', []], ['proposal.mjs', []], ['wenxue.mjs', []], ['sidepanel.mjs', []],
+  // 2026-12-26 审计补的三个变体：造价 / 方案启动看门狗（慢成功不误报 + 重试重新武装）、
+  // 众神殿议题慢载入（占位 → 露「重新连接」→ 点后画布出）
+  ['modelcenter.mjs', []], ['toolbox.mjs', []], ['toolbox.mjs', ['--variant=pending']],
+  ['cost.mjs', []], ['cost.mjs', ['--variant=launch']],
+  ['proposal.mjs', []], ['proposal.mjs', ['--variant=launch']],
+  ['wenxue.mjs', []], ['sidepanel.mjs', []],
   ['feedback.mjs', []],
   ['home-split.mjs', []], ['phone.mjs', []], ['phone-reader.mjs', []], // 手机模式：独立首页树、外壳层（底栏 / 沉浸申请）与文学阅读室手机形态
   ['shell-bridge.mjs', []], // 壳的任务提醒桥：在跑数 / 答完 / 等确认的报文序列与点通知回来的打开动作
   ['memory.mjs', []], ['memory.mjs', ['--variant=error']],
-  ['pantheon-v5.mjs', []], ['pantheon-v5.mjs', ['--variant=live']], ['pantheon-v5.mjs', ['--variant=error']],
+  ['pantheon-v5.mjs', []], ['pantheon-v5.mjs', ['--variant=live']], ['pantheon-v5.mjs', ['--variant=error']], ['pantheon-v5.mjs', ['--variant=slowIssue']],
   ['pantheon-topology.mjs', []],
 ]
 let failed = 0
