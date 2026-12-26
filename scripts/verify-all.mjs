@@ -38,6 +38,9 @@ steps.push(
   ['手机入口对账负向', [node, 'scripts/check-phone-entries.mjs', '--self-test'], root],
   // 会话日志扫描器的自测（2026-12-26 审计固化：多帧 zstd 解码 / 现行预设 / 记忆块判读，排障量具先自证）
   ['会话日志扫描自测', [node, 'scripts/session-log-scan.mjs', '--self-test'], root],
+  // ZCode 记忆索引量具自测 + 本机 MEMORY.md 现况（2026-12-26：索引硬上限 25,000 字符，超限后排在前面的会话
+  // 看不到后面的记忆）。自测红了才红；现况超限只在 ✓ 行尾提示——那是开发机自己的状态，不卡发版门。
+  ['记忆索引量具自测', [node, 'scripts/memory-index-check.mjs', '--self-test'], root, { note: true }],
   ['check-patch-yaml', [node, 'scripts/check-patch-yaml.mjs'], root],
   // 守门块的负向自测（2026-12-26 审计接链：写完后从没被调用，用例 F 烂了四天没人知道）
   ['patch 守门负向', [node, 'scripts/check-patch-yaml-selfhost-neg.mjs'], root],
@@ -97,7 +100,7 @@ let failed = null
 let buildRetried = false
 const t0 = Date.now()
 for (let i = 0; i < steps.length; i++) {
-  const [label, cmd, cwd] = steps[i]
+  const [label, cmd, cwd, opts] = steps[i]
   const started = Date.now()
   const r = spawnSync(cmd[0], cmd.slice(1), {
     cwd,
@@ -121,7 +124,9 @@ for (let i = 0; i < steps.length; i++) {
     console.error(out.slice(-40).join('\n'))
     break
   }
-  console.log(`✓ ${label}（${secs}s）`)
+  // 第四个元素带 note 的步骤：把 stdout 最后一行带出来（只提示不判定结论的现况类步骤）
+  const note = opts?.note ? `${r.stdout || ''}`.trimEnd().split('\n').at(-1).trim() : ''
+  console.log(`✓ ${label}（${secs}s）${note ? `  ${note}` : ''}`)
 }
 
 const total = ((Date.now() - t0) / 1000).toFixed(0)

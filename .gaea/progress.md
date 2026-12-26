@@ -1,4 +1,15 @@
 
+## 2026-12-26 中午 记忆索引超限解决 + 防复发（用户问「记忆索引超限解决，以后又超了怎么办」；只动 ZCode 自己的记忆目录与本仓库脚本，未发版未推送）
+
+- **现象与根因**：ZCode 记忆索引 MEMORY.md 每个会话全量进上下文，硬上限 25,000 字符 / 200 行（`formatProjectMemoryIndexContent`：JS 字符串长度，trim 后去顶层 HTML 注释；超限只加载前 200 行、并在 25,000 字符内最后一个空格处截断）。本机实况 31,539 字符（126%）、71 行：后 19 条记忆整个不加载，其中含 `local-engine-stop-after-verify`、`junction-sandbox-writes-hit-real-tree`、`never-hand-launch-dsh-hosts` 这类红线。根因 = 68 条记忆的 description 合计 26,755 字符，最长的 15 条就占 15,160（单条 562–1,789）——索引行就是 description 原文，描述被当正文写。
+- **索引怎么生成的（反查 `resources\glm\zcode.cjs` 钉死，量具按它校准到差 2 个字符）**：每个记忆文件读开头若干行，frontmatter 按 YAML 解析取 `name` / `description`（带引号去引号、折行续行并成空格；原行里被 YAML 当注释砍掉的「 #」尾巴按原行补回，所以 `#,##0.###` 这类格式串不丢）；索引行 `- [标签](文件.md) — description`，标签沿用现有索引行（早期记忆是中文短标题，不等于 frontmatter 的 name），没有旧行才用 name；记忆目录键 = `<目录名小写>-<sha256(项目路径小写) 前 16 位>`（本仓库 `gaea-bdd39b8115e76892`）。文件一变系统自动重建索引（工具结果里 `[memory] index reconciled from file frontmatter` 那行就是）。
+- **瘦身（已做）**：`scripts/memory-index-check.mjs --apply-descs <json>`（原描述全文无损移入各文件 `[Current Memory]` 末尾、`[Memory History]` 之前，description 换成一行；先全部试算再落盘）对最长 15 条执行：31,539 → **20,199 字符（80%），68 条全部可见**，11,340 字符的原描述进了正文。映射表与瘦身前备份在 `work\audit-2026-12-26\`（`memory-desc-new.json`、`memory-backup-20261226\`，git 忽略）。
+- **量具 `scripts/memory-index-check.mjs`**：体检（超限退出码 1、≥90% 标警、点名被截的记忆）、`--top N` / `--json`、`--apply-descs`、`--hook pre|session|post`、`--install-hook [--post]` / `--uninstall-hook`（并入 `.zcode\config.json` 不丢别人的键、幂等）、`--self-test` 58 项（度量口径、截断点名、YAML 解析、目录键推导、预测判定、瘦身改写、装卸、三个 hook 模式真进程端到端、真实索引校准）。
+- **防复发三道**：① 工作空间 hook（`.zcode\config.json` 由 `--install-hook` 生成、不入库、下个会话生效）：PreToolUse `Write|Edit` 落记忆目录前按「写后索引」预测，会超限且不比现状小 → `decision: block` 并在理由里给做法（已超线但这次是改短 → 放行只提醒；手改 MEMORY.md → 拦）；SessionStart 每次开场报一句现况、超限时点名被截的记忆。每次调用约 0.1 秒（node 启动为主），量具自己出错一律静默放行。② `verify-all` 加一步「记忆索引量具自测」（共 27 步；自测红才红，本机现况只在 ✓ 行尾提示——开发机状态不卡发版门）。③ 写记忆的规矩（feedback 记忆 `memory-index-budget-discipline` + `.gaea\AGENTS.md` 条目）：description 一行 ≤ 约 150 字，细节进正文，续写已有记忆时不往 description 追加清单。
+- **以后又超了怎么办**：开场那行 `[记忆索引体检] … 超限` 会点名被截的记忆；`node scripts/memory-index-check.mjs --top 10` 看最长的，写一份 `{"文件.md": "一行短描述"}` 后 `--apply-descs` 一轮即可（做法同上）；接近 200 条才需要合并文件。脚本直写记忆目录不过 PreToolUse，靠开场体检与 verify-all 兜底（要事后提示用 `--install-hook --post`，默认不挂——每次 Bash 多 0.1 秒）。
+- **没验的**：hook 要下个会话才加载——**下个会话开场看到 `[记忆索引体检] MEMORY.md … 正常` 这行即已生效**，没有就按 `zcode-guide:diagnosing-hooks` 查（配置文件 hook 须 `hooks.enabled: true`、process hook 只带 command / args / timeoutMs、输出 JSON 是严格 schema）；真拦一次（写一条超长描述的记忆被拒）留到自然遇到或专门验。`.zcode\config.json` 不入库：换目录 / 换机器后跑一次 `--install-hook`。
+- **提交**：`scripts/memory-index-check.mjs`（新）、`scripts/verify-all.mjs`（+1 步，步骤可带 `{note:true}` 把 stdout 末行带到 ✓ 行尾）、记录三份（根 `AGENTS.md`、`.gaea\AGENTS.md`、本节）。
+
 ## 2026-12-26 上午 第二轮全板块审计落地（用户令「继续新一轮审计，检查上一轮审计后新变更的内容有没有缺点和遗漏」；未发版未推送）
 
 - **范围与方法**：基点 c1914a0（V5.0.11 审计导包点）→ 5d18082（V5.0.16），179 文件 +33.5k 行。13 路只读子代理分区审（报告 `work/audit-2026-12-26/p1–p13.md`）→ 主代理逐条读码核实 → 六路施工子代理并行（SH-1 壳 / Go-A / Go-B / FE-1 / FE-2 / FE-3）→ 审 diff 对照真实事实源 → 主代理补漏 → 回归 + 负向对照 → 活体。口径不变：真缺陷 / 安全 / 与事实不符的文案 / 死代码（带可达性证明）/ 测试缺口 /「记录已做但没做」；核实不成立的如实不改并记档。
