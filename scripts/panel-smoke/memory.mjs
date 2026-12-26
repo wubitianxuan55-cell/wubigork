@@ -34,6 +34,57 @@ export default {
     if (route === SHELF_ROUTE) {
       return { body: { ok: true, books: [{ name: '日本之家', path: 'C:/Books/日本之家', adultLevel: '深度成人（无限制）' }] } }
     }
+    // 自我进化反馈（时间线、详情与批量归档/删除；全在内存里模拟宿主文件动作）
+    if (route === '/api/gaea-selfevo') {
+      const ep = body && body.endpoint
+      const p2 = (body && body.payload) || {}
+      if (!state.fbItems) state.fbItems = [
+        { id: 'fbseed-b', title: '旧旁车进程不退出', detail: 'y', target: 'mcp', targetName: 'gaea-wenxue-sidecar', kind: 'bug', severity: 'medium', origin: 'model', status: 'fixed', resolution: 'commit abc1234（验证绿）', occurrences: 2, createdAt: '2026-12-25T14:00:00Z', updatedAt: '2026-12-26T02:00:00Z' },
+        { id: 'fbseed-a', title: '文学书架接口偶发秒级延迟', detail: 'x', target: 'mcp', targetName: 'gaea-wenxue-sidecar', kind: 'bug', severity: 'medium', origin: 'developer', status: 'new', resolution: '', occurrences: 1, createdAt: '2026-12-25T14:00:00Z', updatedAt: '2026-12-25T14:00:00Z' },
+        { id: 'fbseed-c', title: '建议把导出改成富文本', detail: 'z', target: 'plugin', targetName: 'gaea-desktop', kind: 'change', severity: 'low', origin: 'model', status: 'ask', resolution: '拿不准：改默认导出格式动用户习惯，留白天问用户', occurrences: 1, createdAt: '2026-12-25T15:00:00Z', updatedAt: '2026-12-26T02:00:00Z' },
+        { id: 'fbseed-d', title: '已归档旧问题', detail: 'd', target: 'ui', targetName: 'gaea-memory', kind: 'bug', severity: 'low', origin: 'model', status: 'fixed', resolution: '已处理', occurrences: 1, createdAt: '2026-12-20T10:00:00Z', updatedAt: '2026-12-21T10:00:00Z', archived: true },
+      ]
+      if (!state.fbReports) state.fbReports = [
+        { name: '2026-12-26.md', size: 900, mtime: 1798000000000, archived: false },
+        { name: '2026-12-24.md', size: 700, mtime: 1797800000000, archived: true },
+      ]
+      if (ep === 'pool') {
+        return {
+          value: {
+            items: state.fbItems.map((x) => ({ ...x })),
+            user: { count: 2, recent: [
+              { ts: '2026-12-25 21:00', type: 'bug', text: '造价面板分页在窄屏溢出', preset: 'cost', sessionId: '' },
+              { ts: '2026-12-25 20:00', type: 'suggestion', text: '希望导出能带目录页', preset: '', sessionId: '' },
+            ] },
+          },
+        }
+      }
+      if (ep === 'reports') return { value: { list: state.fbReports.map((x) => ({ ...x })) } }
+      if (ep === 'report') {
+        const name = String(p2.name || '')
+        return { value: { name, text: `# 自我进化晨报 ${name.replace(/\.md$/, '')}\n- [fbseed-b] 旧旁车进程不退出 → 提交 abc1234（验证绿）` } }
+      }
+      if (ep === 'archive' || ep === 'restore' || ep === 'delete') {
+        let changed = 0, missing = 0
+        for (const target of p2.targets || []) {
+          if (target.type === 'feedback') {
+            const hit = state.fbItems.find((x) => x.id === target.id)
+            if (!hit) { missing++; continue }
+            if (ep === 'delete') state.fbItems = state.fbItems.filter((x) => x.id !== target.id)
+            else hit.archived = ep === 'archive'
+            changed++
+          } else if (target.type === 'report') {
+            const hit = state.fbReports.find((x) => x.name === target.name)
+            if (!hit) { missing++; continue }
+            if (ep === 'delete') state.fbReports = state.fbReports.filter((x) => x.name !== target.name)
+            else hit.archived = ep === 'archive'
+            changed++
+          }
+        }
+        return { value: { changed, missing } }
+      }
+      return { ok: false, error: { code: 'internal', message: '未知 endpoint: ' + String(ep) } }
+    }
     if (route !== ROUTE) return
     const ep = body && body.endpoint
     const p = (body && body.payload) || {}
@@ -96,38 +147,65 @@ export default {
     t('main + sidebar.panellist 双登记（导轨 selectPanel 靠后者找到面板；标签「记忆库」排 54）', reg.some((r) => r.name === 'main' && r.key === 'gaea-memory') && !!plist && plist.label === '记忆库' && plist.order === 54 && typeof plist.Comp === 'function', JSON.stringify([reg.map((r) => [r.name, r.key || r.id]), plist && [plist.label, plist.order]]))
     t('走线：面板数据全走 POST /api/gaea-memory {endpoint, payload}；书架分级走 GET /gaea/wapi/shelf', calls.length > 0 && calls.filter((c) => c.route === ROUTE).every((c) => c.method === 'POST' && c.body && typeof c.body.endpoint === 'string' && c.body.payload && typeof c.body.payload === 'object') && calls.some((c) => c.route === SHELF_ROUTE && c.method === 'GET'))
 
-    // ── 头部：计数与引擎状态 ──
+    // ── 头部与馆藏：主任务先出现，运行细节收进工具抽屉 ──
     t('标题在', text().includes('记忆库') && text().includes('三层隔离'))
     await settle(40)
-    const chips = qa('.gm-chip').map((c) => (c.textContent || '').replace(/\s+/g, ' ').trim())
-    t('计数：5 在用 / 全局 1 / 模式 3 / 工作空间 1 / 回收站 1', chips.includes('5 在用') && chips.includes('全局 1') && chips.includes('模式 3') && chips.includes('工作空间 1') && chips.includes('回收站 1'), chips.join(' | '))
-    t('引擎：向量 bge-m3 与精排 bge-reranker-v2-m3 就绪', chips.some((c) => c.startsWith('向量检索 bge-m3')) && chips.some((c) => c.startsWith('精排 bge-reranker-v2-m3')) && !chips.some((c) => c.includes('未就绪')), chips.join(' | '))
+    const labelOf = (el) => (el?.querySelector('span')?.textContent || '').trim()
+    const scopeButton = (label) => qa('.gm-scope-filter').find((b) => labelOf(b) === label)
+    const statusButton = (label) => qa('.gm-rail-status .gm-filter').find((b) => labelOf(b) === label)
+    const scopeNav = qa('.gm-scope-filter').map((b) => (b.textContent || '').replace(/\s+/g, '').trim())
+    const statusNav = qa('.gm-rail-status .gm-filter').map((b) => (b.textContent || '').replace(/\s+/g, '').trim())
+    t('馆藏摘要：5 在用；范围与状态各有独立入口', (qa('.gm-rail-total')[0]?.textContent || '').replace(/\s+/g, ' ').trim() === '5条' && scopeNav.join('|') === '全部记忆5|全局1|模式级3|工作空间1' && statusNav.join('|') === '全部5|已固化1|已失效1|回收站1', `${scopeNav.join(' | ')} // ${statusNav.join(' | ')}`)
+    t('默认不展开阅读台，主区先给检索与目录', !qa('.gm-root')[0].classList.contains('has-inspector') && qa('.gm-tree').length === 1 && !!qa('input[aria-label="搜索记忆"]')[0])
+    t('工具入口只报摘要：检索引擎 2 项就绪', (qa('.gm-tool-link')[0]?.textContent || '').includes('2 项就绪') && !qa('.gm-engine-card').length, qa('.gm-tool-link')[0] && qa('.gm-tool-link')[0].textContent)
+    await click(qa('.gm-tool-link')[0])
+    await settle(30)
+    const engineCards = qa('.gm-engine-card').map((c) => (c.textContent || '').replace(/\s+/g, ' ').trim())
+    t('检索引擎抽屉：向量 bge-m3 与精排 bge-reranker-v2-m3 就绪', qa('.gm-status-panel').length === 1 && engineCards.some((c) => c.includes('向量检索') && c.includes('bge-m3') && c.includes('就绪')) && engineCards.some((c) => c.includes('精排') && c.includes('bge-reranker-v2-m3') && c.includes('就绪')), engineCards.join(' | '))
+    await click(qa('.gm-inspector-close')[0])
+    await settle(20)
 
-    // ── 三层目录 ──
-    const groups = qa('.gm-group-toggle h3').map((h) => (h.textContent || '').trim())
-    t('分组：全局 / 模式 · 造价 / 模式 · 文学 / 回收站（模式按预设清单顺序）', groups.join(',') === '全局,模式 · 造价,模式 · 文学,回收站', groups.join(','))
-    t('六张念卡（含失效与回收站）', qa('.gm-card').length === 6, String(qa('.gm-card').length))
-    const subheads = qa('.gm-subhead').map((s) => (s.textContent || '').replace(/\s+/g, ' ').trim())
-    t('模式组内分「模式级 / 工作空间」', subheads.filter((s) => s.startsWith('模式级')).length === 2 && subheads.filter((s) => s.startsWith('工作空间')).length === 2, subheads.join(' | '))
-    const wsToggle = qa('.gm-ws-toggle')[0]
-    t('工作区行：展示名 + 路径 + 计数', !!wsToggle && wsToggle.textContent.includes('日本之家') && wsToggle.textContent.includes('C:/Books/日本之家') && !!qa('.gm-ws')[0].querySelector('.gm-card'), wsToggle && wsToggle.textContent)
+    // ── 全部记忆：默认给一张统一列表，范围不再摊成目录树 ──
+    t('默认就是「全部记忆」：范围高亮、标题一致、单张列表', labelOf(qa('.gm-scope-filter.is-active')[0]) === '全部记忆' && (qa('.gm-section-title')[0]?.textContent || '').trim() === '全部记忆' && qa('.gm-flat-list').length === 1 && qa('.gm-card').length === 5 && qa('.gm-group').length === 0 && qa('.gm-ws').length === 0, `${qa('.gm-section-title')[0]?.textContent} / ${qa('.gm-card').length}`)
+    t('全部列表不按层级拆段，条目只在元信息里标明归属', text().includes('工作空间 · 日本之家') && text().includes('模式 · 文学') && qa('.gm-card-scope').length === 5 && !text().includes('作废条目'))
     const wsCard = qa('.gm-card').find((c) => c.getAttribute('data-key') === WW.key)
-    t('私密保护：限制级念卡遮蔽（标题换名 + 摘要藏住；书名在所在工作区组头上），全年龄/模式级照常', !!wsCard && wsCard.classList.contains('is-masked') && (wsCard.textContent || '').includes('限制级记忆') && (wsCard.textContent || '').includes('内容已遮蔽') && !(wsCard.textContent || '').includes('小雪') && !!qa('.gm-ws-toggle')[0] && qa('.gm-ws-toggle')[0].textContent.includes('日本之家') && text().includes('用户要短回答，先给结论') && text().includes('文学板块的所有作品对白不加引号'))
+    t('私密保护：限制级念卡遮蔽（标题换名 + 摘要藏住 + 归属仍在），全年龄/模式级照常', !!wsCard && wsCard.classList.contains('is-masked') && (wsCard.textContent || '').includes('限制级记忆') && (wsCard.textContent || '').includes('内容已遮蔽') && !(wsCard.textContent || '').includes('小雪') && (wsCard.textContent || '').includes('日本之家') && text().includes('用户要短回答，先给结论') && text().includes('文学板块的所有作品对白不加引号'))
     t('念卡带来路与行迹（遮蔽卡的 meta 保留）', text().includes('模型存入') && text().includes('用过 3 次') && text().includes('更新'))
     const privBtn = () => qa('.gm-head-actions button').find((b) => (b.textContent || '').includes('私密保护'))
-    t('头部私隐开关：计数 1 条已遮蔽', !!privBtn() && (privBtn().textContent || '').includes('1 条已遮蔽'), privBtn() && privBtn().textContent)
+    t('头部私隐开关：直接报出遮蔽数量', !!privBtn() && (privBtn().textContent || '').includes('私密保护 1'), privBtn() && privBtn().textContent)
     const pinned = qa('.gm-card').find((c) => c.getAttribute('data-key') === WM.key)
-    t('层级靠左侧色线（is-global / is-mode / is-workspace）', !!pinned && pinned.classList.contains('is-mode') && qa('.gm-card.is-global').length === 2 && qa('.gm-card.is-workspace').length === 1 && qa('.gm-card.is-mode').length === 3)
+    t('层级靠左侧色线（is-global / is-mode / is-workspace）', !!pinned && pinned.classList.contains('is-mode') && qa('.gm-card.is-global').length === 1 && qa('.gm-card.is-workspace').length === 1 && qa('.gm-card.is-mode').length === 3)
     t('固化靠形态：图钉文字（不挂徽章排）', !!pinned && pinned.querySelector('.gm-pin') !== null && (pinned.querySelector('.gm-pin').textContent || '').includes('固化') && qa('.gm-pin').length === 1)
     const invalid = qa('.gm-card.is-invalid')[0]
     t('失效：虚线褪色 + 文字状态 + 原因', !!invalid && (invalid.textContent || '').includes('已失效') && (invalid.textContent || '').includes('已被新规矩取代'))
+
+    // ── 范围与状态各自筛选，组合后才显示对应集合 ──
+    await click(scopeButton('模式级'))
+    t('点「模式级」才只看模式级：3 条、标题同步、无跨层混排', qa('.gm-card').length === 3 && qa('.gm-card.is-mode').length === 3 && (qa('.gm-section-title')[0]?.textContent || '').trim() === '模式级' && labelOf(qa('.gm-scope-filter.is-active')[0]) === '模式级')
+    const modeFilter = qa('select[aria-label="按模式筛选模式级记忆"]')[0]
+    const modeFilterTexts = modeFilter ? [...modeFilter.options].map((o) => o.textContent) : []
+    t('模式级内出现具体模式筛选，按预设顺序带数量', !!modeFilter && modeFilter.value === '' && modeFilterTexts.join('|') === '全部模式（3）|造价（2）|文学（1）', modeFilterTexts.join(' | '))
+    await setSelect(modeFilter, 'cost')
+    t('按模式筛选：选造价只剩造价模式级 2 条，标题与状态计数同步', qa('.gm-card').length === 2 && qa('.gm-card.is-mode').length === 2 && (qa('.gm-section-title')[0]?.textContent || '').trim() === '模式级 · 造价' && qa('.gm-card').every((c) => (c.textContent || '').includes('造价')) && qa('.gm-rail-status .gm-filter').map((b) => (b.textContent || '').replace(/\s+/g, '')).join('|') === '全部2|已固化0|已失效1|回收站0', qa('.gm-section-title')[0] && qa('.gm-section-title')[0].textContent)
+    await setSelect(modeFilter, 'wenxue')
+    t('切换模式：文学只剩文学模式级 1 条，固化计数随筛选变化', qa('.gm-card').length === 1 && (qa('.gm-card')[0].textContent || '').includes('对白不加引号') && (qa('.gm-section-title')[0]?.textContent || '').trim() === '模式级 · 文学' && qa('.gm-rail-status .gm-filter').map((b) => (b.textContent || '').replace(/\s+/g, '')).join('|') === '全部1|已固化1|已失效0|回收站0')
+    await setSelect(modeFilter, '')
+    t('清除模式筛选回到全部模式级', qa('.gm-card').length === 3)
+    await click(scopeButton('工作空间'))
+    t('点「工作空间」只看工作空间级：1 条并保留私密遮蔽', qa('.gm-card').length === 1 && qa('.gm-card.is-workspace').length === 1 && (qa('.gm-card')[0].textContent || '').includes('工作空间 · 日本之家'), qa('.gm-card')[0] && qa('.gm-card')[0].textContent.slice(0, 120))
+    const wsFilter = qa('select[aria-label="按工作空间筛选工作空间级记忆"]')[0]
+    const wsFilterTexts = wsFilter ? [...wsFilter.options].map((o) => o.textContent) : []
+    t('工作空间内出现具体工作空间筛选，带所属模式与数量', !!wsFilter && wsFilter.value === '' && wsFilterTexts.join('|') === '全部工作空间（1）|日本之家 · 文学（1）', wsFilterTexts.join(' | '))
+    await setSelect(wsFilter, wsFilter.options[1].value)
+    t('按工作空间筛选：只留日本之家，标题写明工作空间与模式', qa('.gm-card').length === 1 && qa('.gm-card.is-workspace').length === 1 && (qa('.gm-section-title')[0]?.textContent || '').trim() === '工作空间 · 日本之家 · 文学' && !!qa('.gm-dimension-filter .gm-btn')[0], qa('.gm-section-title')[0] && qa('.gm-section-title')[0].textContent)
+    await click(scopeButton('全局'))
+    t('点「全局」只看全局级；空状态不再占着总览首屏', qa('.gm-card').length === 1 && qa('.gm-card.is-global').length === 1 && (qa('.gm-section-title')[0]?.textContent || '').trim() === '全局')
+    await click(statusButton('回收站'))
     const archived = qa('.gm-card.is-archived')[0]
-    t('回收站：整体淡下去 + 文字状态', !!archived && (archived.textContent || '').includes('回收站'))
-    // 折叠 / 展开
-    await click(qa('.gm-group-toggle')[0])
-    t('分组可折叠', qa('.gm-group')[0].querySelectorAll('.gm-card').length === 0)
-    await click(qa('.gm-group-toggle')[0])
-    t('分组可展开', qa('.gm-group')[0].querySelectorAll('.gm-card').length === 1)
+    t('范围与状态可组合：全局 + 回收站只出作废条目', !!archived && (archived.textContent || '').includes('回收站') && qa('.gm-card').length === 1 && (qa('.gm-section-title')[0]?.textContent || '').includes('全局 · 回收站'), qa('.gm-section-title')[0] && qa('.gm-section-title')[0].textContent)
+    await click(statusButton('全部'))
+    await click(scopeButton('全部记忆'))
+    t('回到「全部记忆」恢复统一列表', qa('.gm-card').length === 5 && qa('.gm-flat-list').length === 1 && labelOf(qa('.gm-scope-filter.is-active')[0]) === '全部记忆')
 
     // ── 详情与操作 ──
     const card = qa('.gm-card').find((c) => c.getAttribute('data-key') === WW.key)
@@ -145,12 +223,18 @@ export default {
     t('固化 → 写链 setPinned(true) → 回执', !!lastCall('setPinned') && lastCall('setPinned').body.payload.pinned === true && text().includes('已固化'), JSON.stringify(lastCall('setPinned') && lastCall('setPinned').body.payload))
     t('固化后操作翻成「取消固化」', !!button('取消固化'))
     // 回收站条目才有彻底删除，且两步确认
+    await click(statusButton('回收站'))
+    await settle(30)
     const arcCard = qa('.gm-card').find((c) => c.getAttribute('data-key') === ARC.key)
     await click(arcCard)
     await settle(40)
     t('回收站条目：移出回收站 / 彻底删除（两步）', !!button('移出回收站') && !!button('彻底删除…') && !button('编辑'))
     await click(button('彻底删除…'))
     t('彻底删除先变确认态', !!button('确认彻底删除'))
+    await click(button('确认彻底删除'))
+    await settle(50)
+    await click(statusButton('全部'))
+    await settle(30)
 
     // ── 检索 ──
     const search = qa('input[aria-label="搜索记忆"]')[0]
@@ -160,7 +244,7 @@ export default {
     t('检索时目录树让位；命中的限制级卡也遮蔽', qa('.gm-tree').length === 0 && text().includes('工作空间 · 日本之家') && (qa('.gm-hit .gm-card')[0]?.textContent || '').includes('限制级记忆') && !(qa('.gm-hit .gm-card')[0]?.textContent || '').includes('小雪'))
     await click(button('清除'))
     await settle(60)
-    t('清除检索回到三层目录', qa('.gm-tree').length === 1 && qa('.gm-card').length === 6)
+    t('清除检索回到「全部记忆」统一列表', qa('.gm-tree').length === 1 && qa('.gm-card').length === 5 && (qa('.gm-section-title')[0]?.textContent || '').trim() === '全部记忆')
     await setValue(search, '完全不存在的东西')
     await settle(420)
     t('无命中如实说', text().includes('的命中 0 条') && text().includes('没有相关的记忆'))
@@ -202,10 +286,9 @@ export default {
     t('取消收起便签', qa('.gm-composer').length === 0)
 
     // ── 会话视角预览 ──
-    const summary = qa('.gm-preview summary')[0]
-    await click(summary)
+    await click(qa('.gm-tool-link')[2])
     await settle(40)
-    t('展开预览', qa('.gm-preview')[0].open === true)
+    t('工具入口打开会话视角', qa('.gm-preview-panel').length === 1 && (qa('.gm-inspector-top')[0]?.textContent || '').includes('会话视角'))
     await setSelect(field('模式').querySelector('select'), 'wenxue')
     await settle(20)
     await setSelect(field('工作空间').querySelector('select'), 'c--books-日本之家')
@@ -220,9 +303,78 @@ export default {
     // ── 私密保护开关 ──
     await click(privBtn())
     await settle(40)
-    t('关掉私隐：真实标题与摘要回来，遮蔽卡清零', text().includes('日本之家的人物') && text().includes('主角妹妹叫小雪') && qa('.gm-card.is-masked').length === 0 && (privBtn().textContent || '').includes('私密保护 · 关'))
+    t('关掉私隐：真实标题与摘要回来，遮蔽卡清零', text().includes('日本之家的人物') && text().includes('主角妹妹叫小雪') && qa('.gm-card.is-masked').length === 0 && (privBtn().textContent || '').includes('私密保护 已关'))
     await click(privBtn())
     await settle(40)
-    t('重新开启：全收回——卡片遮蔽回来、放行过的预览也回到遮蔽态', qa('.gm-card.is-masked').length === 1 && !text().includes('主角妹妹叫小雪') && qa('.gm-pre').length === 0 && text().includes('1 条限制级记忆') && (privBtn().textContent || '').includes('1 条已遮蔽'))
+    t('重新开启：卡片遮蔽回来，放行过的预览也回到遮蔽态', qa('.gm-card.is-masked').length === 1 && !text().includes('主角妹妹叫小雪') && qa('.gm-pre').length === 0 && text().includes('1 条限制级记忆') && (privBtn().textContent || '').includes('私密保护 1'))
+
+    // ── 反馈与晨报：主栏时间线 + 多选批量动作；右侧只开单条详情 ──
+    t('反馈入口未打开前不预取', !!qa('.gm-rail-tools')[0] && !calls.some((c) => c.route === '/api/gaea-selfevo'))
+    await click(qa('.gm-tool-link')[1])
+    await settle(80)
+    t('打开后在工作区主栏加载，不挤进右侧抽屉', qa('.gm-main .gm-fb-workspace').length === 1 && !!lastCall('pool') && !!lastCall('reports') && !qa('.gm-root')[0].classList.contains('has-inspector') && qa('.gm-fb-detail').length === 0)
+    t('默认时间线按时间混排活跃反馈、晨报与用户原声', qa('.gm-fb-timeline-item').length === 6 && qa('.gm-fb-timeline-item.is-feedback').length === 3 && qa('.gm-fb-timeline-item.is-report').length === 1 && qa('.gm-fb-timeline-item.is-user').length === 2 && text().includes('旧旁车进程不退出') && text().includes('2026-12-26') && text().includes('造价面板分页在窄屏溢出'))
+    t('时间线固定展示处理情况：有结论给结论，未处理明确说明', text().includes('commit abc1234（验证绿）') && text().includes('新收到，尚未开始处理。') && qa('.gm-fb-event-progress').length === 3)
+    t('时间线只有反馈与晨报可勾选，用户原声标明只读', qa('.gm-fb-timeline-item input[type="checkbox"]').length === 4 && text().includes('只读'))
+
+    const timelineButton = (needle) => qa('.gm-fb-timeline-main').find((b) => (b.textContent || '').includes(needle))
+    await click(timelineButton('旧旁车进程不退出'))
+    await settle(30)
+    const fbDetail = qa('.gm-fb-detail')[0]
+    t('点反馈只在右侧打开详情，主栏时间线仍保留', qa('.gm-root')[0].classList.contains('has-inspector') && !!fbDetail && (fbDetail.textContent || '').includes('旧旁车进程不退出') && (fbDetail.textContent || '').includes('y') && (fbDetail.textContent || '').includes('处理情况') && (fbDetail.textContent || '').includes('commit abc1234（验证绿）') && qa('.gm-fb-timeline').length === 1)
+    await click(qa('.gm-inspector-close')[0])
+    await settle(20)
+    await click(timelineButton('文学书架接口偶发秒级延迟'))
+    await settle(20)
+    t('没有 resolution 的新反馈，详情也明确显示未处理状态', (qa('.gm-fb-detail')[0]?.textContent || '').includes('处理情况') && (qa('.gm-fb-detail')[0]?.textContent || '').includes('新收到，尚未开始处理。'))
+    await click(qa('.gm-inspector-close')[0])
+    await settle(20)
+    t('关闭详情回到时间线，不离开反馈工作区', !qa('.gm-root')[0].classList.contains('has-inspector') && qa('.gm-fb-timeline').length === 1)
+    await click(timelineButton('2026-12-26'))
+    await settle(40)
+    t('点晨报在右侧打开全文详情', !!qa('.gm-fb-report-detail')[0] && (qa('.gm-fb-report-detail')[0].textContent || '').includes('自我进化晨报 2026-12-26') && text().includes('提交 abc1234'))
+    await click(qa('.gm-inspector-close')[0])
+    await settle(20)
+
+    const viewTab = (label) => qa('.gm-fb-view-tabs button').find((b) => (b.textContent || '').startsWith(label))
+    const scopeTab = (label) => qa('.gm-fb-scope-tabs button').find((b) => (b.textContent || '').startsWith(label))
+    await click(viewTab('反馈'))
+    t('反馈页保留状态筛选与处理情况；默认未结只出 new/ask，不混入已修复', qa('.gm-fb-manage-list .gm-fb-item').length === 2 && text().includes('文学书架接口偶发秒级延迟') && text().includes('建议把导出改成富文本') && !text().includes('旧旁车进程不退出') && text().includes('新收到，尚未开始处理。') && text().includes('拿不准：改默认导出格式动用户习惯，留白天问用户'))
+    await click(qa('.gm-fb-chip').find((c) => (c.textContent || '') === '已修复'))
+    await settle(20)
+    t('状态筛选：已修复只出对应反馈', qa('.gm-fb-manage-list .gm-fb-item').length === 1 && (qa('.gm-fb-manage-list .gm-fb-item')[0].textContent || '').includes('旧旁车进程不退出'))
+
+    await click(viewTab('时间线'))
+    const pick = (needle) => qa('.gm-fb-timeline-item input[type="checkbox"]').find((input) => (input.getAttribute('aria-label') || '').includes(needle))
+    await click(pick('旧旁车进程不退出'))
+    await click(pick('2026-12-26'))
+    t('可跨反馈与晨报多选，工具栏同步数量', (qa('.gm-fb-selected-count')[0]?.textContent || '').includes('已选 2 项') && qa('.gm-fb-timeline-item.is-selected').length === 2)
+    await click(qa('.gm-fb-batch-actions button').find((b) => (b.textContent || '').trim() === '归档'))
+    await settle(90)
+    t('批量归档同时改两类记录并从当前时间线移走', state.fbItems.find((x) => x.id === 'fbseed-b').archived === true && state.fbReports.find((x) => x.name === '2026-12-26.md').archived === true && text().includes('已归档 2 项') && qa('.gm-fb-timeline-item.is-feedback').length === 2 && qa('.gm-fb-timeline-item.is-report').length === 0)
+    t('归档后右侧详情关闭且选择清空', !qa('.gm-root')[0].classList.contains('has-inspector') && (qa('.gm-fb-selected-count')[0]?.textContent || '').includes('已选') === false)
+
+    await click(scopeTab('已归档'))
+    await settle(30)
+    t('已归档视图包含原归档项与新归档的反馈、晨报', qa('.gm-fb-timeline-item').length === 4 && text().includes('已归档旧问题') && text().includes('旧旁车进程不退出') && text().includes('2026-12-26') && text().includes('2026-12-24'))
+    await click(pick('旧旁车进程不退出'))
+    await click(pick('2026-12-26'))
+    await click(qa('.gm-fb-batch-actions button').find((b) => (b.textContent || '').trim() === '恢复'))
+    await settle(90)
+    t('归档项可批量恢复，恢复到当前范围', state.fbItems.find((x) => x.id === 'fbseed-b').archived === false && state.fbReports.find((x) => x.name === '2026-12-26.md').archived === false && text().includes('已恢复 2 项') && qa('.gm-fb-timeline-item').length === 2)
+
+    await click(scopeTab('当前'))
+    await settle(30)
+    await click(pick('旧旁车进程不退出'))
+    await click(pick('2026-12-26'))
+    await click(qa('.gm-fb-batch-actions button').find((b) => (b.textContent || '').trim() === '删除'))
+    t('删除先二次确认，尚不改数据', qa('.gm-fb-confirm').length === 1 && (qa('.gm-fb-confirm')[0].textContent || '').includes('彻底删除已选的 2 项') && !!state.fbItems.find((x) => x.id === 'fbseed-b') && !!state.fbReports.find((x) => x.name === '2026-12-26.md'))
+    await click(qa('.gm-fb-confirm button').find((b) => (b.textContent || '').includes('确认删除')))
+    await settle(90)
+    t('确认后批量彻底删除反馈与晨报', !state.fbItems.find((x) => x.id === 'fbseed-b') && !state.fbReports.find((x) => x.name === '2026-12-26.md') && text().includes('已彻底删除 2 项') && qa('.gm-fb-confirm').length === 0)
+    await click(scopeTab('已归档'))
+    await settle(30)
+    await click(viewTab('晨报'))
+    t('晨报页用可勾选列表，不再挤在右栏', qa('.gm-fb-report-row').length === 1 && qa('.gm-fb-report-row input[type="checkbox"]').length === 1 && text().includes('查看详情'))
   },
 }

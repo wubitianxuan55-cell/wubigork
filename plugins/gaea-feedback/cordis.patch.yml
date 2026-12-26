@@ -1,0 +1,15 @@
+# Bundle patch layer: load lib/index.js as the host half (no browser half).
+# 模型自主反馈通道（2026-12-25，V4 ai_feedback 蒸馏；「收敛期告别」后的自我进化主线采集件）：
+#   会话模型（父代理与子代理——工具根级注册，全部预设含子代理预设都在工具面）
+#   发现缺陷/摩擦/缺失/建议增删改时自主调用 ai_feedback 提交；对象域不限于工具：
+#   技能/提示词/插件/MCP/界面/工作流/模型皆可。落 home/storages/gaea-feedback/model/
+#   一条一文件；ZCode 夜间自动化（每天 00:30）按 docs/gaea-selfevo-night.md 消化
+#   （核实→修→测→提交→晨报）。
+#   两条 V4 定调红线照守：
+#     1. 反馈不是记忆——永不注入任何模型上下文（本插件不挂 systemPrompt，也不读池回灌）；
+#     2. 提不提由模型自主决定，不问用户、不走确认卡。
+#   同根的 feedback.jsonl（用户反馈）与 exports/ 属 gaea-desktop，互不读写。
+# config：无
+- insert:
+    - id: gaea-feedback
+      name: gaea-feedback

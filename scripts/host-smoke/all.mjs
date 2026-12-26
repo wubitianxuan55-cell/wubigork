@@ -21,6 +21,7 @@ const PLAN = [
   ['modelcenter.test.mjs', 'plugins/gaea-modelcenter/lib'],
   ['toolbox.test.mjs', 'plugins/gaea-toolbox/lib'],
   ['memory.test.mjs', 'plugins/gaea-memory/lib'],
+  ['gaea-feedback.test.mjs', 'plugins/gaea-feedback/lib'],
   ['pantheon.test.mjs', 'plugins/gaea-pantheon/lib'],
   ['pantheon-chair.test.mjs', 'plugins/gaea-pantheon/lib'],
   ['wubi-inject.test.mjs', 'plugins/dsh-wubi/lib'],

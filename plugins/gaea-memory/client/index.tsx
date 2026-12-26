@@ -10,6 +10,76 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 const PANEL_ID = 'gaea-memory'
 const ROUTE = '/api/gaea-memory'
+// 自我进化反馈数据面：池与晨报属 gaea-feedback 插件，走它注册的只读路由（同源直调，
+// 不经 /api/gaea-memory——数据所有权分属两插件，本面板只是展示位）。
+const FB_ROUTE = '/api/gaea-selfevo'
+
+type FeedbackItem = {
+  id: string
+  title: string
+  detail: string
+  target: string
+  targetName: string
+  kind: string
+  severity: string
+  origin: string
+  status: 'new' | 'triaging' | 'fixed' | 'wontfix' | 'blocked' | 'ask'
+  resolution: string
+  occurrences: number
+  createdAt: string
+  updatedAt: string
+  archived?: boolean
+}
+type FeedbackData = {
+  items: FeedbackItem[]
+  user: { count: number; recent: { ts: string; type: string; text: string; preset: string; sessionId: string }[] }
+}
+type FbReport = { name: string; size: number; mtime: number; archived?: boolean }
+type FbView = 'timeline' | 'feedback' | 'reports'
+type FbScope = 'active' | 'archived'
+type FbTarget = { type: 'feedback'; id: string } | { type: 'report'; name: string }
+type FbUserRow = FeedbackData['user']['recent'][number]
+type FbTimelineEntry =
+  | { key: string; type: 'feedback'; time: number; item: FeedbackItem }
+  | { key: string; type: 'report'; time: number; report: FbReport }
+  | { key: string; type: 'user'; time: number; user: FbUserRow; ordinal: number }
+type FbDetail = { type: 'feedback'; id: string } | { type: 'report'; name: string }
+
+async function rpcFB<T>(endpoint: string, payload?: unknown): Promise<T> {
+  const res = await fetch(FB_ROUTE, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ endpoint, payload: payload ?? {} }),
+  })
+  const json = await res.json().catch(() => null)
+  if (!json) throw new Error('响应不是 JSON')
+  if (json.ok) return json.value as T
+  throw new Error((json.error && json.error.message) || '请求失败')
+}
+
+const FB_STATUS_LABEL: Record<string, string> = { new: '新反馈', triaging: '消化中', fixed: '已修复', wontfix: '不修', blocked: '留人', ask: '白天问' }
+const FB_KIND_LABEL: Record<string, string> = { bug: '缺陷', friction: '摩擦', missing: '建议增', excess: '建议减', change: '建议改', other: '其他' }
+const FB_TARGET_LABEL: Record<string, string> = { tool: '工具', skill: '技能', prompt: '提示词', plugin: '插件', mcp: 'MCP', ui: '界面', workflow: '工作流', model: '模型', other: '其他' }
+const FB_FILTERS: { id: string; label: string }[] = [
+  { id: 'open', label: '未结' },
+  { id: 'new', label: '新反馈' },
+  { id: 'fixed', label: '已修复' },
+  { id: 'blocked', label: '留人' },
+  { id: 'ask', label: '白天问' },
+  { id: 'all', label: '全部' },
+]
+const FB_PROGRESS_FALLBACK: Record<string, string> = {
+  new: '新收到，尚未开始处理。',
+  triaging: '正在核实与处理。',
+  fixed: '已标记修复，暂无文字说明。',
+  wontfix: '已判定不处理。',
+  blocked: '处理受阻，等待人工介入。',
+  ask: '夜间处理拿不准，等待白天确认。',
+}
+
+function feedbackProgress(item: FeedbackItem) {
+  return String(item.resolution || '').trim() || FB_PROGRESS_FALLBACK[item.status] || '暂无处理说明。'
+}
 
 type Level = 'global' | 'mode' | 'workspace'
 type Entry = {
@@ -57,7 +127,10 @@ type Inventory = {
 type Arm = { on: boolean; ready: boolean; model: string; baseUrl: string; reason: string; lastError: string }
 type Status = { embed: Arm; rerank: Arm; pendingVectors: number }
 type Hit = Entry & { score: number; dense: number; coverage: number; reranked: boolean }
-type ViewFilter = 'all' | 'pinned' | 'invalid'
+type ScopeView = 'all' | 'global' | 'mode' | 'workspace'
+type ViewFilter = 'all' | 'pinned' | 'invalid' | 'archived'
+type UtilityView = 'status' | 'preview'
+type CenterView = 'memory' | 'feedback'
 
 async function rpc<T>(endpoint: string, payload?: unknown): Promise<T> {
   const res = await fetch(ROUTE, {
@@ -101,6 +174,9 @@ function savePrivacyMasked(masked: boolean): void {
 function normPathKey(path: string): string {
   return path.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
 }
+function workspaceScopeKey(mode: string, ws: string) {
+  return `${mode || ''}\u0000${ws || ''}`
+}
 
 // isRestrictedEntry 文学工作空间条目是否属限制级：按工作区路径对书架分级，其次按
 // 工作区名；书架里没有的书（含书架还没拉到 / 拉取失败）一律按限制级算。
@@ -126,6 +202,12 @@ function fmtDate(ts: number) {
     ? { month: '2-digit', day: '2-digit' }
     : { year: 'numeric', month: '2-digit', day: '2-digit' }
   return d.toLocaleDateString('zh-CN', opts)
+}
+
+function fmtFbTime(value: number | string) {
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return String(value || '').slice(5, 16)
+  return d.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
 }
 
 /** 便签正文拆三段：第一行标题、第二行摘要、其余正文。只写两行时第二行当正文，摘要回落成标题。 */
@@ -289,13 +371,6 @@ function IconPin({ size = 13, className }: IconProps) {
     </IconBase>
   )
 }
-function IconChevron({ open, size = 14 }: IconProps & { open: boolean }) {
-  return (
-    <IconBase size={size} className={'gm-chevron' + (open ? ' is-open' : '')}>
-      <path d="m9 6 6 6-6 6" />
-    </IconBase>
-  )
-}
 function IconMark({ size = 24 }: IconProps) {
   return (
     <IconBase size={size}>
@@ -390,6 +465,11 @@ function EntryCard({ entry, selected, badge, restricted, masked, onSelect }: Car
   const invalid = entry.status === 'invalid'
   const archived = entry.status === 'archived'
   const hidden = !!restricted && !!masked
+  const scopeText = entry.level === 'global'
+    ? '全局'
+    : entry.level === 'mode'
+      ? `模式 · ${entry.modeLabel || entry.mode}`
+      : `工作空间 · ${entry.wsName || entry.ws}`
   return (
     <button
       type="button"
@@ -410,8 +490,8 @@ function EntryCard({ entry, selected, badge, restricted, masked, onSelect }: Car
         {!hidden && entry.summary && <span className="gm-card-summary">{entry.summary}</span>}
         {hidden && <span className="gm-card-summary">内容已遮蔽 · 成人档书籍「{entry.wsName}」的记忆，点私隐开关显示</span>}
         <span className="gm-card-meta">
+          {badge && <span className="gm-card-scope">{scopeText}</span>}
           <span>{entry.typeLabel}</span>
-          {badge && <span>{entry.level === 'workspace' ? '工作空间 · ' + entry.wsName : entry.levelLabel}</span>}
           <span>{ORIGIN_LABEL[entry.origin] || entry.origin}</span>
           {entry.useCount > 0 && <span>用过 {entry.useCount} 次</span>}
           <span>更新 {fmtDate(entry.updated)}</span>
@@ -449,8 +529,10 @@ function MemoryPanel() {
   const [query, setQuery] = useState('')
   const [hits, setHits] = useState<Hit[] | null>(null)
   const [searching, setSearching] = useState(false)
+  const [scopeView, setScopeView] = useState<ScopeView>('all')
+  const [modeScopeFilter, setModeScopeFilter] = useState('')
+  const [workspaceScopeFilter, setWorkspaceScopeFilter] = useState('')
   const [viewFilter, setViewFilter] = useState<ViewFilter>('all')
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
   const [composer, setComposer] = useState<Composer | null>(null)
   const [editing, setEditing] = useState(false)
   const [moving, setMoving] = useState(false)
@@ -459,7 +541,8 @@ function MemoryPanel() {
   const [previewMode, setPreviewMode] = useState('')
   const [previewWs, setPreviewWs] = useState('')
   const [preview, setPreview] = useState<{ text: string; visible: Entry[] } | null>(null)
-  const [previewOpen, setPreviewOpen] = useState(false)
+  const [utilityView, setUtilityView] = useState<UtilityView | null>(null)
+  const [centerView, setCenterView] = useState<CenterView>('memory')
   const [moveLevel, setMoveLevel] = useState<Level>('global')
   const [moveMode, setMoveMode] = useState('')
   const [moveWs, setMoveWs] = useState('')
@@ -468,6 +551,21 @@ function MemoryPanel() {
   const [bookLevels, setBookLevels] = useState<{ byPath: Record<string, string>; byName: Record<string, string> }>({ byPath: {}, byName: {} })
   const [revealed, setRevealed] = useState<Record<string, boolean>>({})
   const [previewRevealed, setPreviewRevealed] = useState(false)
+  // 自我进化反馈（gaea-feedback 池 + 晨报）：惰性拉起——首次展开才拉，之后手动刷新。
+  // 夜间代理回写条目 JSON（status/resolution）与晨报文件，这里每次拉都是现读现显。
+  const [fbData, setFbData] = useState<FeedbackData | null>(null)
+  const [fbReports, setFbReports] = useState<FbReport[]>([])
+  const [fbLoading, setFbLoading] = useState(false)
+  const [fbError, setFbError] = useState('')
+  const [fbFilter, setFbFilter] = useState('open')
+  const [fbReport, setFbReport] = useState<{ name: string; text: string } | null>(null)
+  const [fbView, setFbView] = useState<FbView>('timeline')
+  const [fbScope, setFbScope] = useState<FbScope>('active')
+  const [fbSelected, setFbSelected] = useState<string[]>([])
+  const [fbBusy, setFbBusy] = useState(false)
+  const [fbNotice, setFbNotice] = useState('')
+  const [fbConfirmDelete, setFbConfirmDelete] = useState(false)
+  const [fbDetail, setFbDetail] = useState<FbDetail | null>(null)
   const seq = useRef(0)
   const selectedRef = useRef<string | null>(null)
   const searchRef = useRef<HTMLInputElement | null>(null)
@@ -534,6 +632,85 @@ function MemoryPanel() {
   }, [])
   const revealEntry = useCallback((key: string) => setRevealed((prev) => ({ ...prev, [key]: true })), [])
 
+  // 自我进化反馈：展开或点刷新时现读 gaea-feedback 池（夜间代理写完即见，无缓存）。
+  const loadFeedback = useCallback(async () => {
+    setFbLoading(true)
+    setFbError('')
+    try {
+      const [data, reps] = await Promise.all([
+        rpcFB<FeedbackData>('pool'),
+        rpcFB<{ list: FbReport[] }>('reports'),
+      ])
+      setFbData(data)
+      setFbReports(reps.list || [])
+    } catch (e) {
+      setFbError(String((e && (e as Error).message) || e))
+    } finally {
+      setFbLoading(false)
+    }
+  }, [])
+  const openFbReport = useCallback(async (name: string) => {
+    setUtilityView(null)
+    setFbDetail({ type: 'report', name })
+    if (fbReport?.name === name) return
+    try {
+      const r = await rpcFB<{ name: string; text: string }>('report', { name })
+      setFbReport(r)
+    } catch (e) {
+      setFbError(String((e && (e as Error).message) || e))
+    }
+  }, [fbReport])
+
+  const runFbAction = useCallback(async (action: 'archive' | 'restore' | 'delete') => {
+    if (!fbSelected.length || fbBusy) return
+    const targets: FbTarget[] = fbSelected.map((key) => {
+      const cut = key.indexOf(':')
+      const type = key.slice(0, cut)
+      const value = key.slice(cut + 1)
+      return type === 'report' ? { type: 'report', name: value } : { type: 'feedback', id: value }
+    })
+    setFbBusy(true)
+    setFbError('')
+    setFbNotice('')
+    try {
+      const result = await rpcFB<{ changed: number; missing: number }>(action, { targets })
+      const verb = action === 'archive' ? '已归档' : action === 'restore' ? '已恢复' : '已彻底删除'
+      setFbNotice(`${verb} ${result.changed} 项${result.missing ? `，${result.missing} 项已不存在` : ''}`)
+      setFbSelected([])
+      setFbConfirmDelete(false)
+      setFbReport(null)
+      setFbDetail(null)
+      await loadFeedback()
+    } catch (e) {
+      setFbError(String((e && (e as Error).message) || e))
+    } finally {
+      setFbBusy(false)
+    }
+  }, [fbSelected, fbBusy, loadFeedback])
+
+  const openUtility = useCallback((view: UtilityView) => {
+    setUtilityView((current) => current === view ? null : view)
+    setFbDetail(null)
+  }, [])
+  const openFeedbackWorkspace = useCallback(() => {
+    if (centerView === 'feedback') {
+      setCenterView('memory')
+      setFbDetail(null)
+      return
+    }
+    setCenterView('feedback')
+    setUtilityView(null)
+    setFbDetail(null)
+    setFbReport(null)
+    setFbConfirmDelete(false)
+    if (!fbData && !fbLoading) void loadFeedback()
+  }, [centerView, fbData, fbLoading, loadFeedback])
+  const showMemoryView = useCallback(() => {
+    setCenterView('memory')
+    setUtilityView(null)
+    setFbDetail(null)
+  }, [])
+
   // 检索：输入停 250ms 再查；清空即回到三层目录。
   useEffect(() => {
     const q = query.trim()
@@ -575,6 +752,9 @@ function MemoryPanel() {
   const openEntry = useCallback(async (key: string) => {
     selectedRef.current = key
     setSelected(key)
+    setCenterView('memory')
+    setFbDetail(null)
+    setUtilityView(null)
     setEditing(false)
     setMoving(false)
     setInvalidating(false)
@@ -587,49 +767,6 @@ function MemoryPanel() {
       fail(e)
     }
   }, [])
-
-  // ── 树 ──
-  const tree = useMemo(() => {
-    const live = (inv?.entries || []).filter((e) => e.status !== 'archived')
-    const all = live.filter((e) => {
-      if (viewFilter === 'pinned') return e.pinned
-      if (viewFilter === 'invalid') return e.status === 'invalid'
-      return true
-    })
-    const globalEntries = all.filter((e) => e.level === 'global')
-    const byMode = new Map<string, { modeEntries: Entry[]; workspaces: Map<string, Entry[]> }>()
-    for (const e of all) {
-      if (e.level === 'global') continue
-      let node = byMode.get(e.mode)
-      if (!node) {
-        node = { modeEntries: [], workspaces: new Map() }
-        byMode.set(e.mode, node)
-      }
-      if (e.level === 'mode') node.modeEntries.push(e)
-      else {
-        const list = node.workspaces.get(e.ws) || []
-        list.push(e)
-        node.workspaces.set(e.ws, list)
-      }
-    }
-    const order = new Map((inv?.modes || []).map((m, i) => [m.mode, i]))
-    const label = new Map((inv?.modes || []).map((m) => [m.mode, m.label]))
-    const modes = [...byMode.entries()]
-      .sort((a, b) => (order.get(a[0]) ?? 99) - (order.get(b[0]) ?? 99) || a[0].localeCompare(b[0]))
-      .map(([mode, node]) => ({
-        mode,
-        label: label.get(mode) || mode,
-        modeEntries: node.modeEntries,
-        workspaces: [...node.workspaces.entries()].map(([ws, entries]) => ({
-          ws,
-          entries,
-          name: entries[0]?.wsName || ws,
-          path: entries[0]?.wsPath || '',
-        })).sort((a, b) => a.name.localeCompare(b.name, 'zh-CN')),
-      }))
-    const archived = viewFilter === 'all' ? (inv?.entries || []).filter((e) => e.status === 'archived') : []
-    return { globalEntries, modes, archived }
-  }, [inv, viewFilter])
 
   const counts = useMemo(() => {
     const all = inv?.entries || []
@@ -647,8 +784,36 @@ function MemoryPanel() {
     }
   }, [inv, bookLevels])
 
-  const toggle = (id: string) => setCollapsed((c) => ({ ...c, [id]: !c[id] }))
-  const isOpen = (id: string) => !collapsed[id]
+  const matchesSelectedScope = (e: Entry) => {
+    if (scopeView === 'global') return e.level === 'global'
+    if (scopeView === 'mode') return e.level === 'mode' && (!modeScopeFilter || e.mode === modeScopeFilter)
+    if (scopeView === 'workspace') return e.level === 'workspace' && (!workspaceScopeFilter || workspaceScopeKey(e.mode, e.ws) === workspaceScopeFilter)
+    return true
+  }
+
+  const scopedEntries = useMemo(() => {
+    return (inv?.entries || [])
+      .filter((e) => {
+        if (!matchesSelectedScope(e)) return false
+        if (viewFilter === 'archived') return e.status === 'archived'
+        if (e.status === 'archived') return false
+        if (viewFilter === 'pinned') return e.pinned
+        if (viewFilter === 'invalid') return e.status === 'invalid'
+        return true
+      })
+      .sort((a, b) => b.updated - a.updated || a.title.localeCompare(b.title, 'zh-CN'))
+  }, [inv, scopeView, modeScopeFilter, workspaceScopeFilter, viewFilter])
+
+  const scopedStatusCounts = useMemo(() => {
+    const inScope = (inv?.entries || []).filter(matchesSelectedScope)
+    const live = inScope.filter((e) => e.status !== 'archived')
+    return {
+      all: live.length,
+      pinned: live.filter((e) => e.pinned).length,
+      invalid: live.filter((e) => e.status === 'invalid').length,
+      archived: inScope.filter((e) => e.status === 'archived').length,
+    }
+  }, [inv, scopeView, modeScopeFilter, workspaceScopeFilter])
 
   // ── 写链 ──
   const act = async (fn: () => Promise<unknown>, done: string): Promise<boolean> => {
@@ -666,7 +831,9 @@ function MemoryPanel() {
   const startComposer = (init?: Partial<Composer>) => {
     setError('')
     setNotice('')
-    setPreviewOpen(false)
+    setCenterView('memory')
+    setFbDetail(null)
+    setUtilityView(null)
     setComposer({
       level: 'global', mode: inv?.modes[0]?.mode || '', ws: '', wsPath: '', text: '', type: 'project', pinned: false,
       name: '', tags: '', near: null, error: '', busy: false,
@@ -737,11 +904,20 @@ function MemoryPanel() {
   }
 
   const closeInspector = () => {
-    if (composer) {
+    if (utilityView) {
+      setUtilityView(null)
+      return
+    }
+    if (fbDetail) {
+      setFbDetail(null)
+      setFbReport(null)
+      return
+    }
+    if (centerView === 'memory' && composer) {
       setComposer(null)
       return
     }
-    if (selected) {
+    if (centerView === 'memory' && selected) {
       selectedRef.current = null
       setSelected(null)
       setDetail(null)
@@ -751,7 +927,6 @@ function MemoryPanel() {
       setPurgeKey(null)
       return
     }
-    setPreviewOpen(false)
   }
 
   const arms = status
@@ -764,7 +939,47 @@ function MemoryPanel() {
       { name: '精排', arm: { on: inv?.engine.rerank.on, ready: false, model: inv?.engine.rerank.model, reason: inv?.engine.rerank.reason } as Arm },
     ]
 
-  const inspectorActive = Boolean(composer || selected || previewOpen)
+  const inspectorActive = Boolean((centerView === 'memory' && (composer || selected)) || utilityView || fbDetail)
+  const readyArms = arms.filter(({ arm }) => arm.on && arm.ready).length
+  const engineTone = status || inv ? (readyArms === arms.length ? 'ok' : 'warn') : 'idle'
+  const engineState = engineTone === 'ok' ? `${readyArms} 项就绪` : engineTone === 'warn' ? `${readyArms} / ${arms.length} 就绪` : '检测中'
+  const feedbackOpenCount = fbData ? fbData.items.filter((it) => !it.archived && ['new', 'triaging', 'blocked', 'ask'].includes(it.status)).length : null
+  const fbAllFeedback = fbData?.items || []
+  const fbScopedFeedback = fbAllFeedback.filter((it) => Boolean(it.archived) === (fbScope === 'archived'))
+  const fbOpenStates = fbFilter === 'all' ? null : fbFilter === 'open' ? ['new', 'triaging', 'blocked', 'ask'] : [fbFilter]
+  const fbVisibleFeedback = fbOpenStates ? fbScopedFeedback.filter((it) => fbOpenStates.includes(it.status)) : fbScopedFeedback
+  const fbScopedReports = fbReports.filter((r) => Boolean(r.archived) === (fbScope === 'archived'))
+  const fbArchivedCount = fbAllFeedback.filter((it) => it.archived).length + fbReports.filter((r) => r.archived).length
+  const fbTimeline: FbTimelineEntry[] = [
+    ...fbScopedFeedback.map((item): FbTimelineEntry => ({ key: `feedback:${item.id}`, type: 'feedback', time: Date.parse(item.updatedAt || item.createdAt) || 0, item })),
+    ...fbScopedReports.map((report): FbTimelineEntry => ({ key: `report:${report.name}`, type: 'report', time: report.mtime || 0, report })),
+    ...(fbScope === 'active' ? (fbData?.user.recent || []).map((user, ordinal): FbTimelineEntry => ({
+      key: `user:${ordinal}`, type: 'user', time: Date.parse(String(user.ts || '').replace(' ', 'T')) || 0, user, ordinal,
+    })) : []),
+  ].sort((a, b) => b.time - a.time || a.key.localeCompare(b.key))
+  const fbVisibleKeys = fbView === 'timeline'
+    ? fbTimeline.filter((entry) => entry.type !== 'user').map((entry) => entry.key)
+    : fbView === 'feedback'
+      ? fbVisibleFeedback.map((item) => `feedback:${item.id}`)
+      : fbScopedReports.map((report) => `report:${report.name}`)
+  const fbAllVisibleSelected = fbVisibleKeys.length > 0 && fbVisibleKeys.every((key) => fbSelected.includes(key))
+  const fbDetailItem = fbDetail?.type === 'feedback' ? fbAllFeedback.find((it) => it.id === fbDetail.id) || null : null
+  const fbDetailReport = fbDetail?.type === 'report' ? fbDetail.name : ''
+  const switchFbView = (next: FbView) => {
+    setFbView(next)
+    setFbSelected([])
+    setFbConfirmDelete(false)
+  }
+  const switchFbScope = (next: FbScope) => {
+    setFbScope(next)
+    setFbSelected([])
+    setFbConfirmDelete(false)
+    setFbReport(null)
+  }
+  const toggleFbSelected = (key: string) => {
+    setFbSelected((list) => list.includes(key) ? list.filter((k) => k !== key) : [...list, key])
+    setFbConfirmDelete(false)
+  }
   const detailScope = detail
     ? (detail.level === 'workspace' ? '工作空间 · ' + detail.wsName : detail.levelLabel)
       + (detail.mode ? ' · ' + (inv?.modes.find((m) => m.mode === detail.mode)?.label || detail.mode) : '')
@@ -791,25 +1006,51 @@ function MemoryPanel() {
       />
     )
   }
-  const groupHead = (id: string, title: string, count: number, onAdd?: () => void) => (
-    <div className="gm-group-head">
-      <button type="button" className="gm-group-toggle" aria-expanded={isOpen(id)} onClick={() => toggle(id)}>
-        <IconChevron open={isOpen(id)} />
-        <h3>{title}</h3>
-        <span className="gm-count">{count}</span>
-      </button>
-      {onAdd && <button type="button" className="gm-btn is-quiet gm-group-add" onClick={onAdd}>记一条到这里</button>}
-    </div>
-  )
-
-  const filterOptions: { id: ViewFilter; label: string; count: number }[] = [
-    { id: 'all', label: '全部在用', count: counts.live },
-    { id: 'pinned', label: '已固化', count: counts.pinned },
-    { id: 'invalid', label: '已失效', count: counts.invalid },
+  const scopeOptions: { id: ScopeView; label: string; count: number }[] = [
+    { id: 'all', label: '全部记忆', count: counts.live },
+    { id: 'global', label: '全局', count: counts.global },
+    { id: 'mode', label: '模式级', count: counts.mode },
+    { id: 'workspace', label: '工作空间', count: counts.workspace },
   ]
-  const visibleCount = tree.globalEntries.length
-    + tree.modes.reduce((sum, m) => sum + m.modeEntries.length + m.workspaces.reduce((n, w) => n + w.entries.length, 0), 0)
-    + tree.archived.length
+  const statusOptions: { id: ViewFilter; label: string; count: number }[] = [
+    { id: 'all', label: '全部', count: scopedStatusCounts.all },
+    { id: 'pinned', label: '已固化', count: scopedStatusCounts.pinned },
+    { id: 'invalid', label: '已失效', count: scopedStatusCounts.invalid },
+    { id: 'archived', label: '回收站', count: scopedStatusCounts.archived },
+  ]
+  const liveEntries = (inv?.entries || []).filter((e) => e.status !== 'archived')
+  const modeLabelOf = (mode: string) => inv?.modes.find((m) => m.mode === mode)?.label || mode
+  const modeCounts = new Map<string, number>()
+  for (const e of liveEntries) {
+    if (e.level === 'mode') modeCounts.set(e.mode, (modeCounts.get(e.mode) || 0) + 1)
+  }
+  const modeOrder = new Map((inv?.modes || []).map((m, index) => [m.mode, index]))
+  const modeScopeOptions = [...modeCounts.entries()]
+    .map(([mode, count]) => ({ value: mode, label: modeLabelOf(mode), count }))
+    .sort((a, b) => (modeOrder.get(a.value) ?? 999) - (modeOrder.get(b.value) ?? 999) || a.label.localeCompare(b.label, 'zh-CN'))
+  const workspaceCounts = new Map<string, { value: string; label: string; mode: string; count: number }>()
+  for (const e of liveEntries) {
+    if (e.level !== 'workspace') continue
+    const value = workspaceScopeKey(e.mode, e.ws)
+    const current = workspaceCounts.get(value)
+    if (current) current.count++
+    else workspaceCounts.set(value, { value, label: e.wsName || e.ws, mode: modeLabelOf(e.mode), count: 1 })
+  }
+  const workspaceScopeOptions = [...workspaceCounts.values()]
+    .sort((a, b) => a.label.localeCompare(b.label, 'zh-CN') || a.mode.localeCompare(b.mode, 'zh-CN'))
+  const scopeLabel = scopeOptions.find((s) => s.id === scopeView)?.label || '全部记忆'
+  const activeDimensionLabel = scopeView === 'mode'
+    ? modeScopeOptions.find((option) => option.value === modeScopeFilter)?.label || ''
+    : scopeView === 'workspace'
+      ? (() => {
+        const selected = workspaceScopeOptions.find((option) => option.value === workspaceScopeFilter)
+        return selected ? `${selected.label} · ${selected.mode}` : ''
+      })()
+      : ''
+  const effectiveScopeLabel = activeDimensionLabel ? `${scopeLabel} · ${activeDimensionLabel}` : scopeLabel
+  const statusLabel = viewFilter === 'pinned' ? '已固化' : viewFilter === 'invalid' ? '已失效' : viewFilter === 'archived' ? '回收站' : ''
+  const viewTitle = statusLabel ? `${effectiveScopeLabel} · ${statusLabel}` : effectiveScopeLabel
+  const visibleCount = scopedEntries.length
 
   return (
     <div className={'gm-root' + (inspectorActive ? ' has-inspector' : '')}>
@@ -824,7 +1065,7 @@ function MemoryPanel() {
               <h1>记忆库</h1>
               <span className="gm-seal">三层隔离</span>
             </div>
-            <p>全局 → 模式 → 工作空间；一条记忆一个 Markdown 文件。会话可见范围：全局 + 本模式 + 本工作空间。</p>
+            <p>全局、模式与工作空间三层隔离。会话只会看到全局、本模式和本工作空间的记忆。</p>
           </div>
         </div>
         <div className="gm-head-actions">
@@ -839,7 +1080,7 @@ function MemoryPanel() {
             onClick={togglePrivacy}
           >
             <IconShield />
-            <span className="gm-btn-label">{privacyMasked ? (counts.restricted > 0 ? `私密保护 · ${counts.restricted} 条已遮蔽` : '私密保护 · 开') : '私密保护 · 关'}</span>
+            <span className="gm-btn-label">{privacyMasked ? (counts.restricted > 0 ? `私密保护 ${counts.restricted}` : '私密保护 已开') : '私密保护 已关'}</span>
           </button>
           <button type="button" className="gm-btn gm-refresh" aria-label="刷新记忆库" title="刷新" onClick={() => void reload()}>
             <IconRefresh />
@@ -885,66 +1126,93 @@ function MemoryPanel() {
 
       {inv && (
         <div className="gm-workspace">
-          <aside className="gm-rail" aria-label="馆藏与检索状态">
+          <aside className="gm-rail" aria-label="记忆导航与工具">
             <section className="gm-rail-block gm-rail-overview">
-              <div className="gm-rail-eyebrow">馆藏</div>
+              <div className="gm-rail-eyebrow">在用记忆</div>
               <div className="gm-rail-total">
                 <strong>{counts.live}</strong>
-                <span>条在用记忆</span>
-              </div>
-              <div className="gm-metrics" role="status" aria-live="polite">
-                <span className="gm-chip gm-metric"><strong>{counts.live}</strong> 在用</span>
-                <span className="gm-chip gm-metric"><span>全局</span> <strong>{counts.global}</strong></span>
-                <span className="gm-chip gm-metric"><span>模式</span> <strong>{counts.mode}</strong></span>
-                <span className="gm-chip gm-metric"><span>工作空间</span> <strong>{counts.workspace}</strong></span>
-                {counts.archived > 0 && <span className="gm-chip gm-metric"><span>回收站</span> <strong>{counts.archived}</strong></span>}
+                <span>条</span>
               </div>
             </section>
 
-            <section className="gm-rail-block gm-rail-filters">
-              <div className="gm-rail-eyebrow">浏览</div>
-              <div className="gm-filter-list" role="group" aria-label="记忆筛选">
-                {filterOptions.map((f) => (
+            <section className="gm-rail-block gm-rail-filters gm-rail-scope">
+              <div className="gm-rail-eyebrow">范围</div>
+              <div className="gm-filter-list" role="group" aria-label="记忆范围">
+                {scopeOptions.map((scope) => (
                   <button
-                    key={f.id}
+                    key={scope.id}
                     type="button"
-                    className={'gm-filter' + (viewFilter === f.id ? ' is-active' : '')}
-                    aria-pressed={viewFilter === f.id}
-                    onClick={() => setViewFilter(f.id)}
+                    className={'gm-filter gm-scope-filter' + (scopeView === scope.id ? ' is-active' : '')}
+                    aria-pressed={scopeView === scope.id}
+                    onClick={() => {
+                      showMemoryView()
+                      setScopeView(scope.id)
+                      setModeScopeFilter('')
+                      setWorkspaceScopeFilter('')
+                    }}
                   >
-                    <span>{f.label}</span>
-                    <span className="gm-filter-count">{f.count}</span>
+                    <span>{scope.label}</span>
+                    <span className="gm-filter-count">{scope.count}</span>
                   </button>
                 ))}
               </div>
             </section>
 
-            <section className="gm-rail-block gm-rail-engine">
-              <div className="gm-rail-eyebrow">检索状态</div>
-              <div className="gm-arms">
-                {arms.map(({ name, arm }) => (
-                  <span
-                    key={name}
-                    className={'gm-chip is-arm' + (arm.on && arm.ready ? ' is-on' : '')}
-                    title={arm.reason || arm.baseUrl || (arm.lastError || '')}
+            <section className="gm-rail-block gm-rail-filters gm-rail-status">
+              <div className="gm-rail-eyebrow">状态</div>
+              <div className="gm-filter-list" role="group" aria-label="记忆状态">
+                {statusOptions.map((status) => (
+                  <button
+                    key={status.id}
+                    type="button"
+                    className={'gm-filter' + (viewFilter === status.id ? ' is-active' : '')}
+                    aria-pressed={viewFilter === status.id}
+                    onClick={() => { showMemoryView(); setViewFilter(status.id) }}
                   >
-                    <i className="gm-arm-dot" aria-hidden="true" />
-                    <span>{name} {arm.model || '未绑定'}{arm.on && !arm.ready ? '（未就绪' + (status ? '' : '…') + '）' : ''}</span>
-                  </span>
+                    <span>{status.label}</span>
+                    <span className="gm-filter-count">{status.count}</span>
+                  </button>
                 ))}
-                {(status?.pendingVectors || inv.pendingVectors || 0) > 0 && (
-                  <span className="gm-chip gm-pending">待向量化 {status?.pendingVectors ?? inv.pendingVectors}</span>
-                )}
-                {(inv.problems.length || 0) > 0 && (
-                  <span className="gm-chip is-warn" title={inv.problems.map((p) => p.file + '：' + p.reason).join('\n')}>有 {inv.problems.length} 个文件读不出</span>
-                )}
               </div>
             </section>
 
-            <p className="gm-rail-foot" title={inv.root}><span>记忆根</span><code>{inv.root}</code></p>
+            <section className="gm-rail-block gm-rail-tools" aria-label="工具与状态">
+              <div className="gm-rail-eyebrow">工具</div>
+              <button
+                type="button"
+                className={'gm-tool-link' + (utilityView === 'status' ? ' is-active' : '')}
+                onClick={() => openUtility('status')}
+              >
+                <span><strong>检索引擎</strong><small>向量与精排服务</small></span>
+                <em className={'is-' + engineTone}>{engineState}</em>
+              </button>
+              <button
+                type="button"
+                className={'gm-tool-link gm-tool-feedback' + (centerView === 'feedback' ? ' is-active' : '')}
+                onClick={openFeedbackWorkspace}
+              >
+                <span><strong>反馈与晨报</strong><small>自我进化的观察面</small></span>
+                <em>{feedbackOpenCount === null ? '查看' : `${feedbackOpenCount} 未结`}</em>
+              </button>
+              <button
+                type="button"
+                className={'gm-tool-link' + (utilityView === 'preview' ? ' is-active' : '')}
+                onClick={() => openUtility('preview')}
+              >
+                <span><strong>会话视角</strong><small>看会话会带上什么</small></span>
+                <IconEye size={14} />
+              </button>
+            </section>
+
+            <p className="gm-rail-foot" title={inv.root}>
+              <span>本地索引 r{inv.revision}</span>
+              <code>{inv.root}</code>
+            </p>
           </aside>
 
           <main className="gm-main" id="gm-memory-index">
+            {centerView === 'memory' && (
+              <>
             <div className="gm-main-head">
               <div className="gm-search">
                 <IconSearch />
@@ -1002,13 +1270,36 @@ function MemoryPanel() {
                 <div className="gm-tree">
                   <div className="gm-content-head">
                     <div>
-                      <span className="gm-content-kicker">{viewFilter === 'all' ? '三层目录' : '筛选视图'}</span>
-                      <h2 className="gm-section-title">
-                        {viewFilter === 'all' ? '全部记忆' : viewFilter === 'pinned' ? '已固化记忆' : '已失效记忆'}
-                      </h2>
+                      <h2 className="gm-section-title">{viewTitle}</h2>
                     </div>
-                    <span className="gm-content-note">{counts.modesWithItems} 个模式在使用记忆</span>
+                    <span className="gm-content-note">{visibleCount} 条{scopeView === 'all' && viewFilter === 'all' ? ' · 最近更新优先' : ''}</span>
                   </div>
+
+                  {scopeView === 'mode' && modeScopeOptions.length > 0 && (
+                    <div className="gm-dimension-filter">
+                      <label>
+                        <span>按模式筛选</span>
+                        <select aria-label="按模式筛选模式级记忆" value={modeScopeFilter} onChange={(e) => setModeScopeFilter(e.target.value)}>
+                          <option value="">全部模式（{counts.mode}）</option>
+                          {modeScopeOptions.map((option) => <option key={option.value} value={option.value}>{option.label}（{option.count}）</option>)}
+                        </select>
+                      </label>
+                      {modeScopeFilter && <button type="button" className="gm-btn is-quiet" onClick={() => setModeScopeFilter('')}>清除筛选</button>}
+                    </div>
+                  )}
+
+                  {scopeView === 'workspace' && workspaceScopeOptions.length > 0 && (
+                    <div className="gm-dimension-filter">
+                      <label>
+                        <span>按工作空间筛选</span>
+                        <select aria-label="按工作空间筛选工作空间级记忆" value={workspaceScopeFilter} onChange={(e) => setWorkspaceScopeFilter(e.target.value)}>
+                          <option value="">全部工作空间（{counts.workspace}）</option>
+                          {workspaceScopeOptions.map((option) => <option key={option.value} value={option.value}>{option.label} · {option.mode}（{option.count}）</option>)}
+                        </select>
+                      </label>
+                      {workspaceScopeFilter && <button type="button" className="gm-btn is-quiet" onClick={() => setWorkspaceScopeFilter('')}>清除筛选</button>}
+                    </div>
+                  )}
 
                   {counts.live === 0 && counts.archived === 0 && (
                     <div className="gm-empty">
@@ -1021,120 +1312,361 @@ function MemoryPanel() {
                     </div>
                   )}
 
-                  {viewFilter !== 'all' && counts.live > 0 && visibleCount > 0 && (
+                  {viewFilter !== 'all' && visibleCount > 0 && (
                     <div className="gm-filter-note">
-                      <span>当前只显示{viewFilter === 'pinned' ? '已固化' : '已失效'}条目</span>
-                      <button type="button" className="gm-btn is-quiet" onClick={() => setViewFilter('all')}>显示全部</button>
+                      <span>当前只看{statusLabel}条目</span>
+                      <button type="button" className="gm-btn is-quiet" onClick={() => setViewFilter('all')}>返回全部状态</button>
                     </div>
                   )}
 
-                  {viewFilter !== 'all' && counts.live > 0 && visibleCount === 0 && (
+                  {visibleCount === 0 && viewFilter !== 'all' && (counts.live > 0 || counts.archived > 0) && (
                     <div className="gm-filter-empty">
                       <span className="gm-filter-empty-mark"><IconBook size={21} /></span>
                       <div>
-                        <h3>{viewFilter === 'pinned' ? '还没有已固化记忆' : '没有已失效记忆'}</h3>
-                        <p>{viewFilter === 'pinned' ? '在条目详情里点「固化」，它的正文就会进入每场会话的记忆块。' : '被标为失效的旧口径会收在这里，仍可查阅或恢复。'}</p>
+                        <h3>{effectiveScopeLabel}里没有{statusLabel}记忆</h3>
+                        <p>{viewFilter === 'pinned' ? '在条目详情里点「固化」，它的正文就会进入每场会话的记忆块。' : viewFilter === 'invalid' ? '被标为失效的旧口径会收在这里，仍可查阅或恢复。' : '移入回收站的记忆会留在这里，仍可查阅或恢复。'}</p>
                       </div>
-                      <button type="button" className="gm-btn" onClick={() => setViewFilter('all')}>显示全部</button>
+                      <button type="button" className="gm-btn" onClick={() => setViewFilter('all')}>返回全部状态</button>
                     </div>
                   )}
 
-                  {(viewFilter === 'all' || tree.globalEntries.length > 0) && (
-                    <section className="gm-group" aria-label="全局">
-                      {groupHead('global', '全局', tree.globalEntries.length, () => startComposer({ level: 'global' }))}
-                      {isOpen('global') && (
-                        <div className="gm-list">
-                          {tree.globalEntries.map((e) => renderCard(e))}
-                          {tree.globalEntries.length === 0 && (
-                            <p className="gm-muted gm-empty-line">还没有全局记忆。放这里的是跨板块通用的偏好与纪律。</p>
-                          )}
-                        </div>
-                      )}
-                    </section>
+                  {visibleCount === 0 && viewFilter === 'all' && (counts.live > 0 || counts.archived > 0) && (
+                    <div className="gm-empty gm-scope-empty">
+                      <span className="gm-empty-mark"><IconBook /></span>
+                      <div>
+                        <h3>{effectiveScopeLabel}里还没有记忆</h3>
+                        <p>{scopeView === 'global' ? '这里适合放跨板块通用的偏好与纪律。' : scopeView === 'workspace' ? '这里适合放只属于某个项目、某本书或某个工作目录的事实。' : '这里适合放某个板块所有工作空间都适用的规则。'}</p>
+                      </div>
+                      <button
+                        type="button"
+                        className="gm-btn is-primary"
+                        onClick={() => startComposer(scopeView === 'global'
+                          ? { level: 'global' }
+                          : scopeView === 'workspace'
+                            ? { level: 'workspace', mode: inv.modes[0]?.mode || '' }
+                            : { level: 'mode', mode: inv.modes[0]?.mode || '' })}
+                      >
+                        记一条到这里
+                      </button>
+                    </div>
                   )}
 
-                  {tree.modes.map((m) => (
-                    <section key={m.mode} className="gm-group" aria-label={'模式 ' + m.label}>
-                      {groupHead(
-                        'mode:' + m.mode,
-                        `模式 · ${m.label}`,
-                        m.modeEntries.length + m.workspaces.reduce((n, w) => n + w.entries.length, 0),
-                        () => startComposer({ level: 'mode', mode: m.mode }),
-                      )}
-                      {isOpen('mode:' + m.mode) && (
-                        <>
-                          <div className="gm-subhead">
-                            <span>模式级</span>
-                            <span className="gm-count">{m.modeEntries.length}</span>
-                            <span className="gm-muted">本板块全部工作空间生效</span>
-                          </div>
-                          <div className="gm-list">
-                            {m.modeEntries.map((e) => renderCard(e))}
-                            {m.modeEntries.length === 0 && <p className="gm-muted gm-empty-line">无</p>}
-                          </div>
-                          <div className="gm-subhead gm-subhead-workspace">
-                            <span>工作空间</span>
-                            <span className="gm-count">{m.workspaces.length}</span>
-                          </div>
-                          {m.workspaces.map((w) => (
-                            <div key={w.ws} className="gm-ws">
-                              <button
-                                type="button"
-                                className="gm-ws-toggle"
-                                aria-expanded={isOpen('ws:' + m.mode + '/' + w.ws)}
-                                onClick={() => toggle('ws:' + m.mode + '/' + w.ws)}
-                              >
-                                <IconChevron open={isOpen('ws:' + m.mode + '/' + w.ws)} />
-                                <span className="gm-ws-heading">
-                                  <span className="gm-ws-name">{w.name}</span>
-                                  <span className="gm-ws-path" title={w.path}>{w.path || w.ws}</span>
-                                </span>
-                                <span className="gm-count">{w.entries.length}</span>
-                              </button>
-                              {isOpen('ws:' + m.mode + '/' + w.ws) && (
-                                <div className="gm-list">{w.entries.map((e) => renderCard(e))}</div>
-                              )}
-                            </div>
-                          ))}
-                          {m.workspaces.length === 0 && <p className="gm-muted gm-empty-line gm-ws-empty">这个模式还没有工作空间级记忆。</p>}
-                        </>
-                      )}
-                    </section>
-                  ))}
-
-                  {tree.archived.length > 0 && (
-                    <section className="gm-group" aria-label="回收站">
-                      {groupHead('archived', '回收站', tree.archived.length)}
-                      {isOpen('archived') && <div className="gm-list">{tree.archived.map((e) => renderCard(e, true))}</div>}
+                  {visibleCount > 0 && (
+                    <section className="gm-list gm-flat-list" aria-label={viewTitle}>
+                      {scopedEntries.map((e) => renderCard(e, scopeView !== 'global'))}
                     </section>
                   )}
                 </div>
               )}
             </div>
+              </>
+            )}
+            {centerView === 'feedback' && (
+              <>
+                <div className="gm-main-head gm-fb-main-head">
+                  <div className="gm-fb-heading">
+                    <span className="gm-fb-kicker">自我进化</span>
+                    <h2>反馈与晨报</h2>
+                  </div>
+                  <button type="button" className="gm-btn gm-fb-refresh" onClick={() => void loadFeedback()} disabled={fbLoading || fbBusy}>
+                    <IconRefresh />{fbLoading ? '读取中…' : '刷新'}
+                  </button>
+                </div>
+                <div className="gm-main-scroll gm-fb-main-scroll">
+                  <div className="gm-fb-workspace">
+                    <div className="gm-fb-overview">
+                      <p>反馈池、用户原声与晨报按时间排在一起。勾选多项后可以一起归档或删除；点单条只在右侧查看详情。</p>
+                      <div className="gm-fb-view-tabs" role="tablist" aria-label="反馈视图">
+                        <button type="button" role="tab" aria-selected={fbView === 'timeline'} className={fbView === 'timeline' ? 'is-active' : ''} onClick={() => switchFbView('timeline')}>时间线 <span>{fbTimeline.length}</span></button>
+                        <button type="button" role="tab" aria-selected={fbView === 'feedback'} className={fbView === 'feedback' ? 'is-active' : ''} onClick={() => switchFbView('feedback')}>反馈 <span>{fbScopedFeedback.length}</span></button>
+                        <button type="button" role="tab" aria-selected={fbView === 'reports'} className={fbView === 'reports' ? 'is-active' : ''} onClick={() => switchFbView('reports')}>晨报 <span>{fbScopedReports.length}</span></button>
+                      </div>
+                      <div className="gm-fb-scope-tabs" role="group" aria-label="归档范围">
+                        <button type="button" className={fbScope === 'active' ? 'is-active' : ''} aria-pressed={fbScope === 'active'} onClick={() => switchFbScope('active')}>当前</button>
+                        <button type="button" className={fbScope === 'archived' ? 'is-active' : ''} aria-pressed={fbScope === 'archived'} onClick={() => switchFbScope('archived')}>已归档 <span>{fbArchivedCount}</span></button>
+                      </div>
+                    </div>
+
+                    {fbError && <p className="gm-fb-error">{fbError}</p>}
+                    {fbNotice && <p className="gm-fb-notice" role="status">{fbNotice}</p>}
+                    {!fbData && fbLoading && (
+                      <div className="gm-fb-loading" aria-label="正在读取反馈池">
+                        <span className="gm-skeleton is-heading" />
+                        <span className="gm-skeleton is-row" />
+                        <span className="gm-skeleton is-row is-short" />
+                      </div>
+                    )}
+
+                    {fbData && (
+                      <>
+                        <div className="gm-fb-toolbar">
+                          <button
+                            type="button"
+                            className="gm-fb-select-all"
+                            disabled={!fbVisibleKeys.length || fbBusy}
+                            onClick={() => setFbSelected(fbAllVisibleSelected ? [] : fbVisibleKeys)}
+                          >
+                            {fbAllVisibleSelected ? '取消全选' : '全选本页'}
+                          </button>
+                          <span className="gm-fb-selected-count">{fbSelected.length ? `已选 ${fbSelected.length} 项` : '可跨反馈与晨报多选'}</span>
+                          <div className="gm-fb-batch-actions">
+                            {fbScope === 'active'
+                              ? <button type="button" className="gm-btn" disabled={!fbSelected.length || fbBusy} onClick={() => void runFbAction('archive')}>归档</button>
+                              : <button type="button" className="gm-btn" disabled={!fbSelected.length || fbBusy} onClick={() => void runFbAction('restore')}>恢复</button>}
+                            <button type="button" className="gm-btn is-danger-quiet" disabled={!fbSelected.length || fbBusy} onClick={() => setFbConfirmDelete(true)}>删除</button>
+                          </div>
+                        </div>
+
+                        {fbConfirmDelete && (
+                          <div className="gm-fb-confirm" role="alert">
+                            <div><strong>彻底删除已选的 {fbSelected.length} 项？</strong><span>删除后无法恢复；只想隐藏，请用归档。</span></div>
+                            <div>
+                              <button type="button" className="gm-btn is-danger" disabled={fbBusy} onClick={() => void runFbAction('delete')}>{fbBusy ? '删除中…' : '确认删除'}</button>
+                              <button type="button" className="gm-btn" disabled={fbBusy} onClick={() => setFbConfirmDelete(false)}>取消</button>
+                            </div>
+                          </div>
+                        )}
+
+                        {fbView === 'timeline' && (
+                          fbTimeline.length === 0
+                            ? <p className="gm-fb-empty">{fbScope === 'archived' ? '还没有归档的反馈或晨报。' : '还没有反馈或晨报。'}</p>
+                            : (
+                              <ol className="gm-fb-timeline" aria-label="反馈与晨报时间线">
+                                {fbTimeline.map((entry) => {
+                                  if (entry.type === 'feedback') {
+                                    const it = entry.item
+                                    const selectable = true
+                                    const selected = fbSelected.includes(entry.key)
+                                    return (
+                                      <li key={entry.key} className={'gm-fb-timeline-item is-feedback' + (selected ? ' is-selected' : '') + (it.archived ? ' is-archived' : '')}>
+                                        {selectable && <label className="gm-fb-check" title="选择这条反馈"><input type="checkbox" aria-label={`选择反馈：${it.title}`} checked={selected} onChange={() => toggleFbSelected(entry.key)} /><span aria-hidden="true" /></label>}
+                                        <span className="gm-fb-event-mark" aria-hidden="true" />
+                                        <button type="button" className="gm-fb-timeline-main" onClick={() => { setUtilityView(null); setFbReport(null); setFbDetail({ type: 'feedback', id: it.id }) }}>
+                                          <span className="gm-fb-event-meta"><time>{fmtFbTime(entry.time)}</time><span>反馈</span>{it.archived && <span className="gm-fb-archived">已归档</span>}</span>
+                                          <span className="gm-fb-event-title">{it.title}</span>
+                                          <span className="gm-fb-event-summary">{it.detail}</span>
+                                          <span className="gm-fb-event-progress"><b>处理情况</b>{feedbackProgress(it)}</span>
+                                          <span className="gm-fb-event-foot"><span>{FB_TARGET_LABEL[it.target] || it.target}{it.targetName ? ` · ${it.targetName}` : ''}</span><span>{FB_KIND_LABEL[it.kind] || it.kind} · {it.severity}</span><span className={'gm-fb-badge is-' + it.status}>{FB_STATUS_LABEL[it.status] || it.status}</span></span>
+                                        </button>
+                                      </li>
+                                    )
+                                  }
+                                  if (entry.type === 'report') {
+                                    const r = entry.report
+                                    const selected = fbSelected.includes(entry.key)
+                                    return (
+                                      <li key={entry.key} className={'gm-fb-timeline-item is-report' + (selected ? ' is-selected' : '') + (r.archived ? ' is-archived' : '')}>
+                                        <label className="gm-fb-check" title="选择这份晨报"><input type="checkbox" aria-label={`选择晨报：${r.name}`} checked={selected} onChange={() => toggleFbSelected(entry.key)} /><span aria-hidden="true" /></label>
+                                        <span className="gm-fb-event-mark" aria-hidden="true" />
+                                        <button type="button" className="gm-fb-timeline-main" onClick={() => void openFbReport(r.name)}>
+                                          <span className="gm-fb-event-meta"><time>{fmtFbTime(r.mtime)}</time><span>晨报</span>{r.archived && <span className="gm-fb-archived">已归档</span>}</span>
+                                          <span className="gm-fb-event-title">{r.name.replace(/\.md$/, '')}</span>
+                                          <span className="gm-fb-event-summary">夜间消化记录与次日交接</span>
+                                          <span className="gm-fb-event-foot"><span>{Math.max(1, Math.round(r.size / 1024))} KB</span><span>Markdown</span></span>
+                                        </button>
+                                      </li>
+                                    )
+                                  }
+                                  return (
+                                    <li key={entry.key} className="gm-fb-timeline-item is-user">
+                                      <span className="gm-fb-check is-readonly" title="用户原声来自 gaea-desktop，只读">只读</span>
+                                      <span className="gm-fb-event-mark" aria-hidden="true" />
+                                      <div className="gm-fb-timeline-main">
+                                        <span className="gm-fb-event-meta"><time>{fmtFbTime(entry.user.ts)}</time><span>用户原声</span></span>
+                                        <span className="gm-fb-event-summary is-strong">{entry.user.text}</span>
+                                        <span className="gm-fb-event-foot"><span>{entry.user.type || '反馈'}{entry.user.preset ? ` · ${entry.user.preset}` : ''}</span></span>
+                                      </div>
+                                    </li>
+                                  )
+                                })}
+                              </ol>
+                            )
+                        )}
+
+                        {fbView === 'feedback' && (
+                          <>
+                            <div className="gm-fb-filters" role="group" aria-label="反馈状态筛选">
+                              {FB_FILTERS.map((f) => (
+                                <button key={f.id} type="button" className={'gm-fb-chip' + (fbFilter === f.id ? ' is-on' : '')} aria-pressed={fbFilter === f.id} onClick={() => { setFbFilter(f.id); setFbSelected([]); setFbConfirmDelete(false) }}>{f.label}</button>
+                              ))}
+                            </div>
+                            {fbVisibleFeedback.length === 0
+                              ? <p className="gm-fb-empty">{fbScope === 'archived' ? '已归档里没有符合条件的反馈。' : '这个筛选下没有反馈。'}</p>
+                              : (
+                                <ul className="gm-fb-list gm-fb-manage-list" aria-label="反馈池">
+                                  {fbVisibleFeedback.map((it) => {
+                                    const key = `feedback:${it.id}`
+                                    const selected = fbSelected.includes(key)
+                                    return (
+                                      <li key={it.id} className={'gm-fb-item is-' + it.status + (selected ? ' is-selected' : '') + (it.archived ? ' is-archived' : '')}>
+                                        <label className="gm-fb-check" title="选择这条反馈"><input type="checkbox" aria-label={`选择反馈：${it.title}`} checked={selected} onChange={() => toggleFbSelected(key)} /><span aria-hidden="true" /></label>
+                                        <button type="button" className="gm-fb-row-main" onClick={() => { setUtilityView(null); setFbReport(null); setFbDetail({ type: 'feedback', id: it.id }) }}>
+                                          <span className="gm-fb-item-top"><span className="gm-fb-item-title">{it.title}</span><span className={'gm-fb-badge is-' + it.status}>{FB_STATUS_LABEL[it.status] || it.status}</span></span>
+                                          <span className="gm-fb-item-meta">{FB_TARGET_LABEL[it.target] || it.target}{it.targetName ? ` · ${it.targetName}` : ''} · {FB_KIND_LABEL[it.kind] || it.kind} · {it.severity}{it.occurrences > 1 ? ` · ×${it.occurrences}` : ''} · {fmtFbTime(it.updatedAt || it.createdAt)}</span>
+                                          <span className="gm-fb-item-progress"><b>处理情况</b>{feedbackProgress(it)}</span>
+                                          <span className="gm-fb-item-detail">{it.detail}</span>
+                                        </button>
+                                      </li>
+                                    )
+                                  })}
+                                </ul>
+                              )}
+                          </>
+                        )}
+
+                        {fbView === 'reports' && (
+                          fbScopedReports.length === 0
+                            ? <p className="gm-fb-empty">{fbScope === 'archived' ? '还没有归档的晨报。' : '还没有晨报。夜间消化首跑后，每晚会留一份在这里。'}</p>
+                            : (
+                              <ul className="gm-fb-report-manage-list" aria-label="晨报">
+                                {fbScopedReports.map((r) => {
+                                  const key = `report:${r.name}`
+                                  const selected = fbSelected.includes(key)
+                                  return (
+                                    <li key={r.name} className={'gm-fb-report-row' + (selected ? ' is-selected' : '') + (r.archived ? ' is-archived' : '')}>
+                                      <label className="gm-fb-check" title="选择这份晨报"><input type="checkbox" aria-label={`选择晨报：${r.name}`} checked={selected} onChange={() => toggleFbSelected(key)} /><span aria-hidden="true" /></label>
+                                      <button type="button" className="gm-fb-report-main" onClick={() => void openFbReport(r.name)}>
+                                        <span><strong>{r.name.replace(/\.md$/, '')}</strong><small>{fmtFbTime(r.mtime)} · {Math.max(1, Math.round(r.size / 1024))} KB{r.archived ? ' · 已归档' : ''}</small></span>
+                                        <span>查看详情</span>
+                                      </button>
+                                    </li>
+                                  )
+                                })}
+                              </ul>
+                            )
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
           </main>
 
           <button type="button" className="gm-inspector-scrim" aria-label="收起阅读台" onClick={closeInspector} />
 
-          <aside className="gm-inspector" aria-label="阅读与编辑">
-            <button type="button" className="gm-btn gm-icon-btn gm-inspector-close" aria-label="关闭侧栏" title="关闭" onClick={closeInspector}>
-              <IconClose />
-            </button>
+          <aside className="gm-inspector" aria-label={fbDetail ? '反馈详情' : utilityView ? '记忆库工具' : composer ? '新建记忆' : '阅读与编辑'}>
+            <div className="gm-inspector-top">
+              <span>{fbDetail ? (fbDetail.type === 'report' ? '晨报详情' : '反馈详情') : utilityView === 'status' ? '检索引擎' : utilityView === 'preview' ? '会话视角' : composer ? '新建记忆' : '阅读台'}</span>
+              <button type="button" className="gm-btn gm-icon-btn gm-inspector-close" aria-label="关闭侧栏" title="关闭" onClick={closeInspector}>
+                <IconClose />
+              </button>
+            </div>
 
-            {!composer && !selected && (
-              <div className="gm-inspector-empty">
-                <span className="gm-inspector-mark"><IconBook /></span>
-                <span className="gm-content-kicker">阅读台</span>
-                <h2>选择一条记忆</h2>
-                <p>从中间索引打开条目，正文、来路、固化与归属操作都会在这里出现。按 <kbd>/</kbd> 可以直接检索。</p>
-                <div className="gm-empty-facts" aria-label="当前记忆分布">
-                  <div><span>全局</span><strong>{counts.global}</strong></div>
-                  <div><span>模式级</span><strong>{counts.mode}</strong></div>
-                  <div><span>工作空间</span><strong>{counts.workspace}</strong></div>
+            {utilityView === 'status' && (
+              <section className="gm-utility gm-status-panel" aria-label="检索引擎状态">
+                <div className="gm-utility-intro">
+                  <h2>检索链路</h2>
+                  <p>向量召回与本地精排可以独立启停。这里只报告当前状态，不修改模型配置。</p>
                 </div>
-              </div>
+                <div className="gm-engine-cards">
+                  {arms.map(({ name, arm }) => (
+                    <article key={name} className={'gm-engine-card' + (arm.on && arm.ready ? ' is-ready' : '')}>
+                      <div className="gm-engine-card-head">
+                        <span>{name}</span>
+                        <strong>{arm.on && arm.ready ? '就绪' : arm.on ? '未就绪' : '已关闭'}</strong>
+                      </div>
+                      <code>{arm.model || '未绑定模型'}</code>
+                      <p>{arm.lastError || arm.reason || arm.baseUrl || (arm.on ? '正在等待服务响应。' : '当前查询只会使用已启用的检索能力。')}</p>
+                    </article>
+                  ))}
+                </div>
+                <dl className="gm-status-facts">
+                  <div><dt>待向量化</dt><dd>{status?.pendingVectors ?? inv.pendingVectors}</dd></div>
+                  <div><dt>读不出的文件</dt><dd>{inv.problems.length}</dd></div>
+                  <div><dt>索引修订</dt><dd>r{inv.revision}</dd></div>
+                </dl>
+                {inv.problems.length > 0 && (
+                  <ul className="gm-problem-list">
+                    {inv.problems.map((p) => <li key={p.file}><code>{p.file}</code><span>{p.reason}</span></li>)}
+                  </ul>
+                )}
+                <button type="button" className="gm-btn" onClick={() => void reload()}><IconRefresh />重新检测</button>
+              </section>
             )}
 
-            {!composer && selected && (!detail || detail.key !== selected) && (
+            {fbDetail?.type === 'feedback' && (
+              fbDetailItem ? (
+                <section className="gm-utility gm-fb-detail" aria-label="反馈详情">
+                  <div className="gm-fb-detail-head">
+                    <span className={'gm-fb-badge is-' + fbDetailItem.status}>{FB_STATUS_LABEL[fbDetailItem.status] || fbDetailItem.status}</span>
+                    {fbDetailItem.archived && <span className="gm-fb-archived">已归档</span>}
+                    <time>{fmtFbTime(fbDetailItem.updatedAt || fbDetailItem.createdAt)}</time>
+                  </div>
+                  <h2>{fbDetailItem.title}</h2>
+                  <div className="gm-fb-detail-section">
+                    <h3>现象与说明</h3>
+                    <p>{fbDetailItem.detail}</p>
+                  </div>
+                  <div className="gm-fb-detail-section is-resolution">
+                    <h3>处理情况</h3>
+                    <p><strong>{FB_STATUS_LABEL[fbDetailItem.status] || fbDetailItem.status}</strong> · {feedbackProgress(fbDetailItem)}</p>
+                  </div>
+                  <dl className="gm-fb-detail-facts">
+                    <div><dt>对象</dt><dd>{FB_TARGET_LABEL[fbDetailItem.target] || fbDetailItem.target}{fbDetailItem.targetName ? ` · ${fbDetailItem.targetName}` : ''}</dd></div>
+                    <div><dt>性质</dt><dd>{FB_KIND_LABEL[fbDetailItem.kind] || fbDetailItem.kind} · {fbDetailItem.severity}</dd></div>
+                    <div><dt>来源</dt><dd>{fbDetailItem.origin} · 出现 {fbDetailItem.occurrences || 1} 次</dd></div>
+                    <div><dt>创建</dt><dd>{fmtFbTime(fbDetailItem.createdAt)}</dd></div>
+                    <div><dt>反馈 ID</dt><dd><code>{fbDetailItem.id}</code></dd></div>
+                  </dl>
+                </section>
+              ) : (
+                <div className="gm-fb-empty">这条反馈已不存在。</div>
+              )
+            )}
+
+            {fbDetail?.type === 'report' && (
+              <section className="gm-utility gm-fb-detail gm-fb-report-detail" aria-label="晨报详情">
+                <div className="gm-fb-detail-head"><span>晨报</span>{fbReports.find((r) => r.name === fbDetail.name)?.archived && <span className="gm-fb-archived">已归档</span>}</div>
+                <h2>{fbDetail.name.replace(/\.md$/, '')}</h2>
+                {fbReport?.name === fbDetail.name
+                  ? <pre className="gm-fb-report-text">{fbReport.text}</pre>
+                  : <div className="gm-fb-loading"><span className="gm-skeleton is-heading" /><span className="gm-skeleton is-row" /><span className="gm-skeleton is-row is-short" /></div>}
+              </section>
+            )}
+
+            {utilityView === 'preview' && (
+              <section className="gm-utility gm-preview-panel" aria-label="会话视角">
+                <div className="gm-utility-intro">
+                  <h2>会话视角</h2>
+                  <p>只预览三层隔离后的结果，不会写入或改变任何记忆。</p>
+                </div>
+                <div className="gm-fields">
+                  <label className="gm-field">模式
+                    <select value={previewMode} onChange={(e) => { setPreviewMode(e.target.value); setPreviewWs('') }}>
+                      <option value="">（无预设：只看全局）</option>
+                      {inv.modes.map((m) => <option key={m.mode} value={m.mode}>{m.label}</option>)}
+                    </select>
+                  </label>
+                  <label className="gm-field">工作空间
+                    <select value={previewWs} onChange={(e) => setPreviewWs(e.target.value)}>
+                      <option value="">（无工作区）</option>
+                      {inv.workspaces.filter((w) => w.mode === previewMode).map((w) => <option key={w.ws} value={w.ws}>{w.name}（{w.path || w.ws}）</option>)}
+                    </select>
+                  </label>
+                </div>
+                <button type="button" className="gm-btn is-soft gm-preview-run" onClick={() => { setPreviewRevealed(false); void runPreview() }}>预览</button>
+                {preview && (
+                  <>
+                    <p className="gm-muted gm-preview-visible">
+                      {preview.visible.length} 条可见：
+                      {preview.visible.map((e) => (restrictedOf(e) && privacyMasked && !previewRevealed ? '限制级记忆' : e.title)).join('、') || '无'}
+                    </p>
+                    {previewMasked ? (
+                      <div className="gm-detail-mask" role="note" aria-label="注入块已遮蔽">
+                        <span className="gm-detail-mask-mark"><IconShield size={20} /></span>
+                        <p>这个会话的注入块含 {previewRestrictedCount} 条限制级记忆，私密保护开着时不直接显示；会话里模型仍按三层隔离正常拿到。</p>
+                        <button type="button" className="gm-btn" onClick={() => setPreviewRevealed(true)}>显示</button>
+                      </div>
+                    ) : (
+                      <pre className="gm-pre">{preview.text || '（这个会话没有可见记忆，不注入记忆块）'}</pre>
+                    )}
+                  </>
+                )}
+              </section>
+            )}
+
+            {centerView === 'memory' && !fbDetail && !utilityView && !composer && selected && (!detail || detail.key !== selected) && (
               <div className="gm-detail-loading" aria-label="正在读取记忆">
                 <span className="gm-skeleton is-heading" />
                 <span className="gm-skeleton" />
@@ -1143,16 +1675,13 @@ function MemoryPanel() {
               </div>
             )}
 
-            {composer && (
+            {centerView === 'memory' && !fbDetail && !utilityView && composer && (
               <section className="gm-composer" aria-label="记一条">
                 <div className="gm-panel-head">
                   <div>
                     <span className="gm-content-kicker">便签</span>
                     <h2>记下一条记忆</h2>
                   </div>
-                  <button type="button" className="gm-btn gm-icon-btn" aria-label="关闭便签" title="关闭" onClick={() => setComposer(null)}>
-                    <IconClose />
-                  </button>
                 </div>
                 <p className="gm-composer-help">第一行写标题，第二行写一句摘要，其余写正文。摘要会出现在未来会话的小索引里。</p>
                 <textarea
@@ -1267,7 +1796,7 @@ function MemoryPanel() {
               </section>
             )}
 
-            {!composer && detail && detail.key === selected && (
+            {centerView === 'memory' && !fbDetail && !utilityView && !composer && detail && detail.key === selected && (
               <section className="gm-detail" aria-label="记忆详情">
                 <div className="gm-detail-head">
                   <span className="gm-detail-kicker"><i className={'gm-level-dot is-' + detail.level} aria-hidden="true" />{detailScope}</span>
@@ -1381,47 +1910,6 @@ function MemoryPanel() {
               </section>
             )}
 
-            <details className="gm-preview" open={previewOpen} onToggle={(e) => setPreviewOpen((e.target as HTMLDetailsElement).open)}>
-              <summary>
-                <span className="gm-preview-title"><IconEye />会话视角</span>
-                <span className="gm-preview-hint">看某场会话开头会带上什么</span>
-              </summary>
-              <div className="gm-preview-body">
-                <p className="gm-preview-desc">只预览三层隔离后的结果，不会写入或改变任何记忆。</p>
-                <div className="gm-fields">
-                  <label className="gm-field">模式
-                    <select value={previewMode} onChange={(e) => { setPreviewMode(e.target.value); setPreviewWs('') }}>
-                      <option value="">（无预设：只看全局）</option>
-                      {inv.modes.map((m) => <option key={m.mode} value={m.mode}>{m.label}</option>)}
-                    </select>
-                  </label>
-                  <label className="gm-field">工作空间
-                    <select value={previewWs} onChange={(e) => setPreviewWs(e.target.value)}>
-                      <option value="">（无工作区）</option>
-                      {inv.workspaces.filter((w) => w.mode === previewMode).map((w) => <option key={w.ws} value={w.ws}>{w.name}（{w.path || w.ws}）</option>)}
-                    </select>
-                  </label>
-                </div>
-                <button type="button" className="gm-btn" onClick={() => { setPreviewRevealed(false); void runPreview() }}>预览</button>
-                {preview && (
-                  <>
-                    <p className="gm-muted gm-preview-visible">
-                      {preview.visible.length} 条可见：
-                      {preview.visible.map((e) => (restrictedOf(e) && privacyMasked && !previewRevealed ? '限制级记忆' : e.title)).join('、') || '无'}
-                    </p>
-                    {previewMasked ? (
-                      <div className="gm-detail-mask" role="note" aria-label="注入块已遮蔽">
-                        <span className="gm-detail-mask-mark"><IconShield size={20} /></span>
-                        <p>这个会话的注入块含 {previewRestrictedCount} 条限制级记忆，私密保护开着时不直接显示；会话里模型仍按三层隔离正常拿到。</p>
-                        <button type="button" className="gm-btn" onClick={() => setPreviewRevealed(true)}>显示</button>
-                      </div>
-                    ) : (
-                      <pre className="gm-pre">{preview.text || '（这个会话没有可见记忆，不注入记忆块）'}</pre>
-                    )}
-                  </>
-                )}
-              </div>
-            </details>
           </aside>
         </div>
       )}
@@ -1810,6 +2298,348 @@ const STYLES = `
 @media (prefers-reduced-motion:reduce){
   .gm-root *,.gm-root *::before,.gm-root *::after{scroll-behavior:auto!important;animation:none!important;transition:none!important;}
 }
+/* ── 记忆库阅读室：先馆藏，后工具；阅读台按需出现 ───────────────────── */
+.gm-head{min-height:72px;padding:14px 20px 13px 24px;background:color-mix(in srgb,var(--gm-panel-strong) 94%,var(--gm-paper));}
+.gm-mark{width:38px;height:38px;border-radius:11px;}
+.gm-id-text h1{font-size:25px;font-weight:730;letter-spacing:-.04em;}
+.gm-id-text p{margin-top:4px;color:var(--gm-muted);font-size:11.5px;}
+.gm-revision{min-height:24px;padding:0 4px;font-size:10.5px;}
+.gm-refresh{width:36px;padding:0;}
+.gm-refresh .gm-btn-label{display:none;}
+
+/* 默认两栏。选中条目、写便签或打开工具时，阅读抽屉才占第三栏。 */
+.gm-workspace{grid-template-columns:200px minmax(0,1fr);}
+.gm-root.has-inspector .gm-workspace{grid-template-columns:200px minmax(0,1fr) minmax(390px,440px);}
+.gm-inspector{display:none;}
+.gm-root.has-inspector .gm-inspector{display:flex;animation:gm-inspector-in .2s ease-out;}
+.gm-loading{grid-template-columns:200px minmax(0,1fr);}
+.gm-loading-reader{display:none;}
+
+/* 左栏只负责馆藏、筛选和工具入口。 */
+.gm-rail{gap:22px;padding:22px 14px 16px;background:color-mix(in srgb,var(--gm-rail) 84%,var(--gm-paper));}
+.gm-rail-eyebrow{margin-bottom:9px;color:var(--gm-muted);font-size:10px;letter-spacing:.12em;}
+.gm-rail-total{gap:5px;margin-bottom:13px;}
+.gm-rail-total strong{font-size:40px;font-weight:720;letter-spacing:-.06em;}
+.gm-rail-total span{font-size:11px;}
+.gm-filter{min-height:38px;padding:0 10px;border-radius:10px;}
+.gm-filter.is-active{background:var(--gm-accent-wash-strong);}
+.gm-filter-count{font-size:11px;}
+.gm-rail-status{padding-top:15px;border-top:1px solid var(--gm-line);}
+.gm-rail-status .gm-filter-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;}
+.gm-rail-status .gm-filter{min-height:32px;padding:0 8px;border-radius:8px;font-size:11px;}
+.gm-rail-status .gm-filter.is-active{background:color-mix(in srgb,var(--gm-ink) 7%,transparent);color:var(--gm-ink);font-weight:660;}
+.gm-rail-status .gm-filter.is-active .gm-filter-count{color:var(--gm-secondary);}
+.gm-rail-tools{margin-top:-2px;padding-top:18px;border-top:1px solid var(--gm-line);}
+.gm-tool-link{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:52px;padding:8px 9px;border:0;border-radius:10px;background:transparent;color:var(--gm-secondary);text-align:left;transition:background .16s ease,color .16s ease;}
+.gm-tool-link>span{display:flex;flex-direction:column;gap:2px;min-width:0;}
+.gm-tool-link strong{color:var(--gm-secondary);font-size:12px;font-weight:660;line-height:1.4;}
+.gm-tool-link small{overflow:hidden;color:var(--gm-muted);font-size:10px;line-height:1.35;text-overflow:ellipsis;white-space:nowrap;}
+.gm-tool-link em{flex:none;color:var(--gm-muted);font-size:10px;font-style:normal;font-weight:650;white-space:nowrap;}
+.gm-tool-link em.is-ok{color:var(--gm-ok);}
+.gm-tool-link em.is-warn{color:var(--gm-danger);}
+.gm-tool-link>svg{flex:none;color:var(--gm-muted);}
+.gm-tool-link:hover,.gm-tool-link.is-active{background:var(--gm-accent-wash-strong);color:var(--gm-accent-ink);}
+.gm-tool-link:hover strong,.gm-tool-link.is-active strong,.gm-tool-link.is-active>svg{color:var(--gm-accent-ink);}
+.gm-rail-foot{margin-top:auto;padding-top:16px;border-top:1px solid var(--gm-line);font-size:9px;}
+
+/* 中栏像一张索引纸：宽屏限宽，不再把每一条都关进盒子里。 */
+.gm-main{background:var(--gm-paper);}
+.gm-main-head{padding:16px clamp(20px,3.5vw,52px) 14px;background:color-mix(in srgb,var(--gm-paper) 96%,var(--gm-panel));}
+.gm-search{max-width:1040px;min-height:46px;border-radius:12px;background:var(--gm-panel-strong);box-shadow:none;}
+.gm-search input{font-size:14px;}
+.gm-main-scroll{padding:26px clamp(20px,3.5vw,52px) 64px;}
+.gm-tree,.gm-results{width:100%;max-width:1040px;margin-inline:0;}
+.gm-tree{gap:0;}
+.gm-group+.gm-group{margin-top:32px;}
+.gm-content-head{align-items:center;margin-bottom:22px;padding:0 0 12px;border-bottom:1px solid var(--gm-line-strong);}
+.gm-section-title{font-size:21px;font-weight:720;letter-spacing:-.03em;}
+.gm-content-note{font-size:10.5px;}
+.gm-dimension-filter{display:flex;align-items:center;gap:8px;margin:-8px 0 14px;padding:9px 10px 9px 12px;border:1px solid var(--gm-line);border-radius:11px;background:var(--gm-panel);}
+.gm-dimension-filter label{display:flex;align-items:center;gap:10px;min-width:0;color:var(--gm-secondary);font-size:11px;font-weight:650;}
+.gm-dimension-filter select{min-width:220px;max-width:100%;min-height:34px;padding:0 30px 0 10px;border:1px solid var(--gm-line-strong);border-radius:8px;background:var(--gm-panel-strong);color:var(--gm-ink);font-size:11.5px;}
+.gm-dimension-filter .gm-btn{min-height:32px;font-size:11px;}
+.gm-group-head{min-height:31px;margin-bottom:4px;padding:0;}
+.gm-group-toggle{gap:7px;padding:2px 3px;}
+.gm-group-toggle h3{font-size:15px;font-weight:710;letter-spacing:-.018em;color:var(--gm-ink);}
+.gm-count{min-width:0;height:auto;padding:0;border-radius:0;background:transparent;color:var(--gm-muted);font-size:11px;font-weight:620;}
+.gm-group-add{font-size:11px!important;}
+.gm-subhead{min-height:25px;padding:7px 4px 5px;}
+.gm-subhead-workspace{margin-top:7px;padding-top:11px;border-top:1px solid var(--gm-line);}
+.gm-list{overflow:visible;border:0;border-radius:0;background:transparent;box-shadow:none;}
+.gm-card{padding:12px 15px 12px 17px;border-bottom:1px solid var(--gm-line);border-radius:0;}
+.gm-card::before{top:11px;bottom:11px;width:2px;}
+.gm-card-main{gap:3px;}
+.gm-card-title strong{font-size:13.5px;font-weight:670;}
+.gm-card-summary{display:block;overflow:hidden;color:var(--gm-secondary);font-size:12px;line-height:1.55;text-overflow:ellipsis;white-space:nowrap;}
+.gm-card-meta{gap:2px 9px;font-size:10px;}
+.gm-card-scope{color:var(--gm-accent-ink);font-weight:660;}
+.gm-flat-list{border-top:1px solid var(--gm-line);}
+.gm-card:hover{background:color-mix(in srgb,var(--gm-accent-wash) 52%,transparent);border-radius:10px;}
+.gm-card.is-selected{border-radius:10px;background:var(--gm-accent-wash-strong);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gm-accent) 20%,transparent);}
+.gm-card:last-child{border-bottom:1px solid var(--gm-line);}
+.gm-empty-line{margin:0;padding:12px 14px;border-bottom:1px solid var(--gm-line);color:var(--gm-muted);}
+.gm-ws{margin:0;padding:0;border-left:0;}
+.gm-ws-toggle{min-height:52px;padding:9px 7px;border-bottom:1px solid var(--gm-line);border-radius:9px;}
+.gm-ws-toggle:hover{background:color-mix(in srgb,var(--gm-ink) 4%,transparent);}
+.gm-ws-name{font-size:12.5px;}
+.gm-ws-path{font-size:9px;color:var(--gm-muted);}
+.gm-ws>.gm-list{margin:0 0 6px 20px;padding-left:9px;border-left:1px solid var(--gm-line-strong);border-radius:0;}
+.gm-ws>.gm-list>.gm-card{padding-top:11px;padding-bottom:11px;}
+.gm-empty,.gm-no-results,.gm-filter-empty{box-shadow:none;background:var(--gm-panel);}
+.gm-hit-list{gap:2px;}
+.gm-hit{padding:0 2px;}
+.gm-hit .gm-card{background:var(--gm-panel);}
+
+/* 右侧统一为抽屉：阅读、便签、检索引擎、反馈、会话预览共用一套边界。 */
+.gm-inspector{min-width:0;gap:0;padding:0 0 34px;border-left:1px solid var(--gm-line-strong);background:linear-gradient(180deg,var(--gm-panel-strong),var(--gm-paper) 34%);box-shadow:none;}
+.gm-inspector-top{position:sticky;z-index:4;top:0;display:flex;align-items:center;justify-content:space-between;min-height:54px;padding:8px 14px 8px 22px;border-bottom:1px solid var(--gm-line);background:color-mix(in srgb,var(--gm-panel-strong) 94%,transparent);backdrop-filter:blur(10px);}
+.gm-inspector-top>span{color:var(--gm-muted);font-size:10px;font-weight:720;letter-spacing:.12em;}
+.gm-inspector-close{display:inline-flex!important;width:34px!important;min-height:34px!important;padding:0;border-color:transparent;background:transparent;box-shadow:none;}
+.gm-inspector-close:hover{background:var(--gm-accent-wash-strong);}
+.gm-inspector>.gm-detail,.gm-inspector>.gm-composer,.gm-inspector>.gm-utility,.gm-inspector>.gm-detail-loading{margin:22px 22px 0;}
+.gm-panel-head h2,.gm-detail-head h2{font-size:24px;font-weight:720;letter-spacing:-.035em;}
+.gm-detail-kicker,.gm-content-kicker{font-size:10px;letter-spacing:.075em;}
+.gm-detail-summary{font-size:12.5px;line-height:1.65;}
+.gm-detail-body-wrap{padding:23px 22px 25px;border-radius:14px;background:var(--gm-paper);box-shadow:none;}
+.gm-detail-body{font-size:14.5px;line-height:1.82;}
+.gm-detail-meta{gap:7px 10px;font-size:10px;}
+.gm-detail-actions{gap:8px;padding-top:17px;}
+.gm-detail-actions .gm-btn{min-height:36px;}
+.gm-composer{gap:16px;}
+.gm-composer>textarea{min-height:190px;border-radius:12px;box-shadow:none;}
+
+.gm-utility{display:flex;flex-direction:column;gap:17px;min-width:0;}
+.gm-utility-intro{display:flex;flex-direction:column;gap:6px;}
+.gm-utility-intro h2{margin:0;font-size:24px;font-weight:720;letter-spacing:-.035em;line-height:1.2;}
+.gm-utility-intro p{margin:0;max-width:48ch;color:var(--gm-muted);font-size:12px;line-height:1.68;text-wrap:pretty;}
+.gm-engine-cards{display:grid;gap:9px;}
+.gm-engine-card{display:flex;flex-direction:column;gap:6px;padding:14px 15px;border:1px solid var(--gm-line);border-radius:12px;background:color-mix(in srgb,var(--gm-panel-strong) 72%,transparent);}
+.gm-engine-card.is-ready{border-color:color-mix(in srgb,var(--gm-ok) 25%,var(--gm-line));}
+.gm-engine-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.gm-engine-card-head span{font-size:12.5px;font-weight:680;}
+.gm-engine-card-head strong{color:var(--gm-danger);font-size:10.5px;font-weight:680;}
+.gm-engine-card.is-ready .gm-engine-card-head strong{color:var(--gm-ok);}
+.gm-engine-card code{overflow-wrap:anywhere;color:var(--gm-secondary);font-family:var(--gm-mono);font-size:10.5px;}
+.gm-engine-card p{margin:0;color:var(--gm-muted);font-size:11px;line-height:1.6;overflow-wrap:anywhere;}
+.gm-status-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0;border-top:1px solid var(--gm-line);border-bottom:1px solid var(--gm-line);}
+.gm-status-facts>div{display:flex;flex-direction:column;gap:3px;padding:12px 10px 12px 0;}
+.gm-status-facts>div+div{padding-left:12px;border-left:1px solid var(--gm-line);}
+.gm-status-facts dt{color:var(--gm-muted);font-size:9.5px;}
+.gm-status-facts dd{margin:0;font-size:15px;font-weight:680;font-variant-numeric:tabular-nums;}
+.gm-problem-list{list-style:none;display:flex;flex-direction:column;gap:0;margin:0;padding:0;border-top:1px solid var(--gm-line);}
+.gm-problem-list li{display:flex;flex-direction:column;gap:3px;padding:10px 0;border-bottom:1px solid var(--gm-line);font-size:11px;color:var(--gm-secondary);}
+.gm-problem-list code{color:var(--gm-danger);font-family:var(--gm-mono);font-size:10px;overflow-wrap:anywhere;}
+.gm-status-panel>.gm-btn{align-self:flex-start;}
+
+/* 反馈工作区在主栏；右侧只承接单条详情。 */
+.gm-fb-main-head{display:flex;align-items:center;justify-content:space-between;gap:18px;}
+.gm-fb-heading{display:flex;flex-direction:column;gap:2px;}
+.gm-fb-kicker{color:var(--gm-muted);font-size:10px;font-weight:700;letter-spacing:.11em;}
+.gm-fb-heading h2{margin:0;font-size:23px;font-weight:720;letter-spacing:-.035em;line-height:1.2;}
+.gm-fb-refresh{min-height:36px!important;margin:0;padding:0 12px;font-size:11.5px;}
+.gm-fb-main-scroll{padding-top:28px;}
+.gm-fb-workspace{display:flex;flex-direction:column;gap:17px;width:100%;max-width:1040px;}
+.gm-fb-overview{display:flex;flex-direction:column;gap:13px;padding-bottom:18px;border-bottom:1px solid var(--gm-line-strong);}
+.gm-fb-overview>p{max-width:72ch;margin:0;color:var(--gm-muted);font-size:12px;line-height:1.7;text-wrap:pretty;}
+.gm-fb-view-tabs{display:flex;align-items:center;gap:4px;}
+.gm-fb-view-tabs button{display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:0 14px;border:0;border-radius:10px;background:transparent;color:var(--gm-secondary);font-size:12px;font-weight:640;transition:background .15s ease,color .15s ease;}
+.gm-fb-view-tabs button span{color:var(--gm-muted);font-size:10px;font-weight:620;font-variant-numeric:tabular-nums;}
+.gm-fb-view-tabs button:hover{background:color-mix(in srgb,var(--gm-ink) 5%,transparent);color:var(--gm-ink);}
+.gm-fb-view-tabs button.is-active{background:var(--gm-accent-wash-strong);color:var(--gm-accent-ink);}
+.gm-fb-scope-tabs{display:inline-flex;align-self:flex-start;gap:2px;padding:3px;border:1px solid var(--gm-line);border-radius:10px;background:var(--gm-panel);}
+.gm-fb-scope-tabs button{display:inline-flex;align-items:center;gap:5px;min-height:29px;padding:0 10px;border:0;border-radius:7px;background:transparent;color:var(--gm-muted);font-size:10.5px;font-weight:620;}
+.gm-fb-scope-tabs button span{font-variant-numeric:tabular-nums;}
+.gm-fb-scope-tabs button.is-active{background:var(--gm-panel-strong);color:var(--gm-ink);box-shadow:0 1px 4px color-mix(in srgb,var(--gm-ink) 8%,transparent);}
+.gm-fb-error,.gm-fb-notice{margin:0;padding:10px 12px;border-radius:10px;font-size:11.5px;line-height:1.55;}
+.gm-fb-error{border:1px solid color-mix(in srgb,var(--gm-danger) 28%,var(--gm-line));background:var(--gm-danger-wash);color:var(--gm-danger);}
+.gm-fb-notice{border:1px solid color-mix(in srgb,var(--gm-ok) 25%,var(--gm-line));background:color-mix(in srgb,var(--gm-ok) 7%,transparent);color:var(--gm-ok);}
+.gm-fb-loading{display:flex;flex-direction:column;gap:8px;padding:4px 0;}
+.gm-fb-toolbar{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 8px 6px 12px;border:1px solid var(--gm-line);border-radius:12px;background:var(--gm-panel);}
+.gm-fb-select-all{min-height:32px;padding:0 10px;border:1px solid var(--gm-line-strong);border-radius:8px;background:var(--gm-panel-strong);color:var(--gm-secondary);font-size:11px;font-weight:650;}
+.gm-fb-select-all:hover:not(:disabled){border-color:color-mix(in srgb,var(--gm-accent) 42%,var(--gm-line));color:var(--gm-accent-ink);}
+.gm-fb-select-all:disabled,.gm-fb-batch-actions .gm-btn:disabled{opacity:.45;cursor:default;}
+.gm-fb-selected-count{margin-right:auto;color:var(--gm-muted);font-size:11px;}
+.gm-fb-batch-actions{display:flex;align-items:center;gap:6px;}
+.gm-fb-batch-actions .gm-btn{min-height:32px;padding:0 11px;font-size:11px;}
+.gm-fb-confirm{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--gm-danger) 32%,var(--gm-line));border-radius:11px;background:var(--gm-danger-wash);}
+.gm-fb-confirm>div:first-child{display:flex;flex-direction:column;gap:2px;}
+.gm-fb-confirm strong{color:var(--gm-danger);font-size:12px;}
+.gm-fb-confirm span{color:var(--gm-secondary);font-size:10.5px;}
+.gm-fb-confirm>div:last-child{display:flex;gap:6px;flex:none;}
+.gm-fb-confirm .gm-btn{min-height:32px;padding:0 10px;font-size:11px;}
+.gm-fb-check{position:relative;display:grid;place-items:center;flex:none;width:18px;height:18px;cursor:pointer;}
+.gm-fb-check input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;}
+.gm-fb-check>span{width:16px;height:16px;border:1px solid var(--gm-line-strong);border-radius:5px;background:var(--gm-panel-strong);transition:background .14s ease,border-color .14s ease;}
+.gm-fb-check input:checked+span{border-color:var(--gm-accent);background:var(--gm-accent);}
+.gm-fb-check input:checked+span::after{content:"";display:block;width:8px;height:4px;margin:-1px 0 0 3px;border-left:1.5px solid var(--gm-on-accent);border-bottom:1.5px solid var(--gm-on-accent);transform:rotate(-45deg);}
+.gm-fb-check input:focus-visible+span{outline:2px solid var(--gm-accent);outline-offset:2px;}
+.gm-fb-check.is-readonly{display:inline-flex;width:auto;height:auto;padding:2px 5px;border:1px solid var(--gm-line);border-radius:5px;color:var(--gm-muted);font-size:9px;cursor:default;}
+.gm-fb-timeline{list-style:none;display:flex;flex-direction:column;gap:0;margin:0;padding:0;}
+.gm-fb-timeline-item{position:relative;display:grid;grid-template-columns:18px 14px minmax(0,1fr);align-items:start;gap:11px;min-width:0;padding:4px 0;}
+.gm-fb-timeline-item:not(:last-child)::before{content:"";position:absolute;left:36px;top:20px;bottom:-12px;width:1px;background:var(--gm-line-strong);}
+.gm-fb-timeline-item>.gm-fb-check{margin-top:15px;}
+.gm-fb-event-mark{z-index:1;width:9px;height:9px;margin:18px auto 0;border:2px solid var(--gm-accent);border-radius:50%;background:var(--gm-paper);box-shadow:0 0 0 3px var(--gm-accent-wash);}
+.gm-fb-timeline-item.is-report .gm-fb-event-mark{border-color:var(--gm-secondary);box-shadow:0 0 0 3px color-mix(in srgb,var(--gm-ink) 6%,transparent);}
+.gm-fb-timeline-item.is-user .gm-fb-event-mark{border-color:var(--gm-muted);background:var(--gm-panel);box-shadow:none;}
+.gm-fb-timeline-main{display:flex;flex-direction:column;gap:5px;min-width:0;padding:11px 13px 12px;border:0;border-radius:11px;background:transparent;color:inherit;text-align:left;transition:background .15s ease,box-shadow .15s ease;}
+button.gm-fb-timeline-main{cursor:pointer;}
+.gm-fb-timeline-main:hover{background:color-mix(in srgb,var(--gm-ink) 4%,transparent);}
+.gm-fb-timeline-item.is-selected .gm-fb-timeline-main{background:var(--gm-accent-wash-strong);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gm-accent) 24%,transparent);}
+.gm-fb-timeline-item.is-archived .gm-fb-timeline-main{opacity:.72;}
+.gm-fb-event-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;color:var(--gm-muted);font-size:10px;line-height:1.4;}
+.gm-fb-event-meta time{font-family:var(--gm-mono);font-size:9.5px;}
+.gm-fb-event-title{color:var(--gm-ink);font-size:14px;font-weight:680;letter-spacing:-.012em;line-height:1.45;overflow-wrap:anywhere;}
+.gm-fb-event-summary{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;color:var(--gm-secondary);font-size:12px;line-height:1.62;overflow-wrap:anywhere;}
+.gm-fb-event-summary.is-strong{color:var(--gm-ink);font-weight:560;}
+.gm-fb-event-progress,.gm-fb-item-progress{display:flex;align-items:baseline;gap:7px;min-width:0;padding:6px 9px;border-left:2px solid color-mix(in srgb,var(--gm-accent) 55%,var(--gm-line));border-radius:0 7px 7px 0;background:var(--gm-accent-wash);color:var(--gm-secondary);font-size:11px;line-height:1.55;text-align:left;}
+.gm-fb-event-progress b,.gm-fb-item-progress b{flex:none;color:var(--gm-accent-ink);font-size:9.5px;font-weight:700;letter-spacing:.04em;}
+.gm-fb-event-progress{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.gm-fb-item-progress{width:fit-content;max-width:100%;overflow:hidden;white-space:nowrap;}
+.gm-fb-event-foot{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin-top:2px;color:var(--gm-muted);font-size:10px;line-height:1.5;}
+.gm-fb-archived{padding:1px 5px;border:1px solid var(--gm-line-strong);border-radius:5px;color:var(--gm-muted);font-size:9px;font-weight:650;}
+.gm-fb-filters{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding-top:2px;}
+.gm-fb-chip{min-height:30px;padding:0 10px;border:1px solid var(--gm-line);border-radius:9px;background:transparent;color:var(--gm-secondary);font-size:10.5px;transition:background .15s ease,border-color .15s ease,color .15s ease;}
+.gm-fb-chip:hover{border-color:var(--gm-line-strong);background:color-mix(in srgb,var(--gm-ink) 4%,transparent);}
+.gm-fb-chip.is-on{border-color:color-mix(in srgb,var(--gm-accent) 38%,var(--gm-line));background:var(--gm-accent-wash-strong);color:var(--gm-accent-ink);font-weight:670;}
+.gm-fb-list{list-style:none;display:flex;flex-direction:column;gap:0;margin:0;padding:0;border-top:1px solid var(--gm-line);}
+.gm-fb-item{display:grid;grid-template-columns:18px minmax(0,1fr);align-items:start;gap:11px;min-width:0;padding:13px 10px;border-bottom:1px solid var(--gm-line);background:transparent;transition:background .15s ease;}
+.gm-fb-item:hover{background:color-mix(in srgb,var(--gm-ink) 3.5%,transparent);}
+.gm-fb-item.is-selected{background:var(--gm-accent-wash-strong);}
+.gm-fb-item>.gm-fb-check{margin-top:2px;}
+.gm-fb-row-main{display:flex;flex-direction:column;gap:4px;min-width:0;padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer;}
+.gm-fb-item-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;}
+.gm-fb-item-title{color:var(--gm-ink);font-size:13px;font-weight:650;line-height:1.5;overflow-wrap:anywhere;}
+.gm-fb-item-meta{color:var(--gm-muted);font-size:10px;line-height:1.55;overflow-wrap:anywhere;}
+.gm-fb-item-detail{overflow:hidden;color:var(--gm-secondary);font-size:11.5px;line-height:1.6;text-overflow:ellipsis;white-space:nowrap;}
+.gm-fb-badge{flex:none;padding:2px 6px;border:1px solid var(--gm-line);border-radius:6px;color:var(--gm-secondary);font-size:9.5px;font-weight:650;white-space:nowrap;}
+.gm-fb-badge.is-new,.gm-fb-badge.is-ask{border-color:color-mix(in srgb,var(--gm-accent) 34%,var(--gm-line));background:var(--gm-accent-wash);color:var(--gm-accent-ink);}
+.gm-fb-badge.is-fixed{border-color:color-mix(in srgb,var(--gm-ok) 28%,var(--gm-line));background:color-mix(in srgb,var(--gm-ok) 8%,transparent);color:var(--gm-ok);}
+.gm-fb-badge.is-blocked{border-color:var(--gm-line-strong);background:color-mix(in srgb,var(--gm-ink) 7%,transparent);color:var(--gm-secondary);}
+.gm-fb-empty{margin:0;padding:18px 2px;color:var(--gm-muted);font-size:11.5px;line-height:1.62;}
+.gm-fb-report-manage-list{list-style:none;display:flex;flex-direction:column;gap:0;margin:0;padding:0;border-top:1px solid var(--gm-line);}
+.gm-fb-report-row{display:grid;grid-template-columns:18px minmax(0,1fr);align-items:center;gap:11px;padding:12px 10px;border-bottom:1px solid var(--gm-line);}
+.gm-fb-report-row.is-selected{background:var(--gm-accent-wash-strong);}
+.gm-fb-report-main{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer;}
+.gm-fb-report-main>span:first-child{display:flex;flex-direction:column;gap:3px;}
+.gm-fb-report-main strong{color:var(--gm-ink);font-size:13px;font-weight:650;}
+.gm-fb-report-main small,.gm-fb-report-main>span:last-child{color:var(--gm-muted);font-size:10px;}
+
+.gm-fb-detail h2{margin:0;color:var(--gm-ink);font-size:24px;font-weight:720;letter-spacing:-.035em;line-height:1.28;overflow-wrap:anywhere;text-wrap:balance;}
+.gm-fb-detail-head{display:flex;align-items:center;flex-wrap:wrap;gap:6px;color:var(--gm-muted);font-size:10px;}
+.gm-fb-detail-head time{margin-left:auto;font-family:var(--gm-mono);font-size:9.5px;}
+.gm-fb-detail-section{display:flex;flex-direction:column;gap:7px;padding:15px 16px;border:1px solid var(--gm-line);border-radius:12px;background:var(--gm-paper);}
+.gm-fb-detail-section h3{margin:0;color:var(--gm-muted);font-size:10px;font-weight:700;letter-spacing:.08em;}
+.gm-fb-detail-section p{margin:0;color:var(--gm-secondary);font-size:12.5px;line-height:1.78;white-space:pre-wrap;overflow-wrap:anywhere;}
+.gm-fb-detail-section p strong{color:var(--gm-ink);font-weight:680;}
+.gm-fb-detail-section.is-resolution{border-left:2px solid color-mix(in srgb,var(--gm-accent) 58%,var(--gm-line));}
+.gm-fb-detail-facts{display:flex;flex-direction:column;margin:0;border-top:1px solid var(--gm-line);}
+.gm-fb-detail-facts>div{display:grid;grid-template-columns:72px minmax(0,1fr);gap:10px;padding:9px 1px;border-bottom:1px solid var(--gm-line);font-size:10.5px;line-height:1.55;}
+.gm-fb-detail-facts dt{color:var(--gm-muted);}
+.gm-fb-detail-facts dd{margin:0;color:var(--gm-secondary);overflow-wrap:anywhere;}
+.gm-fb-detail-facts code{font-family:var(--gm-mono);font-size:9.5px;}
+.gm-fb-report-text{max-height:none;margin:0;overflow:visible;padding:16px;border:1px solid var(--gm-line);border-radius:12px;background:var(--gm-paper);color:var(--gm-secondary);font-family:var(--gm-mono);font-size:10.5px;line-height:1.72;white-space:pre-wrap;overflow-wrap:anywhere;}
+
+.gm-preview-panel{gap:14px;}
+.gm-preview-panel .gm-fields{grid-template-columns:1fr;}
+.gm-preview-run{align-self:flex-start;}
+.gm-preview-visible{margin:2px 0 0;font-size:10.5px;line-height:1.6;}
+.gm-pre{white-space:pre-wrap;overflow-wrap:anywhere;}
+
+@container gaea-memory (max-width:1080px){
+  .gm-workspace,.gm-root.has-inspector .gm-workspace{grid-template-columns:200px minmax(0,1fr);}
+  .gm-loading{grid-template-columns:200px minmax(0,1fr);}
+  .gm-inspector{display:none;}
+  .gm-root.has-inspector .gm-inspector{position:absolute;z-index:30;inset:0 0 0 auto;display:flex;width:min(460px,88%);border-left:1px solid var(--gm-line-strong);box-shadow:-20px 0 60px color-mix(in srgb,var(--gm-ink) 18%,transparent);animation:gm-inspector-in .2s ease-out;}
+  .gm-root.has-inspector .gm-inspector-scrim{position:absolute;z-index:25;inset:0;display:block;width:100%;height:100%;padding:0;border:0;background:color-mix(in srgb,var(--gm-ink) 22%,transparent);backdrop-filter:blur(1.5px);}
+}
+
+@container gaea-memory (max-width:760px){
+  .gm-head{align-items:flex-start;min-height:0;gap:12px;padding:12px 14px 11px;}
+  .gm-mark{width:36px;height:36px;}
+  .gm-id-text h1{font-size:22px;}
+  .gm-id-text p{margin-top:3px;font-size:10.5px;line-height:1.5;}
+  .gm-revision{display:none;}
+  .gm-workspace,.gm-root.has-inspector .gm-workspace{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);}
+  .gm-rail{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px 12px;overflow:visible;padding:10px 12px;border-right:0;border-bottom:1px solid var(--gm-line);}
+  .gm-rail-overview{display:flex;align-items:center;gap:8px;flex:0 0 auto;}
+  .gm-rail-overview .gm-rail-eyebrow,.gm-rail-total span{display:none;}
+  .gm-rail-total{gap:0;margin:0;}
+  .gm-rail-total strong{font-size:25px;}
+  .gm-rail-filters{flex:1 1 auto;}
+  .gm-rail-filters .gm-rail-eyebrow{display:none;}
+  .gm-filter-list{flex-direction:row;flex-wrap:wrap;gap:6px;}
+  .gm-filter{width:auto;min-height:36px;padding:0 11px;border:1px solid var(--gm-line);border-radius:9px;background:var(--gm-panel);font-size:12px;}
+  .gm-filter.is-active{border-color:color-mix(in srgb,var(--gm-accent) 30%,var(--gm-line));}
+  .gm-rail-status{padding-top:0;border-top:0;}
+  .gm-rail-tools{display:flex;flex:1 0 100%;gap:6px;margin:0;padding-top:0;border-top:0;overflow-x:auto;}
+  .gm-rail-tools>.gm-rail-eyebrow{display:none;}
+  .gm-tool-link{flex:none;width:auto;min-height:36px;padding:0 10px;border:1px solid var(--gm-line);background:var(--gm-panel);}
+  .gm-tool-link>span{display:block;}
+  .gm-tool-link small{display:none;}
+  .gm-tool-link strong{font-size:11px;}
+  .gm-tool-link em{font-size:9.5px;}
+  .gm-rail-foot{display:none;}
+  .gm-main-head{padding:11px 14px;}
+  .gm-main-scroll{padding:19px 14px 44px;}
+  .gm-content-note{display:none;}
+  .gm-root.has-inspector .gm-inspector{width:min(460px,92%);}
+  .gm-fb-main-scroll{padding-top:20px;}
+  .gm-fb-toolbar{flex-wrap:wrap;}
+  .gm-fb-selected-count{flex:1 1 140px;}
+  .gm-fb-confirm{align-items:flex-start;flex-direction:column;}
+  .gm-fb-timeline-item{grid-template-columns:18px 12px minmax(0,1fr);gap:9px;}
+  .gm-fb-timeline-item:not(:last-child)::before{left:33px;}
+}
+
+@container gaea-memory (max-width:540px){
+  .gm-head{padding:11px 12px;}
+  .gm-identity{gap:9px;}
+  .gm-mark{width:34px;height:34px;}
+  .gm-title-line{gap:7px;}
+  .gm-id-text h1{font-size:21px;}
+  .gm-seal{padding:1px 5px;font-size:9.5px;}
+  .gm-id-text p{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;}
+  .gm-head-actions{gap:6px;}
+  .gm-head-actions .is-primary{min-height:36px;padding:0 10px;}
+  .gm-rail{padding:9px 11px;}
+  .gm-main-head{padding:10px 11px;}
+  .gm-main-scroll{padding:16px 11px 38px;}
+  .gm-section-title{font-size:18px;}
+  .gm-dimension-filter{align-items:stretch;flex-direction:column;margin-top:-6px;}
+  .gm-dimension-filter label{align-items:stretch;flex-direction:column;gap:5px;}
+  .gm-dimension-filter select{width:100%;min-width:0;min-height:38px;}
+  .gm-dimension-filter .gm-btn{align-self:flex-start;}
+  .gm-card{padding:12px 11px 11px 15px;}
+  .gm-group-add{display:none;}
+  .gm-ws>.gm-list{margin-left:9px;padding-left:8px;}
+  .gm-empty,.gm-no-results,.gm-filter-empty{flex-wrap:wrap;padding:18px;}
+  .gm-empty>.gm-btn,.gm-filter-empty>.gm-btn{margin-left:0;}
+  .gm-fields,.gm-detail-actions{grid-template-columns:1fr;}
+  .gm-root.has-inspector .gm-inspector{width:100%;padding-bottom:28px;box-shadow:none;}
+  .gm-root.has-inspector .gm-inspector-scrim{display:none;}
+  .gm-inspector-top{padding-left:16px;}
+  .gm-inspector>.gm-detail,.gm-inspector>.gm-composer,.gm-inspector>.gm-utility,.gm-inspector>.gm-detail-loading{margin:18px 15px 0;}
+  .gm-detail-head h2,.gm-panel-head h2,.gm-utility-intro h2{font-size:22px;}
+  .gm-detail-body-wrap{padding:18px 17px 20px;}
+  .gm-status-facts{grid-template-columns:1fr;}
+  .gm-status-facts>div{flex-direction:row;align-items:center;justify-content:space-between;padding:10px 0;border-left:0!important;}
+  .gm-status-facts>div+div{border-top:1px solid var(--gm-line);}
+  .gm-fb-heading h2{font-size:21px;}
+  .gm-fb-view-tabs{width:100%;}
+  .gm-fb-view-tabs button{flex:1;justify-content:center;padding:0 8px;}
+  .gm-fb-toolbar{padding:9px;}
+  .gm-fb-selected-count{order:3;flex-basis:100%;}
+  .gm-fb-batch-actions{flex:1;justify-content:flex-end;}
+  .gm-fb-batch-actions .gm-btn{flex:1;}
+  .gm-fb-confirm>div:last-child{width:100%;}
+  .gm-fb-confirm>div:last-child .gm-btn{flex:1;}
+  .gm-fb-detail h2{font-size:22px;}
+}
+
+@media (prefers-reduced-motion:reduce){
+  .gm-root *,.gm-root *::before,.gm-root *::after{scroll-behavior:auto!important;animation:none!important;transition:none!important;}
+}
+
 `
 
 function apply(ctx: any) {

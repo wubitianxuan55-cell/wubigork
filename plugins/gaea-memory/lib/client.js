@@ -43,6 +43,40 @@ var import_react = __toESM(require("react"), 1);
 var import_jsx_runtime = require("react/jsx-runtime");
 var PANEL_ID = "gaea-memory";
 var ROUTE = "/api/gaea-memory";
+var FB_ROUTE = "/api/gaea-selfevo";
+async function rpcFB(endpoint, payload) {
+  const res = await fetch(FB_ROUTE, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ endpoint, payload: payload ?? {} })
+  });
+  const json = await res.json().catch(() => null);
+  if (!json) throw new Error("\u54CD\u5E94\u4E0D\u662F JSON");
+  if (json.ok) return json.value;
+  throw new Error(json.error && json.error.message || "\u8BF7\u6C42\u5931\u8D25");
+}
+var FB_STATUS_LABEL = { new: "\u65B0\u53CD\u9988", triaging: "\u6D88\u5316\u4E2D", fixed: "\u5DF2\u4FEE\u590D", wontfix: "\u4E0D\u4FEE", blocked: "\u7559\u4EBA", ask: "\u767D\u5929\u95EE" };
+var FB_KIND_LABEL = { bug: "\u7F3A\u9677", friction: "\u6469\u64E6", missing: "\u5EFA\u8BAE\u589E", excess: "\u5EFA\u8BAE\u51CF", change: "\u5EFA\u8BAE\u6539", other: "\u5176\u4ED6" };
+var FB_TARGET_LABEL = { tool: "\u5DE5\u5177", skill: "\u6280\u80FD", prompt: "\u63D0\u793A\u8BCD", plugin: "\u63D2\u4EF6", mcp: "MCP", ui: "\u754C\u9762", workflow: "\u5DE5\u4F5C\u6D41", model: "\u6A21\u578B", other: "\u5176\u4ED6" };
+var FB_FILTERS = [
+  { id: "open", label: "\u672A\u7ED3" },
+  { id: "new", label: "\u65B0\u53CD\u9988" },
+  { id: "fixed", label: "\u5DF2\u4FEE\u590D" },
+  { id: "blocked", label: "\u7559\u4EBA" },
+  { id: "ask", label: "\u767D\u5929\u95EE" },
+  { id: "all", label: "\u5168\u90E8" }
+];
+var FB_PROGRESS_FALLBACK = {
+  new: "\u65B0\u6536\u5230\uFF0C\u5C1A\u672A\u5F00\u59CB\u5904\u7406\u3002",
+  triaging: "\u6B63\u5728\u6838\u5B9E\u4E0E\u5904\u7406\u3002",
+  fixed: "\u5DF2\u6807\u8BB0\u4FEE\u590D\uFF0C\u6682\u65E0\u6587\u5B57\u8BF4\u660E\u3002",
+  wontfix: "\u5DF2\u5224\u5B9A\u4E0D\u5904\u7406\u3002",
+  blocked: "\u5904\u7406\u53D7\u963B\uFF0C\u7B49\u5F85\u4EBA\u5DE5\u4ECB\u5165\u3002",
+  ask: "\u591C\u95F4\u5904\u7406\u62FF\u4E0D\u51C6\uFF0C\u7B49\u5F85\u767D\u5929\u786E\u8BA4\u3002"
+};
+function feedbackProgress(item) {
+  return String(item.resolution || "").trim() || FB_PROGRESS_FALLBACK[item.status] || "\u6682\u65E0\u5904\u7406\u8BF4\u660E\u3002";
+}
 async function rpc(endpoint, payload) {
   const res = await fetch(ROUTE, {
     method: "POST",
@@ -75,6 +109,9 @@ function savePrivacyMasked(masked) {
 function normPathKey(path) {
   return path.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
 }
+function workspaceScopeKey(mode, ws) {
+  return `${mode || ""}\0${ws || ""}`;
+}
 function isRestrictedEntry(entry, levels) {
   if (entry.mode !== "wenxue" || entry.level !== "workspace") return false;
   const byPath = entry.wsPath ? levels.byPath[normPathKey(entry.wsPath)] : void 0;
@@ -93,6 +130,11 @@ function fmtDate(ts) {
   const now = /* @__PURE__ */ new Date();
   const opts = d.getFullYear() === now.getFullYear() ? { month: "2-digit", day: "2-digit" } : { year: "numeric", month: "2-digit", day: "2-digit" };
   return d.toLocaleDateString("zh-CN", opts);
+}
+function fmtFbTime(value) {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return String(value || "").slice(5, 16);
+  return d.toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
 }
 function splitNote(text) {
   const lines = text.replace(/\r\n/g, "\n").split("\n");
@@ -242,9 +284,6 @@ function IconPin({ size = 13, className }) {
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M12 15v5" })
   ] });
 }
-function IconChevron({ open, size = 14 }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconBase, { size, className: "gm-chevron" + (open ? " is-open" : ""), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "m9 6 6 6-6 6" }) });
-}
 function IconMark({ size = 24 }) {
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(IconBase, { size, children: [
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M5 4.5h14A1.5 1.5 0 0 1 20.5 6v12a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18V6A1.5 1.5 0 0 1 5 4.5Z" }),
@@ -301,6 +340,7 @@ function EntryCard({ entry, selected, badge, restricted, masked, onSelect }) {
   const invalid = entry.status === "invalid";
   const archived = entry.status === "archived";
   const hidden = !!restricted && !!masked;
+  const scopeText = entry.level === "global" ? "\u5168\u5C40" : entry.level === "mode" ? `\u6A21\u5F0F \xB7 ${entry.modeLabel || entry.mode}` : `\u5DE5\u4F5C\u7A7A\u95F4 \xB7 ${entry.wsName || entry.ws}`;
   return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
     "button",
     {
@@ -328,8 +368,8 @@ function EntryCard({ entry, selected, badge, restricted, masked, onSelect }) {
           "\u300D\u7684\u8BB0\u5FC6\uFF0C\u70B9\u79C1\u9690\u5F00\u5173\u663E\u793A"
         ] }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-card-meta", children: [
+          badge && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-card-scope", children: scopeText }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: entry.typeLabel }),
-          badge && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: entry.level === "workspace" ? "\u5DE5\u4F5C\u7A7A\u95F4 \xB7 " + entry.wsName : entry.levelLabel }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: ORIGIN_LABEL[entry.origin] || entry.origin }),
           entry.useCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
             "\u7528\u8FC7 ",
@@ -356,8 +396,10 @@ function MemoryPanel() {
   const [query, setQuery] = (0, import_react.useState)("");
   const [hits, setHits] = (0, import_react.useState)(null);
   const [searching, setSearching] = (0, import_react.useState)(false);
+  const [scopeView, setScopeView] = (0, import_react.useState)("all");
+  const [modeScopeFilter, setModeScopeFilter] = (0, import_react.useState)("");
+  const [workspaceScopeFilter, setWorkspaceScopeFilter] = (0, import_react.useState)("");
   const [viewFilter, setViewFilter] = (0, import_react.useState)("all");
-  const [collapsed, setCollapsed] = (0, import_react.useState)({});
   const [composer, setComposer] = (0, import_react.useState)(null);
   const [editing, setEditing] = (0, import_react.useState)(false);
   const [moving, setMoving] = (0, import_react.useState)(false);
@@ -366,7 +408,8 @@ function MemoryPanel() {
   const [previewMode, setPreviewMode] = (0, import_react.useState)("");
   const [previewWs, setPreviewWs] = (0, import_react.useState)("");
   const [preview, setPreview] = (0, import_react.useState)(null);
-  const [previewOpen, setPreviewOpen] = (0, import_react.useState)(false);
+  const [utilityView, setUtilityView] = (0, import_react.useState)(null);
+  const [centerView, setCenterView] = (0, import_react.useState)("memory");
   const [moveLevel, setMoveLevel] = (0, import_react.useState)("global");
   const [moveMode, setMoveMode] = (0, import_react.useState)("");
   const [moveWs, setMoveWs] = (0, import_react.useState)("");
@@ -374,6 +417,19 @@ function MemoryPanel() {
   const [bookLevels, setBookLevels] = (0, import_react.useState)({ byPath: {}, byName: {} });
   const [revealed, setRevealed] = (0, import_react.useState)({});
   const [previewRevealed, setPreviewRevealed] = (0, import_react.useState)(false);
+  const [fbData, setFbData] = (0, import_react.useState)(null);
+  const [fbReports, setFbReports] = (0, import_react.useState)([]);
+  const [fbLoading, setFbLoading] = (0, import_react.useState)(false);
+  const [fbError, setFbError] = (0, import_react.useState)("");
+  const [fbFilter, setFbFilter] = (0, import_react.useState)("open");
+  const [fbReport, setFbReport] = (0, import_react.useState)(null);
+  const [fbView, setFbView] = (0, import_react.useState)("timeline");
+  const [fbScope, setFbScope] = (0, import_react.useState)("active");
+  const [fbSelected, setFbSelected] = (0, import_react.useState)([]);
+  const [fbBusy, setFbBusy] = (0, import_react.useState)(false);
+  const [fbNotice, setFbNotice] = (0, import_react.useState)("");
+  const [fbConfirmDelete, setFbConfirmDelete] = (0, import_react.useState)(false);
+  const [fbDetail, setFbDetail] = (0, import_react.useState)(null);
   const seq = (0, import_react.useRef)(0);
   const selectedRef = (0, import_react.useRef)(null);
   const searchRef = (0, import_react.useRef)(null);
@@ -438,6 +494,81 @@ function MemoryPanel() {
     setPreviewRevealed(false);
   }, []);
   const revealEntry = (0, import_react.useCallback)((key) => setRevealed((prev) => ({ ...prev, [key]: true })), []);
+  const loadFeedback = (0, import_react.useCallback)(async () => {
+    setFbLoading(true);
+    setFbError("");
+    try {
+      const [data, reps] = await Promise.all([
+        rpcFB("pool"),
+        rpcFB("reports")
+      ]);
+      setFbData(data);
+      setFbReports(reps.list || []);
+    } catch (e) {
+      setFbError(String(e && e.message || e));
+    } finally {
+      setFbLoading(false);
+    }
+  }, []);
+  const openFbReport = (0, import_react.useCallback)(async (name) => {
+    setUtilityView(null);
+    setFbDetail({ type: "report", name });
+    if (fbReport?.name === name) return;
+    try {
+      const r = await rpcFB("report", { name });
+      setFbReport(r);
+    } catch (e) {
+      setFbError(String(e && e.message || e));
+    }
+  }, [fbReport]);
+  const runFbAction = (0, import_react.useCallback)(async (action) => {
+    if (!fbSelected.length || fbBusy) return;
+    const targets = fbSelected.map((key) => {
+      const cut = key.indexOf(":");
+      const type = key.slice(0, cut);
+      const value = key.slice(cut + 1);
+      return type === "report" ? { type: "report", name: value } : { type: "feedback", id: value };
+    });
+    setFbBusy(true);
+    setFbError("");
+    setFbNotice("");
+    try {
+      const result = await rpcFB(action, { targets });
+      const verb = action === "archive" ? "\u5DF2\u5F52\u6863" : action === "restore" ? "\u5DF2\u6062\u590D" : "\u5DF2\u5F7B\u5E95\u5220\u9664";
+      setFbNotice(`${verb} ${result.changed} \u9879${result.missing ? `\uFF0C${result.missing} \u9879\u5DF2\u4E0D\u5B58\u5728` : ""}`);
+      setFbSelected([]);
+      setFbConfirmDelete(false);
+      setFbReport(null);
+      setFbDetail(null);
+      await loadFeedback();
+    } catch (e) {
+      setFbError(String(e && e.message || e));
+    } finally {
+      setFbBusy(false);
+    }
+  }, [fbSelected, fbBusy, loadFeedback]);
+  const openUtility = (0, import_react.useCallback)((view) => {
+    setUtilityView((current) => current === view ? null : view);
+    setFbDetail(null);
+  }, []);
+  const openFeedbackWorkspace = (0, import_react.useCallback)(() => {
+    if (centerView === "feedback") {
+      setCenterView("memory");
+      setFbDetail(null);
+      return;
+    }
+    setCenterView("feedback");
+    setUtilityView(null);
+    setFbDetail(null);
+    setFbReport(null);
+    setFbConfirmDelete(false);
+    if (!fbData && !fbLoading) void loadFeedback();
+  }, [centerView, fbData, fbLoading, loadFeedback]);
+  const showMemoryView = (0, import_react.useCallback)(() => {
+    setCenterView("memory");
+    setUtilityView(null);
+    setFbDetail(null);
+  }, []);
   (0, import_react.useEffect)(() => {
     const q = query.trim();
     if (!q) {
@@ -484,6 +615,9 @@ function MemoryPanel() {
   const openEntry = (0, import_react.useCallback)(async (key) => {
     selectedRef.current = key;
     setSelected(key);
+    setCenterView("memory");
+    setFbDetail(null);
+    setUtilityView(null);
     setEditing(false);
     setMoving(false);
     setInvalidating(false);
@@ -496,45 +630,6 @@ function MemoryPanel() {
       fail(e);
     }
   }, []);
-  const tree = (0, import_react.useMemo)(() => {
-    const live = (inv?.entries || []).filter((e) => e.status !== "archived");
-    const all = live.filter((e) => {
-      if (viewFilter === "pinned") return e.pinned;
-      if (viewFilter === "invalid") return e.status === "invalid";
-      return true;
-    });
-    const globalEntries = all.filter((e) => e.level === "global");
-    const byMode = /* @__PURE__ */ new Map();
-    for (const e of all) {
-      if (e.level === "global") continue;
-      let node = byMode.get(e.mode);
-      if (!node) {
-        node = { modeEntries: [], workspaces: /* @__PURE__ */ new Map() };
-        byMode.set(e.mode, node);
-      }
-      if (e.level === "mode") node.modeEntries.push(e);
-      else {
-        const list = node.workspaces.get(e.ws) || [];
-        list.push(e);
-        node.workspaces.set(e.ws, list);
-      }
-    }
-    const order = new Map((inv?.modes || []).map((m, i) => [m.mode, i]));
-    const label = new Map((inv?.modes || []).map((m) => [m.mode, m.label]));
-    const modes = [...byMode.entries()].sort((a, b) => (order.get(a[0]) ?? 99) - (order.get(b[0]) ?? 99) || a[0].localeCompare(b[0])).map(([mode, node]) => ({
-      mode,
-      label: label.get(mode) || mode,
-      modeEntries: node.modeEntries,
-      workspaces: [...node.workspaces.entries()].map(([ws, entries]) => ({
-        ws,
-        entries,
-        name: entries[0]?.wsName || ws,
-        path: entries[0]?.wsPath || ""
-      })).sort((a, b) => a.name.localeCompare(b.name, "zh-CN"))
-    }));
-    const archived = viewFilter === "all" ? (inv?.entries || []).filter((e) => e.status === "archived") : [];
-    return { globalEntries, modes, archived };
-  }, [inv, viewFilter]);
   const counts = (0, import_react.useMemo)(() => {
     const all = inv?.entries || [];
     const live = all.filter((e) => e.status !== "archived");
@@ -550,8 +645,32 @@ function MemoryPanel() {
       restricted: live.filter((e) => isRestrictedEntry(e, bookLevels)).length
     };
   }, [inv, bookLevels]);
-  const toggle = (id) => setCollapsed((c) => ({ ...c, [id]: !c[id] }));
-  const isOpen = (id) => !collapsed[id];
+  const matchesSelectedScope = (e) => {
+    if (scopeView === "global") return e.level === "global";
+    if (scopeView === "mode") return e.level === "mode" && (!modeScopeFilter || e.mode === modeScopeFilter);
+    if (scopeView === "workspace") return e.level === "workspace" && (!workspaceScopeFilter || workspaceScopeKey(e.mode, e.ws) === workspaceScopeFilter);
+    return true;
+  };
+  const scopedEntries = (0, import_react.useMemo)(() => {
+    return (inv?.entries || []).filter((e) => {
+      if (!matchesSelectedScope(e)) return false;
+      if (viewFilter === "archived") return e.status === "archived";
+      if (e.status === "archived") return false;
+      if (viewFilter === "pinned") return e.pinned;
+      if (viewFilter === "invalid") return e.status === "invalid";
+      return true;
+    }).sort((a, b) => b.updated - a.updated || a.title.localeCompare(b.title, "zh-CN"));
+  }, [inv, scopeView, modeScopeFilter, workspaceScopeFilter, viewFilter]);
+  const scopedStatusCounts = (0, import_react.useMemo)(() => {
+    const inScope = (inv?.entries || []).filter(matchesSelectedScope);
+    const live = inScope.filter((e) => e.status !== "archived");
+    return {
+      all: live.length,
+      pinned: live.filter((e) => e.pinned).length,
+      invalid: live.filter((e) => e.status === "invalid").length,
+      archived: inScope.filter((e) => e.status === "archived").length
+    };
+  }, [inv, scopeView, modeScopeFilter, workspaceScopeFilter]);
   const act = async (fn, done) => {
     try {
       await fn();
@@ -566,7 +685,9 @@ function MemoryPanel() {
   const startComposer = (init) => {
     setError("");
     setNotice("");
-    setPreviewOpen(false);
+    setCenterView("memory");
+    setFbDetail(null);
+    setUtilityView(null);
     setComposer({
       level: "global",
       mode: inv?.modes[0]?.mode || "",
@@ -645,11 +766,20 @@ function MemoryPanel() {
     }
   };
   const closeInspector = () => {
-    if (composer) {
+    if (utilityView) {
+      setUtilityView(null);
+      return;
+    }
+    if (fbDetail) {
+      setFbDetail(null);
+      setFbReport(null);
+      return;
+    }
+    if (centerView === "memory" && composer) {
       setComposer(null);
       return;
     }
-    if (selected) {
+    if (centerView === "memory" && selected) {
       selectedRef.current = null;
       setSelected(null);
       setDetail(null);
@@ -659,7 +789,6 @@ function MemoryPanel() {
       setPurgeKey(null);
       return;
     }
-    setPreviewOpen(false);
   };
   const arms = status ? [
     { name: "\u5411\u91CF\u68C0\u7D22", arm: status.embed },
@@ -668,7 +797,47 @@ function MemoryPanel() {
     { name: "\u5411\u91CF\u68C0\u7D22", arm: { on: inv?.engine.embed.on, ready: false, model: inv?.engine.embed.model, reason: inv?.engine.embed.reason } },
     { name: "\u7CBE\u6392", arm: { on: inv?.engine.rerank.on, ready: false, model: inv?.engine.rerank.model, reason: inv?.engine.rerank.reason } }
   ];
-  const inspectorActive = Boolean(composer || selected || previewOpen);
+  const inspectorActive = Boolean(centerView === "memory" && (composer || selected) || utilityView || fbDetail);
+  const readyArms = arms.filter(({ arm }) => arm.on && arm.ready).length;
+  const engineTone = status || inv ? readyArms === arms.length ? "ok" : "warn" : "idle";
+  const engineState = engineTone === "ok" ? `${readyArms} \u9879\u5C31\u7EEA` : engineTone === "warn" ? `${readyArms} / ${arms.length} \u5C31\u7EEA` : "\u68C0\u6D4B\u4E2D";
+  const feedbackOpenCount = fbData ? fbData.items.filter((it) => !it.archived && ["new", "triaging", "blocked", "ask"].includes(it.status)).length : null;
+  const fbAllFeedback = fbData?.items || [];
+  const fbScopedFeedback = fbAllFeedback.filter((it) => Boolean(it.archived) === (fbScope === "archived"));
+  const fbOpenStates = fbFilter === "all" ? null : fbFilter === "open" ? ["new", "triaging", "blocked", "ask"] : [fbFilter];
+  const fbVisibleFeedback = fbOpenStates ? fbScopedFeedback.filter((it) => fbOpenStates.includes(it.status)) : fbScopedFeedback;
+  const fbScopedReports = fbReports.filter((r) => Boolean(r.archived) === (fbScope === "archived"));
+  const fbArchivedCount = fbAllFeedback.filter((it) => it.archived).length + fbReports.filter((r) => r.archived).length;
+  const fbTimeline = [
+    ...fbScopedFeedback.map((item) => ({ key: `feedback:${item.id}`, type: "feedback", time: Date.parse(item.updatedAt || item.createdAt) || 0, item })),
+    ...fbScopedReports.map((report) => ({ key: `report:${report.name}`, type: "report", time: report.mtime || 0, report })),
+    ...fbScope === "active" ? (fbData?.user.recent || []).map((user, ordinal) => ({
+      key: `user:${ordinal}`,
+      type: "user",
+      time: Date.parse(String(user.ts || "").replace(" ", "T")) || 0,
+      user,
+      ordinal
+    })) : []
+  ].sort((a, b) => b.time - a.time || a.key.localeCompare(b.key));
+  const fbVisibleKeys = fbView === "timeline" ? fbTimeline.filter((entry) => entry.type !== "user").map((entry) => entry.key) : fbView === "feedback" ? fbVisibleFeedback.map((item) => `feedback:${item.id}`) : fbScopedReports.map((report) => `report:${report.name}`);
+  const fbAllVisibleSelected = fbVisibleKeys.length > 0 && fbVisibleKeys.every((key) => fbSelected.includes(key));
+  const fbDetailItem = fbDetail?.type === "feedback" ? fbAllFeedback.find((it) => it.id === fbDetail.id) || null : null;
+  const fbDetailReport = fbDetail?.type === "report" ? fbDetail.name : "";
+  const switchFbView = (next) => {
+    setFbView(next);
+    setFbSelected([]);
+    setFbConfirmDelete(false);
+  };
+  const switchFbScope = (next) => {
+    setFbScope(next);
+    setFbSelected([]);
+    setFbConfirmDelete(false);
+    setFbReport(null);
+  };
+  const toggleFbSelected = (key) => {
+    setFbSelected((list) => list.includes(key) ? list.filter((k) => k !== key) : [...list, key]);
+    setFbConfirmDelete(false);
+  };
   const detailScope = detail ? (detail.level === "workspace" ? "\u5DE5\u4F5C\u7A7A\u95F4 \xB7 " + detail.wsName : detail.levelLabel) + (detail.mode ? " \xB7 " + (inv?.modes.find((m) => m.mode === detail.mode)?.label || detail.mode) : "") : "";
   const detailRestricted = detail ? restrictedOf(detail) : false;
   const detailHidden = !!detail && detailRestricted && privacyMasked && !revealed[detail.key];
@@ -690,20 +859,44 @@ function MemoryPanel() {
       e.key
     );
   };
-  const groupHead = (id, title, count, onAdd) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-group-head", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", className: "gm-group-toggle", "aria-expanded": isOpen(id), onClick: () => toggle(id), children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconChevron, { open: isOpen(id) }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: title }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-count", children: count })
-    ] }),
-    onAdd && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn is-quiet gm-group-add", onClick: onAdd, children: "\u8BB0\u4E00\u6761\u5230\u8FD9\u91CC" })
-  ] });
-  const filterOptions = [
-    { id: "all", label: "\u5168\u90E8\u5728\u7528", count: counts.live },
-    { id: "pinned", label: "\u5DF2\u56FA\u5316", count: counts.pinned },
-    { id: "invalid", label: "\u5DF2\u5931\u6548", count: counts.invalid }
+  const scopeOptions = [
+    { id: "all", label: "\u5168\u90E8\u8BB0\u5FC6", count: counts.live },
+    { id: "global", label: "\u5168\u5C40", count: counts.global },
+    { id: "mode", label: "\u6A21\u5F0F\u7EA7", count: counts.mode },
+    { id: "workspace", label: "\u5DE5\u4F5C\u7A7A\u95F4", count: counts.workspace }
   ];
-  const visibleCount = tree.globalEntries.length + tree.modes.reduce((sum, m) => sum + m.modeEntries.length + m.workspaces.reduce((n, w) => n + w.entries.length, 0), 0) + tree.archived.length;
+  const statusOptions = [
+    { id: "all", label: "\u5168\u90E8", count: scopedStatusCounts.all },
+    { id: "pinned", label: "\u5DF2\u56FA\u5316", count: scopedStatusCounts.pinned },
+    { id: "invalid", label: "\u5DF2\u5931\u6548", count: scopedStatusCounts.invalid },
+    { id: "archived", label: "\u56DE\u6536\u7AD9", count: scopedStatusCounts.archived }
+  ];
+  const liveEntries = (inv?.entries || []).filter((e) => e.status !== "archived");
+  const modeLabelOf = (mode) => inv?.modes.find((m) => m.mode === mode)?.label || mode;
+  const modeCounts = /* @__PURE__ */ new Map();
+  for (const e of liveEntries) {
+    if (e.level === "mode") modeCounts.set(e.mode, (modeCounts.get(e.mode) || 0) + 1);
+  }
+  const modeOrder = new Map((inv?.modes || []).map((m, index) => [m.mode, index]));
+  const modeScopeOptions = [...modeCounts.entries()].map(([mode, count]) => ({ value: mode, label: modeLabelOf(mode), count })).sort((a, b) => (modeOrder.get(a.value) ?? 999) - (modeOrder.get(b.value) ?? 999) || a.label.localeCompare(b.label, "zh-CN"));
+  const workspaceCounts = /* @__PURE__ */ new Map();
+  for (const e of liveEntries) {
+    if (e.level !== "workspace") continue;
+    const value = workspaceScopeKey(e.mode, e.ws);
+    const current = workspaceCounts.get(value);
+    if (current) current.count++;
+    else workspaceCounts.set(value, { value, label: e.wsName || e.ws, mode: modeLabelOf(e.mode), count: 1 });
+  }
+  const workspaceScopeOptions = [...workspaceCounts.values()].sort((a, b) => a.label.localeCompare(b.label, "zh-CN") || a.mode.localeCompare(b.mode, "zh-CN"));
+  const scopeLabel = scopeOptions.find((s) => s.id === scopeView)?.label || "\u5168\u90E8\u8BB0\u5FC6";
+  const activeDimensionLabel = scopeView === "mode" ? modeScopeOptions.find((option) => option.value === modeScopeFilter)?.label || "" : scopeView === "workspace" ? (() => {
+    const selected2 = workspaceScopeOptions.find((option) => option.value === workspaceScopeFilter);
+    return selected2 ? `${selected2.label} \xB7 ${selected2.mode}` : "";
+  })() : "";
+  const effectiveScopeLabel = activeDimensionLabel ? `${scopeLabel} \xB7 ${activeDimensionLabel}` : scopeLabel;
+  const statusLabel = viewFilter === "pinned" ? "\u5DF2\u56FA\u5316" : viewFilter === "invalid" ? "\u5DF2\u5931\u6548" : viewFilter === "archived" ? "\u56DE\u6536\u7AD9" : "";
+  const viewTitle = statusLabel ? `${effectiveScopeLabel} \xB7 ${statusLabel}` : effectiveScopeLabel;
+  const visibleCount = scopedEntries.length;
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-root" + (inspectorActive ? " has-inspector" : ""), children: [
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("style", { children: STYLES }),
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", { className: "gm-skip", href: "#gm-memory-index", children: "\u8DF3\u5230\u8BB0\u5FC6\u5217\u8868" }),
@@ -715,7 +908,7 @@ function MemoryPanel() {
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", { children: "\u8BB0\u5FC6\u5E93" }),
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-seal", children: "\u4E09\u5C42\u9694\u79BB" })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u5168\u5C40 \u2192 \u6A21\u5F0F \u2192 \u5DE5\u4F5C\u7A7A\u95F4\uFF1B\u4E00\u6761\u8BB0\u5FC6\u4E00\u4E2A Markdown \u6587\u4EF6\u3002\u4F1A\u8BDD\u53EF\u89C1\u8303\u56F4\uFF1A\u5168\u5C40 + \u672C\u6A21\u5F0F + \u672C\u5DE5\u4F5C\u7A7A\u95F4\u3002" })
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u5168\u5C40\u3001\u6A21\u5F0F\u4E0E\u5DE5\u4F5C\u7A7A\u95F4\u4E09\u5C42\u9694\u79BB\u3002\u4F1A\u8BDD\u53EA\u4F1A\u770B\u5230\u5168\u5C40\u3001\u672C\u6A21\u5F0F\u548C\u672C\u5DE5\u4F5C\u7A7A\u95F4\u7684\u8BB0\u5FC6\u3002" })
         ] })
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-head-actions", children: [
@@ -733,7 +926,7 @@ function MemoryPanel() {
             onClick: togglePrivacy,
             children: [
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconShield, {}),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-btn-label", children: privacyMasked ? counts.restricted > 0 ? `\u79C1\u5BC6\u4FDD\u62A4 \xB7 ${counts.restricted} \u6761\u5DF2\u906E\u853D` : "\u79C1\u5BC6\u4FDD\u62A4 \xB7 \u5F00" : "\u79C1\u5BC6\u4FDD\u62A4 \xB7 \u5173" })
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-btn-label", children: privacyMasked ? counts.restricted > 0 ? `\u79C1\u5BC6\u4FDD\u62A4 ${counts.restricted}` : "\u79C1\u5BC6\u4FDD\u62A4 \u5DF2\u5F00" : "\u79C1\u5BC6\u4FDD\u62A4 \u5DF2\u5173" })
             ]
           }
         ),
@@ -776,280 +969,669 @@ function MemoryPanel() {
       ] })
     ] }),
     inv && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-workspace", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("aside", { className: "gm-rail", "aria-label": "\u9986\u85CF\u4E0E\u68C0\u7D22\u72B6\u6001", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("aside", { className: "gm-rail", "aria-label": "\u8BB0\u5FC6\u5BFC\u822A\u4E0E\u5DE5\u5177", children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gm-rail-block gm-rail-overview", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gm-rail-eyebrow", children: "\u9986\u85CF" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gm-rail-eyebrow", children: "\u5728\u7528\u8BB0\u5FC6" }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-rail-total", children: [
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: counts.live }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u6761\u5728\u7528\u8BB0\u5FC6" })
-          ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-metrics", role: "status", "aria-live": "polite", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-chip gm-metric", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: counts.live }),
-              " \u5728\u7528"
-            ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-chip gm-metric", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u5168\u5C40" }),
-              " ",
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: counts.global })
-            ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-chip gm-metric", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u6A21\u5F0F" }),
-              " ",
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: counts.mode })
-            ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-chip gm-metric", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u5DE5\u4F5C\u7A7A\u95F4" }),
-              " ",
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: counts.workspace })
-            ] }),
-            counts.archived > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-chip gm-metric", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u56DE\u6536\u7AD9" }),
-              " ",
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: counts.archived })
-            ] })
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u6761" })
           ] })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gm-rail-block gm-rail-filters", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gm-rail-eyebrow", children: "\u6D4F\u89C8" }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gm-filter-list", role: "group", "aria-label": "\u8BB0\u5FC6\u7B5B\u9009", children: filterOptions.map((f) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gm-rail-block gm-rail-filters gm-rail-scope", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gm-rail-eyebrow", children: "\u8303\u56F4" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gm-filter-list", role: "group", "aria-label": "\u8BB0\u5FC6\u8303\u56F4", children: scopeOptions.map((scope) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
             "button",
             {
               type: "button",
-              className: "gm-filter" + (viewFilter === f.id ? " is-active" : ""),
-              "aria-pressed": viewFilter === f.id,
-              onClick: () => setViewFilter(f.id),
+              className: "gm-filter gm-scope-filter" + (scopeView === scope.id ? " is-active" : ""),
+              "aria-pressed": scopeView === scope.id,
+              onClick: () => {
+                showMemoryView();
+                setScopeView(scope.id);
+                setModeScopeFilter("");
+                setWorkspaceScopeFilter("");
+              },
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: f.label }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-filter-count", children: f.count })
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: scope.label }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-filter-count", children: scope.count })
               ]
             },
-            f.id
+            scope.id
           )) })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gm-rail-block gm-rail-engine", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gm-rail-eyebrow", children: "\u68C0\u7D22\u72B6\u6001" }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-arms", children: [
-            arms.map(({ name, arm }) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-              "span",
-              {
-                className: "gm-chip is-arm" + (arm.on && arm.ready ? " is-on" : ""),
-                title: arm.reason || arm.baseUrl || (arm.lastError || ""),
-                children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", { className: "gm-arm-dot", "aria-hidden": "true" }),
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
-                    name,
-                    " ",
-                    arm.model || "\u672A\u7ED1\u5B9A",
-                    arm.on && !arm.ready ? "\uFF08\u672A\u5C31\u7EEA" + (status ? "" : "\u2026") + "\uFF09" : ""
-                  ] })
-                ]
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gm-rail-block gm-rail-filters gm-rail-status", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gm-rail-eyebrow", children: "\u72B6\u6001" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gm-filter-list", role: "group", "aria-label": "\u8BB0\u5FC6\u72B6\u6001", children: statusOptions.map((status2) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+            "button",
+            {
+              type: "button",
+              className: "gm-filter" + (viewFilter === status2.id ? " is-active" : ""),
+              "aria-pressed": viewFilter === status2.id,
+              onClick: () => {
+                showMemoryView();
+                setViewFilter(status2.id);
               },
-              name
-            )),
-            (status?.pendingVectors || inv.pendingVectors || 0) > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-chip gm-pending", children: [
-              "\u5F85\u5411\u91CF\u5316 ",
-              status?.pendingVectors ?? inv.pendingVectors
-            ] }),
-            (inv.problems.length || 0) > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-chip is-warn", title: inv.problems.map((p) => p.file + "\uFF1A" + p.reason).join("\n"), children: [
-              "\u6709 ",
-              inv.problems.length,
-              " \u4E2A\u6587\u4EF6\u8BFB\u4E0D\u51FA"
-            ] })
-          ] })
+              children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: status2.label }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-filter-count", children: status2.count })
+              ]
+            },
+            status2.id
+          )) })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gm-rail-block gm-rail-tools", "aria-label": "\u5DE5\u5177\u4E0E\u72B6\u6001", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gm-rail-eyebrow", children: "\u5DE5\u5177" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+            "button",
+            {
+              type: "button",
+              className: "gm-tool-link" + (utilityView === "status" ? " is-active" : ""),
+              onClick: () => openUtility("status"),
+              children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u68C0\u7D22\u5F15\u64CE" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: "\u5411\u91CF\u4E0E\u7CBE\u6392\u670D\u52A1" })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("em", { className: "is-" + engineTone, children: engineState })
+              ]
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+            "button",
+            {
+              type: "button",
+              className: "gm-tool-link gm-tool-feedback" + (centerView === "feedback" ? " is-active" : ""),
+              onClick: openFeedbackWorkspace,
+              children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u53CD\u9988\u4E0E\u6668\u62A5" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: "\u81EA\u6211\u8FDB\u5316\u7684\u89C2\u5BDF\u9762" })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("em", { children: feedbackOpenCount === null ? "\u67E5\u770B" : `${feedbackOpenCount} \u672A\u7ED3` })
+              ]
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+            "button",
+            {
+              type: "button",
+              className: "gm-tool-link" + (utilityView === "preview" ? " is-active" : ""),
+              onClick: () => openUtility("preview"),
+              children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u4F1A\u8BDD\u89C6\u89D2" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: "\u770B\u4F1A\u8BDD\u4F1A\u5E26\u4E0A\u4EC0\u4E48" })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconEye, { size: 14 })
+              ]
+            }
+          )
         ] }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { className: "gm-rail-foot", title: inv.root, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u8BB0\u5FC6\u6839" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+            "\u672C\u5730\u7D22\u5F15 r",
+            inv.revision
+          ] }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: inv.root })
         ] })
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("main", { className: "gm-main", id: "gm-memory-index", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gm-main-head", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-search", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconSearch, {}),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            "input",
-            {
-              ref: searchRef,
-              type: "search",
-              "aria-label": "\u641C\u7D22\u8BB0\u5FC6",
-              placeholder: "\u641C\u7D22\u6807\u9898\u3001\u6458\u8981\u4E0E\u6B63\u6587",
-              value: query,
-              onChange: (e) => setQuery(e.target.value)
-            }
-          ),
-          query && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn is-quiet gm-clear", onClick: () => setQuery(""), children: "\u6E05\u9664" }),
-          searching ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-search-state", children: "\u68C0\u7D22\u4E2D\u2026" }) : !query && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { title: "\u6309 / \u805A\u7126\u68C0\u7D22", children: "/" })
-        ] }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-main-scroll", children: [
-          hits && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gm-results", "aria-label": "\u68C0\u7D22\u7ED3\u679C", "aria-busy": searching, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-content-head", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-content-kicker", children: "\u68C0\u7D22\u7ED3\u679C" }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { className: "gm-section-title", children: searching ? "\u68C0\u7D22\u4E2D\u2026" : `\u300C${query.trim()}\u300D\u7684\u547D\u4E2D ${hits.length} \u6761` })
+        centerView === "memory" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gm-main-head", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-search", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconSearch, {}),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+              "input",
+              {
+                ref: searchRef,
+                type: "search",
+                "aria-label": "\u641C\u7D22\u8BB0\u5FC6",
+                placeholder: "\u641C\u7D22\u6807\u9898\u3001\u6458\u8981\u4E0E\u6B63\u6587",
+                value: query,
+                onChange: (e) => setQuery(e.target.value)
+              }
+            ),
+            query && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn is-quiet gm-clear", onClick: () => setQuery(""), children: "\u6E05\u9664" }),
+            searching ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-search-state", children: "\u68C0\u7D22\u4E2D\u2026" }) : !query && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { title: "\u6309 / \u805A\u7126\u68C0\u7D22", children: "/" })
+          ] }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-main-scroll", children: [
+            hits && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gm-results", "aria-label": "\u68C0\u7D22\u7ED3\u679C", "aria-busy": searching, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-content-head", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-content-kicker", children: "\u68C0\u7D22\u7ED3\u679C" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { className: "gm-section-title", children: searching ? "\u68C0\u7D22\u4E2D\u2026" : `\u300C${query.trim()}\u300D\u7684\u547D\u4E2D ${hits.length} \u6761` })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-content-note", children: "\u5B57\u9762\u5339\u914D + \u672C\u5730\u5411\u91CF\u878D\u5408" })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-content-note", children: "\u5B57\u9762\u5339\u914D + \u672C\u5730\u5411\u91CF\u878D\u5408" })
-            ] }),
-            hits.length === 0 && !searching && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-no-results", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-no-results-mark", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconSearch, { size: 22 }) }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: "\u6CA1\u6709\u76F8\u5173\u7684\u8BB0\u5FC6" }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u8BD5\u8BD5\u66F4\u77ED\u7684\u5173\u952E\u8BCD\uFF0C\u6216\u6E05\u9664\u68C0\u7D22\u540E\u6309\u5C42\u7EA7\u6D4F\u89C8\u3002" })
-              ] })
-            ] }),
-            hits.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gm-hit-list", children: hits.map((h) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-hit", children: [
-              renderCard(h, true),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-                "span",
-                {
-                  className: "gm-score",
-                  title: `\u878D\u5408\u5206 ${h.score} \xB7 \u5411\u91CF\u4F59\u5F26 ${h.dense} \xB7 \u5B57\u9762\u547D\u4E2D ${h.coverage}${h.reranked ? " \xB7 \u5DF2\u7CBE\u6392" : ""}`,
-                  children: [
-                    h.reranked ? "\u7CBE\u6392" : "\u76F8\u5173\u5EA6",
-                    " ",
-                    h.reranked ? h.score.toFixed(2) : h.dense > 0 ? h.dense.toFixed(2) : h.coverage.toFixed(2)
-                  ]
-                }
-              )
-            ] }, h.key)) })
-          ] }),
-          !hits && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-tree", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-content-head", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-content-kicker", children: viewFilter === "all" ? "\u4E09\u5C42\u76EE\u5F55" : "\u7B5B\u9009\u89C6\u56FE" }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { className: "gm-section-title", children: viewFilter === "all" ? "\u5168\u90E8\u8BB0\u5FC6" : viewFilter === "pinned" ? "\u5DF2\u56FA\u5316\u8BB0\u5FC6" : "\u5DF2\u5931\u6548\u8BB0\u5FC6" })
-              ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-content-note", children: [
-                counts.modesWithItems,
-                " \u4E2A\u6A21\u5F0F\u5728\u4F7F\u7528\u8BB0\u5FC6"
-              ] })
-            ] }),
-            counts.live === 0 && counts.archived === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-empty", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-empty-mark", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconBook, {}) }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: "\u8BB0\u5FC6\u5E93\u8FD8\u662F\u7A7A\u7684" }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
-                  "\u4F1A\u8BDD\u91CC\u6A21\u578B\u4F1A\u7528 ",
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "remember" }),
-                  " \u63D0\u51FA\u8981\u5B58\u7684\u8BB0\u5FC6\uFF0C\u5F39\u786E\u8BA4\u5361\u540E\u624D\u843D\u76D8\uFF1B\u4E5F\u53EF\u4EE5\u5728\u8FD9\u91CC\u624B\u5199\u7B2C\u4E00\u6761\u3002"
+              hits.length === 0 && !searching && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-no-results", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-no-results-mark", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconSearch, { size: 22 }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: "\u6CA1\u6709\u76F8\u5173\u7684\u8BB0\u5FC6" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u8BD5\u8BD5\u66F4\u77ED\u7684\u5173\u952E\u8BCD\uFF0C\u6216\u6E05\u9664\u68C0\u7D22\u540E\u6309\u5C42\u7EA7\u6D4F\u89C8\u3002" })
                 ] })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn is-primary", onClick: () => startComposer(), children: "\u8BB0\u4E00\u6761" })
+              hits.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gm-hit-list", children: hits.map((h) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-hit", children: [
+                renderCard(h, true),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+                  "span",
+                  {
+                    className: "gm-score",
+                    title: `\u878D\u5408\u5206 ${h.score} \xB7 \u5411\u91CF\u4F59\u5F26 ${h.dense} \xB7 \u5B57\u9762\u547D\u4E2D ${h.coverage}${h.reranked ? " \xB7 \u5DF2\u7CBE\u6392" : ""}`,
+                    children: [
+                      h.reranked ? "\u7CBE\u6392" : "\u76F8\u5173\u5EA6",
+                      " ",
+                      h.reranked ? h.score.toFixed(2) : h.dense > 0 ? h.dense.toFixed(2) : h.coverage.toFixed(2)
+                    ]
+                  }
+                )
+              ] }, h.key)) })
             ] }),
-            viewFilter !== "all" && counts.live > 0 && visibleCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-filter-note", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
-                "\u5F53\u524D\u53EA\u663E\u793A",
-                viewFilter === "pinned" ? "\u5DF2\u56FA\u5316" : "\u5DF2\u5931\u6548",
-                "\u6761\u76EE"
+            !hits && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-tree", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-content-head", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { className: "gm-section-title", children: viewTitle }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-content-note", children: [
+                  visibleCount,
+                  " \u6761",
+                  scopeView === "all" && viewFilter === "all" ? " \xB7 \u6700\u8FD1\u66F4\u65B0\u4F18\u5148" : ""
+                ] })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn is-quiet", onClick: () => setViewFilter("all"), children: "\u663E\u793A\u5168\u90E8" })
-            ] }),
-            viewFilter !== "all" && counts.live > 0 && visibleCount === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-filter-empty", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-filter-empty-mark", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconBook, { size: 21 }) }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: viewFilter === "pinned" ? "\u8FD8\u6CA1\u6709\u5DF2\u56FA\u5316\u8BB0\u5FC6" : "\u6CA1\u6709\u5DF2\u5931\u6548\u8BB0\u5FC6" }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: viewFilter === "pinned" ? "\u5728\u6761\u76EE\u8BE6\u60C5\u91CC\u70B9\u300C\u56FA\u5316\u300D\uFF0C\u5B83\u7684\u6B63\u6587\u5C31\u4F1A\u8FDB\u5165\u6BCF\u573A\u4F1A\u8BDD\u7684\u8BB0\u5FC6\u5757\u3002" : "\u88AB\u6807\u4E3A\u5931\u6548\u7684\u65E7\u53E3\u5F84\u4F1A\u6536\u5728\u8FD9\u91CC\uFF0C\u4ECD\u53EF\u67E5\u9605\u6216\u6062\u590D\u3002" })
+              scopeView === "mode" && modeScopeOptions.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-dimension-filter", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u6309\u6A21\u5F0F\u7B5B\u9009" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", { "aria-label": "\u6309\u6A21\u5F0F\u7B5B\u9009\u6A21\u5F0F\u7EA7\u8BB0\u5FC6", value: modeScopeFilter, onChange: (e) => setModeScopeFilter(e.target.value), children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", { value: "", children: [
+                      "\u5168\u90E8\u6A21\u5F0F\uFF08",
+                      counts.mode,
+                      "\uFF09"
+                    ] }),
+                    modeScopeOptions.map((option) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", { value: option.value, children: [
+                      option.label,
+                      "\uFF08",
+                      option.count,
+                      "\uFF09"
+                    ] }, option.value))
+                  ] })
+                ] }),
+                modeScopeFilter && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn is-quiet", onClick: () => setModeScopeFilter(""), children: "\u6E05\u9664\u7B5B\u9009" })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn", onClick: () => setViewFilter("all"), children: "\u663E\u793A\u5168\u90E8" })
-            ] }),
-            (viewFilter === "all" || tree.globalEntries.length > 0) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gm-group", "aria-label": "\u5168\u5C40", children: [
-              groupHead("global", "\u5168\u5C40", tree.globalEntries.length, () => startComposer({ level: "global" })),
-              isOpen("global") && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-list", children: [
-                tree.globalEntries.map((e) => renderCard(e)),
-                tree.globalEntries.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gm-muted gm-empty-line", children: "\u8FD8\u6CA1\u6709\u5168\u5C40\u8BB0\u5FC6\u3002\u653E\u8FD9\u91CC\u7684\u662F\u8DE8\u677F\u5757\u901A\u7528\u7684\u504F\u597D\u4E0E\u7EAA\u5F8B\u3002" })
-              ] })
-            ] }),
-            tree.modes.map((m) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gm-group", "aria-label": "\u6A21\u5F0F " + m.label, children: [
-              groupHead(
-                "mode:" + m.mode,
-                `\u6A21\u5F0F \xB7 ${m.label}`,
-                m.modeEntries.length + m.workspaces.reduce((n, w) => n + w.entries.length, 0),
-                () => startComposer({ level: "mode", mode: m.mode })
-              ),
-              isOpen("mode:" + m.mode) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-subhead", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u6A21\u5F0F\u7EA7" }),
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-count", children: m.modeEntries.length }),
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-muted", children: "\u672C\u677F\u5757\u5168\u90E8\u5DE5\u4F5C\u7A7A\u95F4\u751F\u6548" })
+              scopeView === "workspace" && workspaceScopeOptions.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-dimension-filter", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u6309\u5DE5\u4F5C\u7A7A\u95F4\u7B5B\u9009" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", { "aria-label": "\u6309\u5DE5\u4F5C\u7A7A\u95F4\u7B5B\u9009\u5DE5\u4F5C\u7A7A\u95F4\u7EA7\u8BB0\u5FC6", value: workspaceScopeFilter, onChange: (e) => setWorkspaceScopeFilter(e.target.value), children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", { value: "", children: [
+                      "\u5168\u90E8\u5DE5\u4F5C\u7A7A\u95F4\uFF08",
+                      counts.workspace,
+                      "\uFF09"
+                    ] }),
+                    workspaceScopeOptions.map((option) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", { value: option.value, children: [
+                      option.label,
+                      " \xB7 ",
+                      option.mode,
+                      "\uFF08",
+                      option.count,
+                      "\uFF09"
+                    ] }, option.value))
+                  ] })
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-list", children: [
-                  m.modeEntries.map((e) => renderCard(e)),
-                  m.modeEntries.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gm-muted gm-empty-line", children: "\u65E0" })
+                workspaceScopeFilter && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn is-quiet", onClick: () => setWorkspaceScopeFilter(""), children: "\u6E05\u9664\u7B5B\u9009" })
+              ] }),
+              counts.live === 0 && counts.archived === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-empty", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-empty-mark", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconBook, {}) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: "\u8BB0\u5FC6\u5E93\u8FD8\u662F\u7A7A\u7684" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
+                    "\u4F1A\u8BDD\u91CC\u6A21\u578B\u4F1A\u7528 ",
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "remember" }),
+                    " \u63D0\u51FA\u8981\u5B58\u7684\u8BB0\u5FC6\uFF0C\u5F39\u786E\u8BA4\u5361\u540E\u624D\u843D\u76D8\uFF1B\u4E5F\u53EF\u4EE5\u5728\u8FD9\u91CC\u624B\u5199\u7B2C\u4E00\u6761\u3002"
+                  ] })
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-subhead gm-subhead-workspace", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u5DE5\u4F5C\u7A7A\u95F4" }),
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-count", children: m.workspaces.length })
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn is-primary", onClick: () => startComposer(), children: "\u8BB0\u4E00\u6761" })
+              ] }),
+              viewFilter !== "all" && visibleCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-filter-note", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+                  "\u5F53\u524D\u53EA\u770B",
+                  statusLabel,
+                  "\u6761\u76EE"
                 ] }),
-                m.workspaces.map((w) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-ws", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-                    "button",
-                    {
-                      type: "button",
-                      className: "gm-ws-toggle",
-                      "aria-expanded": isOpen("ws:" + m.mode + "/" + w.ws),
-                      onClick: () => toggle("ws:" + m.mode + "/" + w.ws),
-                      children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconChevron, { open: isOpen("ws:" + m.mode + "/" + w.ws) }),
-                        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-ws-heading", children: [
-                          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-ws-name", children: w.name }),
-                          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-ws-path", title: w.path, children: w.path || w.ws })
-                        ] }),
-                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-count", children: w.entries.length })
-                      ]
-                    }
-                  ),
-                  isOpen("ws:" + m.mode + "/" + w.ws) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gm-list", children: w.entries.map((e) => renderCard(e)) })
-                ] }, w.ws)),
-                m.workspaces.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gm-muted gm-empty-line gm-ws-empty", children: "\u8FD9\u4E2A\u6A21\u5F0F\u8FD8\u6CA1\u6709\u5DE5\u4F5C\u7A7A\u95F4\u7EA7\u8BB0\u5FC6\u3002" })
-              ] })
-            ] }, m.mode)),
-            tree.archived.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gm-group", "aria-label": "\u56DE\u6536\u7AD9", children: [
-              groupHead("archived", "\u56DE\u6536\u7AD9", tree.archived.length),
-              isOpen("archived") && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gm-list", children: tree.archived.map((e) => renderCard(e, true)) })
-            ] })
-          ] })
-        ] })
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-inspector-scrim", "aria-label": "\u6536\u8D77\u9605\u8BFB\u53F0", onClick: closeInspector }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("aside", { className: "gm-inspector", "aria-label": "\u9605\u8BFB\u4E0E\u7F16\u8F91", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn gm-icon-btn gm-inspector-close", "aria-label": "\u5173\u95ED\u4FA7\u680F", title: "\u5173\u95ED", onClick: closeInspector, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconClose, {}) }),
-        !composer && !selected && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-inspector-empty", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-inspector-mark", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconBook, {}) }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-content-kicker", children: "\u9605\u8BFB\u53F0" }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "\u9009\u62E9\u4E00\u6761\u8BB0\u5FC6" }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
-            "\u4ECE\u4E2D\u95F4\u7D22\u5F15\u6253\u5F00\u6761\u76EE\uFF0C\u6B63\u6587\u3001\u6765\u8DEF\u3001\u56FA\u5316\u4E0E\u5F52\u5C5E\u64CD\u4F5C\u90FD\u4F1A\u5728\u8FD9\u91CC\u51FA\u73B0\u3002\u6309 ",
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "/" }),
-            " \u53EF\u4EE5\u76F4\u63A5\u68C0\u7D22\u3002"
-          ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-empty-facts", "aria-label": "\u5F53\u524D\u8BB0\u5FC6\u5206\u5E03", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u5168\u5C40" }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: counts.global })
-            ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u6A21\u5F0F\u7EA7" }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: counts.mode })
-            ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u5DE5\u4F5C\u7A7A\u95F4" }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: counts.workspace })
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn is-quiet", onClick: () => setViewFilter("all"), children: "\u8FD4\u56DE\u5168\u90E8\u72B6\u6001" })
+              ] }),
+              visibleCount === 0 && viewFilter !== "all" && (counts.live > 0 || counts.archived > 0) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-filter-empty", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-filter-empty-mark", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconBook, { size: 21 }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", { children: [
+                    effectiveScopeLabel,
+                    "\u91CC\u6CA1\u6709",
+                    statusLabel,
+                    "\u8BB0\u5FC6"
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: viewFilter === "pinned" ? "\u5728\u6761\u76EE\u8BE6\u60C5\u91CC\u70B9\u300C\u56FA\u5316\u300D\uFF0C\u5B83\u7684\u6B63\u6587\u5C31\u4F1A\u8FDB\u5165\u6BCF\u573A\u4F1A\u8BDD\u7684\u8BB0\u5FC6\u5757\u3002" : viewFilter === "invalid" ? "\u88AB\u6807\u4E3A\u5931\u6548\u7684\u65E7\u53E3\u5F84\u4F1A\u6536\u5728\u8FD9\u91CC\uFF0C\u4ECD\u53EF\u67E5\u9605\u6216\u6062\u590D\u3002" : "\u79FB\u5165\u56DE\u6536\u7AD9\u7684\u8BB0\u5FC6\u4F1A\u7559\u5728\u8FD9\u91CC\uFF0C\u4ECD\u53EF\u67E5\u9605\u6216\u6062\u590D\u3002" })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn", onClick: () => setViewFilter("all"), children: "\u8FD4\u56DE\u5168\u90E8\u72B6\u6001" })
+              ] }),
+              visibleCount === 0 && viewFilter === "all" && (counts.live > 0 || counts.archived > 0) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-empty gm-scope-empty", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-empty-mark", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconBook, {}) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", { children: [
+                    effectiveScopeLabel,
+                    "\u91CC\u8FD8\u6CA1\u6709\u8BB0\u5FC6"
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: scopeView === "global" ? "\u8FD9\u91CC\u9002\u5408\u653E\u8DE8\u677F\u5757\u901A\u7528\u7684\u504F\u597D\u4E0E\u7EAA\u5F8B\u3002" : scopeView === "workspace" ? "\u8FD9\u91CC\u9002\u5408\u653E\u53EA\u5C5E\u4E8E\u67D0\u4E2A\u9879\u76EE\u3001\u67D0\u672C\u4E66\u6216\u67D0\u4E2A\u5DE5\u4F5C\u76EE\u5F55\u7684\u4E8B\u5B9E\u3002" : "\u8FD9\u91CC\u9002\u5408\u653E\u67D0\u4E2A\u677F\u5757\u6240\u6709\u5DE5\u4F5C\u7A7A\u95F4\u90FD\u9002\u7528\u7684\u89C4\u5219\u3002" })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+                  "button",
+                  {
+                    type: "button",
+                    className: "gm-btn is-primary",
+                    onClick: () => startComposer(scopeView === "global" ? { level: "global" } : scopeView === "workspace" ? { level: "workspace", mode: inv.modes[0]?.mode || "" } : { level: "mode", mode: inv.modes[0]?.mode || "" }),
+                    children: "\u8BB0\u4E00\u6761\u5230\u8FD9\u91CC"
+                  }
+                )
+              ] }),
+              visibleCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", { className: "gm-list gm-flat-list", "aria-label": viewTitle, children: scopedEntries.map((e) => renderCard(e, scopeView !== "global")) })
             ] })
           ] })
         ] }),
-        !composer && selected && (!detail || detail.key !== selected) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-detail-loading", "aria-label": "\u6B63\u5728\u8BFB\u53D6\u8BB0\u5FC6", children: [
+        centerView === "feedback" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-main-head gm-fb-main-head", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fb-heading", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-kicker", children: "\u81EA\u6211\u8FDB\u5316" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "\u53CD\u9988\u4E0E\u6668\u62A5" })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", className: "gm-btn gm-fb-refresh", onClick: () => void loadFeedback(), disabled: fbLoading || fbBusy, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconRefresh, {}),
+              fbLoading ? "\u8BFB\u53D6\u4E2D\u2026" : "\u5237\u65B0"
+            ] })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gm-main-scroll gm-fb-main-scroll", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fb-workspace", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fb-overview", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u53CD\u9988\u6C60\u3001\u7528\u6237\u539F\u58F0\u4E0E\u6668\u62A5\u6309\u65F6\u95F4\u6392\u5728\u4E00\u8D77\u3002\u52FE\u9009\u591A\u9879\u540E\u53EF\u4EE5\u4E00\u8D77\u5F52\u6863\u6216\u5220\u9664\uFF1B\u70B9\u5355\u6761\u53EA\u5728\u53F3\u4FA7\u67E5\u770B\u8BE6\u60C5\u3002" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fb-view-tabs", role: "tablist", "aria-label": "\u53CD\u9988\u89C6\u56FE", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", role: "tab", "aria-selected": fbView === "timeline", className: fbView === "timeline" ? "is-active" : "", onClick: () => switchFbView("timeline"), children: [
+                  "\u65F6\u95F4\u7EBF ",
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: fbTimeline.length })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", role: "tab", "aria-selected": fbView === "feedback", className: fbView === "feedback" ? "is-active" : "", onClick: () => switchFbView("feedback"), children: [
+                  "\u53CD\u9988 ",
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: fbScopedFeedback.length })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", role: "tab", "aria-selected": fbView === "reports", className: fbView === "reports" ? "is-active" : "", onClick: () => switchFbView("reports"), children: [
+                  "\u6668\u62A5 ",
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: fbScopedReports.length })
+                ] })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fb-scope-tabs", role: "group", "aria-label": "\u5F52\u6863\u8303\u56F4", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: fbScope === "active" ? "is-active" : "", "aria-pressed": fbScope === "active", onClick: () => switchFbScope("active"), children: "\u5F53\u524D" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", className: fbScope === "archived" ? "is-active" : "", "aria-pressed": fbScope === "archived", onClick: () => switchFbScope("archived"), children: [
+                  "\u5DF2\u5F52\u6863 ",
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: fbArchivedCount })
+                ] })
+              ] })
+            ] }),
+            fbError && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gm-fb-error", children: fbError }),
+            fbNotice && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gm-fb-notice", role: "status", children: fbNotice }),
+            !fbData && fbLoading && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fb-loading", "aria-label": "\u6B63\u5728\u8BFB\u53D6\u53CD\u9988\u6C60", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-skeleton is-heading" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-skeleton is-row" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-skeleton is-row is-short" })
+            ] }),
+            fbData && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fb-toolbar", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+                  "button",
+                  {
+                    type: "button",
+                    className: "gm-fb-select-all",
+                    disabled: !fbVisibleKeys.length || fbBusy,
+                    onClick: () => setFbSelected(fbAllVisibleSelected ? [] : fbVisibleKeys),
+                    children: fbAllVisibleSelected ? "\u53D6\u6D88\u5168\u9009" : "\u5168\u9009\u672C\u9875"
+                  }
+                ),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-selected-count", children: fbSelected.length ? `\u5DF2\u9009 ${fbSelected.length} \u9879` : "\u53EF\u8DE8\u53CD\u9988\u4E0E\u6668\u62A5\u591A\u9009" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fb-batch-actions", children: [
+                  fbScope === "active" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn", disabled: !fbSelected.length || fbBusy, onClick: () => void runFbAction("archive"), children: "\u5F52\u6863" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn", disabled: !fbSelected.length || fbBusy, onClick: () => void runFbAction("restore"), children: "\u6062\u590D" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn is-danger-quiet", disabled: !fbSelected.length || fbBusy, onClick: () => setFbConfirmDelete(true), children: "\u5220\u9664" })
+                ] })
+              ] }),
+              fbConfirmDelete && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fb-confirm", role: "alert", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { children: [
+                    "\u5F7B\u5E95\u5220\u9664\u5DF2\u9009\u7684 ",
+                    fbSelected.length,
+                    " \u9879\uFF1F"
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u5220\u9664\u540E\u65E0\u6CD5\u6062\u590D\uFF1B\u53EA\u60F3\u9690\u85CF\uFF0C\u8BF7\u7528\u5F52\u6863\u3002" })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn is-danger", disabled: fbBusy, onClick: () => void runFbAction("delete"), children: fbBusy ? "\u5220\u9664\u4E2D\u2026" : "\u786E\u8BA4\u5220\u9664" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn", disabled: fbBusy, onClick: () => setFbConfirmDelete(false), children: "\u53D6\u6D88" })
+                ] })
+              ] }),
+              fbView === "timeline" && (fbTimeline.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gm-fb-empty", children: fbScope === "archived" ? "\u8FD8\u6CA1\u6709\u5F52\u6863\u7684\u53CD\u9988\u6216\u6668\u62A5\u3002" : "\u8FD8\u6CA1\u6709\u53CD\u9988\u6216\u6668\u62A5\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", { className: "gm-fb-timeline", "aria-label": "\u53CD\u9988\u4E0E\u6668\u62A5\u65F6\u95F4\u7EBF", children: fbTimeline.map((entry) => {
+                if (entry.type === "feedback") {
+                  const it = entry.item;
+                  const selectable = true;
+                  const selected2 = fbSelected.includes(entry.key);
+                  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { className: "gm-fb-timeline-item is-feedback" + (selected2 ? " is-selected" : "") + (it.archived ? " is-archived" : ""), children: [
+                    selectable && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gm-fb-check", title: "\u9009\u62E9\u8FD9\u6761\u53CD\u9988", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { type: "checkbox", "aria-label": `\u9009\u62E9\u53CD\u9988\uFF1A${it.title}`, checked: selected2, onChange: () => toggleFbSelected(entry.key) }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { "aria-hidden": "true" })
+                    ] }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-event-mark", "aria-hidden": "true" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", className: "gm-fb-timeline-main", onClick: () => {
+                      setUtilityView(null);
+                      setFbReport(null);
+                      setFbDetail({ type: "feedback", id: it.id });
+                    }, children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-fb-event-meta", children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("time", { children: fmtFbTime(entry.time) }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u53CD\u9988" }),
+                        it.archived && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-archived", children: "\u5DF2\u5F52\u6863" })
+                      ] }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-event-title", children: it.title }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-event-summary", children: it.detail }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-fb-event-progress", children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "\u5904\u7406\u60C5\u51B5" }),
+                        feedbackProgress(it)
+                      ] }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-fb-event-foot", children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+                          FB_TARGET_LABEL[it.target] || it.target,
+                          it.targetName ? ` \xB7 ${it.targetName}` : ""
+                        ] }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+                          FB_KIND_LABEL[it.kind] || it.kind,
+                          " \xB7 ",
+                          it.severity
+                        ] }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-badge is-" + it.status, children: FB_STATUS_LABEL[it.status] || it.status })
+                      ] })
+                    ] })
+                  ] }, entry.key);
+                }
+                if (entry.type === "report") {
+                  const r = entry.report;
+                  const selected2 = fbSelected.includes(entry.key);
+                  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { className: "gm-fb-timeline-item is-report" + (selected2 ? " is-selected" : "") + (r.archived ? " is-archived" : ""), children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gm-fb-check", title: "\u9009\u62E9\u8FD9\u4EFD\u6668\u62A5", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { type: "checkbox", "aria-label": `\u9009\u62E9\u6668\u62A5\uFF1A${r.name}`, checked: selected2, onChange: () => toggleFbSelected(entry.key) }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { "aria-hidden": "true" })
+                    ] }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-event-mark", "aria-hidden": "true" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", className: "gm-fb-timeline-main", onClick: () => void openFbReport(r.name), children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-fb-event-meta", children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("time", { children: fmtFbTime(r.mtime) }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u6668\u62A5" }),
+                        r.archived && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-archived", children: "\u5DF2\u5F52\u6863" })
+                      ] }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-event-title", children: r.name.replace(/\.md$/, "") }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-event-summary", children: "\u591C\u95F4\u6D88\u5316\u8BB0\u5F55\u4E0E\u6B21\u65E5\u4EA4\u63A5" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-fb-event-foot", children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+                          Math.max(1, Math.round(r.size / 1024)),
+                          " KB"
+                        ] }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Markdown" })
+                      ] })
+                    ] })
+                  ] }, entry.key);
+                }
+                return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { className: "gm-fb-timeline-item is-user", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-check is-readonly", title: "\u7528\u6237\u539F\u58F0\u6765\u81EA gaea-desktop\uFF0C\u53EA\u8BFB", children: "\u53EA\u8BFB" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-event-mark", "aria-hidden": "true" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fb-timeline-main", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-fb-event-meta", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("time", { children: fmtFbTime(entry.user.ts) }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u7528\u6237\u539F\u58F0" })
+                    ] }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-event-summary is-strong", children: entry.user.text }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-event-foot", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+                      entry.user.type || "\u53CD\u9988",
+                      entry.user.preset ? ` \xB7 ${entry.user.preset}` : ""
+                    ] }) })
+                  ] })
+                ] }, entry.key);
+              }) })),
+              fbView === "feedback" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gm-fb-filters", role: "group", "aria-label": "\u53CD\u9988\u72B6\u6001\u7B5B\u9009", children: FB_FILTERS.map((f) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-fb-chip" + (fbFilter === f.id ? " is-on" : ""), "aria-pressed": fbFilter === f.id, onClick: () => {
+                  setFbFilter(f.id);
+                  setFbSelected([]);
+                  setFbConfirmDelete(false);
+                }, children: f.label }, f.id)) }),
+                fbVisibleFeedback.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gm-fb-empty", children: fbScope === "archived" ? "\u5DF2\u5F52\u6863\u91CC\u6CA1\u6709\u7B26\u5408\u6761\u4EF6\u7684\u53CD\u9988\u3002" : "\u8FD9\u4E2A\u7B5B\u9009\u4E0B\u6CA1\u6709\u53CD\u9988\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", { className: "gm-fb-list gm-fb-manage-list", "aria-label": "\u53CD\u9988\u6C60", children: fbVisibleFeedback.map((it) => {
+                  const key = `feedback:${it.id}`;
+                  const selected2 = fbSelected.includes(key);
+                  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { className: "gm-fb-item is-" + it.status + (selected2 ? " is-selected" : "") + (it.archived ? " is-archived" : ""), children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gm-fb-check", title: "\u9009\u62E9\u8FD9\u6761\u53CD\u9988", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { type: "checkbox", "aria-label": `\u9009\u62E9\u53CD\u9988\uFF1A${it.title}`, checked: selected2, onChange: () => toggleFbSelected(key) }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { "aria-hidden": "true" })
+                    ] }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", className: "gm-fb-row-main", onClick: () => {
+                      setUtilityView(null);
+                      setFbReport(null);
+                      setFbDetail({ type: "feedback", id: it.id });
+                    }, children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-fb-item-top", children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-item-title", children: it.title }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-badge is-" + it.status, children: FB_STATUS_LABEL[it.status] || it.status })
+                      ] }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-fb-item-meta", children: [
+                        FB_TARGET_LABEL[it.target] || it.target,
+                        it.targetName ? ` \xB7 ${it.targetName}` : "",
+                        " \xB7 ",
+                        FB_KIND_LABEL[it.kind] || it.kind,
+                        " \xB7 ",
+                        it.severity,
+                        it.occurrences > 1 ? ` \xB7 \xD7${it.occurrences}` : "",
+                        " \xB7 ",
+                        fmtFbTime(it.updatedAt || it.createdAt)
+                      ] }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-fb-item-progress", children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "\u5904\u7406\u60C5\u51B5" }),
+                        feedbackProgress(it)
+                      ] }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-item-detail", children: it.detail })
+                    ] })
+                  ] }, it.id);
+                }) })
+              ] }),
+              fbView === "reports" && (fbScopedReports.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gm-fb-empty", children: fbScope === "archived" ? "\u8FD8\u6CA1\u6709\u5F52\u6863\u7684\u6668\u62A5\u3002" : "\u8FD8\u6CA1\u6709\u6668\u62A5\u3002\u591C\u95F4\u6D88\u5316\u9996\u8DD1\u540E\uFF0C\u6BCF\u665A\u4F1A\u7559\u4E00\u4EFD\u5728\u8FD9\u91CC\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", { className: "gm-fb-report-manage-list", "aria-label": "\u6668\u62A5", children: fbScopedReports.map((r) => {
+                const key = `report:${r.name}`;
+                const selected2 = fbSelected.includes(key);
+                return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { className: "gm-fb-report-row" + (selected2 ? " is-selected" : "") + (r.archived ? " is-archived" : ""), children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gm-fb-check", title: "\u9009\u62E9\u8FD9\u4EFD\u6668\u62A5", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { type: "checkbox", "aria-label": `\u9009\u62E9\u6668\u62A5\uFF1A${r.name}`, checked: selected2, onChange: () => toggleFbSelected(key) }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { "aria-hidden": "true" })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", className: "gm-fb-report-main", onClick: () => void openFbReport(r.name), children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: r.name.replace(/\.md$/, "") }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("small", { children: [
+                        fmtFbTime(r.mtime),
+                        " \xB7 ",
+                        Math.max(1, Math.round(r.size / 1024)),
+                        " KB",
+                        r.archived ? " \xB7 \u5DF2\u5F52\u6863" : ""
+                      ] })
+                    ] }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u67E5\u770B\u8BE6\u60C5" })
+                  ] })
+                ] }, r.name);
+              }) }))
+            ] })
+          ] }) })
+        ] })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-inspector-scrim", "aria-label": "\u6536\u8D77\u9605\u8BFB\u53F0", onClick: closeInspector }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("aside", { className: "gm-inspector", "aria-label": fbDetail ? "\u53CD\u9988\u8BE6\u60C5" : utilityView ? "\u8BB0\u5FC6\u5E93\u5DE5\u5177" : composer ? "\u65B0\u5EFA\u8BB0\u5FC6" : "\u9605\u8BFB\u4E0E\u7F16\u8F91", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-inspector-top", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: fbDetail ? fbDetail.type === "report" ? "\u6668\u62A5\u8BE6\u60C5" : "\u53CD\u9988\u8BE6\u60C5" : utilityView === "status" ? "\u68C0\u7D22\u5F15\u64CE" : utilityView === "preview" ? "\u4F1A\u8BDD\u89C6\u89D2" : composer ? "\u65B0\u5EFA\u8BB0\u5FC6" : "\u9605\u8BFB\u53F0" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn gm-icon-btn gm-inspector-close", "aria-label": "\u5173\u95ED\u4FA7\u680F", title: "\u5173\u95ED", onClick: closeInspector, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconClose, {}) })
+        ] }),
+        utilityView === "status" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gm-utility gm-status-panel", "aria-label": "\u68C0\u7D22\u5F15\u64CE\u72B6\u6001", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-utility-intro", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "\u68C0\u7D22\u94FE\u8DEF" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u5411\u91CF\u53EC\u56DE\u4E0E\u672C\u5730\u7CBE\u6392\u53EF\u4EE5\u72EC\u7ACB\u542F\u505C\u3002\u8FD9\u91CC\u53EA\u62A5\u544A\u5F53\u524D\u72B6\u6001\uFF0C\u4E0D\u4FEE\u6539\u6A21\u578B\u914D\u7F6E\u3002" })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gm-engine-cards", children: arms.map(({ name, arm }) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("article", { className: "gm-engine-card" + (arm.on && arm.ready ? " is-ready" : ""), children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-engine-card-head", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: name }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: arm.on && arm.ready ? "\u5C31\u7EEA" : arm.on ? "\u672A\u5C31\u7EEA" : "\u5DF2\u5173\u95ED" })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: arm.model || "\u672A\u7ED1\u5B9A\u6A21\u578B" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: arm.lastError || arm.reason || arm.baseUrl || (arm.on ? "\u6B63\u5728\u7B49\u5F85\u670D\u52A1\u54CD\u5E94\u3002" : "\u5F53\u524D\u67E5\u8BE2\u53EA\u4F1A\u4F7F\u7528\u5DF2\u542F\u7528\u7684\u68C0\u7D22\u80FD\u529B\u3002") })
+          ] }, name)) }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("dl", { className: "gm-status-facts", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "\u5F85\u5411\u91CF\u5316" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: status?.pendingVectors ?? inv.pendingVectors })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "\u8BFB\u4E0D\u51FA\u7684\u6587\u4EF6" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: inv.problems.length })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "\u7D22\u5F15\u4FEE\u8BA2" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("dd", { children: [
+                "r",
+                inv.revision
+              ] })
+            ] })
+          ] }),
+          inv.problems.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", { className: "gm-problem-list", children: inv.problems.map((p) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: p.file }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: p.reason })
+          ] }, p.file)) }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", className: "gm-btn", onClick: () => void reload(), children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconRefresh, {}),
+            "\u91CD\u65B0\u68C0\u6D4B"
+          ] })
+        ] }),
+        fbDetail?.type === "feedback" && (fbDetailItem ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gm-utility gm-fb-detail", "aria-label": "\u53CD\u9988\u8BE6\u60C5", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fb-detail-head", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-badge is-" + fbDetailItem.status, children: FB_STATUS_LABEL[fbDetailItem.status] || fbDetailItem.status }),
+            fbDetailItem.archived && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-archived", children: "\u5DF2\u5F52\u6863" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("time", { children: fmtFbTime(fbDetailItem.updatedAt || fbDetailItem.createdAt) })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: fbDetailItem.title }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fb-detail-section", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: "\u73B0\u8C61\u4E0E\u8BF4\u660E" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: fbDetailItem.detail })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fb-detail-section is-resolution", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: "\u5904\u7406\u60C5\u51B5" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: FB_STATUS_LABEL[fbDetailItem.status] || fbDetailItem.status }),
+              " \xB7 ",
+              feedbackProgress(fbDetailItem)
+            ] })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("dl", { className: "gm-fb-detail-facts", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "\u5BF9\u8C61" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("dd", { children: [
+                FB_TARGET_LABEL[fbDetailItem.target] || fbDetailItem.target,
+                fbDetailItem.targetName ? ` \xB7 ${fbDetailItem.targetName}` : ""
+              ] })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "\u6027\u8D28" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("dd", { children: [
+                FB_KIND_LABEL[fbDetailItem.kind] || fbDetailItem.kind,
+                " \xB7 ",
+                fbDetailItem.severity
+              ] })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "\u6765\u6E90" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("dd", { children: [
+                fbDetailItem.origin,
+                " \xB7 \u51FA\u73B0 ",
+                fbDetailItem.occurrences || 1,
+                " \u6B21"
+              ] })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "\u521B\u5EFA" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: fmtFbTime(fbDetailItem.createdAt) })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "\u53CD\u9988 ID" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: fbDetailItem.id }) })
+            ] })
+          ] })
+        ] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gm-fb-empty", children: "\u8FD9\u6761\u53CD\u9988\u5DF2\u4E0D\u5B58\u5728\u3002" })),
+        fbDetail?.type === "report" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gm-utility gm-fb-detail gm-fb-report-detail", "aria-label": "\u6668\u62A5\u8BE6\u60C5", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fb-detail-head", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u6668\u62A5" }),
+            fbReports.find((r) => r.name === fbDetail.name)?.archived && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-archived", children: "\u5DF2\u5F52\u6863" })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: fbDetail.name.replace(/\.md$/, "") }),
+          fbReport?.name === fbDetail.name ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", { className: "gm-fb-report-text", children: fbReport.text }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fb-loading", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-skeleton is-heading" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-skeleton is-row" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-skeleton is-row is-short" })
+          ] })
+        ] }),
+        utilityView === "preview" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gm-utility gm-preview-panel", "aria-label": "\u4F1A\u8BDD\u89C6\u89D2", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-utility-intro", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "\u4F1A\u8BDD\u89C6\u89D2" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u53EA\u9884\u89C8\u4E09\u5C42\u9694\u79BB\u540E\u7684\u7ED3\u679C\uFF0C\u4E0D\u4F1A\u5199\u5165\u6216\u6539\u53D8\u4EFB\u4F55\u8BB0\u5FC6\u3002" })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fields", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gm-field", children: [
+              "\u6A21\u5F0F",
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", { value: previewMode, onChange: (e) => {
+                setPreviewMode(e.target.value);
+                setPreviewWs("");
+              }, children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: "\uFF08\u65E0\u9884\u8BBE\uFF1A\u53EA\u770B\u5168\u5C40\uFF09" }),
+                inv.modes.map((m) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: m.mode, children: m.label }, m.mode))
+              ] })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gm-field", children: [
+              "\u5DE5\u4F5C\u7A7A\u95F4",
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", { value: previewWs, onChange: (e) => setPreviewWs(e.target.value), children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: "\uFF08\u65E0\u5DE5\u4F5C\u533A\uFF09" }),
+                inv.workspaces.filter((w) => w.mode === previewMode).map((w) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", { value: w.ws, children: [
+                  w.name,
+                  "\uFF08",
+                  w.path || w.ws,
+                  "\uFF09"
+                ] }, w.ws))
+              ] })
+            ] })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn is-soft gm-preview-run", onClick: () => {
+            setPreviewRevealed(false);
+            void runPreview();
+          }, children: "\u9884\u89C8" }),
+          preview && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { className: "gm-muted gm-preview-visible", children: [
+              preview.visible.length,
+              " \u6761\u53EF\u89C1\uFF1A",
+              preview.visible.map((e) => restrictedOf(e) && privacyMasked && !previewRevealed ? "\u9650\u5236\u7EA7\u8BB0\u5FC6" : e.title).join("\u3001") || "\u65E0"
+            ] }),
+            previewMasked ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-detail-mask", role: "note", "aria-label": "\u6CE8\u5165\u5757\u5DF2\u906E\u853D", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-detail-mask-mark", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconShield, { size: 20 }) }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
+                "\u8FD9\u4E2A\u4F1A\u8BDD\u7684\u6CE8\u5165\u5757\u542B ",
+                previewRestrictedCount,
+                " \u6761\u9650\u5236\u7EA7\u8BB0\u5FC6\uFF0C\u79C1\u5BC6\u4FDD\u62A4\u5F00\u7740\u65F6\u4E0D\u76F4\u63A5\u663E\u793A\uFF1B\u4F1A\u8BDD\u91CC\u6A21\u578B\u4ECD\u6309\u4E09\u5C42\u9694\u79BB\u6B63\u5E38\u62FF\u5230\u3002"
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn", onClick: () => setPreviewRevealed(true), children: "\u663E\u793A" })
+            ] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", { className: "gm-pre", children: preview.text || "\uFF08\u8FD9\u4E2A\u4F1A\u8BDD\u6CA1\u6709\u53EF\u89C1\u8BB0\u5FC6\uFF0C\u4E0D\u6CE8\u5165\u8BB0\u5FC6\u5757\uFF09" })
+          ] })
+        ] }),
+        centerView === "memory" && !fbDetail && !utilityView && !composer && selected && (!detail || detail.key !== selected) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-detail-loading", "aria-label": "\u6B63\u5728\u8BFB\u53D6\u8BB0\u5FC6", children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-skeleton is-heading" }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-skeleton" }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-skeleton is-row" }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-skeleton is-short" })
         ] }),
-        composer && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gm-composer", "aria-label": "\u8BB0\u4E00\u6761", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-panel-head", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-content-kicker", children: "\u4FBF\u7B7E" }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "\u8BB0\u4E0B\u4E00\u6761\u8BB0\u5FC6" })
-            ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn gm-icon-btn", "aria-label": "\u5173\u95ED\u4FBF\u7B7E", title: "\u5173\u95ED", onClick: () => setComposer(null), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconClose, {}) })
-          ] }),
+        centerView === "memory" && !fbDetail && !utilityView && composer && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gm-composer", "aria-label": "\u8BB0\u4E00\u6761", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gm-panel-head", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-content-kicker", children: "\u4FBF\u7B7E" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "\u8BB0\u4E0B\u4E00\u6761\u8BB0\u5FC6" })
+          ] }) }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gm-composer-help", children: "\u7B2C\u4E00\u884C\u5199\u6807\u9898\uFF0C\u7B2C\u4E8C\u884C\u5199\u4E00\u53E5\u6458\u8981\uFF0C\u5176\u4F59\u5199\u6B63\u6587\u3002\u6458\u8981\u4F1A\u51FA\u73B0\u5728\u672A\u6765\u4F1A\u8BDD\u7684\u5C0F\u7D22\u5F15\u91CC\u3002" }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
             "textarea",
@@ -1171,7 +1753,7 @@ function MemoryPanel() {
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn is-quiet", onClick: () => setComposer(null), children: "\u53D6\u6D88" })
           ] })
         ] }),
-        !composer && detail && detail.key === selected && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gm-detail", "aria-label": "\u8BB0\u5FC6\u8BE6\u60C5", children: [
+        centerView === "memory" && !fbDetail && !utilityView && !composer && detail && detail.key === selected && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gm-detail", "aria-label": "\u8BB0\u5FC6\u8BE6\u60C5", children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-detail-head", children: [
             /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-detail-kicker", children: [
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", { className: "gm-level-dot is-" + detail.level, "aria-hidden": "true" }),
@@ -1322,62 +1904,6 @@ function MemoryPanel() {
                   setDetail(null);
                 }
               }), children: "\u786E\u8BA4\u5F7B\u5E95\u5220\u9664" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn is-danger-quiet", onClick: () => setPurgeKey(detail.key), children: "\u5F7B\u5E95\u5220\u9664\u2026" }))
-            ] })
-          ] })
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", { className: "gm-preview", open: previewOpen, onToggle: (e) => setPreviewOpen(e.target.open), children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("summary", { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-preview-title", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconEye, {}),
-              "\u4F1A\u8BDD\u89C6\u89D2"
-            ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-preview-hint", children: "\u770B\u67D0\u573A\u4F1A\u8BDD\u5F00\u5934\u4F1A\u5E26\u4E0A\u4EC0\u4E48" })
-          ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-preview-body", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gm-preview-desc", children: "\u53EA\u9884\u89C8\u4E09\u5C42\u9694\u79BB\u540E\u7684\u7ED3\u679C\uFF0C\u4E0D\u4F1A\u5199\u5165\u6216\u6539\u53D8\u4EFB\u4F55\u8BB0\u5FC6\u3002" }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fields", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gm-field", children: [
-                "\u6A21\u5F0F",
-                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", { value: previewMode, onChange: (e) => {
-                  setPreviewMode(e.target.value);
-                  setPreviewWs("");
-                }, children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: "\uFF08\u65E0\u9884\u8BBE\uFF1A\u53EA\u770B\u5168\u5C40\uFF09" }),
-                  inv.modes.map((m) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: m.mode, children: m.label }, m.mode))
-                ] })
-              ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gm-field", children: [
-                "\u5DE5\u4F5C\u7A7A\u95F4",
-                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", { value: previewWs, onChange: (e) => setPreviewWs(e.target.value), children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: "\uFF08\u65E0\u5DE5\u4F5C\u533A\uFF09" }),
-                  inv.workspaces.filter((w) => w.mode === previewMode).map((w) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", { value: w.ws, children: [
-                    w.name,
-                    "\uFF08",
-                    w.path || w.ws,
-                    "\uFF09"
-                  ] }, w.ws))
-                ] })
-              ] })
-            ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn", onClick: () => {
-              setPreviewRevealed(false);
-              void runPreview();
-            }, children: "\u9884\u89C8" }),
-            preview && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { className: "gm-muted gm-preview-visible", children: [
-                preview.visible.length,
-                " \u6761\u53EF\u89C1\uFF1A",
-                preview.visible.map((e) => restrictedOf(e) && privacyMasked && !previewRevealed ? "\u9650\u5236\u7EA7\u8BB0\u5FC6" : e.title).join("\u3001") || "\u65E0"
-              ] }),
-              previewMasked ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-detail-mask", role: "note", "aria-label": "\u6CE8\u5165\u5757\u5DF2\u906E\u853D", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-detail-mask-mark", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconShield, { size: 20 }) }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
-                  "\u8FD9\u4E2A\u4F1A\u8BDD\u7684\u6CE8\u5165\u5757\u542B ",
-                  previewRestrictedCount,
-                  " \u6761\u9650\u5236\u7EA7\u8BB0\u5FC6\uFF0C\u79C1\u5BC6\u4FDD\u62A4\u5F00\u7740\u65F6\u4E0D\u76F4\u63A5\u663E\u793A\uFF1B\u4F1A\u8BDD\u91CC\u6A21\u578B\u4ECD\u6309\u4E09\u5C42\u9694\u79BB\u6B63\u5E38\u62FF\u5230\u3002"
-                ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn", onClick: () => setPreviewRevealed(true), children: "\u663E\u793A" })
-              ] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", { className: "gm-pre", children: preview.text || "\uFF08\u8FD9\u4E2A\u4F1A\u8BDD\u6CA1\u6709\u53EF\u89C1\u8BB0\u5FC6\uFF0C\u4E0D\u6CE8\u5165\u8BB0\u5FC6\u5757\uFF09" })
             ] })
           ] })
         ] })
@@ -1766,6 +2292,348 @@ var STYLES = `
 @media (prefers-reduced-motion:reduce){
   .gm-root *,.gm-root *::before,.gm-root *::after{scroll-behavior:auto!important;animation:none!important;transition:none!important;}
 }
+/* \u2500\u2500 \u8BB0\u5FC6\u5E93\u9605\u8BFB\u5BA4\uFF1A\u5148\u9986\u85CF\uFF0C\u540E\u5DE5\u5177\uFF1B\u9605\u8BFB\u53F0\u6309\u9700\u51FA\u73B0 \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+.gm-head{min-height:72px;padding:14px 20px 13px 24px;background:color-mix(in srgb,var(--gm-panel-strong) 94%,var(--gm-paper));}
+.gm-mark{width:38px;height:38px;border-radius:11px;}
+.gm-id-text h1{font-size:25px;font-weight:730;letter-spacing:-.04em;}
+.gm-id-text p{margin-top:4px;color:var(--gm-muted);font-size:11.5px;}
+.gm-revision{min-height:24px;padding:0 4px;font-size:10.5px;}
+.gm-refresh{width:36px;padding:0;}
+.gm-refresh .gm-btn-label{display:none;}
+
+/* \u9ED8\u8BA4\u4E24\u680F\u3002\u9009\u4E2D\u6761\u76EE\u3001\u5199\u4FBF\u7B7E\u6216\u6253\u5F00\u5DE5\u5177\u65F6\uFF0C\u9605\u8BFB\u62BD\u5C49\u624D\u5360\u7B2C\u4E09\u680F\u3002 */
+.gm-workspace{grid-template-columns:200px minmax(0,1fr);}
+.gm-root.has-inspector .gm-workspace{grid-template-columns:200px minmax(0,1fr) minmax(390px,440px);}
+.gm-inspector{display:none;}
+.gm-root.has-inspector .gm-inspector{display:flex;animation:gm-inspector-in .2s ease-out;}
+.gm-loading{grid-template-columns:200px minmax(0,1fr);}
+.gm-loading-reader{display:none;}
+
+/* \u5DE6\u680F\u53EA\u8D1F\u8D23\u9986\u85CF\u3001\u7B5B\u9009\u548C\u5DE5\u5177\u5165\u53E3\u3002 */
+.gm-rail{gap:22px;padding:22px 14px 16px;background:color-mix(in srgb,var(--gm-rail) 84%,var(--gm-paper));}
+.gm-rail-eyebrow{margin-bottom:9px;color:var(--gm-muted);font-size:10px;letter-spacing:.12em;}
+.gm-rail-total{gap:5px;margin-bottom:13px;}
+.gm-rail-total strong{font-size:40px;font-weight:720;letter-spacing:-.06em;}
+.gm-rail-total span{font-size:11px;}
+.gm-filter{min-height:38px;padding:0 10px;border-radius:10px;}
+.gm-filter.is-active{background:var(--gm-accent-wash-strong);}
+.gm-filter-count{font-size:11px;}
+.gm-rail-status{padding-top:15px;border-top:1px solid var(--gm-line);}
+.gm-rail-status .gm-filter-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;}
+.gm-rail-status .gm-filter{min-height:32px;padding:0 8px;border-radius:8px;font-size:11px;}
+.gm-rail-status .gm-filter.is-active{background:color-mix(in srgb,var(--gm-ink) 7%,transparent);color:var(--gm-ink);font-weight:660;}
+.gm-rail-status .gm-filter.is-active .gm-filter-count{color:var(--gm-secondary);}
+.gm-rail-tools{margin-top:-2px;padding-top:18px;border-top:1px solid var(--gm-line);}
+.gm-tool-link{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:52px;padding:8px 9px;border:0;border-radius:10px;background:transparent;color:var(--gm-secondary);text-align:left;transition:background .16s ease,color .16s ease;}
+.gm-tool-link>span{display:flex;flex-direction:column;gap:2px;min-width:0;}
+.gm-tool-link strong{color:var(--gm-secondary);font-size:12px;font-weight:660;line-height:1.4;}
+.gm-tool-link small{overflow:hidden;color:var(--gm-muted);font-size:10px;line-height:1.35;text-overflow:ellipsis;white-space:nowrap;}
+.gm-tool-link em{flex:none;color:var(--gm-muted);font-size:10px;font-style:normal;font-weight:650;white-space:nowrap;}
+.gm-tool-link em.is-ok{color:var(--gm-ok);}
+.gm-tool-link em.is-warn{color:var(--gm-danger);}
+.gm-tool-link>svg{flex:none;color:var(--gm-muted);}
+.gm-tool-link:hover,.gm-tool-link.is-active{background:var(--gm-accent-wash-strong);color:var(--gm-accent-ink);}
+.gm-tool-link:hover strong,.gm-tool-link.is-active strong,.gm-tool-link.is-active>svg{color:var(--gm-accent-ink);}
+.gm-rail-foot{margin-top:auto;padding-top:16px;border-top:1px solid var(--gm-line);font-size:9px;}
+
+/* \u4E2D\u680F\u50CF\u4E00\u5F20\u7D22\u5F15\u7EB8\uFF1A\u5BBD\u5C4F\u9650\u5BBD\uFF0C\u4E0D\u518D\u628A\u6BCF\u4E00\u6761\u90FD\u5173\u8FDB\u76D2\u5B50\u91CC\u3002 */
+.gm-main{background:var(--gm-paper);}
+.gm-main-head{padding:16px clamp(20px,3.5vw,52px) 14px;background:color-mix(in srgb,var(--gm-paper) 96%,var(--gm-panel));}
+.gm-search{max-width:1040px;min-height:46px;border-radius:12px;background:var(--gm-panel-strong);box-shadow:none;}
+.gm-search input{font-size:14px;}
+.gm-main-scroll{padding:26px clamp(20px,3.5vw,52px) 64px;}
+.gm-tree,.gm-results{width:100%;max-width:1040px;margin-inline:0;}
+.gm-tree{gap:0;}
+.gm-group+.gm-group{margin-top:32px;}
+.gm-content-head{align-items:center;margin-bottom:22px;padding:0 0 12px;border-bottom:1px solid var(--gm-line-strong);}
+.gm-section-title{font-size:21px;font-weight:720;letter-spacing:-.03em;}
+.gm-content-note{font-size:10.5px;}
+.gm-dimension-filter{display:flex;align-items:center;gap:8px;margin:-8px 0 14px;padding:9px 10px 9px 12px;border:1px solid var(--gm-line);border-radius:11px;background:var(--gm-panel);}
+.gm-dimension-filter label{display:flex;align-items:center;gap:10px;min-width:0;color:var(--gm-secondary);font-size:11px;font-weight:650;}
+.gm-dimension-filter select{min-width:220px;max-width:100%;min-height:34px;padding:0 30px 0 10px;border:1px solid var(--gm-line-strong);border-radius:8px;background:var(--gm-panel-strong);color:var(--gm-ink);font-size:11.5px;}
+.gm-dimension-filter .gm-btn{min-height:32px;font-size:11px;}
+.gm-group-head{min-height:31px;margin-bottom:4px;padding:0;}
+.gm-group-toggle{gap:7px;padding:2px 3px;}
+.gm-group-toggle h3{font-size:15px;font-weight:710;letter-spacing:-.018em;color:var(--gm-ink);}
+.gm-count{min-width:0;height:auto;padding:0;border-radius:0;background:transparent;color:var(--gm-muted);font-size:11px;font-weight:620;}
+.gm-group-add{font-size:11px!important;}
+.gm-subhead{min-height:25px;padding:7px 4px 5px;}
+.gm-subhead-workspace{margin-top:7px;padding-top:11px;border-top:1px solid var(--gm-line);}
+.gm-list{overflow:visible;border:0;border-radius:0;background:transparent;box-shadow:none;}
+.gm-card{padding:12px 15px 12px 17px;border-bottom:1px solid var(--gm-line);border-radius:0;}
+.gm-card::before{top:11px;bottom:11px;width:2px;}
+.gm-card-main{gap:3px;}
+.gm-card-title strong{font-size:13.5px;font-weight:670;}
+.gm-card-summary{display:block;overflow:hidden;color:var(--gm-secondary);font-size:12px;line-height:1.55;text-overflow:ellipsis;white-space:nowrap;}
+.gm-card-meta{gap:2px 9px;font-size:10px;}
+.gm-card-scope{color:var(--gm-accent-ink);font-weight:660;}
+.gm-flat-list{border-top:1px solid var(--gm-line);}
+.gm-card:hover{background:color-mix(in srgb,var(--gm-accent-wash) 52%,transparent);border-radius:10px;}
+.gm-card.is-selected{border-radius:10px;background:var(--gm-accent-wash-strong);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gm-accent) 20%,transparent);}
+.gm-card:last-child{border-bottom:1px solid var(--gm-line);}
+.gm-empty-line{margin:0;padding:12px 14px;border-bottom:1px solid var(--gm-line);color:var(--gm-muted);}
+.gm-ws{margin:0;padding:0;border-left:0;}
+.gm-ws-toggle{min-height:52px;padding:9px 7px;border-bottom:1px solid var(--gm-line);border-radius:9px;}
+.gm-ws-toggle:hover{background:color-mix(in srgb,var(--gm-ink) 4%,transparent);}
+.gm-ws-name{font-size:12.5px;}
+.gm-ws-path{font-size:9px;color:var(--gm-muted);}
+.gm-ws>.gm-list{margin:0 0 6px 20px;padding-left:9px;border-left:1px solid var(--gm-line-strong);border-radius:0;}
+.gm-ws>.gm-list>.gm-card{padding-top:11px;padding-bottom:11px;}
+.gm-empty,.gm-no-results,.gm-filter-empty{box-shadow:none;background:var(--gm-panel);}
+.gm-hit-list{gap:2px;}
+.gm-hit{padding:0 2px;}
+.gm-hit .gm-card{background:var(--gm-panel);}
+
+/* \u53F3\u4FA7\u7EDF\u4E00\u4E3A\u62BD\u5C49\uFF1A\u9605\u8BFB\u3001\u4FBF\u7B7E\u3001\u68C0\u7D22\u5F15\u64CE\u3001\u53CD\u9988\u3001\u4F1A\u8BDD\u9884\u89C8\u5171\u7528\u4E00\u5957\u8FB9\u754C\u3002 */
+.gm-inspector{min-width:0;gap:0;padding:0 0 34px;border-left:1px solid var(--gm-line-strong);background:linear-gradient(180deg,var(--gm-panel-strong),var(--gm-paper) 34%);box-shadow:none;}
+.gm-inspector-top{position:sticky;z-index:4;top:0;display:flex;align-items:center;justify-content:space-between;min-height:54px;padding:8px 14px 8px 22px;border-bottom:1px solid var(--gm-line);background:color-mix(in srgb,var(--gm-panel-strong) 94%,transparent);backdrop-filter:blur(10px);}
+.gm-inspector-top>span{color:var(--gm-muted);font-size:10px;font-weight:720;letter-spacing:.12em;}
+.gm-inspector-close{display:inline-flex!important;width:34px!important;min-height:34px!important;padding:0;border-color:transparent;background:transparent;box-shadow:none;}
+.gm-inspector-close:hover{background:var(--gm-accent-wash-strong);}
+.gm-inspector>.gm-detail,.gm-inspector>.gm-composer,.gm-inspector>.gm-utility,.gm-inspector>.gm-detail-loading{margin:22px 22px 0;}
+.gm-panel-head h2,.gm-detail-head h2{font-size:24px;font-weight:720;letter-spacing:-.035em;}
+.gm-detail-kicker,.gm-content-kicker{font-size:10px;letter-spacing:.075em;}
+.gm-detail-summary{font-size:12.5px;line-height:1.65;}
+.gm-detail-body-wrap{padding:23px 22px 25px;border-radius:14px;background:var(--gm-paper);box-shadow:none;}
+.gm-detail-body{font-size:14.5px;line-height:1.82;}
+.gm-detail-meta{gap:7px 10px;font-size:10px;}
+.gm-detail-actions{gap:8px;padding-top:17px;}
+.gm-detail-actions .gm-btn{min-height:36px;}
+.gm-composer{gap:16px;}
+.gm-composer>textarea{min-height:190px;border-radius:12px;box-shadow:none;}
+
+.gm-utility{display:flex;flex-direction:column;gap:17px;min-width:0;}
+.gm-utility-intro{display:flex;flex-direction:column;gap:6px;}
+.gm-utility-intro h2{margin:0;font-size:24px;font-weight:720;letter-spacing:-.035em;line-height:1.2;}
+.gm-utility-intro p{margin:0;max-width:48ch;color:var(--gm-muted);font-size:12px;line-height:1.68;text-wrap:pretty;}
+.gm-engine-cards{display:grid;gap:9px;}
+.gm-engine-card{display:flex;flex-direction:column;gap:6px;padding:14px 15px;border:1px solid var(--gm-line);border-radius:12px;background:color-mix(in srgb,var(--gm-panel-strong) 72%,transparent);}
+.gm-engine-card.is-ready{border-color:color-mix(in srgb,var(--gm-ok) 25%,var(--gm-line));}
+.gm-engine-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.gm-engine-card-head span{font-size:12.5px;font-weight:680;}
+.gm-engine-card-head strong{color:var(--gm-danger);font-size:10.5px;font-weight:680;}
+.gm-engine-card.is-ready .gm-engine-card-head strong{color:var(--gm-ok);}
+.gm-engine-card code{overflow-wrap:anywhere;color:var(--gm-secondary);font-family:var(--gm-mono);font-size:10.5px;}
+.gm-engine-card p{margin:0;color:var(--gm-muted);font-size:11px;line-height:1.6;overflow-wrap:anywhere;}
+.gm-status-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0;border-top:1px solid var(--gm-line);border-bottom:1px solid var(--gm-line);}
+.gm-status-facts>div{display:flex;flex-direction:column;gap:3px;padding:12px 10px 12px 0;}
+.gm-status-facts>div+div{padding-left:12px;border-left:1px solid var(--gm-line);}
+.gm-status-facts dt{color:var(--gm-muted);font-size:9.5px;}
+.gm-status-facts dd{margin:0;font-size:15px;font-weight:680;font-variant-numeric:tabular-nums;}
+.gm-problem-list{list-style:none;display:flex;flex-direction:column;gap:0;margin:0;padding:0;border-top:1px solid var(--gm-line);}
+.gm-problem-list li{display:flex;flex-direction:column;gap:3px;padding:10px 0;border-bottom:1px solid var(--gm-line);font-size:11px;color:var(--gm-secondary);}
+.gm-problem-list code{color:var(--gm-danger);font-family:var(--gm-mono);font-size:10px;overflow-wrap:anywhere;}
+.gm-status-panel>.gm-btn{align-self:flex-start;}
+
+/* \u53CD\u9988\u5DE5\u4F5C\u533A\u5728\u4E3B\u680F\uFF1B\u53F3\u4FA7\u53EA\u627F\u63A5\u5355\u6761\u8BE6\u60C5\u3002 */
+.gm-fb-main-head{display:flex;align-items:center;justify-content:space-between;gap:18px;}
+.gm-fb-heading{display:flex;flex-direction:column;gap:2px;}
+.gm-fb-kicker{color:var(--gm-muted);font-size:10px;font-weight:700;letter-spacing:.11em;}
+.gm-fb-heading h2{margin:0;font-size:23px;font-weight:720;letter-spacing:-.035em;line-height:1.2;}
+.gm-fb-refresh{min-height:36px!important;margin:0;padding:0 12px;font-size:11.5px;}
+.gm-fb-main-scroll{padding-top:28px;}
+.gm-fb-workspace{display:flex;flex-direction:column;gap:17px;width:100%;max-width:1040px;}
+.gm-fb-overview{display:flex;flex-direction:column;gap:13px;padding-bottom:18px;border-bottom:1px solid var(--gm-line-strong);}
+.gm-fb-overview>p{max-width:72ch;margin:0;color:var(--gm-muted);font-size:12px;line-height:1.7;text-wrap:pretty;}
+.gm-fb-view-tabs{display:flex;align-items:center;gap:4px;}
+.gm-fb-view-tabs button{display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:0 14px;border:0;border-radius:10px;background:transparent;color:var(--gm-secondary);font-size:12px;font-weight:640;transition:background .15s ease,color .15s ease;}
+.gm-fb-view-tabs button span{color:var(--gm-muted);font-size:10px;font-weight:620;font-variant-numeric:tabular-nums;}
+.gm-fb-view-tabs button:hover{background:color-mix(in srgb,var(--gm-ink) 5%,transparent);color:var(--gm-ink);}
+.gm-fb-view-tabs button.is-active{background:var(--gm-accent-wash-strong);color:var(--gm-accent-ink);}
+.gm-fb-scope-tabs{display:inline-flex;align-self:flex-start;gap:2px;padding:3px;border:1px solid var(--gm-line);border-radius:10px;background:var(--gm-panel);}
+.gm-fb-scope-tabs button{display:inline-flex;align-items:center;gap:5px;min-height:29px;padding:0 10px;border:0;border-radius:7px;background:transparent;color:var(--gm-muted);font-size:10.5px;font-weight:620;}
+.gm-fb-scope-tabs button span{font-variant-numeric:tabular-nums;}
+.gm-fb-scope-tabs button.is-active{background:var(--gm-panel-strong);color:var(--gm-ink);box-shadow:0 1px 4px color-mix(in srgb,var(--gm-ink) 8%,transparent);}
+.gm-fb-error,.gm-fb-notice{margin:0;padding:10px 12px;border-radius:10px;font-size:11.5px;line-height:1.55;}
+.gm-fb-error{border:1px solid color-mix(in srgb,var(--gm-danger) 28%,var(--gm-line));background:var(--gm-danger-wash);color:var(--gm-danger);}
+.gm-fb-notice{border:1px solid color-mix(in srgb,var(--gm-ok) 25%,var(--gm-line));background:color-mix(in srgb,var(--gm-ok) 7%,transparent);color:var(--gm-ok);}
+.gm-fb-loading{display:flex;flex-direction:column;gap:8px;padding:4px 0;}
+.gm-fb-toolbar{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 8px 6px 12px;border:1px solid var(--gm-line);border-radius:12px;background:var(--gm-panel);}
+.gm-fb-select-all{min-height:32px;padding:0 10px;border:1px solid var(--gm-line-strong);border-radius:8px;background:var(--gm-panel-strong);color:var(--gm-secondary);font-size:11px;font-weight:650;}
+.gm-fb-select-all:hover:not(:disabled){border-color:color-mix(in srgb,var(--gm-accent) 42%,var(--gm-line));color:var(--gm-accent-ink);}
+.gm-fb-select-all:disabled,.gm-fb-batch-actions .gm-btn:disabled{opacity:.45;cursor:default;}
+.gm-fb-selected-count{margin-right:auto;color:var(--gm-muted);font-size:11px;}
+.gm-fb-batch-actions{display:flex;align-items:center;gap:6px;}
+.gm-fb-batch-actions .gm-btn{min-height:32px;padding:0 11px;font-size:11px;}
+.gm-fb-confirm{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--gm-danger) 32%,var(--gm-line));border-radius:11px;background:var(--gm-danger-wash);}
+.gm-fb-confirm>div:first-child{display:flex;flex-direction:column;gap:2px;}
+.gm-fb-confirm strong{color:var(--gm-danger);font-size:12px;}
+.gm-fb-confirm span{color:var(--gm-secondary);font-size:10.5px;}
+.gm-fb-confirm>div:last-child{display:flex;gap:6px;flex:none;}
+.gm-fb-confirm .gm-btn{min-height:32px;padding:0 10px;font-size:11px;}
+.gm-fb-check{position:relative;display:grid;place-items:center;flex:none;width:18px;height:18px;cursor:pointer;}
+.gm-fb-check input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;}
+.gm-fb-check>span{width:16px;height:16px;border:1px solid var(--gm-line-strong);border-radius:5px;background:var(--gm-panel-strong);transition:background .14s ease,border-color .14s ease;}
+.gm-fb-check input:checked+span{border-color:var(--gm-accent);background:var(--gm-accent);}
+.gm-fb-check input:checked+span::after{content:"";display:block;width:8px;height:4px;margin:-1px 0 0 3px;border-left:1.5px solid var(--gm-on-accent);border-bottom:1.5px solid var(--gm-on-accent);transform:rotate(-45deg);}
+.gm-fb-check input:focus-visible+span{outline:2px solid var(--gm-accent);outline-offset:2px;}
+.gm-fb-check.is-readonly{display:inline-flex;width:auto;height:auto;padding:2px 5px;border:1px solid var(--gm-line);border-radius:5px;color:var(--gm-muted);font-size:9px;cursor:default;}
+.gm-fb-timeline{list-style:none;display:flex;flex-direction:column;gap:0;margin:0;padding:0;}
+.gm-fb-timeline-item{position:relative;display:grid;grid-template-columns:18px 14px minmax(0,1fr);align-items:start;gap:11px;min-width:0;padding:4px 0;}
+.gm-fb-timeline-item:not(:last-child)::before{content:"";position:absolute;left:36px;top:20px;bottom:-12px;width:1px;background:var(--gm-line-strong);}
+.gm-fb-timeline-item>.gm-fb-check{margin-top:15px;}
+.gm-fb-event-mark{z-index:1;width:9px;height:9px;margin:18px auto 0;border:2px solid var(--gm-accent);border-radius:50%;background:var(--gm-paper);box-shadow:0 0 0 3px var(--gm-accent-wash);}
+.gm-fb-timeline-item.is-report .gm-fb-event-mark{border-color:var(--gm-secondary);box-shadow:0 0 0 3px color-mix(in srgb,var(--gm-ink) 6%,transparent);}
+.gm-fb-timeline-item.is-user .gm-fb-event-mark{border-color:var(--gm-muted);background:var(--gm-panel);box-shadow:none;}
+.gm-fb-timeline-main{display:flex;flex-direction:column;gap:5px;min-width:0;padding:11px 13px 12px;border:0;border-radius:11px;background:transparent;color:inherit;text-align:left;transition:background .15s ease,box-shadow .15s ease;}
+button.gm-fb-timeline-main{cursor:pointer;}
+.gm-fb-timeline-main:hover{background:color-mix(in srgb,var(--gm-ink) 4%,transparent);}
+.gm-fb-timeline-item.is-selected .gm-fb-timeline-main{background:var(--gm-accent-wash-strong);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gm-accent) 24%,transparent);}
+.gm-fb-timeline-item.is-archived .gm-fb-timeline-main{opacity:.72;}
+.gm-fb-event-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;color:var(--gm-muted);font-size:10px;line-height:1.4;}
+.gm-fb-event-meta time{font-family:var(--gm-mono);font-size:9.5px;}
+.gm-fb-event-title{color:var(--gm-ink);font-size:14px;font-weight:680;letter-spacing:-.012em;line-height:1.45;overflow-wrap:anywhere;}
+.gm-fb-event-summary{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;color:var(--gm-secondary);font-size:12px;line-height:1.62;overflow-wrap:anywhere;}
+.gm-fb-event-summary.is-strong{color:var(--gm-ink);font-weight:560;}
+.gm-fb-event-progress,.gm-fb-item-progress{display:flex;align-items:baseline;gap:7px;min-width:0;padding:6px 9px;border-left:2px solid color-mix(in srgb,var(--gm-accent) 55%,var(--gm-line));border-radius:0 7px 7px 0;background:var(--gm-accent-wash);color:var(--gm-secondary);font-size:11px;line-height:1.55;text-align:left;}
+.gm-fb-event-progress b,.gm-fb-item-progress b{flex:none;color:var(--gm-accent-ink);font-size:9.5px;font-weight:700;letter-spacing:.04em;}
+.gm-fb-event-progress{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.gm-fb-item-progress{width:fit-content;max-width:100%;overflow:hidden;white-space:nowrap;}
+.gm-fb-event-foot{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin-top:2px;color:var(--gm-muted);font-size:10px;line-height:1.5;}
+.gm-fb-archived{padding:1px 5px;border:1px solid var(--gm-line-strong);border-radius:5px;color:var(--gm-muted);font-size:9px;font-weight:650;}
+.gm-fb-filters{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding-top:2px;}
+.gm-fb-chip{min-height:30px;padding:0 10px;border:1px solid var(--gm-line);border-radius:9px;background:transparent;color:var(--gm-secondary);font-size:10.5px;transition:background .15s ease,border-color .15s ease,color .15s ease;}
+.gm-fb-chip:hover{border-color:var(--gm-line-strong);background:color-mix(in srgb,var(--gm-ink) 4%,transparent);}
+.gm-fb-chip.is-on{border-color:color-mix(in srgb,var(--gm-accent) 38%,var(--gm-line));background:var(--gm-accent-wash-strong);color:var(--gm-accent-ink);font-weight:670;}
+.gm-fb-list{list-style:none;display:flex;flex-direction:column;gap:0;margin:0;padding:0;border-top:1px solid var(--gm-line);}
+.gm-fb-item{display:grid;grid-template-columns:18px minmax(0,1fr);align-items:start;gap:11px;min-width:0;padding:13px 10px;border-bottom:1px solid var(--gm-line);background:transparent;transition:background .15s ease;}
+.gm-fb-item:hover{background:color-mix(in srgb,var(--gm-ink) 3.5%,transparent);}
+.gm-fb-item.is-selected{background:var(--gm-accent-wash-strong);}
+.gm-fb-item>.gm-fb-check{margin-top:2px;}
+.gm-fb-row-main{display:flex;flex-direction:column;gap:4px;min-width:0;padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer;}
+.gm-fb-item-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;}
+.gm-fb-item-title{color:var(--gm-ink);font-size:13px;font-weight:650;line-height:1.5;overflow-wrap:anywhere;}
+.gm-fb-item-meta{color:var(--gm-muted);font-size:10px;line-height:1.55;overflow-wrap:anywhere;}
+.gm-fb-item-detail{overflow:hidden;color:var(--gm-secondary);font-size:11.5px;line-height:1.6;text-overflow:ellipsis;white-space:nowrap;}
+.gm-fb-badge{flex:none;padding:2px 6px;border:1px solid var(--gm-line);border-radius:6px;color:var(--gm-secondary);font-size:9.5px;font-weight:650;white-space:nowrap;}
+.gm-fb-badge.is-new,.gm-fb-badge.is-ask{border-color:color-mix(in srgb,var(--gm-accent) 34%,var(--gm-line));background:var(--gm-accent-wash);color:var(--gm-accent-ink);}
+.gm-fb-badge.is-fixed{border-color:color-mix(in srgb,var(--gm-ok) 28%,var(--gm-line));background:color-mix(in srgb,var(--gm-ok) 8%,transparent);color:var(--gm-ok);}
+.gm-fb-badge.is-blocked{border-color:var(--gm-line-strong);background:color-mix(in srgb,var(--gm-ink) 7%,transparent);color:var(--gm-secondary);}
+.gm-fb-empty{margin:0;padding:18px 2px;color:var(--gm-muted);font-size:11.5px;line-height:1.62;}
+.gm-fb-report-manage-list{list-style:none;display:flex;flex-direction:column;gap:0;margin:0;padding:0;border-top:1px solid var(--gm-line);}
+.gm-fb-report-row{display:grid;grid-template-columns:18px minmax(0,1fr);align-items:center;gap:11px;padding:12px 10px;border-bottom:1px solid var(--gm-line);}
+.gm-fb-report-row.is-selected{background:var(--gm-accent-wash-strong);}
+.gm-fb-report-main{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer;}
+.gm-fb-report-main>span:first-child{display:flex;flex-direction:column;gap:3px;}
+.gm-fb-report-main strong{color:var(--gm-ink);font-size:13px;font-weight:650;}
+.gm-fb-report-main small,.gm-fb-report-main>span:last-child{color:var(--gm-muted);font-size:10px;}
+
+.gm-fb-detail h2{margin:0;color:var(--gm-ink);font-size:24px;font-weight:720;letter-spacing:-.035em;line-height:1.28;overflow-wrap:anywhere;text-wrap:balance;}
+.gm-fb-detail-head{display:flex;align-items:center;flex-wrap:wrap;gap:6px;color:var(--gm-muted);font-size:10px;}
+.gm-fb-detail-head time{margin-left:auto;font-family:var(--gm-mono);font-size:9.5px;}
+.gm-fb-detail-section{display:flex;flex-direction:column;gap:7px;padding:15px 16px;border:1px solid var(--gm-line);border-radius:12px;background:var(--gm-paper);}
+.gm-fb-detail-section h3{margin:0;color:var(--gm-muted);font-size:10px;font-weight:700;letter-spacing:.08em;}
+.gm-fb-detail-section p{margin:0;color:var(--gm-secondary);font-size:12.5px;line-height:1.78;white-space:pre-wrap;overflow-wrap:anywhere;}
+.gm-fb-detail-section p strong{color:var(--gm-ink);font-weight:680;}
+.gm-fb-detail-section.is-resolution{border-left:2px solid color-mix(in srgb,var(--gm-accent) 58%,var(--gm-line));}
+.gm-fb-detail-facts{display:flex;flex-direction:column;margin:0;border-top:1px solid var(--gm-line);}
+.gm-fb-detail-facts>div{display:grid;grid-template-columns:72px minmax(0,1fr);gap:10px;padding:9px 1px;border-bottom:1px solid var(--gm-line);font-size:10.5px;line-height:1.55;}
+.gm-fb-detail-facts dt{color:var(--gm-muted);}
+.gm-fb-detail-facts dd{margin:0;color:var(--gm-secondary);overflow-wrap:anywhere;}
+.gm-fb-detail-facts code{font-family:var(--gm-mono);font-size:9.5px;}
+.gm-fb-report-text{max-height:none;margin:0;overflow:visible;padding:16px;border:1px solid var(--gm-line);border-radius:12px;background:var(--gm-paper);color:var(--gm-secondary);font-family:var(--gm-mono);font-size:10.5px;line-height:1.72;white-space:pre-wrap;overflow-wrap:anywhere;}
+
+.gm-preview-panel{gap:14px;}
+.gm-preview-panel .gm-fields{grid-template-columns:1fr;}
+.gm-preview-run{align-self:flex-start;}
+.gm-preview-visible{margin:2px 0 0;font-size:10.5px;line-height:1.6;}
+.gm-pre{white-space:pre-wrap;overflow-wrap:anywhere;}
+
+@container gaea-memory (max-width:1080px){
+  .gm-workspace,.gm-root.has-inspector .gm-workspace{grid-template-columns:200px minmax(0,1fr);}
+  .gm-loading{grid-template-columns:200px minmax(0,1fr);}
+  .gm-inspector{display:none;}
+  .gm-root.has-inspector .gm-inspector{position:absolute;z-index:30;inset:0 0 0 auto;display:flex;width:min(460px,88%);border-left:1px solid var(--gm-line-strong);box-shadow:-20px 0 60px color-mix(in srgb,var(--gm-ink) 18%,transparent);animation:gm-inspector-in .2s ease-out;}
+  .gm-root.has-inspector .gm-inspector-scrim{position:absolute;z-index:25;inset:0;display:block;width:100%;height:100%;padding:0;border:0;background:color-mix(in srgb,var(--gm-ink) 22%,transparent);backdrop-filter:blur(1.5px);}
+}
+
+@container gaea-memory (max-width:760px){
+  .gm-head{align-items:flex-start;min-height:0;gap:12px;padding:12px 14px 11px;}
+  .gm-mark{width:36px;height:36px;}
+  .gm-id-text h1{font-size:22px;}
+  .gm-id-text p{margin-top:3px;font-size:10.5px;line-height:1.5;}
+  .gm-revision{display:none;}
+  .gm-workspace,.gm-root.has-inspector .gm-workspace{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);}
+  .gm-rail{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px 12px;overflow:visible;padding:10px 12px;border-right:0;border-bottom:1px solid var(--gm-line);}
+  .gm-rail-overview{display:flex;align-items:center;gap:8px;flex:0 0 auto;}
+  .gm-rail-overview .gm-rail-eyebrow,.gm-rail-total span{display:none;}
+  .gm-rail-total{gap:0;margin:0;}
+  .gm-rail-total strong{font-size:25px;}
+  .gm-rail-filters{flex:1 1 auto;}
+  .gm-rail-filters .gm-rail-eyebrow{display:none;}
+  .gm-filter-list{flex-direction:row;flex-wrap:wrap;gap:6px;}
+  .gm-filter{width:auto;min-height:36px;padding:0 11px;border:1px solid var(--gm-line);border-radius:9px;background:var(--gm-panel);font-size:12px;}
+  .gm-filter.is-active{border-color:color-mix(in srgb,var(--gm-accent) 30%,var(--gm-line));}
+  .gm-rail-status{padding-top:0;border-top:0;}
+  .gm-rail-tools{display:flex;flex:1 0 100%;gap:6px;margin:0;padding-top:0;border-top:0;overflow-x:auto;}
+  .gm-rail-tools>.gm-rail-eyebrow{display:none;}
+  .gm-tool-link{flex:none;width:auto;min-height:36px;padding:0 10px;border:1px solid var(--gm-line);background:var(--gm-panel);}
+  .gm-tool-link>span{display:block;}
+  .gm-tool-link small{display:none;}
+  .gm-tool-link strong{font-size:11px;}
+  .gm-tool-link em{font-size:9.5px;}
+  .gm-rail-foot{display:none;}
+  .gm-main-head{padding:11px 14px;}
+  .gm-main-scroll{padding:19px 14px 44px;}
+  .gm-content-note{display:none;}
+  .gm-root.has-inspector .gm-inspector{width:min(460px,92%);}
+  .gm-fb-main-scroll{padding-top:20px;}
+  .gm-fb-toolbar{flex-wrap:wrap;}
+  .gm-fb-selected-count{flex:1 1 140px;}
+  .gm-fb-confirm{align-items:flex-start;flex-direction:column;}
+  .gm-fb-timeline-item{grid-template-columns:18px 12px minmax(0,1fr);gap:9px;}
+  .gm-fb-timeline-item:not(:last-child)::before{left:33px;}
+}
+
+@container gaea-memory (max-width:540px){
+  .gm-head{padding:11px 12px;}
+  .gm-identity{gap:9px;}
+  .gm-mark{width:34px;height:34px;}
+  .gm-title-line{gap:7px;}
+  .gm-id-text h1{font-size:21px;}
+  .gm-seal{padding:1px 5px;font-size:9.5px;}
+  .gm-id-text p{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;}
+  .gm-head-actions{gap:6px;}
+  .gm-head-actions .is-primary{min-height:36px;padding:0 10px;}
+  .gm-rail{padding:9px 11px;}
+  .gm-main-head{padding:10px 11px;}
+  .gm-main-scroll{padding:16px 11px 38px;}
+  .gm-section-title{font-size:18px;}
+  .gm-dimension-filter{align-items:stretch;flex-direction:column;margin-top:-6px;}
+  .gm-dimension-filter label{align-items:stretch;flex-direction:column;gap:5px;}
+  .gm-dimension-filter select{width:100%;min-width:0;min-height:38px;}
+  .gm-dimension-filter .gm-btn{align-self:flex-start;}
+  .gm-card{padding:12px 11px 11px 15px;}
+  .gm-group-add{display:none;}
+  .gm-ws>.gm-list{margin-left:9px;padding-left:8px;}
+  .gm-empty,.gm-no-results,.gm-filter-empty{flex-wrap:wrap;padding:18px;}
+  .gm-empty>.gm-btn,.gm-filter-empty>.gm-btn{margin-left:0;}
+  .gm-fields,.gm-detail-actions{grid-template-columns:1fr;}
+  .gm-root.has-inspector .gm-inspector{width:100%;padding-bottom:28px;box-shadow:none;}
+  .gm-root.has-inspector .gm-inspector-scrim{display:none;}
+  .gm-inspector-top{padding-left:16px;}
+  .gm-inspector>.gm-detail,.gm-inspector>.gm-composer,.gm-inspector>.gm-utility,.gm-inspector>.gm-detail-loading{margin:18px 15px 0;}
+  .gm-detail-head h2,.gm-panel-head h2,.gm-utility-intro h2{font-size:22px;}
+  .gm-detail-body-wrap{padding:18px 17px 20px;}
+  .gm-status-facts{grid-template-columns:1fr;}
+  .gm-status-facts>div{flex-direction:row;align-items:center;justify-content:space-between;padding:10px 0;border-left:0!important;}
+  .gm-status-facts>div+div{border-top:1px solid var(--gm-line);}
+  .gm-fb-heading h2{font-size:21px;}
+  .gm-fb-view-tabs{width:100%;}
+  .gm-fb-view-tabs button{flex:1;justify-content:center;padding:0 8px;}
+  .gm-fb-toolbar{padding:9px;}
+  .gm-fb-selected-count{order:3;flex-basis:100%;}
+  .gm-fb-batch-actions{flex:1;justify-content:flex-end;}
+  .gm-fb-batch-actions .gm-btn{flex:1;}
+  .gm-fb-confirm>div:last-child{width:100%;}
+  .gm-fb-confirm>div:last-child .gm-btn{flex:1;}
+  .gm-fb-detail h2{font-size:22px;}
+}
+
+@media (prefers-reduced-motion:reduce){
+  .gm-root *,.gm-root *::before,.gm-root *::after{scroll-behavior:auto!important;animation:none!important;transition:none!important;}
+}
+
 `;
 function apply(ctx) {
   ctx.slots.inject("main", () => ctx.slots.register({ name: "main", key: PANEL_ID }, MemoryPanel));

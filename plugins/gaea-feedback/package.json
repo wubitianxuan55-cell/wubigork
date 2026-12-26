@@ -1,0 +1,21 @@
+{
+  "name": "gaea-feedback",
+  "version": "0.1.0",
+  "description": "Gaea 自建：模型自主反馈通道（V4 ai_feedback 蒸馏）——父代理与子代理发现缺陷/摩擦/建议增删改时自主提交，对象域不限于工具（技能/提示词/插件/MCP/界面/工作流/模型皆可），进自我进化夜间消化流水线。反馈不是记忆：永不进任何模型上下文。存储 home/storages/gaea-feedback/model/ 一条一文件（用户反馈的 feedback.jsonl 属 gaea-desktop，同根不同文件）。",
+  "private": true,
+  "type": "module",
+  "main": "lib/index.js",
+  "files": [
+    "lib",
+    "cordis.patch.yml"
+  ],
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}
