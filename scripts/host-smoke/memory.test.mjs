@@ -74,6 +74,8 @@ const tools = []
 // 常驻块挂的是 systemPrompt.context（运行期上下文快照），不是 section。
 const contexts = []
 const handlers = {}
+// 每个监听注册时带的 options（ctx.on 第三参）：留作取证，接线断言不再要求 global。
+const handlerOptions = {}
 const routes = []
 const effects = []
 const connection = { fetch: { register: (route) => routes.push(route) } }
@@ -90,7 +92,7 @@ const ctx = {
   },
   get: (name) => services[name],
   inject: (_deps, cb) => cb({ connection, get: (n) => services[n] }),
-  on: (event, handler) => { (handlers[event] ||= []).push(handler) },
+  on: (event, handler, options) => { (handlers[event] ||= []).push(handler); (handlerOptions[event] ||= []).push(options) },
   tools: { register: (def) => tools.push(def) },
   systemPrompt: { context: (spec) => { contexts.push(spec); return () => {} } },
 }
@@ -135,7 +137,40 @@ check('memory_search 的参数：query / name / limit', ['query', 'name', 'limit
 // 业务人格是 complete 整份系统提示：宿主拼装后别的 section 全丢，所以常驻块必须走
 // context（上游 time-context / skill-catalog 同路）；required：关掉可选运行期上下文时也在。
 check('注入块只登记一个 systemPrompt.context（name / order / required / 不插值），不登记 section', contexts.length === 1 && contexts[0].name === 'gaea-memory:index' && contexts[0].order === 150 && contexts[0].required === true && contexts[0].interpolate === false, JSON.stringify(contexts.map((s) => s.name)))
-check('监听 agent/created 与 agent/disposed', (handlers['agent/created'] || []).length === 1 && (handlers['agent/disposed'] || []).length === 1)
+check('监听 agent/created 与 agent/disposed（普通挂法，不需要 global）', (handlers['agent/created'] || []).length === 1 && (handlers['agent/disposed'] || []).length === 1)
+check('监听 agent-preset/selected（活体切预设的唯一覆盖）', (handlers['agent-preset/selected'] || []).length === 1)
+// 真 cordis + 真 dsh-scope，按上游真实形态对照（2026-12-26 审计勘误：此前这里把 agent 伪造成
+// cordis Service、得出「根级普通监听器收不到」，是错模型——上游 ReactLoopAgent 是普通对象）。
+// 上游 dsh-agent 的载体 = scopeTarget(agent, agent)：agent 不带 Context.filter，过滤只剩 scope
+// 标签匹配——profile 根上的插件（gaea-memory 同位）不带标签，一律放行；挂在某个 agent scope
+// 里的监听器只收得到自己那个 scope 链上的事件。上游哪天改了过滤语义，这一条先红。
+{
+  const repoRoot = join(lib, '..', '..', '..')
+  let real = ''
+  try {
+    const cordis = await import(pathToFileURL(join(repoRoot, 'node_modules', '@deepseek-ai', 'cordis', 'lib', 'index.js')).href)
+    const dshScope = await import(pathToFileURL(join(repoRoot, 'node_modules', '@deepseek-ai', 'dsh-scope', 'lib', 'index.js')).href)
+    const app = new cordis.Context()
+    const seen = []
+    const agentsReal = [{ id: 'agent-1' }, { id: 'agent-2' }]
+    app.plugin((c) => {
+      c.on('agent/created', ({ agent }) => { seen.push(`root:${agent.id}`) })
+      // 挂在 agent-1 自己 scope 里的件：只收得到 agent-1 的事件
+      dshScope.createScope(c, agentsReal[0]).ctx.on('agent/created', ({ agent }) => { seen.push(`scoped:${agent.id}`) })
+    })
+    if (typeof app.start === 'function') await app.start()
+    await new Promise((r) => setTimeout(r, 30))
+    for (const agent of agentsReal) {
+      const args = [dshScope.scopeTarget(agent, agent), 'agent/created', { agent, source: 'startup' }]
+      for (const cb of app.events.dispatch('emit', args)) cb(...args)
+    }
+    real = seen.sort().join(',')
+    await (typeof app.stop === 'function' ? app.stop() : Promise.resolve())
+  } catch (e) {
+    real = 'ERR ' + String((e && e.message) || e)
+  }
+  check('真 cordis：普通对象 agent 的载体派发，根级普通监听器每个 agent 都收得到；挂在某个 agent scope 里的只收自己那个', real === 'root:agent-1,root:agent-2,scoped:agent-1', real)
+}
 check('RPC 路由 /api/gaea-memory 已挂', !!route && route.methods.join(',') === 'POST')
 check('没有会话时不注入（空串）', contexts[0].text({ session: { id: 'nobody' } }) === '')
 
@@ -199,6 +234,21 @@ check('另一模式的会话拿到另一份块（隔离）', blockC.includes('[M
 check('会话内的块不随库变动重拼（会话内不变）', await (async () => { await save({ level: 'global', name: '后写的全局条目', description: 'd', body: 'b' }); return !contexts[0].text({ session: sessA }).includes('后写的全局条目') })())
 for (const h of handlers['agent/disposed']) h({ agent: { session: sessA } })
 check('会话销毁后块回收', contexts[0].text({ session: sessA }) === '')
+// 现行预设跟上游投影走（2026-12-26 审计）：空白草稿被聊天认领后 header 仍是创建时的板块预设，
+// 只有日志里的 agent-preset/selected 变了——可见范围必须按现行预设取，否则认领后的会话一直
+// 看得见原板块模式的记忆。
+{
+  const adopted = { id: 'sAdopt', header: { agentPreset: 'wenxue', cwd: wsA } }
+  services.agentPresets = { presetForSession: (s) => (s.id === 'sAdopt' ? 'standard' : null) }
+  try {
+    await createAgent(adopted)
+    const block = contexts[0].text({ session: adopted })
+    check('被认领的草稿按现行预设取范围（header 写着文学、现行 standard → 只见全局）', block.includes('[MEM:回复要简洁]') && !block.includes('[MEM:对白不加引号]') && !block.includes('[MEM:日本之家人物]'), block.slice(0, 200))
+    const still = { id: 'sStill', header: { agentPreset: 'wenxue', cwd: wsA } }
+    await createAgent(still)
+    check('没被认领的会话照 header（投影回落）', contexts[0].text({ session: still }).includes('[MEM:对白不加引号]'))
+  } finally { delete services.agentPresets }
+}
 
 // ── 工具：remember ──
 await createAgent(sessA)

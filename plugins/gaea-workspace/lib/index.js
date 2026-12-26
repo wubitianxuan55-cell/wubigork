@@ -17,11 +17,11 @@
 // 追加；同版本=跳过；旧版本=只替换那一个模式的块（其余模式的块不动）；用户自己写的
 // AGENTS.md（无任何标记）一律一字不碰。
 //
-// 挂点：agent-preset/selected 为主（板块建草稿/切预设即发，草稿创建一刻就播种），
-// systemPrompt.context 回调兜底（首条消息装配时 cwd 已定，同步播种），agent/created
-// 留守，加载时对在场会话补播。为什么不是 agent/created 单挂：它是 scope 载体派发，
-// 插件 fiber 的 ctx.on 收不到（见 apply 内取证注记）。播种是毫秒级本地 fs，首条消息
-// 就带规范。
+// 挂点：agent/created 接住新建 / 恢复 / 清空 / 压缩各路（普通 ctx.on 即可，见 apply 内取证
+// 注记），agent-preset/selected 接住活体切预设（空白草稿被别的板块认领——presets.select
+// 作用在已存在的 agent 上，不走 agent/created），systemPrompt.context 回调兜底（首条消息
+// 装配时 cwd 已定，同步播种），加载时对在场会话补播。模式一律取会话的**现行**预设
+// （上游 agentPresets 投影），不取创建时的 header。播种是毫秒级本地 fs，首条消息就带规范。
 //
 // 硬边界（一律跳过）：预设不在四模式表（文学/众神殿/ACP 席/子代理杂 preset）；目录
 // 不存在；盘根；DSH_HOME 之内（会话日志/席位工作等宿主数据域）；有 书籍信息.md 的
@@ -34,10 +34,10 @@ export const inject = ['systemPrompt']
 
 const MARKER_START = (version, mode) => `<!-- gaea:conventions v${version} mode=${mode} -->`
 const MARKER_END = '<!-- /gaea:conventions -->'
-const CONVENTIONS_VERSION = 4 // v4（2026-12-24）：方案块加「正文只引用正式依据」行
+const CONVENTIONS_VERSION = 5 // v5（2026-12-26）：台账「现行版本」标记约定写进模板与规范块（此前只有规则行引用它）
 
 // 该模式的规范块标记对（含区间内容）。mode 是白名单词，无正则元字符。
-const modeBlockRe = (mode) => new RegExp(`<!-- gaea:conventions v(\\d+) mode=${mode} -->[\\s\\S]*?<!-- /gaea:conventions -->`)
+const modeBlockRe = (mode, flags = '') => new RegExp(`<!-- gaea:conventions v(\\d+) mode=${mode} -->[\\s\\S]*?<!-- /gaea:conventions -->`, flags)
 const ANY_MARKER_RE = /<!-- gaea:conventions v\d+ mode=[a-z]+ -->/
 
 // 各模式规范块正文。共同纪律在前（多模式并存、源文件原位、过程件进 .gaea/work/、
@@ -51,7 +51,7 @@ const COMMON_LINES = [
   '- 交付回执给可点击链接：`[文件名](相对路径)`，别只报文件名。',
 ]
 
-const LEDGER_LINE = '- 交付产出同步登记**根目录** `项目文件台账.md`（全工作空间一本，各模式共用）：一行一条 `日期 · 相对路径 · 一句话说明`。'
+const LEDGER_LINE = '- 交付产出同步登记**根目录** `项目文件台账.md`（全工作空间一本，各模式共用）：一行一条 `日期 · 相对路径 · 一句话说明`；同一份成果改版新增一行，并把 **现行版本** 标记挪到新行。'
 
 // dirs=播种的标准树（相对工作区根）；ledger=是否附根台账模板。
 export const MODE_SPECS = {
@@ -76,7 +76,7 @@ export const MODE_SPECS = {
       '- 本工作空间用于方案项目，本模式文件树在 `方案/`：正式交付物（可研/评估报告、标书长文、导出件）写 `方案/交付/`，可按标段/主题分子目录；只放最终版，一次用最终文件名写对，被替代的过程版移 `方案/交付/归档-<日期>/`。',
       '- 批量新收资料建议归 `方案/原始文件/`；WPS/Office 实时交互稿（office_open 编辑的活文档）保存进 `方案/交互文件/`，按任务主题命名。',
       '- 混合需求（同一项目还要造价测算）：投资估算 / 造价章节的数字只从造价成果取——先查根目录台账里登记的造价交付（`造价/交付/`），关键数字读其 README，整簿对账用 format_convert 转读费用汇总表；**不在方案档内自编或重算造价数字**；造价改版后按其 README 修订记录同步本方案引用的数字。',
-      '- 改版 / 精编既有报告：动工前先锁**唯一底稿与最终口径**（候选底稿卡请用户确认；台账登记的现行版本优先；用户口述与台账冲突时停下一句话确认），口径卡写进交付 README；**篇幅先定预算，默认保长不扩写**；交付前过口径纯度门（禁用旧版本号/旧估算数扫正文、表格、页眉、页脚，图内文字按 chart_gen / diagram_gen 回执的图中文本清单核对）。',
+      '- 改版 / 精编既有报告：动工前先锁**唯一底稿与最终口径**（候选底稿卡请用户确认；台账里带 **现行版本** 标记的登记优先，台账没有标记就把最后一行登记放进候选卡；用户口述与台账冲突时停下一句话确认），口径卡写进交付 README；**篇幅先定预算，默认保长不扩写**；交付前过口径纯度门（禁用旧版本号/旧估算数扫正文、表格、页眉、页脚，图内文字按 chart_gen / diagram_gen 回执的图中文本清单核对）。',
       '- **正文只引用正式依据**：正式文本（正文、表格、题注、图内文字）不写内部过程口径——「按用户确认」「与用户沟通后」类对话痕迹、内部版本代号、归纳底稿都不进交付件；依据写成文件名/标准号/条款号。交稿前 longdoc_verify provenance 带 `tone=true` 与 md_validate `checks=[tone]` 清零（细则见 proposal-longform 技能「质量纪律」）。',
       LEDGER_LINE,
     ],
@@ -129,10 +129,13 @@ function blockOf(mode) {
   ].join('\n')
 }
 
+// 台账模板只随首次播种落盘；已存在的台账（含人工维护的）一字不碰——旧台账没有
+// 「现行版本」标记时，方案会话按规范块退回「最后一行登记进候选卡请用户确认」。
 const LEDGER_MD = [
   '# 项目文件台账',
   '',
   '> 会话每产出一份正式交付物（各模式 `交付/` 下）同步登记一行：`日期 · 相对路径 · 一句话说明`。',
+  '> 同一份成果改版：新增一行、不删旧行，说明开头写 `**现行版本**`，被替代那一行的标记改成 `已被 <日期> 版替代`；找当前有效的那份，看同一文件最后一行带 **现行版本** 的登记。',
   '',
   '| 日期 | 文件 | 说明 |',
   '| --- | --- | --- |',
@@ -208,12 +211,16 @@ export function ensureWorkspace(rootRaw, mode, opts = {}) {
     changed.push(AGENTS_NAME)
   } else {
     const current = readFileSync(agents, 'utf8')
-    const mine = current.match(modeBlockRe(mode))
-    if (mine) {
-      if (Number(mine[1]) !== CONVENTIONS_VERSION) {
+    // 同模式的块可能不止一份（手工粘贴出的异常文件）：全找出来，有一份旧版就全换——
+    // 只换第一份的话，第二份旧块会永久残留并随 AGENTS.md 整份注入（2026-12-26 审计）。
+    const found = [...current.matchAll(modeBlockRe(mode, 'g'))]
+    if (found.length) {
+      const versions = [...new Set(found.map((m) => Number(m[1])))]
+      if (versions.some((v) => v !== CONVENTIONS_VERSION)) {
         // 同模式旧版本：只替换这一个模式的块，其余模式块一字不动。
-        atomicWrite(agents, current.replace(modeBlockRe(mode), block))
-        changed.push(`${AGENTS_NAME}(${mode} v${mine[1]}→v${CONVENTIONS_VERSION})`)
+        // 函数替换：块文本里将来出现 `$&` / `$1` 这类序列也不当替换模式展开。
+        atomicWrite(agents, current.replace(modeBlockRe(mode, 'g'), () => block))
+        changed.push(`${AGENTS_NAME}(${mode} v${versions.join('/')}→v${CONVENTIONS_VERSION})`)
       }
       // 同版本：无操作。
     } else if (ANY_MARKER_RE.test(current)) {
@@ -239,19 +246,29 @@ function atomicWrite(target, text) {
 
 // apply：挂点四件。所有异常就地吞掉（console.warn）——播种失败绝不能影响会话创建。
 //
-// 挂点选择有一段真机取证（2026-12-23）：上游 agent/created 走 scope 载体派发
-// （dsh-agent agentEvents → ctx.serial(carrier, …)），只达该 agent scope 链内的
-// 监听器或无 scope 标签的全局监听器，插件 fiber 的 ctx.on 收不到（gaea-memory 的
-// 同款挂法同样收不到，记忆块对新建会话一直靠宿主启动补播兜着——顺带修复）。而
-// agent-preset/selected 是会话日志观察器在发布边界外发的总线事件，插件收得到
-// （gaea-modelcenter 同款）。所以：
-//   ① agent-preset/selected——主挂点：板块建草稿/切预设即发，草稿创建一刻就播种，
-//     正合「随工作空间建立同步完成」；setImmediate 让一拍（发布边界内 session
-//     append 禁重入，gaea-modelcenter 同款纪律）。
-//   ② systemPrompt.context 回调——兜底：上下文装配时（首条消息/刷新）cwd 已定，
-//     同步播种保证首回合就带规范；文本恒空串，只借调用时机。
-//   ③ agent/created——留着（启动/恢复路径若经它发，接住）；收不到也无害。
+// 挂点的取证经过（2026-12-26 审计勘误，更正 12-23 的记录）：agent/created 的载体是
+// scopeTarget(agent, agent)，cordis _resolve 按载体的 Context.filter 过滤监听器——但 agent
+// （上游 ReactLoopAgent）是普通对象、不是 cordis Service，载体上没有服务隔离过滤；dsh-scope
+// 的过滤只看监听器有没有别的 agent 的 scope 标签，挂在 profile 根上的插件不带标签、一律
+// 收得到（上游 cua 件给每个新 agent 挂工具就是这个挂法；12-22～12-25 的会话日志里，没有
+// agent-preset/selected 事件的新建会话首轮上下文照样带记忆块）。12-23 记的「普通 ctx.on
+// 收不到、第一版单挂它不播种」是误诊，当次另有缘故（同一节就记着 fiber 因缺 inject 声明
+// 整支 failed、profile 读盘被炸两起）。所以：
+//   ① agent/created——新建 / resume / clear / compaction 各路在 agent-loop 工厂里交出 agent
+//     之前都经它（ctx.serial 逐个 await 监听器）。非四模式预设（文学/众神殿/席/子代理）在
+//     ensureSync 里按预设表跳过，幂等、毫秒级；setImmediate 不占发布边界。
+//   ② agent-preset/selected——活体切预设：presets.select 作用在已存在的空白 agent 上，不发
+//     agent/created，只落这条日志事件（注册表把它转成发布边界外的总线事件，插件收得到）。
+//     现行预设变了模式就变（聊天认领造价草稿 → 该种聊天树），带着新预设重播一次；
+//     setImmediate 让一拍（发布边界内 session append 禁重入，gaea-modelcenter 同款纪律）。
+//   ③ systemPrompt.context 回调——兜底：上下文装配时（首条消息/刷新）cwd 已定，同步播种
+//     保证首回合就带规范；文本恒空串，只借调用时机。
 //   ④ 加载时对在场会话补播（热重载/宿主后起）。
+//
+// 模式取现行预设：上游约定「读 agentPreset 投影，不单看 header」（agent-preset-registry/
+// session.ts）——header 记的是创建时的预设且不可变，空白草稿被别的板块认领后只有日志在变；
+// 本机日志里带选档事件的根会话九成 header ≠ 现行。此前读 header，认领后的会话在 resume /
+// 清空 / 压缩时会按原板块再播一遍（2026-12-26 审计）。
 export function apply(ctx) {
   const getService = (name) => {
     try {
@@ -259,6 +276,14 @@ export function apply(ctx) {
     } catch {
       return undefined
     }
+  }
+  const presetOf = (session) => {
+    try {
+      const svc = getService('agentPresets')
+      const v = svc && typeof svc.presetForSession === 'function' ? svc.presetForSession(session) : undefined
+      if (typeof v === 'string' && v) return v
+    } catch { /* 服务形态异常：回落 header */ }
+    return typeof session?.header?.agentPreset === 'string' ? session.header.agentPreset : undefined
   }
   const cwdOf = (session) => {
     const headerCwd = typeof session?.header?.cwd === 'string' ? session.header.cwd.trim() : ''
@@ -273,7 +298,7 @@ export function apply(ctx) {
     try {
       const current = cwdOf(session)
       if (!current) return
-      const mode = modeOf(presetOverride ?? session?.header?.agentPreset)
+      const mode = modeOf(presetOverride ?? presetOf(session))
       if (!mode) return
       const result = ensureWorkspace(current, mode)
       if (result.ok && result.changed.length) {

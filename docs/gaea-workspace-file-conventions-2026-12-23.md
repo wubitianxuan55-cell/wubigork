@@ -4,11 +4,13 @@
 
 ## 一、机制（插件 `plugins/gaea-workspace`，宿主半边）
 
-- **挂点**：`agent-preset/selected`（主，板块建草稿/切预设即发→播种）+ `systemPrompt.context` 回调（兜底，首条消息装配时 cwd 已定、同步播种，保证首回合就带规范）+ `agent/created`（留守）+ 插件加载时对在场会话补播。
-  - 为什么主挂点不是 `agent/created`：上游对它是 **scope 载体派发**（dsh-agent `agentEvents` → `ctx.serial(carrier, …)`），只达该 agent scope 链内的监听器或无 scope 标签的全局监听器；**插件 fiber 的 `ctx.on` 收不到**（2026-12-23 真机实证，gaea-memory 同款挂法同样收不到——顺带修复了它的记忆块缺失）。
+- **挂点**：`agent/created`（普通 `ctx.on`；接住新建 / 恢复 / 清空 / 压缩各路——agent-loop 工厂在交出 agent 之前 `ctx.serial` 逐个 await 监听器）+ `agent-preset/selected`（活体切预设：空白草稿被别的板块认领时 `presets.select` 作用在已存在的 agent 上，不走 `agent/created`，带着新预设重播一次）+ `systemPrompt.context` 回调（兜底，首条消息装配时 cwd 已定、同步播种，保证首回合就带规范）+ 插件加载时对在场会话补播。
+  - **勘误（2026-12-26 审计）**：本档与 progress 12-23 节原先写「普通 `ctx.on('agent/created')` 收不到，因为 agent 是 cordis Service、按 agentLoop 隔离键过滤」——**是误诊**。上游 dsh-agent 的载体是 `scopeTarget(agent, agent)`，`agent`（ReactLoopAgent）是普通对象、不带 `Context.filter`；dsh-scope 的过滤只看监听器有没有别的 agent 的 scope 标签，**挂在 profile 根上的插件不带标签、普通 `ctx.on` 一律收得到**（上游 cua 件给每个新 agent 挂工具就是这个挂法；12-22～12-25 的会话日志里，没有 `agent-preset/selected` 事件的新建会话与子代理会话，首轮 `runtime-context` 照样带记忆块）。12-23 当次「单挂它不播种」另有缘故（同一节记录了 fiber 因缺 `inject` 声明整支 failed、profile 读盘被追加的列表项炸掉两起），不是派发机制；当天早些时候据误诊加的 `{ global: true }` 已撤回。回归里用真 cordis + 真 dsh-scope 按上游真实形态钉住：`memory.test.mjs`「真 cordis」一条、`workspace-scaffold.test.mjs`「接线」四条。
+  - **判断监听器有没有收到，别拿「上下文里没有记忆块 / 没播种」当证据**：先核这个会话的范围里本来有没有可见记忆（`node scripts/host-call.mjs gaea-memory preview`，给 mode 与 wsPath）——范围里一条都没有时块就是空的，属三层隔离按设计工作（2026-12-26 上午在 standard 预设 + 仓库根上自己踩了一回）。
+  - **模式取会话的现行预设，不取创建时的 header**：上游约定读 `agentPreset` 投影（`agentPresets.presetForSession`，= header + 之后每条 `agent-preset/selected`；`agent-preset-registry/session.ts`：「Reconstruction reads the agentPreset Session projection, never the header alone」）。header 记的是创建时的预设且不可变，空白草稿被别的板块认领后只有日志在变——本机日志里带选档事件的根会话九成 header ≠ 现行（板块草稿被聊天认领是常态）。此前读 header：认领后的会话在恢复 / 清空 / 压缩时按原板块再播一遍，gaea-memory 的可见范围、gaea-feedback 的归属预设同病，2026-12-26 一并改取投影。
 - **播种内容**（幂等，只写缺的）：
   1. 该模式的**模式命名树**（见下表；`mkdir -p` 语义）；
-  2. 造价/方案另附**根目录 `项目文件台账.md`** 模板（已存在则一字不碰）；
+  2. 造价/方案另附**根目录 `项目文件台账.md`** 模板（已存在则一字不碰；2026-12-26 起模板写明**「现行版本」标记约定**——同一份成果改版新增一行、不删旧行，说明开头写 `**现行版本**`，被替代那行标 `已被 <日期> 版替代`；此前方案块与 proposal-longform 技能都引用「台账登记的现行版本」，模板里却没有这一约定。旧台账没有标记时方案会话退回「最后一行登记进候选卡请用户确认」）；
   3. **工作区 `AGENTS.md` 规范块**：文件不存在=建壳+规范块；有本模式块=同版本跳过；同模式旧版本=只换那一块；只有别的模式块=追加本模式块；**无任何标记（用户自己写的）=一字不碰**。上游 `dsh-agent-instructions` 每会话自动注入 AGENTS.md，模型开局即见规范（真机实证：会话第二回合的 `user/agent-instructions` 事件含完整规范块）。
 - **硬边界（跳过）**：预设不在白名单（文学/众神殿/ACP 席/杂预设）；目录不存在；盘根；`DSH_HOME` 之内；有 `书籍信息.md` 的文学书工作区（骨架归 gaea-wenxue 建书链路）。
 - **规范正文**：内嵌在插件 `lib/index.js` 的 `MODE_SPECS`（与 V4 一样内嵌防双源漂移；改文案 bump `CONVENTIONS_VERSION` 即按模式整块刷新已播种工作区）。
@@ -43,5 +45,5 @@
 - 看一个工作空间有没有播种：`ls <工作区>`（模式目录 + AGENTS.md + 项目文件台账.md）。
 - 播种日志：宿主日志 grep `gaea-workspace`（只在有实际变更时打一行）。
 - 插件相位：RPC `pluginManager/listPlugins` 查 `fiberPhase`（信封 `{type:'client-request',rpcId,method,payload:{args}}`；注意 `args` 里参数要嵌在 `request` 键下）。
-- 规范文案要改：改 `lib/index.js` 的 `MODE_SPECS` + bump `CONVENTIONS_VERSION` → 下次会话该模式块自动整块刷新。
-- 回归：`node scripts/host-smoke/workspace-scaffold.test.mjs plugins/gaea-workspace/lib`（31 项）。
+- 规范文案要改：改 `lib/index.js` 的 `MODE_SPECS` + bump `CONVENTIONS_VERSION` → 下次会话该模式块自动整块刷新（同模式有多份块的异常文件全换；替换走函数，块文本里的 `$&` / `$1` 不会被当替换模式展开）。
+- 回归：`node scripts/host-smoke/workspace-scaffold.test.mjs plugins/gaea-workspace/lib`（45 项，2026-12-26）。

@@ -145,10 +145,27 @@ export function createService({ home, config = {}, fetchImpl, env, log = console
     return headerCwd
   }
 
+  /**
+   * 会话的现行预设。读上游 agentPresets 服务的投影（创建时的 header + 之后每条
+   * agent-preset/selected），不单看 header：header 记的是「创建时的预设」且不可变，空白草稿
+   * 被别的板块认领后只有日志在变（上游 agent-preset-registry/session.ts：「Reconstruction
+   * reads the agentPreset Session projection, never the header alone」）。本机日志里带选档
+   * 事件的根会话九成 header ≠ 现行（板块草稿被聊天认领是常态）。此前直接读 header，认领后
+   * 的会话一直按原板块模式取可见范围（2026-12-26 审计）。取不到服务回落 header。
+   */
+  function presetOf(session) {
+    try {
+      const svc = getService('agentPresets')
+      const v = svc && typeof svc.presetForSession === 'function' ? svc.presetForSession(session) : undefined
+      if (typeof v === 'string' && v) return v
+    } catch { /* 服务形态异常：回落 header */ }
+    return typeof session?.header?.agentPreset === 'string' ? session.header.agentPreset : undefined
+  }
+
   function scopeOf(session) {
     const rootSession = rootSessionOf(session)
     if (!rootSession?.header) return M.makeScope({})
-    return M.makeScope({ mode: rootSession.header.agentPreset, wsPath: currentCwdOf(rootSession) })
+    return M.makeScope({ mode: presetOf(rootSession), wsPath: currentCwdOf(rootSession) })
   }
 
   // ── 近邻（存前查「几乎是同一条」）──────────────────────────────────────
@@ -665,15 +682,21 @@ export async function apply(ctx, config = {}) {
 
   // 已在场的会话（插件热重载、宿主后起）先补上；之后的会话在创建时拼。
   for (const agent of getService('agents')?.list?.() ?? []) void svc.buildBlock(agent?.session)
-  // 返回 Promise：宿主会等它跑完再放行首个模型步，首步就带着记忆块。
+  // 普通挂法即可（2026-12-26 审计勘误，撤回当天早些时候加的 { global: true }）：agent/created、
+  // agent/disposed 的载体是 scopeTarget(agent, agent)，过滤只看「监听器有没有别的 agent 的
+  // scope 标签」——agent 是普通对象不是 cordis Service，载体上没有服务隔离过滤；挂在
+  // profile 根上的插件不带标签，一律收得到（上游 cua 件给每个新 agent 挂工具就是这个挂法；
+  // 12-22～12-25 的会话日志里，没有 agent-preset/selected 事件的新建会话与子代理会话，首轮
+  // runtime-context 照样带记忆块）。12-23 progress 记的「插件 ctx.on 收不到」是误诊，当次另有
+  // 缘故（同一节就记着 fiber 因缺 inject 声明整支 failed、profile 读盘被炸两起），不是派发
+  // 机制。announce 走 ctx.serial，逐个 await 监听器，在交出 agent 之前——这里返回 Promise
+  // 即「首个模型步之前拼好」。buildBlock / forgetBlock 自带兜错，不会让 agent 创建失败。
   ctx.on('agent/created', (payload) => svc.buildBlock(payload?.agent?.session))
-  // agent/created 是 scope 载体派发，插件 fiber 的监听器收不到（2026-12-23 真机实证：
-  // 新建会话的 runtime-context 里无记忆块，块一直靠宿主启动补播兜着）——补主挂点：
-  // agent-preset/selected 是发布边界外的总线事件，插件收得到（gaea-modelcenter 同款）。
-  // 板块建草稿/切预设即发，记忆块由此跟住新建会话。
+  // 活体切预设（agent/created 覆盖不到的那条路）：presets.select 作用在已存在的空白 agent
+  // 上，不发 agent/created，只落 agent-preset/selected；现行预设变了可见范围（模式）也变，
+  // 要重拼。该事件在 setup 里落日志，可能早于 agent 进 agents 登记簿——分几拍轮询等发布。
+  // buildBlock 幂等（2 秒内不重复扫）。
   ctx.on('agent-preset/selected', (sessionId) => {
-    // 草稿刚创建时 agent 可能还没发布（发布在 agent/created 边界，载体派发又到不了
-    // 插件监听器）——分几拍轮询等发布，谁先到谁触发。
     void (async () => {
       for (const delay of [0, 300, 1000, 2500]) {
         await new Promise((r) => setTimeout(r, delay))
