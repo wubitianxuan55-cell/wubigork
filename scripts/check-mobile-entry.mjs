@@ -19,6 +19,9 @@
 // 11. 鸿蒙壳的指定设备发布（原内部测试）：发布清单与安装包由宿主匿名发（应用市场安装器不带 cookie）、
 //      包名带版本号且答 Range、发布脚本用发布证书 + 指定设备发布 Profile、清单签名工具钉七个 SHA256、
 //      deployDomain 取隧道基底（裸域名）、壳只认 https 清单、工具箱给发布包抬起日志级别。
+// 12. 壳 ↔ 宿主的更新契约（2026-12-26）：GaeaUpdater 的 VERSION_PATH 与宿主注册的匿名路由同串、
+//      version.json 的字段名与 ShellVersion 接口同名——这条链断哪一头都是「更新检查静默
+//      404 / undefined、壳永远不出更新卡」，没有别的信号。
 // ps1 的扫描一律先剥掉整行注释再扫，避免文档性文字撞上代码断言。
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -272,6 +275,40 @@ if (!/home\\mobile\\caddy/.test(app)) fail('start-v5-app.ps1 must keep caddy and
   }
   const phone = stripFullLineComments(read(join('scripts', 'mobile-shell-phone.ps1')))
   if (!/Hdc shell 'hilog -b I -T GaeaShell'/.test(phone)) fail('mobile-shell-phone.ps1 must lift the shell tag\'s log level (quiet and coldstart): release builds follow the device\'s global level and drop info lines')
+}
+
+// 12) 壳 ↔ 宿主的更新契约（2026-12-26）：切片读源码，断言两侧字符串逐字节一致。
+//     GaeaUpdater.ets 的 VERSION_PATH 必须 = gaea-desktop 注册的匿名精确路由（否则更新
+//     检查静默 404，check() 返回 null、永不出卡）；publish-mobile-shell.ps1 写进
+//     version.json 的字段名必须 = GaeaUpdater.ets 里 ShellVersion 接口读的字段名
+//     （否则 JSON.parse 出来全是 undefined，比对永远「不新于」）。两侧独立改名都会
+//     无声断链，这里钉住。
+{
+  const updater = read(join('tools', 'gaea-mobile-shell', 'entry', 'src', 'main', 'ets', 'common', 'GaeaUpdater.ets'))
+  const shellPath = (updater.match(/VERSION_PATH: string = '([^']+)'/) || [])[1]
+  if (!shellPath) fail('GaeaUpdater.ets: VERSION_PATH not found')
+  let desktop = ''
+  try { desktop = read(join('plugins', 'gaea-desktop', 'lib', 'index.js')) } catch { fail('plugins/gaea-desktop/lib/index.js missing (serves the mobile shell files)') }
+  if (shellPath && desktop) {
+    const at = desktop.indexOf("path: '" + shellPath + "'")
+    if (at === -1) fail('gaea-desktop: no exact route named ' + shellPath + ' (the path GaeaUpdater.ets probes)')
+    else {
+      const around = desktop.slice(at, at + 500)
+      if (!around.includes("auth: 'anonymous'") || !around.includes("readShellFile('version.json')")) {
+        fail('gaea-desktop: the shell version route must stay anonymous and keep serving home\\mobile\\shell\\version.json')
+      }
+    }
+  }
+  for (const field of ['versionCode: number', 'versionName?: string', 'manifest?: string']) {
+    if (!updater.includes(field)) fail('GaeaUpdater.ets: ShellVersion lost the field ' + field)
+  }
+  let publish = ''
+  try { publish = stripFullLineComments(read(join('scripts', 'publish-mobile-shell.ps1'))) } catch { fail('scripts/publish-mobile-shell.ps1 missing (publishes the shell for designated device distribution)') }
+  if (publish) {
+    for (const field of ['versionCode', 'versionName', 'manifest']) {
+      if (!publish.includes('`"' + field + '`"')) fail('publish-mobile-shell.ps1: version.json must carry the field ' + field + ' (GaeaUpdater.ets reads it by name)')
+    }
+  }
 }
 
 console.log(bad ? `mobile entry check FAILED（${bad} 处）` : 'mobile entry check OK')

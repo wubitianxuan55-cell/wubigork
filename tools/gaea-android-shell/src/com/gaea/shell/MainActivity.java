@@ -473,7 +473,14 @@ public class MainActivity extends Activity implements GaeaAssets.WebViewBridge {
         String text = message == null ? null : message.message();
         if (text != null) {
           if (text.startsWith("GaeaShell:b:")) {
-            onBridgeMessage(text.substring("GaeaShell:b:".length()));
+            // The bridge drives notifications and the background service: only trust messages
+            // whose source script sits on one of our bases (GaeaNet.isKnownSource). The message
+            // is swallowed either way -- a foreign one just never reaches the bridge.
+            if (GaeaNet.isKnownSource(message.sourceId())) {
+              onBridgeMessage(text.substring("GaeaShell:b:".length()));
+            } else {
+              android.util.Log.w("GaeaShell", "bridge message from a foreign source dropped: " + message.sourceId());
+            }
             return true;
           }
           if (text.startsWith("GaeaShell:theme:")) {

@@ -19,7 +19,9 @@
   键），之后这些请求由 `onInterceptRequest` 直接从沙箱回、不过隧道。插件包一更新（查询
   串变了）就另存新的、清掉旧的。局域网与隧道各有各的 HTTP 缓存，换基址后的首载仍要
   走线——界面包另存就是为了这一步。清缓存清不掉沙箱这一份：DevTools 里发
-  `console.info('GaeaShell:assets:clear')`，`GaeaShell:assets:list` 列清单。
+  `console.info('GaeaShell:assets:clear')`，`GaeaShell:assets:list` 列清单。副本另有
+  七天新鲜期限（`RECHECK_MS`）：宿主同 URL 同字节数换内容时账本看不出来，到期重下一遍
+  兜底。
 - **中文字体随包**（1.3.0）：`fonts\kai.woff2` / `song.woff2`（子集，来历与许可见
   `fonts\README.md`）由构建脚本拷进 rawfile，壳启动时读进内存；页面请求
   `/__gaea_fonts/<key>.woff2` 时直接回给、不走网络。网页侧只在 UA 含 `GaeaShell` 时
@@ -42,6 +44,12 @@
   开始等确认」报给壳。壳只在有会话在跑时为退后台挂 `DATA_TRANSFER` 长时任务
   （`common/GaeaNotify.ets`），答完 / 等确认发本地通知，点通知回到那个会话；前台、退后台
   不足 3 秒、一轮不足 10 秒、同会话两分钟内重复的一律不发。通知授权在首次页面就绪时问一次。
+  桥消息只信自家基底上的脚本发来的（console 的 sourceId 走 `ShellConfig.isKnownBase`
+  的 origin 比对；注入脚本与 CDP 调用没有源文件地址，放行）——站外页 / 跨源 iframe
+  借桥伪造通知、虚报 busy 都进不来。基底判定本身也是解析后的 origin 精确比对
+  （`ShellConfig.originOf`），字符串前缀那种「`https://自家@evil.com/` 也算自家」的
+  窍门不成立。挂 / 摘长时任务排一条串行链配代次号：退后台马上回前台的快切不会把
+  任务永久留在后台。
 - **下载有着落（1.6.0）**：`common/GaeaDownload.ets` 接管网页下载——图片 / 视频走「保存到
   图库」安全控件，其它文件走系统文件保存面板。
 - **外链外送（1.6.0）**：站外地址交给系统浏览器（`multiWindowAccess` + `onWindowNew` +

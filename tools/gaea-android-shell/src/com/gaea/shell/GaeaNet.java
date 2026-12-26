@@ -70,6 +70,21 @@ public final class GaeaNet {
     return false;
   }
 
+  /**
+   * True when the script that emitted a console message sits on one of the three bases. The
+   * bridge messages drive notifications and the background service, so a cross-origin iframe
+   * (or an off-site page navigated into the WebView) must not be able to send them; the console
+   * callback only offers the message's sourceId -- the emitting script's URL -- and that is
+   * exactly this distinction. Empty / about:blank = an injected script or a DevTools-sent
+   * console call, which carry no source file: let them through. A userinfo trick
+   * ("https://base@evil.com/x.js") parses to a foreign authority and is refused, like any
+   * other off-base source. (Mirrors the HarmonyOS shell's Index.trustedConsoleSource.)
+   */
+  public static boolean isKnownSource(String sourceUrl) {
+    if (sourceUrl == null || sourceUrl.isEmpty() || "about:blank".equals(sourceUrl)) return true;
+    return isKnownBase(Uri.parse(sourceUrl));
+  }
+
   public static String label(String base) {
     if (LAN.equals(base)) return "局域网";
     if (DIRECT.equals(base)) return "直连";

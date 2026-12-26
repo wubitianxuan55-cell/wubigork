@@ -49,53 +49,78 @@ if (!/[\\/]@deepseek-ai[\\/]dsh[\\/]lib[\\/]bin\.js"?\s+web\s+--host 127\.0\.0\.
 console.log(`host pid ${pid}; sampling for ${seconds}s ...`)
 
 execFileSync(process.execPath, ['-e', `process._debugProcess(${pid})`], { stdio: 'ignore' })
-let target = null
-for (let i = 0; i < 60 && !target; i += 1) {
-  try {
-    const list = await (await fetch('http://127.0.0.1:9229/json', { signal: AbortSignal.timeout(1000) })).json()
-    target = list[0] || null
-  } catch { /* 还没开 */ }
-  if (!target) await sleep(250)
-}
-if (!target) {
-  console.error('inspector did not open on 127.0.0.1:9229')
-  process.exit(2)
-}
-const ws = new WebSocket(target.webSocketDebuggerUrl)
-await new Promise((res, rej) => { ws.onopen = res; ws.onerror = (e) => rej(new Error('ws ' + (e.message || ''))) })
-let seq = 0
-const pending = new Map()
-ws.onmessage = (ev) => {
-  const msg = JSON.parse(ev.data)
-  if (msg.id && pending.has(msg.id)) {
-    const p = pending.get(msg.id)
-    pending.delete(msg.id)
-    if (msg.error) p.rej(new Error(msg.error.message)); else p.res(msg.result)
-  }
-}
-const send = (method, params = {}, timeoutMs = 15000) => new Promise((res, rej) => {
-  const id = ++seq
-  const t = setTimeout(() => { pending.delete(id); rej(new Error(method + ' timeout')) }, timeoutMs)
-  pending.set(id, { res: (v) => { clearTimeout(t); res(v) }, rej: (e) => { clearTimeout(t); rej(e) } })
-  ws.send(JSON.stringify({ id, method, params }))
-})
-
+// attach 之后的每一条退出路径（没探到 target 的早退、WebSocket 握手失败、剖析中途
+// 抛错）都必须尽力把宿主的 9229 inspector 关回去——只有 process._debugEnd() 关得掉
+// （见 finally 里的说明），落在 try/finally 之外就会把调试口一直留在宿主上。
+let ws = null
 let profile
 try {
+  let target = null
+  for (let i = 0; i < 60 && !target; i += 1) {
+    try {
+      const list = await (await fetch('http://127.0.0.1:9229/json', { signal: AbortSignal.timeout(1000) })).json()
+      target = list[0] || null
+    } catch { /* 还没开 */ }
+    if (!target) await sleep(250)
+  }
+  if (!target) throw new Error('inspector did not open on 127.0.0.1:9229')
+  ws = new WebSocket(target.webSocketDebuggerUrl)
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = (e) => rej(new Error('ws ' + (e.message || ''))) })
+  let seq = 0
+  const pending = new Map()
+  ws.onmessage = (ev) => {
+    const msg = JSON.parse(ev.data)
+    if (msg.id && pending.has(msg.id)) {
+      const p = pending.get(msg.id)
+      pending.delete(msg.id)
+      if (msg.error) p.rej(new Error(msg.error.message)); else p.res(msg.result)
+    }
+  }
+  const send = (method, params = {}, timeoutMs = 15000) => new Promise((res, rej) => {
+    const id = ++seq
+    const t = setTimeout(() => { pending.delete(id); rej(new Error(method + ' timeout')) }, timeoutMs)
+    pending.set(id, { res: (v) => { clearTimeout(t); res(v) }, rej: (e) => { clearTimeout(t); rej(e) } })
+    ws.send(JSON.stringify({ id, method, params }))
+  })
+
   await send('Profiler.enable')
   await send('Profiler.setSamplingInterval', { interval: 2000 })
   await send('Profiler.start')
   for (let i = 0; i < seconds; i += 1) await sleep(1000)
   ;({ profile } = await send('Profiler.stop', {}, 30000))
+} catch (err) {
+  console.error(String(err.message || err))
+  process.exitCode = 2
 } finally {
   // 让宿主自己收掉调试口，再断开。signal 式开出来的主线程 inspector 上 inspector.close()
-  // 不起作用（2026-12-20 实测 9229 口还开着）；process._debugEnd() 才关得掉。
-  ws.send(JSON.stringify({ id: 99999, method: 'Runtime.evaluate', params: { expression: 'process._debugEnd()' } }))
-  await sleep(800)
-  ws.close()
+  // 不起作用（2026-12-20 实测 9229 口还开着）；process._debugEnd() 才关得掉——连得上
+  // 就发。早退路径（没探到 target / 握手失败）手上的 socket 不可用：再探一次 9229，
+  // inspector 其实已开的话补发一次；还连不上就是没开成，没什么可关的。
+  try {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ id: 99999, method: 'Runtime.evaluate', params: { expression: 'process._debugEnd()' } }))
+      await sleep(800)
+      ws.close()
+    } else {
+      const list = await (await fetch('http://127.0.0.1:9229/json', { signal: AbortSignal.timeout(2000) })).json()
+      const target = list[0] || null
+      if (target) {
+        const late = new WebSocket(target.webSocketDebuggerUrl)
+        await new Promise((res, rej) => {
+          late.onopen = res
+          late.onerror = () => rej(new Error('ws'))
+          setTimeout(() => rej(new Error('ws timeout')), 3000)
+        })
+        late.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: 'process._debugEnd()' } }))
+        await sleep(800)
+        late.close()
+        console.error('closed the inspector left open by an early exit')
+      }
+    }
+  } catch { /* 关不掉就直说不了什么——宿主侧回环调试口留着只能靠重启 3094 收 */ }
 }
-if (jsonOut) writeFileSync(jsonOut, JSON.stringify(profile))
-report(profile)
+if (jsonOut && profile) writeFileSync(jsonOut, JSON.stringify(profile))
+if (profile) report(profile)
 
 function report(p) {
   const nodes = new Map(p.nodes.map((n) => [n.id, n]))

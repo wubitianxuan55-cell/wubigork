@@ -4,7 +4,7 @@
 #   - portproxy (IP Helper): ONE ROW PER PHYSICAL NIC IPv4, each forwarding to
 #     127.0.0.1:<port>. The host listener itself never leaves loopback. The
 #     first draft used a wildcard 0.0.0.0 row with per-NIC as fallback; the
-#     live test killed that design — the wildcard row's exclusive socket
+#     live test killed that design -- the wildcard row's exclusive socket
 #     blocks the host's own loopback bind at every restart (WSAEACCES 10013),
 #     and iphlpsvc idled out taking the listener with it. Per-NIC is the only
 #     mode; any legacy wildcard row is removed on setup.
@@ -145,7 +145,7 @@ if ($Check) {
     Write-Output ("  listen " + $r.ListenAddress + ":" + $r.ListenPort + " -> " + $r.ConnectAddress + ":" + $r.ConnectPort + $mark)
   }
   if ($rows | Where-Object { $_.ListenAddress -eq '0.0.0.0' }) {
-    Write-Output "  WARNING: wildcard row holds the port exclusively and blocks the host's 127.0.0.1 bind; rerun with -PerNic"
+    Write-Output "  WARNING: wildcard row holds the port exclusively and blocks the host's 127.0.0.1 bind; rerun the setup (elevated) -- it removes the wildcard row first"
   }
   # The shell carries the LAN address as a compile-time constant: a subnet
   # change strands it silently, and the phone then falls through to the tunnel
@@ -219,7 +219,7 @@ Write-Output ("firewall rule created: " + $ruleName + " (private profile, local 
 
 # Per-NIC rows only (see header). A wildcard row's exclusive socket would block
 # the host's own loopback bind at every restart, so it is always removed first
-# — including when switching an older wildcard setup over.
+# -- including when switching an older wildcard setup over.
 Remove-AllPortProxies @('0.0.0.0')
 foreach ($ip in $nicIps) {
   Add-PortProxy $ip

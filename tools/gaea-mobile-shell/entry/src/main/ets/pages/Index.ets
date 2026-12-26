@@ -307,6 +307,20 @@ struct Index {
     })
   }
 
+  // 桥消息（通知 / 长时任务）的来源校验。这版 SDK 的 ConsoleMessage 拿不到框架信息
+  // （只有 getMessage / getSourceId / getLineNumber / getMessageLevel），能用的最近
+  // 信号是 sourceId——发出这条消息的脚本的源文件地址。站外页 / 跨源 iframe 里的脚本
+  // 报上来的 sourceId 指向别处，一律不认；文档一开始注入的脚本与 CDP（工具箱）发的
+  // console 调用没有源文件地址（空 / about:blank），放行。自家页面自己的脚本借桥发令
+  // 壳侧挡不住（那属于页面消毒的范畴），这层门挡的是「站外脚本借桥发令」。
+  // 待真机验：注入脚本与 bundle 里 shellBridge 的消息，sourceId 在真机上的实际取值。
+  private trustedConsoleSource(sourceId: string): boolean {
+    if (sourceId === '' || sourceId === 'about:blank') {
+      return true
+    }
+    return this.cfg.isKnownBase(sourceId)
+  }
+
   // 网页 → 壳 的任务提醒桥（见 BRIDGE_PREFIX）
   private onBridgeMessage(body: string): void {
     let message: BridgeMessage
@@ -641,7 +655,12 @@ struct Index {
     // 页面主题色上报（见 THEME_REPORT_SCRIPT）：状态栏 / 导航条跟随。回 true = 不再进 hilog
     const message: string = event.message.getMessage()
     if (message.startsWith(BRIDGE_PREFIX)) {
-      this.onBridgeMessage(message.slice(BRIDGE_PREFIX.length))
+      // 桥消息驱动通知与长时任务，只信自家基底上的脚本发来的（见 trustedConsoleSource）
+      if (this.trustedConsoleSource(event.message.getSourceId())) {
+        this.onBridgeMessage(message.slice(BRIDGE_PREFIX.length))
+      } else {
+        hilog.warn(LOG_DOMAIN, LOG_TAG, 'bridge message from a foreign source dropped: %{public}s', event.message.getSourceId())
+      }
       return true
     }
     if (message.startsWith(PROBE_PREFIX)) {
@@ -774,13 +793,17 @@ struct Index {
           })
         })
         .onErrorReceive((event: OnErrorReceiveEvent) => {
-          // 主文档加载失败：撤遮罩、盖「连不上」卡（内核的错误页压在卡底下）；开机片也不必再等
+          // 主文档加载失败：撤遮罩、盖「连不上」卡（内核的错误页压在卡底下）；开机片也不必再等。
+          // SDK 文档明说这个回调对子资源（图片 / XHR）的错误同样触发——收尾只认主框架：
+          // 子资源失败不许提前立 pageSettled，否则首载成功的通知授权弹窗与壳更新首查被跳过、
+          // 开机片提前揭幕
           hilog.warn(LOG_DOMAIN, LOG_TAG, 'page error %{public}d %{public}s: %{public}s', event.error.getErrorCode(), event.error.getErrorInfo(), event.request.getRequestUrl())
-          this.loading = false
-          if (event.request.isMainFrame()) {
-            this.unreachable = true
-            this.unreachableDetail = '错误 ' + event.error.getErrorCode().toString() + ' · ' + this.currentUrl
+          if (!event.request.isMainFrame()) {
+            return
           }
+          this.loading = false
+          this.unreachable = true
+          this.unreachableDetail = '错误 ' + event.error.getErrorCode().toString() + ' · ' + this.currentUrl
           this.settlePage(true)
         })
         .onShowFileSelector((event: OnShowFileSelectorEvent) => {

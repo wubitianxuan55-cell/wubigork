@@ -142,7 +142,11 @@ public final class GaeaNotify {
       }
       lastAsk.put(sessionId, System.currentTimeMillis());
     }
-    post(context, title == null || title.isEmpty() ? "Gaea" : title, headline, sessionId, kind);
+    // The title comes from the page: cap it at a real notification title length -- a forged or
+    // runaway title must not blow up the shade. (Mirrors the HarmonyOS shell's GaeaNotify.)
+    String safeTitle = title == null || title.isEmpty() ? "Gaea" : title;
+    if (safeTitle.length() > 60) safeTitle = safeTitle.substring(0, 60);
+    post(context, safeTitle, headline, sessionId, kind);
   }
 
   /**

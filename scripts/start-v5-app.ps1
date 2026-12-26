@@ -5,7 +5,7 @@
 # the app URL with token (home/run/web-url.txt handoff; fallback = newest token
 # line in home/logs/v5-*.log), then open it in the default browser (user decision
 # 2026-12-13: no desktop shell and no --app window).
-# Re-running while the host is up reuses it (no second server) — but only when
+# Re-running while the host is up reuses it (no second server) -- but only when
 # the handoff token still works; a stale handoff is replaced by a fresh launch
 # (2026-12-15 live hit: the reuse path rewrote a stale token as if current).
 
@@ -18,7 +18,7 @@ $urlFile = Join-Path $root "home\run\web-url.txt"
 # handles (opened deny-write) and can outlive the host as parent-dead orphans;
 # one such orphan (gaea-wenxue-sidecar, born 12-16 10:05) held
 # v5-app-launch.log for a day, so every later spawn's `cmd > log` died with
-# exit 1 BEFORE running anything — the 12-16 "wrapper dies instantly" failures
+# exit 1 BEFORE running anything -- the 12-16 "wrapper dies instantly" failures
 # (root-caused 2026-12-17). A fresh name per boot cannot collide with any
 # inherited handle. Token recovery below globs v5-*.log by LastWriteTime, so
 # the older fixed names still resolve.
@@ -36,7 +36,7 @@ function Test-PortOpen([string]$p) {
 }
 
 # TCP accept alone can lie (a dying listener still accepts for a moment, then
-# the process dies — 2026-12-13 cold-start test). The host is "alive" only when
+# the process dies -- 2026-12-13 cold-start test). The host is "alive" only when
 # it also answers HTTP (any status, including the 401 pair page).
 function Test-HostAlive([string]$p) {
   if (-not (Test-PortOpen $p)) { return $false }
@@ -119,7 +119,7 @@ function Resolve-TokenCandidate {
 
 # The reuse path must not hand back a stale token: the handoff file survives
 # server replacements, so "the file says token X" proves nothing. Probe the
-# authenticated root — 200 = the token works; 401/anything else = stale.
+# authenticated root -- 200 = the token works; 401/anything else = stale.
 function Test-TokenAlive([string]$tokenUrl) {
   if (-not $tokenUrl) { return $false }
   try {
@@ -137,7 +137,7 @@ $childPid = 0
 # Mobile LAN entry (2026-12-19): compute the per-boot trusted-host list for the
 # /api browser-trust fence and hand it to the service wrapper via
 # DSH_WEB_TRUSTED_HOSTS (space-separated; start-v5-web.ps1 expands it into
-# repeated --trusted-host flags). Only physical, connected adapters count —
+# repeated --trusted-host flags). Only physical, connected adapters count --
 # this machine also carries Hyper-V and VirtualNet virtual adapters, and the
 # fence would otherwise admit addresses that vanish with a hypervisor reboot.
 # Loopback and APIPA (169.254/16 self-assigned) are excluded. The natapp
@@ -164,10 +164,10 @@ if ($mobileHosts.Count -gt 0) {
 }
 
 # Mobile phase 3 (2026-12-19): natapp tunnel management. The config lives in
-# home\mobile\channel.json — the whole home\ tree is git-ignored, so the
+# home\mobile\channel.json -- the whole home\ tree is git-ignored, so the
 # authtoken never enters the repo or the conversation. enabled=true adds the
 # public domain to the trusted-host list and keeps ONE natapp client alive
-# (hidden console, per-boot log, detached watchdog for liveness + memory —
+# (hidden console, per-boot log, detached watchdog for liveness + memory --
 # the OA-project lesson: natapp without a console environment balloons).
 $channelFile = Join-Path $root "home\mobile\channel.json"
 if (Test-Path $channelFile) {
@@ -256,7 +256,7 @@ if (Test-Path $channelFile) {
 }
 
 # Ready poll with a 120s budget: this machine's cold boot measured 72-90s when
-# sidecar engines and plugin activation pile up — the old 90s poll was a
+# sidecar engines and plugin activation pile up -- the old 90s poll was a
 # knife-edge and the retry then killed our own booting server (2026-12-15:
 # two innocent boots were murdered before the third squeaked through).
 function Wait-GaeaReady([string]$p, [int]$wrapperPid) {
@@ -272,7 +272,7 @@ for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
   if (Test-GaeaV5Host $port) {
     # Verified Gaea V5 host. Reuse it only when a candidate token actually
     # works; otherwise replace it (Stop-NonGaeaDsh re-verifies the dsh-web
-    # shape before stopping) and relaunch for a fresh one — an unprovable
+    # shape before stopping) and relaunch for a fresh one -- an unprovable
     # token must not fall through to the URL resolution below, which would
     # rewrite the stale handoff as if current (2026-12-15 live hit).
     $candidate = Resolve-TokenCandidate
@@ -281,7 +281,7 @@ for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
     $childPid = 0
   }
   elseif (Test-PortOpen $port) {
-    # Port taken. If it is our own still-booting wrapper, do NOT kill it —
+    # Port taken. If it is our own still-booting wrapper, do NOT kill it --
     # just keep waiting (the retry below re-decides by ownership). Otherwise
     # replace a verified dsh web process; unknown owners fail closed inside.
     $oursAlive = ($childPid -gt 0) -and (Get-Process -Id $childPid -ErrorAction SilentlyContinue)
@@ -309,7 +309,7 @@ for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
 
 if (-not (Test-GaeaV5Host $port)) { throw "Gaea V5 did not come up on $port within its budget (log: $logFile)" }
 
-# Resolve the app URL: a server we just started wins (poll its fresh token —
+# Resolve the app URL: a server we just started wins (poll its fresh token --
 # the old handoff file is stale by definition), then file handoff, then newest
 # prior log, then the bare base URL (pairing flow).
 $url = $null
@@ -337,6 +337,17 @@ Set-Content -Path $urlFile -Value $url -Encoding ASCII
 Get-ChildItem $logsDir -Filter 'v5-app-launch-*.log*' -ErrorAction SilentlyContinue |
   Sort-Object LastWriteTime -Descending | Select-Object -Skip 8 |
   ForEach-Object { Remove-Item $_.FullName -Force -ErrorAction SilentlyContinue }
+
+# Channel log retention (2026-12-26): natapp-*/caddy-* get a fresh pair per
+# (re)start and nothing else cleaned them (31 files had piled up). The watchdog
+# prunes them too, but it only runs while the natapp channel is enabled -- caddy
+# keeps logging under the direct channel without it. Keep 14 days.
+$cutoff = (Get-Date).AddDays(-14)
+foreach ($pattern in @('natapp-*.log', 'natapp-*.log.err', 'caddy-*.log', 'caddy-*.log.err')) {
+  Get-ChildItem $logsDir -Filter $pattern -ErrorAction SilentlyContinue |
+    Where-Object { $_.LastWriteTime -lt $cutoff -and $_.Name -notlike 'natapp-watch-*' } |
+    ForEach-Object { Remove-Item $_.FullName -Force -ErrorAction SilentlyContinue }
+}
 
 # Open in the default browser (user decision 2026-12-13: no desktop shell; the
 # token URL carries auth, gaea-desktop plugin brands the page; title suffix & feedback tab live there too since 2026-12-13).

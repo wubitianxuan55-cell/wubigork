@@ -1,6 +1,7 @@
 import http from '@ohos.net.http'
 import connection from '@ohos.net.connection'
 import hilog from '@ohos.hilog'
+import url from '@ohos.url'
 import { BusinessError } from '@kit.BasicServicesKit'
 
 // 三个基底按优先级选：局域网 → 直连 → 隧道。全部并发起探，谁先回音、且比它高的
@@ -50,10 +51,57 @@ export class ShellConfig {
   lanGraceMs: number = 500
   // 隧道先回音之后，留给直连的宽限（直连的链路快一个量级，值得多等这一下）
   directGraceMs: number = 400
+  // 三个基底的归一 origin（构造时算好缓存：地址是编译期常量）
+  private knownOrigins: Array<string> = []
 
-  // 请求是不是发给我们自己的三个基底之一
+  constructor() {
+    this.knownOrigins = [
+      ShellConfig.originOf(this.lanBaseUrl),
+      ShellConfig.originOf(this.wanBaseUrl),
+      ShellConfig.originOf(this.tunnelBaseUrl)
+    ].filter((origin: string): boolean => origin !== '')
+  }
+
+  // 归一 origin：协议（去冒号、小写）+ 主机（小写）+ 有效端口（空端口归到协议默认）。
+  // 带 userinfo、解析不了、非 http(s)、路径不以 / 开头的一律返回 ''，调用方把 '' 当
+  // 「不是自家地址」。isKnownBase 与桥消息的来源校验（Index.trustedConsoleSource）
+  // 都走它，判定口径全壳只有这一份。
+  static originOf(raw: string): string {
+    try {
+      const parsed: url.URL = url.URL.parseURL(raw)
+      const protocol: string = parsed.protocol
+      const scheme: string = protocol.endsWith(':') ? protocol.slice(0, protocol.length - 1).toLowerCase() : protocol.toLowerCase()
+      if (scheme !== 'http' && scheme !== 'https') {
+        return ''
+      }
+      // userinfo 技巧：`https://自家基底@evil.com/` 字符串上以自家开头，真实主机却是别人
+      if (parsed.username !== '' || parsed.password !== '') {
+        return ''
+      }
+      const host: string = parsed.hostname.toLowerCase()
+      if (host === '') {
+        return ''
+      }
+      if (!parsed.pathname.startsWith('/')) {
+        return ''
+      }
+      // Number('') 是 0，正好落进默认端口那一支
+      let port: number = Number(parsed.port)
+      if (!Number.isFinite(port) || port <= 0) {
+        port = scheme === 'https' ? 443 : 80
+      }
+      return scheme + '://' + host + ':' + port.toString()
+    } catch (e) {
+      return ''
+    }
+  }
+
+  // 请求是不是发给我们自己的三个基底之一。按解析后的 origin 精确比对，不用字符串
+  // 前缀——前缀比对会认下 `https://wudesk.dns.army:8443@evil.com/` 这类带 userinfo
+  // 的地址（字符串上以自家基底开头，真实主机是 evil.com），把站外整页放进壳里
   isKnownBase(url: string): boolean {
-    return url.startsWith(this.lanBaseUrl) || url.startsWith(this.wanBaseUrl) || url.startsWith(this.tunnelBaseUrl)
+    const origin: string = ShellConfig.originOf(url)
+    return origin !== '' && this.knownOrigins.indexOf(origin) >= 0
   }
 
   // 三个基底的 origin 列表（页面脚本里比对 location.origin 用）
