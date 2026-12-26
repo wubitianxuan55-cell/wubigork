@@ -18,6 +18,17 @@
 //     被系统复用成别的进程时不动它）；再兜底杀端口监听 PID（外部启动的实例也能停——它占着
 //     本引擎端口，按定义该停）。
 //   - 进程 detached：宿主重启不连坐（宿主重启后它成了「外部实例」，仍能停）。
+//   - stop 与 start 同窗（2026-12-26 审计）：startOnce 在最后一次「端口空」之后、spawn 之前
+//     是同步段，中间不再有 await——stop() 起手置 stopRequested，startOnce 走到 spawn 前看到
+//     它就放弃（reason 'stopped'），不会出现「报了已停、引擎却正在起来」。
+//
+// 跨引擎互斥卫（2026-12-26 审计）：三个对话引擎（Llama 8124 / WHIRL 8126 / Qwenox 8731）
+// 都是 35B 级驻留，两份同驻顶满 63.6GB 物理内存。卫 = 端口探活 + 在途登记：只探端口有
+// 盲窗——Qwenox 的 start_win.sh 是「引擎加载完才起 API 8731」，加载的几分钟里 8731 不监听
+// （8730 引擎口要等引擎就绪）；llama 冷装 260–360s。本宿主发起的拉起在下面的 inflight
+// 表里记账（start() 入口同步登记、结束即撤），engineOccupied 两条都查。只覆盖本宿主发起的
+// 拉起；外部手起的实例仍靠端口探活。口径：Qwenox ↔ Llama（全档）、Qwenox ↔ WHIRL、
+// WHIRL ↔ Llama qwen4 档互拦；Llama qwen3.6 档（约 19GB）与 WHIRL 可同跑（2026-12-22 真机）。
 import { spawn, exec } from 'node:child_process'
 import { closeSync, mkdirSync, openSync } from 'node:fs'
 import net from 'node:net'
@@ -25,6 +36,58 @@ import { dirname } from 'node:path'
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const message = (e) => String((e && e.message) || e)
+
+// 三个对话引擎的端口表（互斥卫查端口用；各 proc 文件从这里取，三份 proc 不互相 import）。
+export const ENGINE_PORTS = {
+  llama: { label: 'Llama', ports: [8124] },
+  whirl: { label: 'WHIRL', ports: [8126] },
+  // Qwenox 两个口：8731 OpenAI 兼容 API、8730 引擎行协议（引擎一就绪就听——API 进程死了
+  // 引擎还活着时 8731 不听、8730 在听，卫靠它认出来）。
+  qwenox: { label: 'Qwenox', ports: [8731, 8730] },
+}
+
+const inflight = new Map() // engineId → { profile, since }
+
+/** 登记一次在途拉起（start() 入口与各 *Start 的卫之前同步调用）。 */
+export function claimStart(engineId, profile) {
+  inflight.set(engineId, { profile: String(profile || ''), since: Date.now() })
+}
+
+/** 撤登记（拉起结束 / 卫拒启时调用）。 */
+export function releaseStart(engineId) {
+  inflight.delete(engineId)
+}
+
+/** 某引擎在本宿主的在途拉起：{ profile, since } 或 null。 */
+export function inflightStart(engineId) {
+  return inflight.get(engineId) || null
+}
+
+/**
+ * 某引擎是否占着内存（互斥卫共用）：本宿主正在拉起它，或它的任一端口在听。
+ * @returns null（不占）或 { engine, profile, how: 'starting' | 'listening', port }。
+ */
+export async function engineOccupied(engineId, timeoutMs = 600) {
+  const pending = inflightStart(engineId)
+  if (pending) return { engine: engineId, profile: pending.profile, how: 'starting', port: null }
+  for (const port of ENGINE_PORTS[engineId]?.ports || []) {
+    if (await tcpUp(port, timeoutMs)) return { engine: engineId, profile: '', how: 'listening', port }
+  }
+  return null
+}
+
+/** 互斥卫的统一拒启回执（三份 proc 同款形状；面板按 ok=false 分支如实显示 error）。 */
+export function conflictResult(occ, hint) {
+  const label = ENGINE_PORTS[occ.engine]?.label || occ.engine
+  const verb = occ.how === 'starting' ? '正在启动（模型加载中）' : '正在运行'
+  return {
+    ok: false,
+    started: false,
+    reason: 'engine-conflict',
+    conflict: { engine: occ.engine, how: occ.how, profile: occ.profile || '', port: occ.port ?? null },
+    error: `${label} ${verb}${occ.profile ? `（档位 ${occ.profile}）` : ''}——${hint}`,
+  }
+}
 
 export function tcpUp(port, timeoutMs = 800) {
   return new Promise((resolve) => {
@@ -36,9 +99,11 @@ export function tcpUp(port, timeoutMs = 800) {
   })
 }
 
+// maxBuffer：netstat -ano 在长跑机器上可过 1MB 默认上限，超限回空串会让端口兜底杀退化成
+// 「停止后端口仍有监听」的误报（不会误杀，只是停不下来）。
 function execOut(cmd) {
   return new Promise((resolve) => {
-    exec(cmd, { windowsHide: true }, (err, stdout) => resolve(err ? '' : String(stdout || '')))
+    exec(cmd, { windowsHide: true, maxBuffer: 16 * 1024 * 1024 }, (err, stdout) => resolve(err ? '' : String(stdout || '')))
   })
 }
 
@@ -73,6 +138,7 @@ export function createEngineProc(spec) {
   const marks = spec.cmdlineMarks || ['--port', String(port)]
   const state = { pid: null, startedAt: 0 }
   let starting = null
+  let stopRequested = false
 
   // 登记的 PID 是否仍是本实例：只核进程名挡不住 PID 复用——再核命令行里的启动标记才放行。
   async function ownedAlive() {
@@ -105,9 +171,18 @@ export function createEngineProc(spec) {
     }
   }
 
-  function start() {
+  /**
+   * 拉起（幂等）。profile 是在途档位（互斥卫用：别的引擎要知道这边正在起哪个档）；
+   * start() 入口同步登记在途，拉起结束（成功 / 失败 / 超时）即撤。
+   */
+  function start(profile) {
     if (starting) return starting
-    starting = startOnce().finally(() => { starting = null })
+    stopRequested = false
+    claimStart(id, profile)
+    starting = startOnce().finally(() => {
+      starting = null
+      releaseStart(id)
+    })
     return starting
   }
 
@@ -124,6 +199,10 @@ export function createEngineProc(spec) {
     if (facts) return { ok: true, started: false, reason: 'already-running', facts, external: true, paths: spec.paths() }
     if (await tcpUp(port)) {
       return { ok: false, started: false, reason: 'starting', error: `端口 ${port} 已有监听但未就绪（可能正在加载），稍候再试`, paths: spec.paths() }
+    }
+    // 从这里到 spawn 没有 await：stop() 在本拉起的任何一次 await 期间被调过都会被这一行看到。
+    if (stopRequested) {
+      return { ok: false, started: false, reason: 'stopped', error: `${label} 的启动已被「停止」取消`, paths: spec.paths() }
     }
     const plan = spec.command()
     if (plan.problem) return { ok: false, started: false, reason: plan.problem.reason, error: plan.problem.error, paths: plan.paths }
@@ -181,6 +260,7 @@ export function createEngineProc(spec) {
   }
 
   async function stop() {
+    stopRequested = true
     let killed = false
     const pids = new Set()
     if (state.pid && (await ownedAlive())) pids.add(state.pid) // PID 被复用成别的进程就不动它

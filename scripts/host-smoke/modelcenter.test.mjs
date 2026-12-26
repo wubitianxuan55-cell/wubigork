@@ -6,6 +6,7 @@
 // 用法：node modelcenter.test.mjs <plugins/gaea-modelcenter/lib 目录>
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -277,6 +278,48 @@ const SAVED = { chat: { provider: 'p1', model: 'deepseek-v4-pro', reasoningEffor
     const d = g.value.issues.find((i) => i.preset === '(default)')
     check('全局默认模型钉目录外 → (default) 行 not-in-catalog', d?.kind === 'not-in-catalog' && d.candidates.length === 2, JSON.stringify(g.value.issues))
   }
+}
+
+// ── ③ 引擎卡：本地引擎停着时不回「经路由连通」（2026-12-26 审计）────────
+// 对话路由是纯配置、恒在册；此前路由感知分支对本地引擎恒回 connected:true，引擎停着也
+// 「连通」，假状态还落进 engines.json。现在 isLocal 引擎先探 TCP。
+console.log('引擎卡：本地引擎探活')
+{
+  // 找一个此刻没人听的本地口当 llama 的地址——不依赖本机哪个真引擎开着。
+  const freePort = () => new Promise((r, j) => {
+    const s = net.createServer()
+    s.once('error', j)
+    s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)) })
+  })
+  const port = await freePort()
+  const listed = { ...LIVE_SET, llama: ['qwen35', 'qwen4'], 'deepseek-account': ['deepseek-v4-pro'] }
+  const h = makeHost({ bindings: SAVED, listed, registered: ['p1', 'p2', 'llama', 'deepseek-account'] })
+  index.apply(h.ctx, { bindings: SAVED })
+  await rpc('saveEngine', { id: 'llama', baseUrl: `http://127.0.0.1:${port}/v1` })
+
+  const down = await rpc('testEngine', { id: 'llama' })
+  check('本地引擎没在听：testEngine 不回「经路由连通」，如实报未运行', down.ok === false && down.error.message.includes('本地引擎未运行') && down.error.message.includes(`127.0.0.1:${port}`), JSON.stringify(down).slice(0, 300))
+  const cards = await rpc('listEngines')
+  const llamaCard = cards.value.engines.find((e) => e.id === 'llama')
+  check('失败态落在引擎卡上（connected=false + 错误文案）', llamaCard?.status?.connected === false && String(llamaCard?.status?.error || '').includes('本地引擎未运行'), JSON.stringify(llamaCard?.status))
+  const refreshDown = await rpc('refreshEngine', { id: 'llama' })
+  check('本地引擎没在听：refreshEngine 如实报、不拿路由档冒充目录', refreshDown.ok === false && refreshDown.error.message.includes('本地引擎未运行'), JSON.stringify(refreshDown).slice(0, 200))
+
+  // 同一地址上起了监听（引擎在跑）：路由感知分支照旧回连通、目录取路由档
+  const up = net.createServer((s) => s.destroy())
+  await new Promise((r) => up.listen(port, '127.0.0.1', r))
+  try {
+    const ok = await rpc('testEngine', { id: 'llama' })
+    check('本地引擎在跑：testEngine 经路由连通（原行为不变）', ok.ok && ok.value.status.connected === true && String(ok.value.status.via).startsWith('route:'), JSON.stringify(ok).slice(0, 200))
+    const ref = await rpc('refreshEngine', { id: 'llama' })
+    check('本地引擎在跑：目录取路由档', ref.ok && ref.value.via === 'route' && ref.value.models.some((m) => m.id === 'qwen4'), JSON.stringify(ref).slice(0, 200))
+  } finally {
+    await new Promise((r) => up.close(() => r()))
+  }
+
+  // 非本地引擎（云端账号路由）：不探端口，原行为不变
+  const cloud = await rpc('testEngine', { id: 'deepseek' })
+  check('云端账号路由：照旧经路由连通，不探端口', cloud.ok && cloud.value.status.connected === true && cloud.value.status.via === 'route:deepseek-account', JSON.stringify(cloud).slice(0, 200))
 }
 
 cleanup()

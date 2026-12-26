@@ -3,17 +3,18 @@
 // engine_connect.go 测试口径 / engine_state.json 存储布局思想）。
 //
 // 口径：
-//   - 十一类引擎种子与 V4 预置一致（xai/herdsman/deepseek/glm/breeze/opencode-go/
-//     mimo/strata/llama/whirl/comfyui + custom-*）；engines.json 只存可变面（地址/
-//     启停/默认模型/目录/状态），种子在代码里。
+//   - 引擎种子与 V4 预置一致（xai/herdsman/deepseek/glm/breeze/opencode-go/mimo/strata/
+//     llama/qwenox/whirl/comfyui + custom-*；清单以 SEED_ORDER 为准，别处不再数数）；
+//     engines.json 只存可变面（地址/启停/默认模型/目录/状态），种子在代码里。
 //   - Key 恒不进 engines.json（V4 红线）；宿主内存取用经 keys.js
 //     （ctx.credentials 引用半边），此处只收 apiKeyFor(id) 回调。
 //   - GLM 无 /models：探活走 glmPing 最小 chat，目录用 assets/glm_catalog.json
 //     静态清单（V4 内嵌目录随包迁入）。
 //   - 分类关键词表逐条自 V4 ClassifyModelKind 迁移（llm/tts/stt/ocr/rerank/
 //     embedding/image）。
-//   - 本地引擎 TCP 探活与目录刷新；whirl/ComfyUI 两件另有进程托管
-//    （lib/whirl-proc.js、lib/comfyui-proc.js），其余本地引擎未装时如实显示 down。
+//   - 本地引擎 TCP 探活与目录刷新；未装时如实显示 down。进程托管与跨引擎内存互斥卫
+//     不在本文件——各引擎一份 *-proc.js（whirl / comfyui / breeze / llama / qwenox），生命周期
+//     核与互斥卫在 lib/engine-proc.js；哪些引擎有托管以 index.js dispatch 的 *Start 端点为准。
 import { readFile, writeFile, rename, mkdir } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -490,4 +491,22 @@ function dial(hostname, port, timeoutMs) {
     s.once('error', (e) => done(reject, e))
     s.setTimeout(timeoutMs, () => done(reject, new Error(`连接超时（${timeoutMs}ms）`)))
   })
+}
+
+/**
+ * 本地引擎探活（testEngine / refreshEngine 的路由感知分支用，2026-12-26 审计）：对话路由
+ * 是纯配置、恒在册，「路由在线」对本地引擎不等于「引擎在线」——自托管四条路由的
+ * listModels 走声明模型，不碰引擎。所以 isLocal 引擎先探 TCP。
+ * @returns 在听 / 非本地 / 地址不可解析 → null（不拦）；没在听 → 给用户看的一句。
+ */
+export async function localEngineDown(engine) {
+  if (!engine || !engine.isLocal) return null
+  const addr = hostPortOf(engine.baseUrl)
+  if (!addr) return null
+  try {
+    await dial(addr.hostname, addr.port, 1000)
+    return null
+  } catch {
+    return `本地引擎未运行（${addr.hostname}:${addr.port} 无监听）——先在「引擎管理」页启动它，再测试连接`
+  }
 }

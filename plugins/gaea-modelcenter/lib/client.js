@@ -502,11 +502,6 @@ var CSS_TEXT = `
 
 /* Engine connections, local processes and custom endpoints are three views. */
 .gmc-engine-stack{gap:13px;}
-.gmc-section-intro{display:flex;align-items:baseline;justify-content:space-between;gap:14px;padding:0 2px;}
-.gmc-section-intro>div:first-child{min-width:0;display:flex;align-items:baseline;flex-wrap:wrap;gap:5px 10px;}
-.gmc-section-intro strong{font-size:15px;font-weight:690;line-height:1.25;letter-spacing:-.02em;}
-.gmc-section-intro span{color:var(--gmc-muted);font-size:11px;line-height:1.5;}
-.gmc-engine-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;}
 .gmc-engine-card{
   position:relative;
   min-width:0;
@@ -560,7 +555,9 @@ var CSS_TEXT = `
   transition:border-color .2s var(--gmc-ease),box-shadow .2s var(--gmc-ease);
 }
 .gmc-runtime-item:hover{border-color:var(--gmc-line-strong);}
-.gmc-runtime-item:nth-child(5),.gmc-runtime-probe{grid-column:1/-1;}
+/* \u63A2\u6D3B\u5361\u6574\u884C\uFF1A\u53EA\u8BA4\u7C7B\u9009\u62E9\u5668\u2014\u2014:nth-child(5) \u662F\u4E94\u5361\u65F6\u4EE3\u7684\u4F4D\u7F6E\u8D26\uFF0CQwenox \u63D2\u5230\u7B2C 5 \u4F4D
+   \u540E\u8BED\u4E49\u6F02\u79FB\uFF08\u4F1A\u547D\u4E2D Qwenox \u5361\uFF09\uFF0C\u5220\uFF082026-12-26 \u5BA1\u8BA1\uFF09\u3002 */
+.gmc-runtime-probe{grid-column:1/-1;}
 .gmc-runtime-item>.gmc-row:first-child{align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:0!important;}
 .gmc-runtime-item>.gmc-row:first-child>div:first-child{min-width:130px;flex:1;font-size:13.5px;font-weight:690;line-height:1.35;letter-spacing:-.012em;}
 .gmc-runtime-item>.gmc-row:first-child>div:nth-child(2){display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
@@ -604,8 +601,8 @@ var CSS_TEXT = `
   .gmc-board-item{flex:0 0 190px;}
   .gmc-capability-grid{grid-template-columns:1fr;}
   .gmc-capability-card.is-editing,.gmc-capability-card:last-child:nth-child(odd){grid-column:auto;}
-  .gmc-engine-grid,.gmc-runtime-grid{grid-template-columns:1fr;}
-  .gmc-runtime-item:nth-child(5),.gmc-runtime-probe{grid-column:auto;}
+  .gmc-runtime-grid{grid-template-columns:1fr;}
+  .gmc-runtime-probe{grid-column:auto;}
 }
 @container gaea-modelcenter (max-width:760px){
   .gmc-shell{gap:10px;padding:13px 12px 16px;}
@@ -1553,7 +1550,7 @@ function BindingsTab({ bindingsSnap, providers, onChanged }) {
     if (!d || !d.provider || !d.model) return null;
     return { provider: d.provider, model: d.model, ...d.reasoningEffort ? { reasoningEffort: d.reasoningEffort } : {} };
   };
-  const incomplete = (d) => !!d && !!d.provider && !d.model;
+  const incomplete = (d) => !!d && !!d.provider !== !!d.model;
   const dirtyPresets = (bindingsSnap.boards || []).map((b) => b.preset).filter((preset) => {
     const eff = normRow(bindingsSnap.bindings[preset] ? { provider: bindingsSnap.bindings[preset].provider, model: bindingsSnap.bindings[preset].model, reasoningEffort: bindingsSnap.bindings[preset].reasoningEffort || "" } : void 0);
     const current = drafts[preset];
@@ -1578,7 +1575,7 @@ function BindingsTab({ bindingsSnap, providers, onChanged }) {
         else merged[preset] = row;
       }
       await rpc("setBindings", { bindings: merged });
-      setMsg(skipped ? `${note} \xB7 ${skipped} \u884C\u9009\u4E86\u4F9B\u5E94\u5546\u672A\u9009\u6A21\u578B\uFF0C\u672A\u63D0\u4EA4\uFF08\u539F\u7ED1\u5B9A\u4FDD\u7559\uFF09` : note);
+      setMsg(skipped ? `${note} \xB7 ${skipped} \u884C\u4F9B\u5E94\u5546\u6216\u6A21\u578B\u6CA1\u586B\u5168\uFF0C\u672A\u63D0\u4EA4\uFF08\u539F\u7ED1\u5B9A\u4FDD\u7559\uFF09` : note);
       onChanged();
     } catch (e) {
       setMsg(`\u4FDD\u5B58\u5931\u8D25\uFF1A${e?.message || e}`);
@@ -1661,7 +1658,7 @@ function BindingsTab({ bindingsSnap, providers, onChanged }) {
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Select, { ariaLabel: "\u63A8\u7406\u6863", value: draft.reasoningEffort, options: EFFORT_OPTIONS, onChange: (v) => setDraft({ reasoningEffort: v }) })
         ] })
       ] }),
-      draft.provider && !draft.model && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-binding-warning", children: "\u9009\u4E86\u4F9B\u5E94\u5546\u540E\u8FD8\u9700\u9009\u6A21\u578B" }),
+      incomplete(draft) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-binding-warning", children: draft.provider ? "\u9009\u4E86\u4F9B\u5E94\u5546\u540E\u8FD8\u9700\u9009\u6A21\u578B" : "\u624B\u8F93\u4E86\u6A21\u578B\uFF0C\u8FD8\u9700\u9009\u4F9B\u5E94\u5546" }),
       provider?.error && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-binding-feedback", children: [
         "\u6A21\u578B\u76EE\u5F55\u8BFB\u53D6\u5931\u8D25\uFF1A",
         provider.error
@@ -1739,9 +1736,9 @@ function BindingsTab({ bindingsSnap, providers, onChanged }) {
     /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-savebar", children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: dirtyPresets.length ? `${dirtyPresets.length} \u9879\u66F4\u6539\u5F85\u4FDD\u5B58` : "\u6240\u6709\u677F\u5757\u8DEF\u7531\u5747\u5DF2\u751F\u6548" }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", children: incompleteCount ? `\u8FD8\u6709 ${incompleteCount} \u9879\u53EA\u9009\u4E86\u4F9B\u5E94\u5546\uFF0C\u8865\u5168\u6A21\u578B\u6216\u64A4\u9500\u540E\u624D\u80FD\u4FDD\u5B58\u3002` : dirtyPresets.length ? "\u4FDD\u5B58\u540E\uFF0C\u65B0\u4F1A\u8BDD\u6309\u8FD9\u91CC\u7684\u6A21\u578B\u542F\u52A8\uFF1B\u4F1A\u8BDD\u5185\u624B\u9009\u4ECD\u4F18\u5148\u3002" : "\u9009\u62E9\u5DE6\u4FA7\u677F\u5757\u5373\u53EF\u8C03\u6574\uFF0C\u6BCF\u9879\u66F4\u6539\u5148\u7559\u5728\u8349\u7A3F\u4E2D\u3002" })
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", children: incompleteCount ? `\u8FD8\u6709 ${incompleteCount} \u9879\u4F9B\u5E94\u5546\u6216\u6A21\u578B\u6CA1\u586B\u5168\uFF0C\u8865\u5168\u6216\u64A4\u9500\u540E\u624D\u80FD\u4FDD\u5B58\u3002` : dirtyPresets.length ? "\u4FDD\u5B58\u540E\uFF0C\u65B0\u4F1A\u8BDD\u6309\u8FD9\u91CC\u7684\u6A21\u578B\u542F\u52A8\uFF1B\u4F1A\u8BDD\u5185\u624B\u9009\u4ECD\u4F18\u5148\u3002" : "\u9009\u62E9\u5DE6\u4FA7\u677F\u5757\u5373\u53EF\u8C03\u6574\uFF0C\u6BCF\u9879\u66F4\u6539\u5148\u7559\u5728\u8349\u7A3F\u4E2D\u3002" })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", onClick: save, disabled: busy || dirtyPresets.length === 0 || incompleteCount > 0, children: busy ? "\u4FDD\u5B58\u4E2D\u2026" : incompleteCount ? "\u5148\u8865\u5168\u6A21\u578B" : dirtyPresets.length ? `\u4FDD\u5B58\u66F4\u6539\uFF08${dirtyPresets.length}\uFF09` : "\u5DF2\u4FDD\u5B58" }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", onClick: save, disabled: busy || dirtyPresets.length === 0 || incompleteCount > 0, children: busy ? "\u4FDD\u5B58\u4E2D\u2026" : incompleteCount ? "\u5148\u8865\u5168" : dirtyPresets.length ? `\u4FDD\u5B58\u66F4\u6539\uFF08${dirtyPresets.length}\uFF09` : "\u5DF2\u4FDD\u5B58" }),
       msg && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-save-message", children: msg })
     ] })
   ] });
@@ -1988,6 +1985,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
   const [keyOpen, setKeyOpen] = (0, import_react.useState)({});
   const [customForm, setCustomForm] = (0, import_react.useState)({ name: "", baseUrl: "", apiKey: "" });
   const [localRows, setLocalRows] = (0, import_react.useState)([]);
+  const [probeFailed, setProbeFailed] = (0, import_react.useState)(false);
   const [xaiAuth, setXaiAuth] = (0, import_react.useState)(null);
   const [whirl, setWhirl] = (0, import_react.useState)(null);
   const [comfy, setComfy] = (0, import_react.useState)(null);
@@ -2002,7 +2000,9 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
     try {
       const v = await rpc("probeLocal");
       setLocalRows(v.local || []);
+      setProbeFailed(false);
     } catch {
+      setProbeFailed(true);
     }
   }, []);
   const pullWhirl = (0, import_react.useCallback)(async () => {
@@ -2010,6 +2010,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
       const v = await rpc("whirlStatus");
       setWhirl(v);
     } catch {
+      setWhirl({ fetchFailed: true });
     }
   }, []);
   const pullComfy = (0, import_react.useCallback)(async () => {
@@ -2017,6 +2018,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
       const v = await rpc("comfyStatus");
       setComfy(v);
     } catch {
+      setComfy({ fetchFailed: true });
     }
   }, []);
   const pullBreeze = (0, import_react.useCallback)(async () => {
@@ -2024,6 +2026,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
       const v = await rpc("breezeStatus");
       setBreeze(v);
     } catch {
+      setBreeze({ fetchFailed: true });
     }
   }, []);
   const pullLlama = (0, import_react.useCallback)(async () => {
@@ -2031,6 +2034,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
       const v = await rpc("llamaStatus");
       setLlama(v);
     } catch {
+      setLlama({ fetchFailed: true });
     }
   }, []);
   const pullQwenox = (0, import_react.useCallback)(async () => {
@@ -2038,6 +2042,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
       const v = await rpc("qwenoxStatus");
       setQwenox(v);
     } catch {
+      setQwenox({ fetchFailed: true });
     }
   }, []);
   (0, import_react.useEffect)(() => {
@@ -2187,7 +2192,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
             ] }),
             /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-engine-switch", children: [
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-dim", children: "\u542F\u7528" }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Switch, { checked: !!e.enabled, label: `${e.label} \u542F\u7528`, onChange: (v) => void act(e.id, "saveEngine", { enabled: v }, void 0) })
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Switch, { checked: !!e.enabled, label: `${e.label} \u542F\u7528`, disabled: busy, onChange: (v) => void act(e.id, "saveEngine", { enabled: v }, void 0) })
             ] })
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-engine-address", children: [
@@ -2226,10 +2231,8 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
             )
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-engine-actions", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", disabled: busy, onClick: () => void act(e.id, "testEngine", {}, void 0).catch(() => {
-              onChanged();
-            }), children: busyId === e.id + "testEngine" ? "\u6D4B\u8BD5\u4E2D\u2026" : "\u6D4B\u8BD5\u8FDE\u63A5" }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", disabled: busy, onClick: () => void act(e.id, "refreshEngine", {}, `\u5DF2\u62C9\u53D6\u76EE\u5F55`).catch((err) => setMsg(`${e.id}: ${err?.message || err}`)), children: "\u5237\u65B0\u76EE\u5F55" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", disabled: busy, onClick: () => void act(e.id, "testEngine", {}, void 0), children: busyId === e.id + "testEngine" ? "\u6D4B\u8BD5\u4E2D\u2026" : "\u6D4B\u8BD5\u8FDE\u63A5" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", disabled: busy, onClick: () => void act(e.id, "refreshEngine", {}, "\u5DF2\u62C9\u53D6\u76EE\u5F55"), children: "\u5237\u65B0\u76EE\u5F55" }),
             e.defaultModel && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gmc-dim", children: [
               "\u9ED8\u8BA4\u6A21\u578B ",
               e.defaultModel
@@ -2390,7 +2393,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", className: "gmc-runtime-refresh", onClick: () => void pullWhirl(), children: "\u5237\u65B0" })
             ] })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-stack", style: { marginTop: h(6), gap: h(4) }, children: whirl ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-stack", style: { marginTop: h(6), gap: h(4) }, children: whirl?.fetchFailed ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", children: "\u72B6\u6001\u8BFB\u53D6\u5931\u8D25\uFF08\u70B9\u5237\u65B0\u91CD\u8BD5\uFF09" }) : whirl ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
             /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { gap: h(8), alignItems: "center" }, children: [
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.StateDot, { state: whirl.ready ? "done" : whirl.running ? "ongoing" : "idle", size: 6 }),
               /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
@@ -2401,7 +2404,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
             ] }),
             /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", { className: "gmc-runtime-details", children: [
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", { children: "\u8D44\u6E90\u4E0E\u8BF4\u660E" }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-runtime-detail-body", children: "\u542F\u52A8\u540E\u5E38\u9A7B\u7EA6 40 GB \u5185\u5B58\u8DD1 35B\uFF08UMA \u663E\u5B58\u5373\u5185\u5B58\uFF1B\u5B9E\u6D4B\u89E3\u7801 75\u2013100 tok/s\u3001\u9884\u586B\u5145 1100\u20131500 tok/s\uFF09\u3002\u5BF9\u8BDD\u8DEF\u7531 whirl / qwen35_whirl \u5E38\u9A7B\u6A21\u578B\u9009\u62E9\u5668\u3001\u4E0E\u5F15\u64CE\u662F\u5426\u5728\u8DD1\u65E0\u5173\u2014\u2014\u7528 WHIRL \u524D\u5148\u5728\u8FD9\u91CC\u542F\u52A8\uFF0C\u6CA1\u8D77\u5C31\u9009\u5B83\uFF0C\u5BF9\u8BDD\u4F1A\u62A5\u8FDE\u63A5\u9519\u8BEF\u3002" })
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-runtime-detail-body", children: "\u542F\u52A8\u540E\u5E38\u9A7B\u7EA6 40 GB \u5185\u5B58\u8DD1 35B\uFF08UMA \u663E\u5B58\u5373\u5185\u5B58\uFF1B\u5B9E\u6D4B\u89E3\u7801 75\u2013100 tok/s\u3001\u9884\u586B\u5145 1100\u20131500 tok/s\uFF09\u3002\u5BF9\u8BDD\u8DEF\u7531 whirl / qwen35_whirl \u5E38\u9A7B\u6A21\u578B\u9009\u62E9\u5668\u3001\u4E0E\u5F15\u64CE\u662F\u5426\u5728\u8DD1\u65E0\u5173\u2014\u2014\u7528 WHIRL \u524D\u5148\u5728\u8FD9\u91CC\u542F\u52A8\uFF0C\u6CA1\u8D77\u5C31\u9009\u5B83\uFF0C\u5BF9\u8BDD\u4F1A\u62A5\u8FDE\u63A5\u9519\u8BEF\u3002\u5185\u5B58\u4E92\u65A5\uFF1A\u4E0E Qwenox\u3001\u4E0E Llama \u7684 qwen4 \u6863\u4E92\u62E6\uFF08\u4E24\u4EFD 35B \u7EA7\u540C\u9A7B\u4F1A\u9876\u6EE1\u7269\u7406\u5185\u5B58\uFF0C\u4E24\u4FA7\u542F\u52A8\u6309\u94AE\u90FD\u4F1A\u62E6\uFF09\uFF1BLlama \u7684 qwen35 \u6863\u7EA6 19 GB\uFF0C\u53EF\u4E0E WHIRL \u540C\u8DD1\u3002" })
             ] }),
             whirl.paths && (!whirl.paths.binExists || !whirl.paths.modelExists) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-runtime-warning", children: [
               !whirl.paths.binExists ? `whirl-server.exe \u7F3A\u5931\uFF08${whirl.paths.bin}\uFF09` : "",
@@ -2448,7 +2451,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", className: "gmc-runtime-refresh", onClick: () => void pullComfy(), children: "\u5237\u65B0" })
             ] })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-stack", style: { marginTop: h(6), gap: h(4) }, children: comfy ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-stack", style: { marginTop: h(6), gap: h(4) }, children: comfy?.fetchFailed ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", children: "\u72B6\u6001\u8BFB\u53D6\u5931\u8D25\uFF08\u70B9\u5237\u65B0\u91CD\u8BD5\uFF09" }) : comfy ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
             /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { gap: h(8), alignItems: "center" }, children: [
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.StateDot, { state: comfy.ready ? "done" : comfy.running ? "ongoing" : "idle", size: 6 }),
               /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
@@ -2506,7 +2509,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", className: "gmc-runtime-refresh", onClick: () => void pullBreeze(), children: "\u5237\u65B0" })
             ] })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-stack", style: { marginTop: h(6), gap: h(4) }, children: breeze ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-stack", style: { marginTop: h(6), gap: h(4) }, children: breeze?.fetchFailed ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", children: "\u72B6\u6001\u8BFB\u53D6\u5931\u8D25\uFF08\u70B9\u5237\u65B0\u91CD\u8BD5\uFF09" }) : breeze ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
             /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { gap: h(8), alignItems: "center" }, children: [
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.StateDot, { state: breeze.ready ? "done" : breeze.running ? "ongoing" : "idle", size: 6 }),
               /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
@@ -2554,7 +2557,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
                   void pullLlama();
                   void probe();
                 });
-              }, children: busyId === "llama-start" ? "\u542F\u52A8\u4E2D\uFF08\u52A0\u8F7D 35B\uFF0C\u81F3\u591A 5 \u5206\u949F\uFF09\u2026" : "\u542F\u52A8" }),
+              }, children: busyId === "llama-start" ? "\u542F\u52A8\u4E2D\uFF08\u52A0\u8F7D 35B\uFF0C\u81F3\u591A 15 \u5206\u949F\uFF09\u2026" : "\u542F\u52A8" }),
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
                 import_dsh_client_ui_primitives.Button,
                 {
@@ -2576,7 +2579,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", className: "gmc-runtime-refresh", onClick: () => void pullLlama(), children: "\u5237\u65B0" })
             ] })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-stack", style: { marginTop: h(6), gap: h(4) }, children: llama ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-stack", style: { marginTop: h(6), gap: h(4) }, children: llama?.fetchFailed ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", children: "\u72B6\u6001\u8BFB\u53D6\u5931\u8D25\uFF08\u70B9\u5237\u65B0\u91CD\u8BD5\uFF09" }) : llama ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
             /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { gap: h(8), alignItems: "center" }, children: [
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.StateDot, { state: llama.ready ? "done" : llama.running ? "ongoing" : "idle", size: 6 }),
               /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
@@ -2588,7 +2591,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
             ] }),
             /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", { className: "gmc-runtime-details", children: [
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", { children: "\u8D44\u6E90\u4E0E\u8BF4\u660E" }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-runtime-detail-body", children: "\u5BF9\u8BDD\u8DEF\u7531 llama\uFF08qwen35 / qwen4\uFF09\u5E38\u9A7B\u6A21\u578B\u9009\u62E9\u5668\u3001\u4E0E\u5F15\u64CE\u662F\u5426\u5728\u8DD1\u65E0\u5173\u2014\u2014\u7528 Llama \u524D\u5148\u5728\u8FD9\u91CC\u542F\u52A8\uFF0C\u6CA1\u8D77\u5C31\u9009\u5B83\uFF0C\u5BF9\u8BDD\u4F1A\u62A5\u8FDE\u63A5\u9519\u8BEF\u3002\u6362\u6863\u4F4D\u8981\u5148\u505C\u6B62\u518D\u542F\u52A8\uFF08\u540C\u7AEF\u53E3\u4E00\u6B21\u4E00\u4E2A\u6863\u4F4D\uFF09\u3002qwen35 \u7F3A\u7701\u4E0D\u601D\u8003\uFF08\u7ED1\u5B9A/\u9009\u6A21\u578B\u7ED9\u63A8\u7406\u6863\u624D\u601D\u8003\uFF09\uFF0Cqwen4 \u65E0\u9650\u5236\u7248\u601D\u8003\u539F\u751F\u3002qwen4 \u662F 42.8 GB + 256K \u4E0A\u4E0B\u6587\u7684\u5927\u6863\uFF08\u539F\u751F 1M \u5728\u672C\u673A\u88C5\u4E0D\u4E0B\uFF0C256K \u662F f16 KV \u4E0D\u964D\u8D28\u6700\u5927\u5B89\u5168\u6863\uFF09\uFF1A\u8DD1\u5B83\u4E4B\u524D\u5148\u505C\u6389 WHIRL\uFF0C\u4E24\u4EFD 35B \u540C\u9A7B\u4F1A\u9876\u6EE1\u7269\u7406\u5185\u5B58\u3002" })
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-runtime-detail-body", children: "\u5BF9\u8BDD\u8DEF\u7531 llama\uFF08qwen35 / qwen4\uFF09\u5E38\u9A7B\u6A21\u578B\u9009\u62E9\u5668\u3001\u4E0E\u5F15\u64CE\u662F\u5426\u5728\u8DD1\u65E0\u5173\u2014\u2014\u7528 Llama \u524D\u5148\u5728\u8FD9\u91CC\u542F\u52A8\uFF0C\u6CA1\u8D77\u5C31\u9009\u5B83\uFF0C\u5BF9\u8BDD\u4F1A\u62A5\u8FDE\u63A5\u9519\u8BEF\u3002\u6362\u6863\u4F4D\u8981\u5148\u505C\u6B62\u518D\u542F\u52A8\uFF08\u540C\u7AEF\u53E3\u4E00\u6B21\u4E00\u4E2A\u6863\u4F4D\uFF09\u3002qwen35 \u7F3A\u7701\u4E0D\u601D\u8003\uFF08\u7ED1\u5B9A/\u9009\u6A21\u578B\u7ED9\u63A8\u7406\u6863\u624D\u601D\u8003\uFF09\uFF0Cqwen4 \u65E0\u9650\u5236\u7248\u601D\u8003\u539F\u751F\u3002qwen4 \u662F 42.8 GB + 256K \u4E0A\u4E0B\u6587\u7684\u5927\u6863\uFF08\u539F\u751F 1M \u5728\u672C\u673A\u88C5\u4E0D\u4E0B\uFF0C256K \u662F f16 KV \u4E0D\u964D\u8D28\u6700\u5927\u5B89\u5168\u6863\uFF09\uFF1Aqwen4 \u6863\u4E0E WHIRL\u3001\u5168\u90E8\u6863\u4F4D\u4E0E Qwenox \u5185\u5B58\u4E92\u65A5\uFF08\u4E24\u4FA7\u542F\u52A8\u6309\u94AE\u90FD\u4F1A\u62E6\uFF1Bqwen4 \u4E0E WHIRL \u540C\u9A7B\u4F1A\u9876\u6EE1\u7269\u7406\u5185\u5B58\uFF09\uFF0Cqwen35 \u6863\u7EA6 19 GB\u3001\u53EF\u4E0E WHIRL \u540C\u8DD1\u3002" })
             ] }),
             llama.paths && (!llama.paths.binExists || (llama.paths.profiles || []).some((p) => !p.modelExists)) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-runtime-warning", children: [
               !llama.paths.binExists ? `llama-server.exe \u7F3A\u5931\uFF08${llama.paths.bin}\uFF09` : "",
@@ -2635,7 +2638,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", className: "gmc-runtime-refresh", onClick: () => void pullQwenox(), children: "\u5237\u65B0" })
             ] })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-stack", style: { marginTop: h(6), gap: h(4) }, children: qwenox ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-stack", style: { marginTop: h(6), gap: h(4) }, children: qwenox?.fetchFailed ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", children: "\u72B6\u6001\u8BFB\u53D6\u5931\u8D25\uFF08\u70B9\u5237\u65B0\u91CD\u8BD5\uFF09" }) : qwenox ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
             /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { gap: h(8), alignItems: "center" }, children: [
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.StateDot, { state: qwenox.ready ? "done" : qwenox.running ? "ongoing" : "idle", size: 6 }),
               /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
@@ -2647,7 +2650,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
             ] }),
             /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", { className: "gmc-runtime-details", children: [
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", { children: "\u8D44\u6E90\u4E0E\u8BF4\u660E" }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-runtime-detail-body", children: "\u5BF9\u8BDD\u8DEF\u7531 qwenox\uFF08qwen4-heretic\uFF09\u5E38\u9A7B\u6A21\u578B\u9009\u62E9\u5668\u3001\u4E0E\u5F15\u64CE\u662F\u5426\u5728\u8DD1\u65E0\u5173\u2014\u2014\u7528 Qwenox \u524D\u5148\u5728\u8FD9\u91CC\u542F\u52A8\uFF0C\u6CA1\u8D77\u5C31\u9009\u5B83\uFF0C\u5BF9\u8BDD\u4F1A\u62A5\u8FDE\u63A5\u9519\u8BEF\u3002\u8DD1\u7684\u662F Heretic v3 UD-Q4_K_XL\uFF0836.2GB + 256K \u4E0A\u4E0B\u6587\uFF0CKV q8 \u5206\u9875\uFF09\uFF1A\u601D\u8003\u5F00\u5173\u8D70\u8BF7\u6C42\u4F53\u9876\u5C42 enable_thinking / reasoning_effort\uFF08\u9009\u63A8\u7406\u6863\u5373\u751F\u6548\uFF09\u3002\u4E0E Llama / WHIRL \u5185\u5B58\u4E92\u65A5\uFF0835B \u7EA7\u4E24\u4EFD\u540C\u9A7B\u9876\u6EE1\u7269\u7406\u5185\u5B58\uFF0C\u4E24\u4FA7\u542F\u52A8\u6309\u94AE\u90FD\u4F1A\u62E6\uFF09\uFF1B\u5F15\u64CE\u672C\u4F53 8730 + API 8731 \u53CC\u53E3\uFF0C\u505C\u6B62\u4F1A\u6574\u6811\u6E05\u3002\u5B9E\u6D4B\u540C\u6743\u91CD\u6BD4 Llama \u9884\u586B\u5FEB\u7EA6 2.2 \u500D\u3001\u751F\u6210\u5FEB\u7EA6 25%\u3002" })
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-runtime-detail-body", children: "\u5BF9\u8BDD\u8DEF\u7531 qwenox\uFF08qwen4-heretic\uFF09\u5E38\u9A7B\u6A21\u578B\u9009\u62E9\u5668\u3001\u4E0E\u5F15\u64CE\u662F\u5426\u5728\u8DD1\u65E0\u5173\u2014\u2014\u7528 Qwenox \u524D\u5148\u5728\u8FD9\u91CC\u542F\u52A8\uFF0C\u6CA1\u8D77\u5C31\u9009\u5B83\uFF0C\u5BF9\u8BDD\u4F1A\u62A5\u8FDE\u63A5\u9519\u8BEF\u3002\u8DD1\u7684\u662F Heretic v3 UD-Q4_K_XL\uFF0836.2GB + 256K \u4E0A\u4E0B\u6587\uFF0CKV q8 \u5206\u9875\uFF09\uFF1A\u601D\u8003\u5F00\u5173\u8D70\u8BF7\u6C42\u4F53\u9876\u5C42 enable_thinking / reasoning_effort\uFF08\u9009\u63A8\u7406\u6863\u5373\u751F\u6548\uFF09\u3002\u4E0E Llama\uFF08\u5168\u90E8\u6863\u4F4D\uFF09/ WHIRL \u5185\u5B58\u4E92\u65A5\uFF08\u4E24\u4FA7\u542F\u52A8\u6309\u94AE\u90FD\u4F1A\u62E6\uFF1B35B \u7EA7\u4E24\u4EFD\u540C\u9A7B\u4F1A\u9876\u6EE1\u7269\u7406\u5185\u5B58\uFF09\uFF1B\u5F15\u64CE\u672C\u4F53 8730 + API 8731 \u53CC\u53E3\uFF0C\u505C\u6B62\u4F1A\u6574\u6811\u6E05\u3002\u5B9E\u6D4B\u540C\u6743\u91CD\u6BD4 Llama \u9884\u586B\u5FEB\u7EA6 2.2 \u500D\u3001\u751F\u6210\u5FEB\u7EA6 25%\u3002" })
             ] }),
             qwenox.paths && (!qwenox.paths.pkgExists || !qwenox.paths.bashExists || (qwenox.paths.profiles || []).some((p) => !p.modelExists)) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-runtime-warning", children: [
               !qwenox.paths.pkgExists ? `\u8FD0\u884C\u5305\u7F3A\u5931\uFF08${qwenox.paths.pkg}\uFF09` : "",
@@ -2674,7 +2677,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-dim", children: r.baseUrl }),
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-dim", children: r.up ? `up \xB7 ${r.latencyMs}ms` : "down" })
             ] }, r.id)),
-            !localRows.length && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", children: "\u63A2\u6D3B\u4E2D\u2026" })
+            probeFailed ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", children: "\u72B6\u6001\u8BFB\u53D6\u5931\u8D25\uFF08\u70B9\u5237\u65B0\u91CD\u8BD5\uFF09" }) : !localRows.length && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", children: "\u63A2\u6D3B\u4E2D\u2026" })
           ] })
         ] })
       ] }),
@@ -2726,7 +2729,12 @@ function ModelCenterPanel() {
     void pullBindings();
     void pullEngines();
   }, [pullBindings, pullEngines]);
+  const tabEffectArmed = (0, import_react.useRef)(false);
   (0, import_react.useEffect)(() => {
+    if (!tabEffectArmed.current) {
+      tabEffectArmed.current = true;
+      return;
+    }
     if (tab === "bindings") void pullBindings();
     else void pullEngines();
   }, [tab, pullBindings, pullEngines]);

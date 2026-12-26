@@ -469,11 +469,6 @@ export const CSS_TEXT = `
 
 /* Engine connections, local processes and custom endpoints are three views. */
 .gmc-engine-stack{gap:13px;}
-.gmc-section-intro{display:flex;align-items:baseline;justify-content:space-between;gap:14px;padding:0 2px;}
-.gmc-section-intro>div:first-child{min-width:0;display:flex;align-items:baseline;flex-wrap:wrap;gap:5px 10px;}
-.gmc-section-intro strong{font-size:15px;font-weight:690;line-height:1.25;letter-spacing:-.02em;}
-.gmc-section-intro span{color:var(--gmc-muted);font-size:11px;line-height:1.5;}
-.gmc-engine-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;}
 .gmc-engine-card{
   position:relative;
   min-width:0;
@@ -527,7 +522,9 @@ export const CSS_TEXT = `
   transition:border-color .2s var(--gmc-ease),box-shadow .2s var(--gmc-ease);
 }
 .gmc-runtime-item:hover{border-color:var(--gmc-line-strong);}
-.gmc-runtime-item:nth-child(5),.gmc-runtime-probe{grid-column:1/-1;}
+/* 探活卡整行：只认类选择器——:nth-child(5) 是五卡时代的位置账，Qwenox 插到第 5 位
+   后语义漂移（会命中 Qwenox 卡），删（2026-12-26 审计）。 */
+.gmc-runtime-probe{grid-column:1/-1;}
 .gmc-runtime-item>.gmc-row:first-child{align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:0!important;}
 .gmc-runtime-item>.gmc-row:first-child>div:first-child{min-width:130px;flex:1;font-size:13.5px;font-weight:690;line-height:1.35;letter-spacing:-.012em;}
 .gmc-runtime-item>.gmc-row:first-child>div:nth-child(2){display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
@@ -571,8 +568,8 @@ export const CSS_TEXT = `
   .gmc-board-item{flex:0 0 190px;}
   .gmc-capability-grid{grid-template-columns:1fr;}
   .gmc-capability-card.is-editing,.gmc-capability-card:last-child:nth-child(odd){grid-column:auto;}
-  .gmc-engine-grid,.gmc-runtime-grid{grid-template-columns:1fr;}
-  .gmc-runtime-item:nth-child(5),.gmc-runtime-probe{grid-column:auto;}
+  .gmc-runtime-grid{grid-template-columns:1fr;}
+  .gmc-runtime-probe{grid-column:auto;}
 }
 @container gaea-modelcenter (max-width:760px){
   .gmc-shell{gap:10px;padding:13px 12px 16px;}

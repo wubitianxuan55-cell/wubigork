@@ -1,6 +1,8 @@
-// modelcenter.mjs — 模型中心面板冒烟：绑定页（选供应商未选模型不提交、目录体检告警、
-// 宿主拒保存时显示原因）、引擎页（MiMo 有 Key 入口、空输入不可存 Key、存 Key 失败不清
-// 输入框、测试失败后卡片刷新）。
+// modelcenter.mjs — 模型中心面板冒烟：绑定页（供应商或模型没填全不提交、目录体检告警、
+// 宿主拒保存时显示原因）、模型页（目录搜索/筛选）、引擎页（MiMo 有 Key 入口、空输入不可存
+// Key、存 Key 失败不清输入框、测试失败后卡片刷新、启用开关写入中 disabled、挂载不双发、
+// 五张本地进程卡含 Qwenox 的互斥口径 / paths 缺失警示 / 启动冲突回显、状态读取失败的
+// 重试提示）。
 const ROUTE = '/api/gaea-modelcenter'
 
 const BOARDS = [
@@ -33,7 +35,7 @@ export default {
     Select: (props) => React.createElement('select', { 'data-stub': 'Select', value: props.value, onChange: (e) => props.onChange(e.target.value) },
       ...(props.options || []).map((o) => React.createElement('option', { key: o.value, value: o.value }, o.label))),
     Input: (props) => React.createElement('input', { 'data-stub': 'Input', type: props.type || 'text', value: props.value ?? '', placeholder: props.placeholder, onChange: (e) => props.onChange(e) }),
-    Switch: (props) => React.createElement('button', { type: 'button', role: 'switch', 'aria-checked': !!props.checked, 'aria-label': props.label, onClick: () => props.onChange(!props.checked) }),
+    Switch: (props) => React.createElement('button', { type: 'button', role: 'switch', 'aria-checked': !!props.checked, 'aria-label': props.label, disabled: props.disabled, onClick: () => props.onChange(!props.checked) }),
   }),
   respond(route, body, state) {
     if (route !== ROUTE) return
@@ -53,8 +55,9 @@ export default {
     }
     if (ep === 'setKey') { state.setKeyPayloads = [...(state.setKeyPayloads || []), body.payload]; if (state.failSetKey) return { ok: false, error: { code: 'internal', message: '宿主凭据服务不可用' } }; if (!body.payload.key) state.mimoKeyCleared = true; return { value: { ok: true } } }
     if (ep === 'testEngine') { state.mimoStatus = { connected: false, latencyMs: 0, lastChecked: '2026-12-13T02:05:00.000Z', error: 'HTTP 401 unauthorized' }; return { ok: false, error: { code: 'internal', message: 'HTTP 401' } } }
-    if (ep === 'probeLocal') return { value: { local: [] } }
-    if (ep === 'whirlStatus' || ep === 'comfyStatus') return { value: { ok: true, ready: false, running: false, owned: false, profiles: [], paths: {} } }
+    if (ep === 'probeLocal') { if (state.failProbeLocal) return { ok: false, error: { code: 'internal', message: '探活服务不可用' } }; return { value: { local: [] } } }
+    if (ep === 'whirlStatus') { if (state.failWhirlStatus) return { ok: false, error: { code: 'internal', message: '宿主探活失败' } }; return { value: { ok: true, ready: false, running: false, owned: false, profiles: [], paths: {} } } }
+    if (ep === 'comfyStatus') return { value: { ok: true, ready: false, running: false, owned: false, profiles: [], paths: {} } }
     // Breeze 托管（2026-12-22 起）：停着 / 就绪由 state.breezeReady 翻，形状同宿主 breeze-proc.js 的返回
     if (ep === 'breezeStatus') {
       const on = !!state.breezeReady
@@ -65,11 +68,26 @@ export default {
     // Llama 托管（2026-12-22 接入）：停着 / 就绪由 state.llamaReady 翻，形状同宿主 llama-proc.js 的返回
     if (ep === 'llamaStatus') {
       const on = !!state.llamaReady
-      return { value: { port: 8124, running: on, ready: on, owned: on, activeProfile: on ? 'qwen35' : '', facts: on ? { served: ['qwen35'], activeProfile: 'qwen35' } : null, startedAt: on ? '2026-12-22T06:00:00.000Z' : null, profiles: [{ id: 'qwen35', label: 'qwen3.6-35b-a3b-mtp（自管 llama）' }, { id: 'qwen4', label: 'qwen4-35b-a3b UD-Q4_K_M + MTP（自管 llama）' }], paths: { binExists: true, profiles: [{ id: 'qwen35', modelExists: true }, { id: 'qwen4', modelExists: true }] } } }
+      return { value: { port: 8124, running: on, ready: on, owned: on, activeProfile: on ? 'qwen35' : '', facts: on ? { served: ['qwen35'], activeProfile: 'qwen35' } : null, startedAt: on ? '2026-12-22T06:00:00.000Z' : null, profiles: [{ id: 'qwen35', label: 'qwen3.6-35b-a3b-mtp（自管 llama）' }, { id: 'qwen4', label: 'qwen4-35b-a3b 无限制 + MTP（自管 llama）' }], paths: { binExists: true, profiles: [{ id: 'qwen35', modelExists: true }, { id: 'qwen4', modelExists: true }] } } }
     }
-    if (ep === 'llamaStart') { state.llamaReady = true; return { value: { ok: true, started: true, waitedMs: 42000, profile: 'qwen35', facts: { served: ['qwen35'], activeProfile: 'qwen35' } } } }
+    if (ep === 'llamaStart') {
+      // 闸住启动回包，给「启动中」文案断言一个观察窗（宿主就绪等待 900s，文案见 M1 修）；
+      // 闸住的这单也已受理（llamaReady 翻真），只是回包晚到
+      state.llamaReady = true
+      const done = { value: { ok: true, started: true, waitedMs: 42000, profile: 'qwen35', facts: { served: ['qwen35'], activeProfile: 'qwen35' } } }
+      if (state.holdLlamaStart) return { wait: state.holdLlamaStart, ...done }
+      return done
+    }
     if (ep === 'llamaStop') { state.llamaReady = false; return { value: { ok: true, stopped: true } } }
-    if (ep === 'qwenoxStatus') return { value: { port: 8731, running: false, ready: false, owned: false, activeProfile: '', facts: null, paths: { pkgExists: true, bashExists: true, profiles: [{ id: 'qwen4', modelExists: true }] } } }
+    // Qwenox 托管卡（2026-12-25 接入）：档位 id 同宿主 qwenox-proc.js（qwen4-heretic）；
+    // paths 缺失与启动冲突（内存互斥卫）由 state 开关翻
+    if (ep === 'qwenoxStatus') return { value: { port: 8731, running: false, ready: false, owned: false, activeProfile: '', facts: null, paths: { pkgExists: true, bashExists: true, profiles: [{ id: 'qwen4-heretic', modelExists: !state.qwenoxMissingModel }] } } }
+    if (ep === 'qwenoxStart') {
+      if (state.qwenoxConflict) return { value: { ok: false, reason: 'engine-conflict', error: '与 Llama/WHIRL 内存互斥：WHIRL 正在运行（8126 端口），先停掉再启动' } }
+      state.qwenoxReady = true; return { value: { ok: true, started: true, waitedMs: 36000, profile: 'qwen4-heretic', facts: { served: ['qwen4-heretic'] } } }
+    }
+    if (ep === 'qwenoxStop') { state.qwenoxReady = false; return { value: { ok: true, stopped: true } } }
+    if (ep === 'saveEngine') { state.saveEnginePayloads = [...(state.saveEnginePayloads || []), body.payload]; if (state.holdSaveEngine) return { wait: state.holdSaveEngine, value: { ok: true } }; return { value: { ok: true } } }
     if (ep === 'xaiAuthStatus') return { value: { mode: 'none' } }
     return
   },
@@ -77,6 +95,10 @@ export default {
     const { t, click, setValue, setSelect, qa, byText, text, calls, state, window, act, sleep } = ctx
     const lastCall = (ep) => { const c = [...calls].reverse().find((x) => x.body && x.body.endpoint === ep); return c && c.body }
     const nav = (label) => qa('button.gmc-nav-item').find((b) => (b.textContent || '').includes(label))
+    const epCount = (ep) => calls.filter((c) => c.body && c.body.endpoint === ep).length
+
+    // 挂载双发（2026-12-26 审计）：mount effect 与页签 effect 曾对初始页各拉一遍
+    t('挂载不双发：getBindings 首拉只发一次', epCount('getBindings') === 1, `getBindings ×${epCount('getBindings')}`)
 
     t('绑定页：三个板块在', ['造价', '方案', '文学'].every((b) => text().includes(b)))
     t('绑定页：文学已绑 glm / glm-5.3', text().includes('glm-5.3'))
@@ -101,8 +123,8 @@ export default {
     t('造价行有供应商下拉', !!costSelect && [...costSelect.options].some((o) => o.value === 'glm'))
     await setSelect(costSelect, 'glm')
     t('选供应商未选模型：出现提示', text().includes('选了供应商后还需选模型'), text().slice(0, 200))
-    const saveChangesBtn = () => qa('button').find((b) => /^(保存更改|先补全模型|已保存)/.test((b.textContent || '').trim()))
-    t('选供应商未选模型：全局保存禁用并说明原因', saveChangesBtn()?.disabled === true && (saveChangesBtn()?.textContent || '').trim() === '先补全模型' && text().includes('还有 1 项只选了供应商'), saveChangesBtn()?.textContent || '无保存按钮')
+    const saveChangesBtn = () => qa('button').find((b) => /^(保存更改|先补全|已保存)/.test((b.textContent || '').trim()))
+    t('选供应商未选模型：全局保存禁用并说明原因', saveChangesBtn()?.disabled === true && (saveChangesBtn()?.textContent || '').trim() === '先补全' && text().includes('供应商或模型没填全'), saveChangesBtn()?.textContent || '无保存按钮')
     await click(qa('button').find((b) => (b.textContent || '').trim() === '撤销'))
     t('撤销未完成草稿后恢复全局保存态', (saveChangesBtn()?.textContent || '').trim() === '已保存' && !text().includes('选了供应商后还需选模型'))
 
@@ -142,6 +164,23 @@ export default {
     await setSelect(effSel(), 'high')
     await setSelect(qa('select')[0], 'deepseek')
     t('换供应商：推理档清空', effSel().value === '', effSel().value)
+
+    // 反向不完整（只手输模型、未选供应商）：此前 incomplete 只认「有供应商没模型」，
+    // 保存会把这条原绑定当「回默认」静默删掉（2026-12-26 审计）——现在两个方向都按
+    // 不完整拦下，原绑定保留
+    await click(qa('button').find((b) => (b.textContent || '').trim() === '撤销'))
+    t('撤销未完成草稿后恢复已保存态', (saveChangesBtn()?.textContent || '').trim() === '已保存', saveChangesBtn()?.textContent || '无保存按钮')
+    const setBCount = () => calls.filter((c) => c.body && c.body.endpoint === 'setBindings').length
+    const setBBefore = setBCount()
+    await setSelect(qa('select')[0], '')
+    await setSelect(qa('select')[1], '__manual__')
+    const manualInput = qa('input[placeholder="模型 id（手输）"]')[0]
+    await setValue(manualInput, 'glm-9.9-manual')
+    t('只手输模型未选供应商：提示还需选供应商', text().includes('手输了模型，还需选供应商'), text().slice(0, 200))
+    t('只手输模型未选供应商：保存禁用（原绑定不会在保存时被删）', saveChangesBtn()?.disabled === true && (saveChangesBtn()?.textContent || '').trim() === '先补全', saveChangesBtn()?.textContent || '无保存按钮')
+    t('只手输模型未选供应商：没有发出 setBindings', setBCount() === setBBefore, `${setBBefore} → ${setBCount()}`)
+    await click(qa('button').find((b) => (b.textContent || '').trim() === '撤销'))
+    t('撤销后原绑定原样（glm/glm-5.3 还在）', (saveChangesBtn()?.textContent || '').trim() === '已保存' && text().includes('glm-5.3'), saveChangesBtn()?.textContent || '')
 
     // 模型一览 V2：能力路由与模型库存分区；库存可搜索、按用途 / 引擎筛选。
     await click(nav('模型一览'))
@@ -185,8 +224,9 @@ export default {
     await click(subTab('本地进程'))
     await act(async () => { await sleep(30) })
 
-    // 本地进程是独立视图，每个进程一张可独立启停的卡。
-    const runtimeItem = (label) => qa('.gmc-runtime-item').find((item) => (item.textContent || '').includes(label))
+    // 本地进程是独立视图，每个进程一张可独立启停的卡。按标题强文本精确匹配：
+    // 互斥口径落进卡面说明后，「Llama」等词在相邻卡的说明里也会出现，字面找会串卡。
+    const runtimeItem = (label) => qa('.gmc-runtime-item').find((item) => ((item.querySelector('.gmc-runtime-title strong')?.textContent || '')).trim() === label)
     const runtimeButton = (item, label) => item && [...item.querySelectorAll('button')].find((button) => (button.textContent || '').trim() === label)
     const runtimeText = (item) => (item && item.textContent) || ''
     const cardTitles = qa('.gmc-runtime-item').map((item) => (item.querySelector('.gmc-runtime-title strong')?.textContent || '').trim()).filter(Boolean)
@@ -203,6 +243,9 @@ export default {
     await click(breezeBtn('停止'))
     t('引擎页：点停止后回到「未运行」', text().includes('Breeze 已停止') && /breeze-server · 8012 · 未运行/.test(breezeText()), breezeText().slice(-300))
     t('引擎页：Breeze 卡的提示说了「默认不跑、用前启动」', breezeText().includes('默认不跑：用朗读前在这里启动，不用就停'), breezeText().slice(-400))
+    const whirlText = () => runtimeText(runtimeItem('WHIRL'))
+    // 内存互斥口径（2026-12-26 审计 M2）：WHIRL 卡此前对互斥只字未提
+    t('WHIRL 卡说明含内存互斥口径（qwen35 档可同跑、qwen4 档互拦）', whirlText().includes('内存互斥') && whirlText().includes('可与 WHIRL 同跑'), whirlText().slice(-400))
 
     // Llama 托管卡（2026-12-22 接入）：四张卡、档位下拉、启停走通、提示两档语义
     t('引擎页：本地进程台按名称展示四张卡——WHIRL / ComfyUI / Breeze TTS / Llama', ['WHIRL', 'ComfyUI', 'Breeze TTS', 'Llama'].every((x) => cardTitles.includes(x)), cardTitles.join(' | '))
@@ -220,17 +263,70 @@ export default {
     await click(llamaOptions().find((option) => (option.textContent || '').includes('qwen3.6-35b-a3b')))
     t('引擎页：可再次切回 qwen35', (llamaTrigger()?.textContent || '').includes('qwen3.6-35b-a3b'))
     t('引擎页：Llama 卡停着时显示「未运行」、停止钮禁用', /· 8124 · 未运行/.test(llamaText()) && llamaBtn('停止')?.disabled === true, llamaText().slice(-300))
-    await click(llamaBtn('启动'))
+    // 启动中文案与宿主就绪等待一致（2026-12-26 审计 M1：START_WAIT_MS 已是 900s）
+    const llamaStartBtn = llamaBtn('启动')
+    state.holdLlamaStart = new Promise((r) => { state.releaseLlamaStart = r })
+    await click(llamaStartBtn)
+    t('Llama 启动中文案如实：至多 15 分钟', (llamaStartBtn?.textContent || '').includes('至多 15 分钟'), llamaStartBtn?.textContent)
+    state.releaseLlamaStart()
+    state.holdLlamaStart = null
+    await act(async () => { await sleep(30) })
     t('引擎页：Llama 点启动后提示已就绪与用时', text().includes('Llama 已就绪（42s）'), text().slice(0, 300))
     t('引擎页：Llama 卡显示已就绪、served 档位与「宿主托管」', /· 8124 · 已就绪（qwen35）/.test(llamaText()) && (llamaText().match(/宿主托管/g) || []).length === 1, llamaText().slice(-300))
-    t('引擎页：Llama 卡的提示说了换档规矩、两档思考语义与 qwen4 独跑内存', llamaText().includes('换档位要先停止再启动') && llamaText().includes('qwen35 缺省不思考') && llamaText().includes('qwen4 无限制版思考原生') && llamaText().includes('跑它之前先停掉 WHIRL'), llamaText().slice(-500))
+    t('引擎页：Llama 卡的提示说了换档规矩、两档思考语义与内存互斥口径', llamaText().includes('换档位要先停止再启动') && llamaText().includes('qwen35 缺省不思考') && llamaText().includes('qwen4 无限制版思考原生') && llamaText().includes('qwen4 档与 WHIRL') && llamaText().includes('全部档位与 Qwenox') && llamaText().includes('可与 WHIRL 同跑'), llamaText().slice(-500))
     await click(llamaBtn('停止'))
     t('引擎页：Llama 点停止后回到「未运行」', text().includes('Llama 已停止') && /· 8124 · 未运行/.test(llamaText()), llamaText().slice(-300))
     t('引擎页：strata 提示不再捎带 llama（llama 已有自己的托管卡）', !text().includes('strata/llama'), text().slice(-200))
+
+    // Qwenox 托管卡（2026-12-26 审计 M5）：卡渲染、互斥口径、paths 缺失警示、启动冲突回显
+    const qwenoxBtn = (label) => runtimeButton(runtimeItem('Qwenox'), label)
+    const qwenoxText = () => runtimeText(runtimeItem('Qwenox'))
+    t('引擎页：本地进程台按名称展示五张卡——WHIRL / ComfyUI / Breeze TTS / Llama / Qwenox', ['WHIRL', 'ComfyUI', 'Breeze TTS', 'Llama', 'Qwenox'].every((x) => cardTitles.includes(x)), cardTitles.join(' | '))
+    t('Qwenox 卡停着时显示「未运行」、停止钮禁用', /· 8731 · 未运行/.test(qwenoxText()) && qwenoxBtn('停止')?.disabled === true, qwenoxText().slice(-300))
+    t('Qwenox 卡互斥口径：与 Llama 全部档位 / WHIRL 互拦', qwenoxText().includes('全部档位') && qwenoxText().includes('两侧启动按钮都会拦'), qwenoxText().slice(-400))
+    state.qwenoxMissingModel = true
+    await click(qwenoxBtn('刷新'))
+    t('Qwenox 卡：档位 GGUF 缺失时亮警示', qwenoxText().includes('档位 GGUF 缺失'), qwenoxText().slice(-300))
+    state.qwenoxMissingModel = false
+    await click(qwenoxBtn('刷新'))
+    t('Qwenox 卡：档位补回后警示退场', !qwenoxText().includes('档位 GGUF 缺失'), qwenoxText().slice(-300))
+    state.qwenoxConflict = true
+    const qwenoxStartBtn = qwenoxBtn('启动')
+    await click(qwenoxStartBtn)
+    t('Qwenox 启动被内存互斥卫拦：界面显示「启动失败：」与宿主原因', text().includes('启动失败：') && text().includes('WHIRL 正在运行（8126'), text().slice(0, 400))
+    t('Qwenox 启动被拦：卡仍在「未运行」', /· 8731 · 未运行/.test(qwenoxText()), qwenoxText().slice(-200))
+    state.qwenoxConflict = false
+
+    // 状态读取失败（2026-12-26 审计 M7）：静默失败后卡片不再永挂「读取中」
+    state.failWhirlStatus = true
+    await click(runtimeButton(runtimeItem('WHIRL'), '刷新'))
+    t('WHIRL 状态读取失败：卡片显示失败与重试提示', runtimeText(runtimeItem('WHIRL')).includes('状态读取失败（点刷新重试）'), runtimeText(runtimeItem('WHIRL')).slice(-200))
+    state.failWhirlStatus = false
+    await click(runtimeButton(runtimeItem('WHIRL'), '刷新'))
+    t('WHIRL 刷新成功后恢复真实状态', /· 8126 · 未运行/.test(runtimeText(runtimeItem('WHIRL'))), runtimeText(runtimeItem('WHIRL')).slice(-200))
+    state.failProbeLocal = true
+    await click(qa('button').find((b) => (b.textContent || '').trim() === '重新探测'))
+    t('探活失败：探活卡显示失败与重试提示', text().includes('状态读取失败（点刷新重试）'), text().slice(-300))
+    state.failProbeLocal = false
+    await click(qa('button').find((b) => (b.textContent || '').trim() === '探活'))
+    t('探活恢复：失败提示退场', !text().includes('状态读取失败（点刷新重试）'), text().slice(-300))
     await click(subTab('连接与凭据'))
     await act(async () => { await sleep(30) })
     await click(qa('.gmc-engine-list-item').find((item) => (item.textContent || '').includes('MiMo 云端')))
     await act(async () => { await sleep(20) })
+
+    // 启用 Switch 写入中 disabled（2026-12-26 审计 M9）：同面板按钮一个单飞口径
+    const enabledSwitch = () => qa('[role="switch"]')[0]
+    t('引擎详情：启用开关在场', !!enabledSwitch(), `switch×${qa('[role="switch"]').length}`)
+    state.holdSaveEngine = new Promise((r) => { state.releaseSaveEngine = r })
+    await click(enabledSwitch())
+    t('启用写入中：开关 disabled（双击不连发）', enabledSwitch()?.disabled === true, String(enabledSwitch()?.disabled))
+    state.releaseSaveEngine()
+    state.holdSaveEngine = null
+    await act(async () => { await sleep(30) })
+    t('启用写入完成：开关恢复可点', enabledSwitch()?.disabled === false, String(enabledSwitch()?.disabled))
+    t('启用写入完成：saveEngine 提交了一次 enabled=false', (state.saveEnginePayloads || []).length === 1 && (state.saveEnginePayloads || [])[0].enabled === false, JSON.stringify(state.saveEnginePayloads))
+
     const keyBtn = qa('button').find((b) => (b.textContent || '').includes('Key · 已设置'))
     t('MiMo 引擎有 Key 入口（needsKey 补 mimo）', !!keyBtn, qa('button').map((b) => (b.textContent || '').trim()).filter(Boolean).slice(0, 20).join(' | '))
     await click(keyBtn)

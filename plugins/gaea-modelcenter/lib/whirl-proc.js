@@ -18,16 +18,22 @@
 // 停止一律面板显式操作或宿主重启（detached 进程不连坐）。
 // 2026-12-22：生命周期已收进 lib/engine-proc.js（Breeze 进托管位时新建，带假引擎回归
 // scripts/host-smoke/breeze-proc.test.mjs）；本件是它之前的同构件，下次动时迁到那上面。
+// 2026-12-26 审计：补内存互斥卫（此前这一侧没有任何卫——Qwenox（36.2GB）或 llama qwen4 档
+// （42.8GB + 128K KV）在跑时点 WHIRL「启动」直接拉起，合计 76–91GB > 63.6GB 物理）。卫与
+// llama-proc / qwenox-proc 同口径：Qwenox ↔ WHIRL 互拦；Llama 只拦 qwen4 档（qwen3.6 档
+// 约 19GB，与本引擎可同跑——2026-12-22 真机）；端口探活 + 在途登记（engine-proc.js）。
 import { spawn, exec } from 'node:child_process'
 import { accessSync, closeSync, constants as fsConstants, mkdirSync, openSync } from 'node:fs'
 import http from 'node:http'
 import net from 'node:net'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { claimStart, releaseStart, engineOccupied, conflictResult } from './engine-proc.js'
+import { llamaStatus } from './llama-proc.js'
 
 const WHIRL_ROOT = (process.env.GAEA_WHIRL_PATH || 'C:\\AI\\gaea-ENGINES\\whirl').trim()
 const WHIRL_BIN = join(WHIRL_ROOT, 'whirl-server.exe')
-const WHIRL_PORT = 8126
+export const WHIRL_PORT = 8126
 const MODELS_ROOT = 'C:\\AI\\models'
 const START_WAIT_MS = 300 * 1000
 const STOP_WAIT_MS = 5 * 1000
@@ -174,13 +180,33 @@ async function ownedAlive() {
 }
 
 // whirlStart 幂等拉起（V4 whirlEnsure 语义：同端口一次一个档位；已在跑如实
-// 返回不静默换模型）。
+// 返回不静默换模型）。先过内存互斥卫，再进原来的拉起流程。
 export async function whirlStart(profileId) {
   if (starting) return starting
+  claimStart('whirl', profileId) // 先登记再过卫：两边同时点启动时至少一边会被拦
   starting = whirlStartOnce(profileId).finally(() => {
     starting = null
+    releaseStart('whirl')
   })
   return starting
+}
+
+/** 内存互斥卫：null = 放行；否则是拒启回执。 */
+async function whirlConflict() {
+  try {
+    const qwenox = await engineOccupied('qwenox')
+    if (qwenox) return conflictResult(qwenox, '两份 35B 同驻约 76GB，超过物理内存——先停 Qwenox 再启动 WHIRL')
+    const llamaOcc = await engineOccupied('llama')
+    if (!llamaOcc) return null
+    // Llama 在跑或在途：qwen3.6 档（约 19GB）可同跑；qwen4 档不行。在途档位看登记，在跑的看 /v1/models。
+    const profile = llamaOcc.how === 'starting' ? llamaOcc.profile : (await llamaStatus()).activeProfile
+    if (profile === 'qwen35') return null
+    return conflictResult({ ...llamaOcc, profile }, profile === 'qwen4'
+      ? 'qwen4 档（42.8GB + 128K KV）与 WHIRL（约 40GB）同驻约 91GB，超过物理内存——先停 Llama，或改用它的 qwen3.6 档（可与 WHIRL 同跑）'
+      : 'Llama 正在运行但档位认不出（未就绪或别名异常）——按装不下处理，先停 Llama 再启动 WHIRL')
+  } catch (e) {
+    return { ok: false, started: false, reason: 'engine-conflict', error: `互斥检查失败：${String((e && e.message) || e)}` }
+  }
 }
 
 async function whirlStartOnce(profileId) {
@@ -188,6 +214,8 @@ async function whirlStartOnce(profileId) {
   if (!p) {
     return { ok: false, reason: 'unknown-model', profiles: WHIRL_PROFILES.map((x) => x.id), error: `未知档位 ${profileId}（可选 ${WHIRL_PROFILES.map((x) => x.id).join('/')}）` }
   }
+  const conflict = await whirlConflict()
+  if (conflict) return conflict
   if (state.pid !== null) {
     // 本宿主拉起过：确认还活着（登记的 PID 仍是 whirl-server 且 HTTP 已应答；
     // 加载期间 HTTP 未就绪不算死）

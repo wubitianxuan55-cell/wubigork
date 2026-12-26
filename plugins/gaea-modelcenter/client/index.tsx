@@ -4,7 +4,7 @@
 //             覆盖块持久化）；默认模型只读展示。
 //   模型一览：七路能力绑定卡（生图/识图/TTS/ASR/OCR/向量/精排）+ 引擎模型
 //             目录按 kind 分组。
-//   引擎管理：十一类引擎卡（测试/刷新/启停/默认模型/Key/GLM 端点切换）+
+//   引擎管理：引擎卡（测试/刷新/启停/默认模型/Key/GLM 端点切换）+
 //             自定义引擎增改删 + 本地引擎探活。
 // 通道：同源 POST /api/gaea-modelcenter（宿主 fetch.register）；挂载拉一次，
 // 写动作后重拉对应快照，不轮询（社区插件刷新纪律）。
@@ -324,7 +324,9 @@ function BindingsTab({ bindingsSnap, providers, onChanged }: {
     if (!d || !d.provider || !d.model) return null
     return { provider: d.provider, model: d.model, ...(d.reasoningEffort ? { reasoningEffort: d.reasoningEffort } : {}) }
   }
-  const incomplete = (d?: BindingDraft) => !!d && !!d.provider && !d.model
+  // 不完整 = 供应商 / 模型只填了一半（两个方向都算）：它既不是有效绑定也不是「回默认」，
+  // 放着不管会行级标脏；照原样提交的话模型侧会把这行当删除，把原有绑定静默解掉。
+  const incomplete = (d?: BindingDraft) => !!d && (!!d.provider !== !!d.model)
   const dirtyPresets = (bindingsSnap.boards || [])
     .map((b) => b.preset)
     .filter((preset) => {
@@ -338,8 +340,9 @@ function BindingsTab({ bindingsSnap, providers, onChanged }: {
   const incompleteCount = (bindingsSnap.boards || []).filter((row) => incomplete(drafts[row.preset])).length
 
   // submitBindings 全量提交（面板五行 + 快照里其余行原样保留）。
-  // 「选了供应商没选模型」的行不提交：它既不是有效绑定也不是「回默认」——按删除
-  // 提交的话，在别行点一次「应用/保存」就会把这行原有绑定静默解掉。
+  // 「供应商/模型只填一半」的行不提交（incomplete 两个方向都拦）：它既不是有效绑定
+  // 也不是「回默认」——按删除提交的话，在别行点一次「应用/保存」就会把这行原有绑定
+  // 静默解掉。
   const submitBindings = async (note: string) => {
     setBusy(true)
     setMsg('')
@@ -356,7 +359,7 @@ function BindingsTab({ bindingsSnap, providers, onChanged }: {
         else merged[preset] = row
       }
       await rpc('setBindings', { bindings: merged })
-      setMsg(skipped ? `${note} · ${skipped} 行选了供应商未选模型，未提交（原绑定保留）` : note)
+      setMsg(skipped ? `${note} · ${skipped} 行供应商或模型没填全，未提交（原绑定保留）` : note)
       onChanged()
     } catch (e: any) {
       setMsg(`保存失败：${e?.message || e}`)
@@ -432,7 +435,7 @@ function BindingsTab({ bindingsSnap, providers, onChanged }: {
             <Select ariaLabel="推理档" value={draft.reasoningEffort} options={EFFORT_OPTIONS} onChange={(v) => setDraft({ reasoningEffort: v })} />
           </div>
         </div>
-        {draft.provider && !draft.model && <div className="gmc-binding-warning">选了供应商后还需选模型</div>}
+        {incomplete(draft) && <div className="gmc-binding-warning">{draft.provider ? '选了供应商后还需选模型' : '手输了模型，还需选供应商'}</div>}
         {provider?.error && <div className="gmc-binding-feedback">模型目录读取失败：{provider.error}</div>}
         {issue && (
           <div className={`gmc-binding-feedback${invalid ? ' is-danger' : ''}`} role={invalid ? 'alert' : undefined}>
@@ -506,14 +509,14 @@ function BindingsTab({ bindingsSnap, providers, onChanged }: {
           <strong>{dirtyPresets.length ? `${dirtyPresets.length} 项更改待保存` : '所有板块路由均已生效'}</strong>
           <div className="gmc-dim">
             {incompleteCount
-              ? `还有 ${incompleteCount} 项只选了供应商，补全模型或撤销后才能保存。`
+              ? `还有 ${incompleteCount} 项供应商或模型没填全，补全或撤销后才能保存。`
               : dirtyPresets.length
                 ? '保存后，新会话按这里的模型启动；会话内手选仍优先。'
                 : '选择左侧板块即可调整，每项更改先留在草稿中。'}
           </div>
         </div>
         <Button size="sm" onClick={save} disabled={busy || dirtyPresets.length === 0 || incompleteCount > 0}>
-          {busy ? '保存中…' : incompleteCount ? '先补全模型' : dirtyPresets.length ? `保存更改（${dirtyPresets.length}）` : '已保存'}
+          {busy ? '保存中…' : incompleteCount ? '先补全' : dirtyPresets.length ? `保存更改（${dirtyPresets.length}）` : '已保存'}
         </Button>
         {msg && <span className="gmc-save-message">{msg}</span>}
       </div>
@@ -764,6 +767,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
   const [keyOpen, setKeyOpen] = useState<Record<string, boolean>>({})
   const [customForm, setCustomForm] = useState({ name: '', baseUrl: '', apiKey: '' })
   const [localRows, setLocalRows] = useState<Array<any>>([])
+  const [probeFailed, setProbeFailed] = useState(false)
   const [xaiAuth, setXaiAuth] = useState<any>(null)
   const [whirl, setWhirl] = useState<any>(null)
   const [comfy, setComfy] = useState<any>(null)
@@ -775,46 +779,62 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
   const [engineQuery, setEngineQuery] = useState('')
   const [selectedEngineId, setSelectedEngineId] = useState('')
 
+  // 状态拉取失败要落错误态（2026-12-26 审计）：静默吞掉的话卡片永远挂在
+  // 「状态读取中…/探活中…」，界面无感。哨兵 { fetchFailed: true } 让卡片改显
+  // 「状态读取失败（点刷新重试）」，成功回包自然覆盖。
   const probe = useCallback(async () => {
     try {
       const v = await rpc('probeLocal')
       setLocalRows(v.local || [])
-    } catch { /* 静默 */ }
+      setProbeFailed(false)
+    } catch {
+      setProbeFailed(true)
+    }
   }, [])
 
   const pullWhirl = useCallback(async () => {
     try {
       const v = await rpc('whirlStatus')
       setWhirl(v)
-    } catch { /* 静默 */ }
+    } catch {
+      setWhirl({ fetchFailed: true })
+    }
   }, [])
 
   const pullComfy = useCallback(async () => {
     try {
       const v = await rpc('comfyStatus')
       setComfy(v)
-    } catch { /* 静默 */ }
+    } catch {
+      setComfy({ fetchFailed: true })
+    }
   }, [])
 
   const pullBreeze = useCallback(async () => {
     try {
       const v = await rpc('breezeStatus')
       setBreeze(v)
-    } catch { /* 静默 */ }
+    } catch {
+      setBreeze({ fetchFailed: true })
+    }
   }, [])
 
   const pullLlama = useCallback(async () => {
     try {
       const v = await rpc('llamaStatus')
       setLlama(v)
-    } catch { /* 静默 */ }
+    } catch {
+      setLlama({ fetchFailed: true })
+    }
   }, [])
 
   const pullQwenox = useCallback(async () => {
     try {
       const v = await rpc('qwenoxStatus')
       setQwenox(v)
-    } catch { /* 静默 */ }
+    } catch {
+      setQwenox({ fetchFailed: true })
+    }
   }, [])
 
   useEffect(() => {
@@ -949,7 +969,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
               </div>
               <div className="gmc-engine-switch">
                 <span className="gmc-dim">启用</span>
-                <Switch checked={!!e.enabled} label={`${e.label} 启用`} onChange={(v: boolean) => void act(e.id, 'saveEngine', { enabled: v }, undefined)} />
+                <Switch checked={!!e.enabled} label={`${e.label} 启用`} disabled={busy} onChange={(v: boolean) => void act(e.id, 'saveEngine', { enabled: v }, undefined)} />
               </div>
             </div>
             <div className="gmc-engine-address">
@@ -971,10 +991,10 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
               </div>
             )}
             <div className="gmc-engine-actions">
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(e.id, 'testEngine', {}, undefined).catch(() => { /* 状态已落卡，重拉即可 */ onChanged() })}>
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(e.id, 'testEngine', {}, undefined)}>
                 {busyId === e.id + 'testEngine' ? '测试中…' : '测试连接'}
               </Button>
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(e.id, 'refreshEngine', {}, `已拉取目录`).catch((err) => setMsg(`${e.id}: ${err?.message || err}`))}>
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(e.id, 'refreshEngine', {}, '已拉取目录')}>
                 刷新目录
               </Button>
               {e.defaultModel && <span className="gmc-dim">默认模型 {e.defaultModel}</span>}
@@ -1122,7 +1142,9 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
           </div>
         </div>
         <div className="gmc-stack" style={{ marginTop: h(6), gap: h(4) }}>
-          {whirl ? (
+          {whirl?.fetchFailed ? (
+            <div className="gmc-dim">状态读取失败（点刷新重试）</div>
+          ) : whirl ? (
             <>
               <div className="gmc-row" style={{ gap: h(8), alignItems: 'center' }}>
                 <StateDot state={whirl.ready ? 'done' : whirl.running ? 'ongoing' : 'idle'} size={6} />
@@ -1131,7 +1153,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
               </div>
               <details className="gmc-runtime-details">
                 <summary>资源与说明</summary>
-                <div className="gmc-runtime-detail-body">启动后常驻约 40 GB 内存跑 35B（UMA 显存即内存；实测解码 75–100 tok/s、预填充 1100–1500 tok/s）。对话路由 whirl / qwen35_whirl 常驻模型选择器、与引擎是否在跑无关——用 WHIRL 前先在这里启动，没起就选它，对话会报连接错误。</div>
+                <div className="gmc-runtime-detail-body">启动后常驻约 40 GB 内存跑 35B（UMA 显存即内存；实测解码 75–100 tok/s、预填充 1100–1500 tok/s）。对话路由 whirl / qwen35_whirl 常驻模型选择器、与引擎是否在跑无关——用 WHIRL 前先在这里启动，没起就选它，对话会报连接错误。内存互斥：与 Qwenox、与 Llama 的 qwen4 档互拦（两份 35B 级同驻会顶满物理内存，两侧启动按钮都会拦）；Llama 的 qwen35 档约 19 GB，可与 WHIRL 同跑。</div>
               </details>
               {whirl.paths && (!whirl.paths.binExists || !whirl.paths.modelExists) && <div className="gmc-runtime-warning">
                 {!whirl.paths.binExists ? `whirl-server.exe 缺失（${whirl.paths.bin}）` : ''}
@@ -1173,7 +1195,9 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
           </div>
         </div>
         <div className="gmc-stack" style={{ marginTop: h(6), gap: h(4) }}>
-          {comfy ? (
+          {comfy?.fetchFailed ? (
+            <div className="gmc-dim">状态读取失败（点刷新重试）</div>
+          ) : comfy ? (
             <>
               <div className="gmc-row" style={{ gap: h(8), alignItems: 'center' }}>
                 <StateDot state={comfy.ready ? 'done' : comfy.running ? 'ongoing' : 'idle'} size={6} />
@@ -1224,7 +1248,9 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
           </div>
         </div>
         <div className="gmc-stack" style={{ marginTop: h(6), gap: h(4) }}>
-          {breeze ? (
+          {breeze?.fetchFailed ? (
+            <div className="gmc-dim">状态读取失败（点刷新重试）</div>
+          ) : breeze ? (
             <>
               <div className="gmc-row" style={{ gap: h(8), alignItems: 'center' }}>
                 <StateDot state={breeze.ready ? 'done' : breeze.running ? 'ongoing' : 'idle'} size={6} />
@@ -1268,7 +1294,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
                 .catch((e) => setMsg(`启动失败：${e?.message || e}`))
                 .finally(() => { setBusyId(''); void pullLlama(); void probe() })
             }}>
-              {busyId === 'llama-start' ? '启动中（加载 35B，至多 5 分钟）…' : '启动'}
+              {busyId === 'llama-start' ? '启动中（加载 35B，至多 15 分钟）…' : '启动'}
             </Button>
             <Button size="sm" variant="outline" className="gmc-runtime-stop" disabled={busyId !== '' || !(llama && llama.running)}
               onClick={() => {
@@ -1284,7 +1310,9 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
           </div>
         </div>
         <div className="gmc-stack" style={{ marginTop: h(6), gap: h(4) }}>
-          {llama ? (
+          {llama?.fetchFailed ? (
+            <div className="gmc-dim">状态读取失败（点刷新重试）</div>
+          ) : llama ? (
             <>
               <div className="gmc-row" style={{ gap: h(8), alignItems: 'center' }}>
                 <StateDot state={llama.ready ? 'done' : llama.running ? 'ongoing' : 'idle'} size={6} />
@@ -1293,7 +1321,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
               </div>
               <details className="gmc-runtime-details">
                 <summary>资源与说明</summary>
-                <div className="gmc-runtime-detail-body">对话路由 llama（qwen35 / qwen4）常驻模型选择器、与引擎是否在跑无关——用 Llama 前先在这里启动，没起就选它，对话会报连接错误。换档位要先停止再启动（同端口一次一个档位）。qwen35 缺省不思考（绑定/选模型给推理档才思考），qwen4 无限制版思考原生。qwen4 是 42.8 GB + 256K 上下文的大档（原生 1M 在本机装不下，256K 是 f16 KV 不降质最大安全档）：跑它之前先停掉 WHIRL，两份 35B 同驻会顶满物理内存。</div>
+                <div className="gmc-runtime-detail-body">对话路由 llama（qwen35 / qwen4）常驻模型选择器、与引擎是否在跑无关——用 Llama 前先在这里启动，没起就选它，对话会报连接错误。换档位要先停止再启动（同端口一次一个档位）。qwen35 缺省不思考（绑定/选模型给推理档才思考），qwen4 无限制版思考原生。qwen4 是 42.8 GB + 256K 上下文的大档（原生 1M 在本机装不下，256K 是 f16 KV 不降质最大安全档）：qwen4 档与 WHIRL、全部档位与 Qwenox 内存互斥（两侧启动按钮都会拦；qwen4 与 WHIRL 同驻会顶满物理内存），qwen35 档约 19 GB、可与 WHIRL 同跑。</div>
               </details>
               {llama.paths && (!llama.paths.binExists || (llama.paths.profiles || []).some((p: any) => !p.modelExists)) && <div className="gmc-runtime-warning">
                 {!llama.paths.binExists ? `llama-server.exe 缺失（${llama.paths.bin}）` : ''}
@@ -1335,7 +1363,9 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
           </div>
         </div>
         <div className="gmc-stack" style={{ marginTop: h(6), gap: h(4) }}>
-          {qwenox ? (
+          {qwenox?.fetchFailed ? (
+            <div className="gmc-dim">状态读取失败（点刷新重试）</div>
+          ) : qwenox ? (
             <>
               <div className="gmc-row" style={{ gap: h(8), alignItems: 'center' }}>
                 <StateDot state={qwenox.ready ? 'done' : qwenox.running ? 'ongoing' : 'idle'} size={6} />
@@ -1344,7 +1374,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
               </div>
               <details className="gmc-runtime-details">
                 <summary>资源与说明</summary>
-                <div className="gmc-runtime-detail-body">对话路由 qwenox（qwen4-heretic）常驻模型选择器、与引擎是否在跑无关——用 Qwenox 前先在这里启动，没起就选它，对话会报连接错误。跑的是 Heretic v3 UD-Q4_K_XL（36.2GB + 256K 上下文，KV q8 分页）：思考开关走请求体顶层 enable_thinking / reasoning_effort（选推理档即生效）。与 Llama / WHIRL 内存互斥（35B 级两份同驻顶满物理内存，两侧启动按钮都会拦）；引擎本体 8730 + API 8731 双口，停止会整树清。实测同权重比 Llama 预填快约 2.2 倍、生成快约 25%。</div>
+                <div className="gmc-runtime-detail-body">对话路由 qwenox（qwen4-heretic）常驻模型选择器、与引擎是否在跑无关——用 Qwenox 前先在这里启动，没起就选它，对话会报连接错误。跑的是 Heretic v3 UD-Q4_K_XL（36.2GB + 256K 上下文，KV q8 分页）：思考开关走请求体顶层 enable_thinking / reasoning_effort（选推理档即生效）。与 Llama（全部档位）/ WHIRL 内存互斥（两侧启动按钮都会拦；35B 级两份同驻会顶满物理内存）；引擎本体 8730 + API 8731 双口，停止会整树清。实测同权重比 Llama 预填快约 2.2 倍、生成快约 25%。</div>
               </details>
               {qwenox.paths && (!qwenox.paths.pkgExists || !qwenox.paths.bashExists || (qwenox.paths.profiles || []).some((p: any) => !p.modelExists)) && <div className="gmc-runtime-warning">
                 {!qwenox.paths.pkgExists ? `运行包缺失（${qwenox.paths.pkg}）` : ''}
@@ -1374,7 +1404,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
               <span className="gmc-dim">{r.up ? `up · ${r.latencyMs}ms` : 'down'}</span>
             </div>
           ))}
-          {!localRows.length && <div className="gmc-dim">探活中…</div>}
+          {probeFailed ? <div className="gmc-dim">状态读取失败（点刷新重试）</div> : !localRows.length && <div className="gmc-dim">探活中…</div>}
         </div>
         </article>
       </div>
@@ -1437,8 +1467,14 @@ function ModelCenterPanel() {
     void pullBindings()
     void pullEngines()
   }, [pullBindings, pullEngines])
-  // 切页签即重拉（登录 xAI / 外部改动后，数据面可能已变；不做轮询）
+  // 切页签即重拉（登录 xAI / 外部改动后，数据面可能已变；不做轮询）。
+  // 首次执行跳过：mount effect 已按初始页签拉过，再拉就是同页双发（2026-12-26 审计）。
+  const tabEffectArmed = useRef(false)
   useEffect(() => {
+    if (!tabEffectArmed.current) {
+      tabEffectArmed.current = true
+      return
+    }
     if (tab === 'bindings') void pullBindings()
     else void pullEngines()
   }, [tab, pullBindings, pullEngines])

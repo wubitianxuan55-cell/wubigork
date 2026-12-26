@@ -11,17 +11,17 @@
 //    ctx.llm.listProviders()/listModels()/resolveModelInfo()——与原生「模型」
 //    设置页同源（系统规划 §3.11）。绑定目录体检（lib 下 bindingIssues）：
 //    getBindings 回 issues、setBindings 拒判得了的无效绑定。
-// ② 引擎注册表：十一类引擎（V4 modelengine 预置子集 + MiMo/ComfyUI 收编，
-//    lib/engines.js），存储 $DSH_HOME/storages/gaea-modelcenter/engines.json；
+// ② 引擎注册表：引擎种子（V4 modelengine 预置子集 + MiMo/ComfyUI 收编，清单以 lib/engines.js
+//    的 SEED_ORDER 为准），存储 $DSH_HOME/storages/gaea-modelcenter/engines.json；
 //    Key 走 ctx.credentials（lib/keys.js），面板只回 configured 布尔。
 // ③ 能力包绑定：七路能力 engine+model（lib/caps.js，config.json），消费方
 //    （portraitgen 等）直接读文件。
 //
 // 与 V4 的偏离（声明）：健康巡检不自动跑（周期真实请求耗云端配额），面板
-// 测试按钮按需探；本地引擎进程托管三件——whirl / ComfyUI（lib/whirl-proc.js、
-// lib/comfyui-proc.js，同构两份）与 Breeze（lib/breeze-proc.js，生命周期在共用的
-// lib/engine-proc.js；2026-12-22 用户令「不要常驻，改成引擎位置启动停止」），其余
-// 本地引擎只探活；统计/测评/成本归因不迁。
+// 测试按钮按需探；本地引擎进程托管以 dispatch 里成组的 *Status / *Start / *Stop 端点为准
+// （生命周期核在 lib/engine-proc.js，各引擎一份 lib/*-proc.js；跨引擎内存互斥卫同在那
+// 里——三个 35B 级对话引擎两份同驻会顶满物理内存），没有托管的本地引擎只探活；
+// 统计/测评/成本归因不迁。
 // 2026-12-13 并插件：preset-model（按预设绑模型）并入本包（lib/preset-bind.js，
 // bindings 在本包 bundle patch 行的 config）。
 import { homedir } from 'node:os'
@@ -426,27 +426,37 @@ async function dispatch(ctx, body) {
     // 且账号体系是 platform.deepseek.com + x-dsh-auth-token 独立协议，不宜在
     // 面板复刻）。有直连 Key 仍走真探测（测的是 Key 与地址本身）。
     const { hasKey } = await import('./keys.js')
+    const { localEngineDown } = await import('./engines.js')
     let route = null
     try {
       const hasDirect = await hasKey(ctx, id)
       if (!hasDirect) {
         const providers = await catalogGroups(ctx)
         route = providers.find((p) => p.id === id || p.id === id + '-account') || null
-        if (route && route.models.length > 0) {
-          const engineRow = store.get(id)
-          const status = {
-            id, connected: true, modelCount: route.models.length,
-            via: `route:${route.id}`, lastChecked: nowStamp(), latencyMs: 0,
-          }
-          // 目录同拍回填（用户报「模型一览没有 DeepSeek」）：路由档即该引擎
-          // 实际可用模型，落 engines.json 供模型目录/绑定下拉消费。
-          const catalog = await routeCatalogOf(id, engineRow)
-          if (catalog && catalog.length) await store.setModels(id, catalog)
-          await store.setStatus(id, status)
-          return { status }
-        }
       }
     } catch { /* 路由探测失败：落到直连测试，错误如实 */ }
+    if (route && route.models.length > 0) {
+      const engineRow = store.get(id)
+      // 本地引擎的路由是纯配置、恒在册——路由在线不等于引擎在线（2026-12-26 审计：此前四张
+      // 自托管卡引擎停着也回「经路由连通」，假状态还落进 engines.json）。先探端口；没在听就
+      // 如实落失败态并上抛，不落到直连测试（无 Key 必败，报出来的还是一句 fetch failed）。
+      const down = await localEngineDown(engineRow)
+      if (down) {
+        const failed = { id, connected: false, modelCount: 0, error: down, lastChecked: nowStamp(), latencyMs: 0 }
+        await store.setStatus(id, failed)
+        throw Object.assign(new Error(down), { status: failed })
+      }
+      const status = {
+        id, connected: true, modelCount: route.models.length,
+        via: `route:${route.id}`, lastChecked: nowStamp(), latencyMs: 0,
+      }
+      // 目录同拍回填（用户报「模型一览没有 DeepSeek」）：路由档即该引擎
+      // 实际可用模型，落 engines.json 供模型目录/绑定下拉消费。
+      const catalog = await routeCatalogOf(id, engineRow)
+      if (catalog && catalog.length) await store.setModels(id, catalog)
+      await store.setStatus(id, status)
+      return { status }
+    }
     // testEngine 抛错时带 .status（失败态已落卡）——原样上抛让面板显示错误。
     const status = await testEngine(store, id, apiKeyFor)
     return { status }
@@ -455,10 +465,13 @@ async function dispatch(ctx, body) {
     const id = String(payload.id || '')
     const e = store.get(id)
     if (!e) throw new Error(`引擎 ${id} 不存在`)
-    const { fetchModels } = await import('./engines.js')
-    // 路由感知刷目录：直连 Key 未配置且路由在线 → 目录取路由档（同 testEngine）
+    const { fetchModels, localEngineDown } = await import('./engines.js')
+    // 路由感知刷目录：直连 Key 未配置且路由在线 → 目录取路由档（同 testEngine）。本地引擎
+    // 没在听时如实报、不动已存的目录（路由档是声明模型，引擎没跑拉不到真目录）。
     const routeModels = await routeCatalogOf(id, e)
     if (routeModels && routeModels.length) {
+      const down = await localEngineDown(e)
+      if (down) throw new Error(down)
       await store.setModels(id, routeModels)
       return { count: routeModels.length, models: routeModels, via: 'route' }
     }
@@ -514,7 +527,7 @@ async function dispatch(ctx, body) {
     return { local: await probeLocal(store) }
   }
 
-  // -- 本地引擎进程托管（whirl / comfyui / breeze / llama；strata 同构待迁） --
+  // -- 本地引擎进程托管（whirl / comfyui / breeze / llama / qwenox 各三端点；strata 同构待迁） --
   if (endpoint === 'whirlStatus') {
     return await whirl.whirlStatus()
   }

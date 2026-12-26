@@ -4,14 +4,15 @@
 //
 //   node scripts/modelcenter-call.mjs <endpoint> [payloadJson]
 //   例：node scripts/modelcenter-call.mjs whirlStatus
-//       node scripts/modelcenter-call.mjs whirlStart '{"profile":"qwen35_whirl"}'   （阻塞到就绪或失败，至多 300 秒）
+//       node scripts/modelcenter-call.mjs whirlStart '{"profile":"qwen35_whirl"}'   （阻塞到就绪或失败；whirl 至多 300 秒）
+//       node scripts/modelcenter-call.mjs llamaStart '{"profile":"qwen4"}'          （llama 至多 900 秒、qwenox 600 秒）
 //       node scripts/modelcenter-call.mjs whirlStop
 //
-// 端点清单见 plugins/gaea-modelcenter/lib/index.js 的 dispatch（whirlStatus / whirlStart / whirlStop /
-// breezeStatus / breezeStart / breezeStop / comfyStatus / comfyStart / comfyStop / probeLocal / probe /
-// saveEngine / setBindings …）。端点名以 status / Status / probe 开头的只读；带 Start / Stop /
-// save / set 的会改状态——脚本不替你拦，调用前自己看清。Start 会把本机引擎拉起来常驻（占内存），
-// 验证完记得 Stop。
+// 端点清单以 plugins/gaea-modelcenter/lib/index.js 的 dispatch 为准：各引擎成组的
+// <engine>Status / <engine>Start / <engine>Stop（whirl / comfy / breeze / llama / qwenox）、
+// probeLocal、listEngines / testEngine / refreshEngine / saveEngine、getBindings / setBindings 等。
+// 端点名以 status / Status / probe 开头的只读；带 Start / Stop / save / set 的会改状态——脚本
+// 不替你拦，调用前自己看清。Start 会把本机引擎拉起来常驻（占内存），验证完记得 Stop。
 // 注意：别在 try 里 process.exit——它不走 finally，cookie 罐会留在临时目录（2026-12-22 首版踩过）。
 //
 // 注意：配对用 home/run/web-url.txt 里的启动令牌；cookie 只落系统临时目录、跑完即删，全程不打印
@@ -52,9 +53,12 @@ try {
     .map((line) => line.split('\t')).filter((f) => f.length >= 7).map((f) => `${f[5]}=${f[6]}`).join('; ')
   const bodyFile = join(work, 'body.json')
   writeFileSync(bodyFile, JSON.stringify({ endpoint, payload }))
-  // 引擎启动会阻塞到就绪（至多 300 秒），超时给到 360 秒。
+  // 引擎启动阻塞到就绪：llama 至多 900s、qwenox 600s、whirl 300s（各 proc 的 START_WAIT_MS）。
+  // curl 超时给 960s——此前 360s 先于宿主退出，慢装时误报「调用中断」（2026-12-26 审计）。
+  // 其余端点 120s 足够。
+  const maxTime = /Start$/.test(endpoint) ? '960' : '120'
   const raw = curl(['-b', cookie, '-X', 'POST', `${base}/api/gaea-modelcenter`, '-H', 'content-type: application/json',
-    '--data-binary', '@' + bodyFile, '--max-time', '360', '-w', '\n%{http_code} %{time_total}']).toString()
+    '--data-binary', '@' + bodyFile, '--max-time', maxTime, '-w', '\n%{http_code} %{time_total}']).toString()
   const cut = raw.lastIndexOf('\n')
   const [status, seconds] = raw.slice(cut + 1).trim().split(/\s+/)
   const text = raw.slice(0, cut)
@@ -64,7 +68,9 @@ try {
   console.log(`（${endpoint} 用时 ${seconds}s）`)
   exitCode = doc.ok ? 0 : 1
 } catch (error) {
-  console.error(`调用中断：${error instanceof Error ? error.message : String(error)}`)
+  const why = error instanceof Error ? error.message : String(error)
+  // curl 28 = 本侧超时：宿主那边多半还在拉起（引擎就绪等待最长 900s），引擎未必失败。
+  console.error(`调用中断：${why}${/退出码 28/.test(why) ? '（本侧等待超时——宿主可能仍在拉起引擎，稍后用 <engine>Status 查看，别急着再点 Start）' : ''}`)
   exitCode = 2
 } finally {
   // 清理完再退：别在 try 里 process.exit——它不走 finally，cookie 罐会留在临时目录。

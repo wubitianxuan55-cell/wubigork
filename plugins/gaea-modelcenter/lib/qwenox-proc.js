@@ -15,9 +15,11 @@
 //   - 思考控制走请求体顶层 enable_thinking / reasoning_effort（Qwenox 不解析
 //     llama.cpp 的 chat_template_kwargs——2026-12-25 源码+实测双向钉死），路由行
 //     用 pi-ai 的 openai 思考格式（顶层 reasoning_effort）。
-//   - 内存互斥：与 llama(8124)/WHIRL(8126) 都是 35B 级驻留，两份同驻顶满物理内存
-//     ——启动前探活这两口，占用即拒（llamaStart 侧有对称卫：8731 在听则拒启）。
-import { createEngineProc, tcpUp, listenerPidFromNetstat } from './engine-proc.js'
+//   - 内存互斥（2026-12-26 审计定稿，三份 proc 同口径）：Qwenox ↔ Llama（全档）、Qwenox ↔
+//     WHIRL 互拦——三份都是 35B 级驻留，两份同驻顶满物理内存。卫 = 端口探活 + 在途登记
+//     （engine-proc.js engineOccupied）：本件的 API 8731 要等引擎加载完才起，别的引擎只探
+//     端口在本件加载的几分钟里是盲窗，所以在途登记是主、端口是辅（外部手起的实例靠它）。
+import { createEngineProc, listenerPidFromNetstat, claimStart, releaseStart, engineOccupied, conflictResult } from './engine-proc.js'
 import { exec } from 'node:child_process'
 import http from 'node:http'
 import { existsSync } from 'node:fs'
@@ -25,13 +27,17 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 
 export const QWENOX_PORT = 8731
-// 内存互斥口：llama(8124) 与 WHIRL(8126) 都是 35B 级驻留（63.6GB 机器装不下两份）。
+// 引擎行协议口（start_win.sh 先起引擎、引擎就绪后才起 API）。
+export const QWENOX_ENGINE_PORT = 8730
+// 互斥卫要探的两个口（与 engine-proc.js ENGINE_PORTS 同源；导出给回归与脚本读）。
 export const QWENOX_CONFLICT_PORTS = [
   { port: 8124, name: 'Llama' },
   { port: 8126, name: 'WHIRL' },
 ]
 const PROBE_TIMEOUT_MS = 1500
 const START_WAIT_MS = 600_000 // C: NVMe 上 Heretic 36.2GB 冷装 + 首次 repack ~20s，实测 ≤2 分钟；USB 盘档位留余量
+// 导出给回归真断言（此前测试拿档位数冒充「启动等待 600s」的断言——2026-12-26 审计）。
+export const QWENOX_START_WAIT_MS = START_WAIT_MS
 const LOG_FILE = join(tmpdir(), 'gaea-voice-v2', 'qwenox-start.log')
 const ROOT_DEFAULT = 'C:\\AI\\gaea-ENGINES\\qwenox'
 
@@ -41,8 +47,9 @@ export const QWENOX_PROFILES = [
     id: 'qwen4-heretic',
     label: 'qwen4-35b-a3b Heretic v3（Qwenox 自管）',
     // OS-Software/Qwen4-35B-A3B-Uncensored-Heretic-v3-GGUF 的 v3 UD-Q4_K_XL
-    // （SHA256 对 HF LFS oid 逐字节过，2026-12-25）。ctx 262144 与现役 llama 档
-    // 同口径；KV q8 + 分页池 262144（fork 自适应定的 64GB 机安全档）。
+    // （SHA256 对 HF LFS oid 逐字节过，2026-12-25）。ctx 262144 与现役 llama 档同口径；
+    // KV q8 + 分页池 524288（fork start_win.sh 的 64GB 级自适应压回值——2026-12-25 KV 池
+    // 400 批由 262144 提到 524288；service.conf 默认 1048576，经它钳下来）。
     ggufDir: 'C:\\AI\\models\\qwen4-35b-a3b-gguf\\Heretic-v3',
     ggufFile: 'Qwen4-35B-A3B-Uncensored-Heretic-v3-UD-Q4_K_XL-00001-of-00002.gguf',
     ctxSize: 262144,
@@ -51,7 +58,10 @@ export const QWENOX_PROFILES = [
 
 const root = () => (process.env.GAEA_QWENOX_ROOT || ROOT_DEFAULT).trim()
 
-/** bash.exe 解析：fork 的 start_win.sh 是 Git Bash 脚本（环境变量优先）。 */
+/** bash.exe 解析：fork 的 start_win.sh 是 Git Bash 脚本（环境变量优先）。
+ *  规范路径都不在时回落 PATH 上的 bash——在位与否由 resolveInstall 查 PATH 如实报
+ *  （此前回 'bash' 时恒报在位，真缺 bash 要到 spawn ENOENT 才露头，文案还不如
+ *  bash-not-found 有用——2026-12-26 审计）。 */
 export function resolveBash(env = process.env) {
   const candidates = [
     String(env.GAEA_QWENOX_BASH || '').trim(),
@@ -60,6 +70,21 @@ export function resolveBash(env = process.env) {
   ]
   for (const c of candidates) if (c && existsSync(c)) return c
   return 'bash' // PATH 兜底
+}
+
+// PATH 上找 bash.exe（同步、按 PATH 串缓存——resolveInstall 在每次 status 里都跑）。
+// 导出给回归：规范路径都不在的机器上，PATH 兜底的在位与否要如实报。
+const pathCache = new Map()
+export function bashOnPath(env) {
+  const key = String(env.Path || env.PATH || '')
+  if (pathCache.has(key)) return pathCache.get(key)
+  let hit = ''
+  for (const dir of key.split(';')) {
+    const d = dir.trim().replace(/^"|"$/g, '')
+    if (d && existsSync(join(d, 'bash.exe'))) { hit = join(d, 'bash.exe'); break }
+  }
+  pathCache.set(key, hit)
+  return hit
 }
 
 /**
@@ -79,7 +104,7 @@ export function resolveInstall(rootEnv = root(), env = process.env) {
     pkg,
     pkgExists: existsSync(join(pkg, 'start_win.sh')),
     bash,
-    bashExists: bash === 'bash' ? true : existsSync(bash),
+    bashExists: bash !== 'bash' ? existsSync(bash) : !!bashOnPath(env),
     profiles,
   }
 }
@@ -111,7 +136,7 @@ async function probe() {
     const doc = await getJson('/v1/models')
     served = (doc && Array.isArray(doc.data) ? doc.data : []).map((m) => m && m.id).filter(Boolean)
   } catch { /* health 已 ok，models 列表取不到不挡就绪 */ }
-  return { served: served.length ? served : [String(health.model || '')].filter(Boolean), version: health.version || '', build: health.build || '' }
+  return { served: served.length ? served : [String(health.model || '')].filter(Boolean), version: health.version || '', build: health.build || '', activeProfile: profileFromServed(served) }
 }
 
 // served id 映射回档位 id（导出供回归测试；Qwenox 单档，按模型名认）。
@@ -180,27 +205,34 @@ export async function qwenoxStatus() {
 }
 
 export async function qwenoxStart(profileId) {
-  // 内存互斥卫：llama/WHIRL 任一在听都拒（35B 级两份同驻必进页面文件）。
-  for (const c of QWENOX_CONFLICT_PORTS) {
-    if (await tcpUp(c.port, 600)) {
-      return {
-        ok: false, started: false, reason: 'engine-conflict',
-        error: `${c.name} 正在运行（端口 ${c.port}）——两份 35B 同驻会顶满物理内存，先在引擎管理页停掉它再启动 Qwenox`,
-        paths: qwenoxPaths(),
+  const want = (profileId || '').trim() || 'qwen4-heretic'
+  claimStart('qwenox', want) // 先登记再过卫：两边同时点启动时至少一边会被拦
+  let blocked = null
+  try {
+    for (const other of ['llama', 'whirl']) {
+      const occ = await engineOccupied(other)
+      if (occ) {
+        blocked = conflictResult(occ, '两份 35B 同驻会顶满物理内存，先在引擎管理页停掉它再启动 Qwenox')
+        break
       }
     }
+  } catch (e) {
+    blocked = { ok: false, started: false, reason: 'engine-conflict', error: `互斥检查失败：${String((e && e.message) || e)}` }
   }
-  const want = (profileId || '').trim() || 'qwen4-heretic'
+  if (blocked) {
+    releaseStart('qwenox')
+    return { ...blocked, paths: qwenoxPaths() }
+  }
   stateProfile = want
-  return proc.start().then((r) => ({ ...r, profile: want, activeProfile: (r.facts && r.facts.activeProfile) || want }))
+  return proc.start(want).then((r) => ({ ...r, profile: want, activeProfile: (r.facts && r.facts.activeProfile) || want }))
 }
 
 /** 两级停止的第三兜底：引擎行协议口 8730 的孤儿（bash 树没带走它时）。 */
 export const qwenoxStop = async () => {
   const r = await proc.stop()
   const out = await new Promise((resolve) => {
-    exec('netstat -ano -p tcp', { windowsHide: true }, (err, stdout) => {
-      const pid = err ? null : listenerPidFromNetstat(String(stdout || ''), 8730)
+    exec('netstat -ano -p tcp', { windowsHide: true, maxBuffer: 16 * 1024 * 1024 }, (err, stdout) => {
+      const pid = err ? null : listenerPidFromNetstat(String(stdout || ''), QWENOX_ENGINE_PORT)
       if (!pid) return resolve(r)
       exec(`taskkill /PID ${pid} /T /F`, { windowsHide: true }, () => resolve({ ...r, engineOrphanKilled: pid }))
     })

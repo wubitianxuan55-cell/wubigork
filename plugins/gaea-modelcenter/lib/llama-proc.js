@@ -22,26 +22,29 @@
 //   - 拉起：--host 127.0.0.1 --port 8124 --jinja -m <GGUF> -ngl 99 --ctx-size <档位> --reasoning
 //     <off|auto> -np 1 --cache-reuse 256 --alias <档位 id>（路由模型 id = --alias）+ 档位附加
 //     项；cwd = bin 目录（DLL 同驻）。
-//   - 就绪：轮询 /v1/models 至多 300 秒（35B 加载慢），超时自动停并如实报。
+//   - 就绪：轮询 /v1/models 至多 900 秒（START_WAIT_MS；35B 加载慢，D 盘 USB 冷装 42.8GB
+//     实测 260–360s，300s 必超时），超时自动停并如实报。
 //   - 协议：OpenAI /v1 免鉴权（引擎不校验），对话路由行必须带占位 headers.Authorization
 //     （2026-12-22 规矩，check-patch-yaml 守）；思考档线格式 qwen-chat-template
 //     （enable_thinking），对引擎实测后才声明。
 // 与 V4 的偏离（声明）：空闲自动停（idle reaper）不做——V4 的 TouchEngine 来自其自研聊天链，
 // V5 对话走 DSH pi-ai 路由，宿主侧看不到请求无法记账；停止一律面板显式操作。
 // 内存事实：63.6 GB 机器上 WHIRL（约 40 GB，128K ctx）与本引擎 qwen35 档（实测就绪 19.2s，
-// ctx 32K 较小）可并存（2026-12-22 真机同跑验过）；qwen4 档 42.8 GB + 128K 独跑（真机验通
-// 46.5s 就绪）——跑它之前先停 WHIRL。两份 35B 全驻会顶满物理内存进页面文件，长留二选一，
-// 验证完就停。
+// ctx 32K 较小，约 19 GB）可并存（2026-12-22 真机同跑验过）；qwen4 档 42.8 GB + 128K 独跑
+// （真机验通 46.5s 就绪）——跑它之前先停 WHIRL（llamaStart 的互斥卫会拦，见下）。两份 35B
+// 全驻会顶满物理内存进页面文件，长留二选一，验证完就停。
 import { accessSync, constants as fsConstants } from 'node:fs'
 import http from 'node:http'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { createEngineProc, tcpUp } from './engine-proc.js'
+import { createEngineProc, claimStart, releaseStart, engineOccupied, inflightStart, conflictResult } from './engine-proc.js'
 
 export const LLAMA_PORT = 8124
 const PROBE_TIMEOUT_MS = 1500
 // D 盘（USB 硬盘）冷装 42.8GB 实测 260–360s，300s 必超时（2026-12-25 联接挪移后钉死）——给 900s
 const START_WAIT_MS = 900 * 1000
+// 导出给回归真断言（此前测试拿档位数冒充「启动等待」断言，改错也照样绿——2026-12-26 审计）。
+export const LLAMA_START_WAIT_MS = START_WAIT_MS
 const LOG_FILE = join(tmpdir(), 'gaea-voice-v2', 'llama-server.exe.log')
 const MODELS_ROOT_DEFAULT = 'C:\\AI\\models'
 
@@ -220,14 +223,35 @@ export async function llamaStatus() {
   return { ...s, profiles: LLAMA_PROFILES.map((p) => ({ id: p.id, label: p.label })), activeProfile: (s.facts && s.facts.activeProfile) || '' }
 }
 
+// 互斥卫（2026-12-26 审计定稿）：Qwenox ↔ Llama 全档互拦；WHIRL 只拦 qwen4 档（42.8GB +
+// 128K KV 与 WHIRL 约 40GB 同驻约 91GB）——qwen3.6 档约 19GB，与 WHIRL 可同跑。卫 = 端口
+// 探活 + 在途登记（engine-proc.js engineOccupied）：只探 8731 的话，Qwenox 加载的那几分钟
+// （start_win.sh 引擎加载完才起 API）整段是盲窗。
 export async function llamaStart(profileId) {
-  // 内存互斥卫（对称于 qwenoxStart）：Qwenox(8731) 在听时 35B 级两份同驻必顶满物理内存。
-  if (await tcpUp(8731, 600)) {
-    return { ok: false, started: false, reason: 'engine-conflict', error: 'Qwenox 正在运行（端口 8731）——两份 35B 同驻会顶满物理内存，先停 Qwenox 再启动本档' }
-  }
   const want = (profileId || '').trim() || 'qwen35'
+  // 另一档正在加载时换档：不并进同一次拉起（否则回执会把这个档的名贴到那次拉起上）。
+  const pending = inflightStart('llama')
+  if (pending && pending.profile && pending.profile !== want) {
+    return { ok: false, started: false, reason: 'starting', error: `Llama 的 ${pending.profile} 档正在启动——等它就绪或点「停止」后再换 ${want} 档` }
+  }
+  claimStart('llama', want) // 先登记再过卫：两边同时点启动时至少一边会被拦
+  let blocked = null
+  try {
+    const qwenox = await engineOccupied('qwenox')
+    if (qwenox) blocked = conflictResult(qwenox, '两份 35B 同驻会顶满物理内存，先停 Qwenox 再启动本档')
+    if (!blocked && want === 'qwen4') {
+      const whirl = await engineOccupied('whirl')
+      if (whirl) blocked = conflictResult(whirl, 'qwen4 档（42.8GB + 128K KV）与 WHIRL（约 40GB）同驻约 91GB，超过物理内存——先停 WHIRL，或改启动 qwen3.6 档（可与 WHIRL 同跑）')
+    }
+  } catch (e) {
+    blocked = { ok: false, started: false, reason: 'engine-conflict', error: `互斥检查失败：${String((e && e.message) || e)}` }
+  }
+  if (blocked) {
+    releaseStart('llama')
+    return blocked
+  }
   stateProfile = want
-  return proc.start().then((r) => ({ ...r, profile: want, activeProfile: (r.facts && r.facts.activeProfile) || want }))
+  return proc.start(want).then((r) => ({ ...r, profile: want, activeProfile: (r.facts && r.facts.activeProfile) || want }))
 }
 
 export const llamaStop = () => proc.stop()
