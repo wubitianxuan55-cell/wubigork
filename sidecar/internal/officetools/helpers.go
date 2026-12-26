@@ -107,17 +107,16 @@ func resolveIn(root, want string) string {
 var ErrNoWorkspace = errors.New("相对路径无法定位会话工作区")
 
 type pathBase struct {
-	boot     string // 启动根（构造注入；生产=宿主根）
-	ws       string // 本次调用推出的工作区锚；空=推不出
-	badWs    string // 调用方给了 workspace 但不是绝对路径（新文件落点据此报错）
-	explicit bool
+	boot  string // 启动根（构造注入；生产=宿主根）
+	ws    string // 本次调用推出的工作区锚；空=推不出
+	badWs string // 调用方给了 workspace 但不是绝对路径（新文件落点据此报错）
 }
 
 // newPathBase 从调用参数推工作区锚（规则见 wspath.CallAnchor）。keys 依序取
 // 第一个能推出工作区的绝对路径。
 func newPathBase(boot string, args json.RawMessage, keys ...string) pathBase {
 	ws, bad := wspath.CallAnchor(args, keys...)
-	return pathBase{boot: strings.TrimSpace(boot), ws: ws, badWs: bad, explicit: ws != ""}
+	return pathBase{boot: strings.TrimSpace(boot), ws: ws, badWs: bad}
 }
 
 // read 读 / 原地改的路径解析：绝对直通；相对=工作区锚 > 启动根 > 原样。
@@ -183,4 +182,21 @@ func (b pathBase) noAnchorNote(raw string) string {
 		boot = "（旁车进程目录）"
 	}
 	return fmt.Sprintf("（入参是相对路径，本次调用推不出会话工作区，已按启动根 %s 解析；旁车不知道本会话的工作目录——请传文档的绝对路径，或带 workspace=<会话工作目录的绝对路径>）", boot)
+}
+
+// bootResolveNote 旧 resolvePath 口径工具（xlsx_audit / xlsx_apply / xlsx_recalc /
+// docx_apply / pptx_apply——schema 没有 workspace 参数）的「文件不存在」指路
+// （2026-12-26 审计 A12，对齐 ocr/vision 一族的 noAnchorNote）：点明相对路径被
+// 按启动根解析、教改传绝对路径。与 noAnchorNote 的差异：这些工具不认 workspace
+// 参数（传了也被当未知键静默忽略），指路里不能带 workspace。解析口径不变
+// （相对路径仍按启动根——记档决定），只补指路。
+func bootResolveNote(boot, raw string) string {
+	q := strings.TrimSpace(raw)
+	if q == "" || filepath.IsAbs(filepath.FromSlash(q)) {
+		return ""
+	}
+	if boot = strings.TrimSpace(boot); boot == "" {
+		boot = "（旁车进程目录）"
+	}
+	return fmt.Sprintf("（入参是相对路径，已按启动根 %s 解析而非会话工作目录——文件在会话工作区时请传文件的绝对路径）", boot)
 }

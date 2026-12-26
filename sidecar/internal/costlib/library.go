@@ -1260,7 +1260,7 @@ func (t LibraryTool) importProject(s *workcost.Store, p costLibraryArgs) (string
 			fmt.Fprintf(&out, "⛔ **缺价红牌 %d 条**——工料机价格表这些编码没有单价，综合单价按 0 计，**金额是下限**（补价后直接增加），不许带 0 价交版:\n", len(reds))
 			for i, red := range reds {
 				if i >= clCap(len(reds)) {
-					fmt.Fprintf(&out, "- …共 %d 条（全量在演练回执落盘 export=true）\n", len(reds))
+					fmt.Fprintf(&out, "- …共 %d 条（全量在演练回执落盘 export_receipt=true）\n", len(reds))
 					break
 				}
 				line := fmt.Sprintf("- [%s] %s", red.Code, red.Title)
@@ -1335,8 +1335,8 @@ func (t LibraryTool) importProject(s *workcost.Store, p costLibraryArgs) (string
 		out.WriteString("\n落库口径：工料机按身份与地区 UPSERT（编码被占则消歧成「码-N」，含量行跟着落规范编码）；定额按专业内统一编码，**库内已有同工序同规格的（同专业、名称与单位归一后相同）自动挂到那一条、含量以库内为准**（回执「同名归并」逐条列出），没有才用簿里的码新建；综合单价表的定额块逐块落成工序定额，一个清单挂多条定额时按 1:N 落挂接（定额行的系数进该定额的工程量）；清单行没有定额块的照落、不挂定额、点名「清单未走定额」（清单只能挂定额，没有纯手填行）；有价的工料机各记一条价格事实（期 + 地区）。\n")
 		out.WriteString("**下一步（入库红线）**：把工作簿交用户检查——给可点击路径、直接费与含税合计、过门结论、已知遗留；**用户明确同意后才去掉 dry_run 正式导入**。演练通过不等于可以入库，半成品草稿不入库。\n")
 		// 演练回执全量落盘（V5 修订 2026-12-23 丰宁 2632 反馈 B1）：终端逐段 12 条
-		// 截断是演练回执的老毛病——export=true 把全量清单写 JSON，排查不再靠另写
-		// 脚本复算。
+		// 截断是演练回执的老毛病——export_receipt=true 把全量清单写 JSON，排查不再
+		// 靠另写脚本复算。
 		if p.ExportReceipt {
 			if rp := clDumpDryRunReceipt(t.workRoot, display, b, rejected, billRej, reconOther, reds); rp != "" {
 				fmt.Fprintf(&out, "**演练回执全量清单**: %s（终端只列样例；告警/跳过/拒收/对账/缺价红牌全量在此）\n", rp)

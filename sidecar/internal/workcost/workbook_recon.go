@@ -60,7 +60,10 @@ func (is ReconIssue) Text() string {
 		head += fmt.Sprintf("（第 %d 行）", is.Row)
 	}
 	// 系数/量纲类不带金额链（shown/expect 是系数或空），按点名+修法口径出。
-	if is.Kind == "empty_price" || is.Kind == "dup_quota" || is.Kind == "dim_mismatch" {
+	// coef_family 同款（2026-12-26 审计 A15：系数此前走金额链口径，被排成
+	// 「表内 1.00 / 应为 100.00（差 +99.00）」，Detail 里又重复期望/实际系数
+	// ——同一行两种口径，易被读成金额）。
+	if is.Kind == "empty_price" || is.Kind == "dup_quota" || is.Kind == "dim_mismatch" || is.Kind == "coef_family" {
 		return head + "——" + is.Detail
 	}
 	return fmt.Sprintf("%s：表内 %.2f / 应为 %.2f（差 %+.2f）——%s", head, is.Shown, is.Expect, is.Expect-is.Shown, is.Detail)
@@ -282,9 +285,6 @@ func checkFactorFamily(it *ProjectItem, blk ProjectQuotaBlock, issues *[]ReconIs
 		return
 	}
 	if iFam != qFam {
-		if iFam == "质量" && qFam == "质量" {
-			return
-		}
 		*issues = append(*issues, ReconIssue{Kind: "dim_mismatch", Code: it.Code, Row: blk.Row,
 			Detail: fmt.Sprintf("清单单位「%s」挂定额单位「%s」（%s）——量纲不同族，核实是不是错套（丰宁实测：导流沟 m³ 按 m² 地面计）；确属借用口径就在编制说明写明换算说明", itemUnit, quotaUnit, blk.Code)})
 		return

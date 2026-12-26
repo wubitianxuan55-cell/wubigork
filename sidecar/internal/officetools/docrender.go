@@ -59,6 +59,15 @@ var renderableExts = map[string]bool{
 	".doc": true, ".ppt": true, ".xls": true, ".odt": true, ".ods": true, ".odp": true,
 }
 
+// 渲染入口的接缝（测试堵住外呼并核对分派；生产直连 docmd）。清页口径
+// （2026-12-26 审计 A4）：多段逐段清、单段区间只清区间、全档不预清——只有
+// RenderPDFPageRange（本工具不再用它，longdocs 等调用方保留整目录清语义）。
+var (
+	renderSegmentsFn = docmd.RenderPDFPageSegments
+	renderBoundedFn  = docmd.RenderPDFPageBounded
+	renderAllFn      = docmd.RenderPDFPagesAll
+)
+
 var rePageSpan = regexp.MustCompile(`^(\d+)(?:-(\d+))?$`)
 
 // parsePageSegments 解析 pages 参数："3" / "2-5" / "1-3,10,46" → 区间列表
@@ -179,15 +188,16 @@ func (t *DocRenderTool) Execute(ctx context.Context, args json.RawMessage) (stri
 		return "", fmt.Errorf("创建页目录失败: %w", err)
 	}
 	var pngs []string
-	if len(segs) > 1 {
-		pngs, err = docmd.RenderPDFPageSegments(ctx, pdfPath, filepath.Join(pagesDir, "page"), dpi, segs)
-	} else {
-		// 单段（含全档）：走原路径——全档渲染保留「先清旧页」语义。
-		f, l := 0, 0
-		if len(segs) == 1 {
-			f, l = segs[0][0], segs[0][1]
-		}
-		pngs, err = docmd.RenderPDFPageRange(ctx, pdfPath, filepath.Join(pagesDir, "page"), dpi, f, l)
+	switch {
+	case len(segs) > 1:
+		pngs, err = renderSegmentsFn(ctx, pdfPath, filepath.Join(pagesDir, "page"), dpi, segs)
+	case len(segs) == 1:
+		// 单段连续区间：只清请求区间旧页（整目录清会误删并行/连发的别的
+		// 区间调用刚渲出的页，2026-12-26 审计 A4——E2 修复只覆盖了多段）。
+		pngs, err = renderBoundedFn(ctx, pdfPath, filepath.Join(pagesDir, "page"), dpi, segs[0][0], segs[0][1])
+	default:
+		// 全档：不预清整目录，渲染完只删超出本次产出页数的旧页（同上）。
+		pngs, err = renderAllFn(ctx, pdfPath, filepath.Join(pagesDir, "page"), dpi)
 	}
 	if err != nil {
 		return "", fmt.Errorf("渲染页 PNG 失败（需本机 poppler/pdftoppm）: %w", err)

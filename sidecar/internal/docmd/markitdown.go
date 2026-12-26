@@ -92,6 +92,10 @@ func markItDownCmd(ctx context.Context, arg string, extra ...string) *exec.Cmd {
 	args := append([]string{"-m", "markitdown"}, extra...)
 	args = append(args, arg)
 	cmd := exec.CommandContext(ctx, python, args...)
+	// 管道输出钉 UTF-8（2026-12-26 审计，与图件链 / longdocs 链同款）：Windows Python 不吃
+	// LANG/LC_ALL，没设用户级 PYTHONUTF8 的机器上 stdout 按代码页编码——中文正文到 Go
+	// 这头是乱码、含 GBK 外字符时直接 UnicodeEncodeError。
+	cmd.Env = proc.CommandEnv("PYTHONUTF8=1", "PYTHONIOENCODING=utf-8")
 	proc.HideWindow(cmd) // Windows: 防止弹出 cmd 黑框
 	return cmd
 }

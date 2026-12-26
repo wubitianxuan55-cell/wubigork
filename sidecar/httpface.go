@@ -40,12 +40,16 @@ func runHTTP(addr, dbPath, workRoot string) error {
 	if _, err := os.Stat(path); err != nil {
 		return fmt.Errorf("造价库不存在: %s", path)
 	}
-	dbh, err := sql.Open("sqlite", path+"?_busy_timeout=5000&_foreign_keys=ON&_cache_size=-8000")
+	// SQLite 页缓存与连接池同 stdio 侧口径（2026-12-26 审计 A6：2026-12-25 内存
+	// 批只调了 stdio 主链，-http 常驻进程漏了——同享「每进程省约 30MB」口径；
+	// DSN 参数对池内每条连接生效）。
+	dbh, err := sql.Open("sqlite", path+"?_busy_timeout=5000&_foreign_keys=ON&_cache_size=-2000")
 	if err != nil {
 		return err
 	}
-	dbh.SetMaxOpenConns(4)
-	dbh.SetMaxIdleConns(4)
+	const maxConns = 2
+	dbh.SetMaxOpenConns(maxConns)
+	dbh.SetMaxIdleConns(maxConns)
 	var version int
 	if err := dbh.QueryRow("SELECT COALESCE(CAST(value AS INTEGER),0) FROM schema_meta WHERE key = 'user_version'").Scan(&version); err != nil {
 		return fmt.Errorf("读取 schema 版本失败: %w", err)

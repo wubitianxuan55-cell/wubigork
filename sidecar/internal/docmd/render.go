@@ -41,21 +41,18 @@ func findPdfinfo() string {
 // PDFPageCount 用 pdfinfo 查 PDF 总页数（2026-11-20 实测反馈②：验证页数
 // 此前只能现搭 python-docx→LibreOffice→PyMuPDF 脚本，无法沉淀）。pdfinfo
 // 不可用返回 (0, nil)——调用方自行降级（如全档渲染时 len(pngs) 即总页数），
-// 缺工具不是本调用者的错，不硬报错。
+// 缺工具不是本调用者的错，不硬报错。执行走 runPopplerTracked（超时+树杀，
+// 2026-12-26 审计 A16）。
 func PDFPageCount(pdfPath string) (int, error) {
 	bin := pdfinfoLookup()
 	if bin == "" {
 		return 0, nil
 	}
-	cmd := exec.Command(bin, pdfPath)
-	proc.HideWindow(cmd)
-	var out bytes.Buffer
-	cmd.Stdout = &out
-	cmd.Stderr = &out
-	if err := cmd.Run(); err != nil {
-		return 0, fmt.Errorf("pdfinfo 执行失败: %w\n输出: %s", err, out.String())
+	out, err := runPopplerTracked(bin, pdfPath)
+	if err != nil {
+		return 0, err
 	}
-	return parsePdfinfoPages(out.String()), nil
+	return parsePdfinfoPages(out), nil
 }
 
 // parsePdfinfoPages 从 pdfinfo 输出抓 "Pages: N" 行（CRLF 宽容）。
@@ -99,11 +96,52 @@ func RenderPDFPageRange(ctx context.Context, pdfPath, prefix string, dpi, first,
 	return runPdftoppm(ctx, pdftoppmPath, pdfPath, prefix, dpi, first, last)
 }
 
+// pdftoppmRun 渲染执行缝（测试堵住外呼；生产=runPdftoppm）。
+var pdftoppmRun = runPdftoppm
+
+// RenderPDFPageBounded 单段连续区间渲染（doc_render pages="3"/"2-5"；2026-12-26
+// 审计 A4）：渲染前只清 [first,last] 区间的旧页 PNG——此前单段区间与全档同走
+// RenderPDFPageRange 清整目录，同 rev 目录并行/连发的别的区间调用刚渲出的页
+// 被误清成 not found。
+func RenderPDFPageBounded(ctx context.Context, pdfPath, prefix string, dpi, first, last int) ([]string, error) {
+	pdftoppmPath := findPdftoppm()
+	if pdftoppmPath == "" {
+		return nil, fmt.Errorf("视觉 diff 需要 poppler 渲染（pdftoppm），但未找到。" +
+			"请安装 poppler：https://poppler.freedesktop.org")
+	}
+	removeRenderedPagesInRange(prefix, first, last)
+	return pdftoppmRun(ctx, pdftoppmPath, pdfPath, prefix, dpi, first, last)
+}
+
+// RenderPDFPagesAll 全档渲染（doc_render 不传 pages；2026-12-26 审计 A4）：不预
+// 清页目录——渲染完只删页码超出本次产出最大页码的旧页（removeRenderedPagesAfter）。
+// 本档产出的页照常覆盖同名旧页；同 rev 目录里别的并发区间调用刚渲出的页不再被
+// 整目录清掉。
+func RenderPDFPagesAll(ctx context.Context, pdfPath, prefix string, dpi int) ([]string, error) {
+	pdftoppmPath := findPdftoppm()
+	if pdftoppmPath == "" {
+		return nil, fmt.Errorf("视觉 diff 需要 poppler 渲染（pdftoppm），但未找到。" +
+			"请安装 poppler：https://poppler.freedesktop.org")
+	}
+	pngs, err := pdftoppmRun(ctx, pdftoppmPath, pdfPath, prefix, dpi, 0, 0)
+	if err != nil {
+		return nil, err
+	}
+	max := 0
+	for _, p := range pngs {
+		if n, ok := parseRenderedPageNumber(filepath.Base(p)); ok && n > max {
+			max = n
+		}
+	}
+	removeRenderedPagesAfter(prefix, max)
+	return pngs, nil
+}
+
 // RenderPDFPageSegments 按多段页区间渲染（doc_render pages="1-3,10,46"；V5
-// 修订 2026-12-23 丰宁 2632 反馈 E2）。渲染前只清请求区间内的旧页 PNG——
-// 同 rev 目录被并行/连发调用共享时，别的区间的页不再被清掉（此前每次渲染
-// removeRenderedPages 清整目录，先前调用刚渲出的页文件 not found）。
-// pdftoppm 单次只能连续区间，逐段跑；产出按页序去重合并。
+// 修订 2026-12-23 丰宁 2632 反馈 E2）。**逐段**清该段区间的旧页再渲（2026-12-26
+// 审计 A4：此前按所有段的跨度 [lo,hi] 一次清，"1-3,10,46" 会把空档 4-9、11-45
+// 一起清掉——恰是别的并发调用区间时依旧互踩）。pdftoppm 单次只能连续区间，
+// 逐段跑；产出按页序去重合并。
 func RenderPDFPageSegments(ctx context.Context, pdfPath, prefix string, dpi int, segs [][2]int) ([]string, error) {
 	pdftoppmPath := findPdftoppm()
 	if pdftoppmPath == "" {
@@ -113,16 +151,6 @@ func RenderPDFPageSegments(ctx context.Context, pdfPath, prefix string, dpi int,
 	if len(segs) == 0 {
 		return nil, fmt.Errorf("页区间为空")
 	}
-	lo, hi := segs[0][0], segs[0][1]
-	for _, s := range segs {
-		if s[0] < lo {
-			lo = s[0]
-		}
-		if s[1] > hi {
-			hi = s[1]
-		}
-	}
-	removeRenderedPagesInRange(prefix, lo, hi)
 	type pageFile struct {
 		num int
 		abs string
@@ -130,7 +158,8 @@ func RenderPDFPageSegments(ctx context.Context, pdfPath, prefix string, dpi int,
 	seen := map[int]bool{}
 	var pages []pageFile
 	for _, seg := range segs {
-		pngs, err := runPdftoppm(ctx, pdftoppmPath, pdfPath, prefix, dpi, seg[0], seg[1])
+		removeRenderedPagesInRange(prefix, seg[0], seg[1])
+		pngs, err := pdftoppmRun(ctx, pdftoppmPath, pdfPath, prefix, dpi, seg[0], seg[1])
 		if err != nil {
 			return nil, err
 		}
@@ -233,8 +262,8 @@ func removeRenderedPages(prefix string) {
 }
 
 // removeRenderedPagesInRange 清同前缀的页 PNG；lo>0 时只清 [lo,hi] 区间内的页
-//（多段渲染专用：并行/连发调用共享同 rev 目录，别的区间的页不清）。
-// lo<=0 = 清全部（全档渲染语义）。
+//（多段/单段渲染专用：并行/连发调用共享同 rev 目录，别的区间的页不清）。
+// lo<=0 = 清全部（RenderPDFPageRange 的既有语义——longdocs 等调用方依赖）。
 func removeRenderedPagesInRange(prefix string, lo, hi int) {
 	dir := filepath.Dir(prefix)
 	base := filepath.Base(prefix)
@@ -252,6 +281,31 @@ func removeRenderedPagesInRange(prefix string, lo, hi int) {
 			continue
 		}
 		if lo > 0 && (n < lo || n > hi) {
+			continue
+		}
+		_ = os.Remove(filepath.Join(dir, name))
+	}
+}
+
+// removeRenderedPagesAfter 清同前缀里页码 > max 的旧页 PNG（RenderPDFPagesAll
+// 全档渲染收尾用；max<=0 时不动——渲染本档失败已在 pdftoppmRun 报错）。
+func removeRenderedPagesAfter(prefix string, max int) {
+	if max <= 0 {
+		return
+	}
+	dir := filepath.Dir(prefix)
+	base := filepath.Base(prefix)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasPrefix(name, base+"-") {
+			continue
+		}
+		n, ok := parseRenderedPageNumber(name)
+		if !ok || n <= max {
 			continue
 		}
 		_ = os.Remove(filepath.Join(dir, name))

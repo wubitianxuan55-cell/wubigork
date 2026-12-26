@@ -117,13 +117,20 @@ func RunProcessOut(exe string, args []string, timeoutSec int) (string, error) {
 	var stderr, stdout bytes.Buffer
 	cmd.Stderr = &stderr
 	cmd.Stdout = &stdout
-	done := make(chan error, 1)
-	if err := cmd.Start(); err != nil {
+	// Job Object 树杀（2026-12-26 审计 A15）：Windows 上 soffice.exe 只是启动器、
+	// 真正干活的是子进程 soffice.bin——超时只 Kill 启动器，孙进程成孤儿还锁着
+	// 临时 profile 目录（defer os.RemoveAll 静默失败，逐次泄漏）；孙进程握着
+	// 继承管道还会让 cmd.Wait 阻塞过整个超时窗。与 runPdftoppm 同款
+	// StartTracked/KillTracked。
+	job, err := proc.StartTracked(cmd)
+	if err != nil {
 		return "", err
 	}
+	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
 	select {
 	case err := <-done:
+		proc.KillTracked(cmd, job) // close the tracked job handle after Wait
 		if err != nil {
 			if _, ok := err.(*exec.ExitError); ok {
 				// stderr 压成单行（2026-11-21 复盘 A2：多行 traceback 会被下游
@@ -135,7 +142,7 @@ func RunProcessOut(exe string, args []string, timeoutSec int) (string, error) {
 		}
 		return stdout.String(), nil
 	case <-time.After(time.Duration(timeoutSec) * time.Second):
-		_ = cmd.Process.Kill()
+		proc.KillTracked(cmd, job)
 		<-done
 		return "", fmt.Errorf("超时（%d 秒）", timeoutSec)
 	}

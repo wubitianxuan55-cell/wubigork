@@ -76,7 +76,7 @@ func (t *XlsxAuditTool) Execute(_ context.Context, args json.RawMessage) (string
 		return "", err
 	}
 	if !xlsxedit.AuditFileExists(path) {
-		return "", fmt.Errorf("文件不存在：%s", in.Path)
+		return "", fmt.Errorf("文件不存在：%s%s", in.Path, bootResolveNote(t.workRoot, in.Path))
 	}
 	// 健康体检（2026-11-27 AI 反馈 #15③）：「打不开」类问题此前排障全靠手撕 zip/XML。
 	// 先做打开性探测（zip 结构 + 工作簿/工作表 XML），坏了直接报，不去扫单元格。
@@ -238,6 +238,14 @@ func xlsxLayoutDeepChecks(f *excelize.File, sheet string) []string {
 	if err != nil || len(rows) < 1 {
 		return nil
 	}
+	// 吞小数与合并格两检要**存储值**：GetRows 默认回格式化值——存 0.05、格式
+	// #,##0 的数值格读回来是 "0"，ParseFloat 后 n>0 不成立，主目标恒漏报；
+	// 文本格 "0.05" 反而命中（2026-12-26 审计 A2）。另读一份 RawCellValue；
+	// 读失败只降级这两检，行数/wrap（格式化值口径本就够用）照走。
+	var rawRows [][]string
+	if rr, rerr := f.GetRows(sheet, excelize.Options{RawCellValue: true}); rerr == nil {
+		rawRows = rr
+	}
 	lastRow, width := len(rows), 0
 	for _, r := range rows {
 		if len(r) > width {
@@ -273,7 +281,10 @@ func xlsxLayoutDeepChecks(f *excelize.File, sheet string) []string {
 		}
 	}
 	// ② 合并格压数据区（锚点格之外藏着非空值——打印/预览只显示锚点值）。
-	if merges, err := f.GetMergeCells(sheet); err == nil {
+	// 取值走 rawRows（逐格存储值）：GetCellValue 对合并格内的格会映射回锚点格
+	//（excelize「All cells' values will be the same in a merged range」）——
+	// 锚点有值时整段合并格全被当「藏了内容」误报，A1 修复接线时一并换掉。
+	if merges, err := f.GetMergeCells(sheet); err == nil && rawRows != nil {
 		hidden := 0
 		for i, mc := range merges {
 			if i >= 60 {
@@ -284,14 +295,20 @@ func xlsxLayoutDeepChecks(f *excelize.File, sheet string) []string {
 				continue
 			}
 			for r := r1; r <= r2; r++ {
+				if r > len(rawRows) {
+					break
+				}
 				for c := c1; c <= c2; c++ {
 					if r == r1 && c == c1 {
 						continue
 					}
-					axis, _ := excelize.CoordinatesToCellName(c, r)
-					if v, err := f.GetCellValue(sheet, axis); err == nil && strings.TrimSpace(v) != "" {
+					if c > len(rawRows[r-1]) {
+						continue
+					}
+					if v := strings.TrimSpace(rawRows[r-1][c-1]); v != "" {
 						hidden++
 						if hidden <= 3 {
+							axis, _ := excelize.CoordinatesToCellName(c, r)
 							out = append(out, fmt.Sprintf("    ⚠ 合并格 %s:%s 压住了有内容的格 %s（值「%s」不显示，打印与预览都看不见）\n", cellA1(r1, c1), cellA1(r2, c2), axis, clipRunes(v, 20)))
 						}
 						break
@@ -330,13 +347,21 @@ func xlsxLayoutDeepChecks(f *excelize.File, sheet string) []string {
 				continue
 			}
 			fmtStr := numFmtString(st)
-			if n, perr := strconv.ParseFloat(v, 64); perr == nil && n > 0 && n < 1 &&
-				fmtStr != "" && !strings.Contains(fmtStr, "%") && !strings.Contains(fmtStr, ".") && fmtStr != "General" {
-				zeroShown++
-				if zeroShown <= 3 {
-					out = append(out, fmt.Sprintf("    ⚠ %s 存 %.4g、格式 %q 会显示成 0——费率/小数格改带小数的格式（如 0.00%%）\n", axis, n, fmtStr))
+			// 吞小数按存储值判，且只对数值/公式格判（2026-12-26 审计 A2）：
+			// excelize 里 t 属性缺省=数值（GetCellType 回 CellTypeUnset）、显式
+			// "n" 才是 CellTypeNumber——白名单这两类；文本格（SharedString/
+			// InlineString）显示本就是存储原样，不做「会显示成 0」的断言。
+			// 日期/时间格式的存储值本就是 (0,1) 序列数（h:mm、yyyy 一类），按
+			// 格式串里的时分年日字母排除。
+			if rawRows != nil && i < len(rawRows) && j < len(rawRows[i]) {
+				if n, perr := strconv.ParseFloat(strings.TrimSpace(rawRows[i][j]), 64); perr == nil && n > 0 && n < 1 &&
+					shownAsZero(f, sheet, axis, fmtStr) {
+					zeroShown++
+					if zeroShown <= 3 {
+						out = append(out, fmt.Sprintf("    ⚠ %s 存 %.4g、格式 %q 会显示成 0——费率/小数格改带小数的格式（如 0.00%%）\n", axis, n, fmtStr))
+					}
+					continue
 				}
-				continue
 			}
 			if st.Alignment != nil && st.Alignment.WrapText {
 				runes := 0
@@ -371,6 +396,30 @@ func xlsxLayoutDeepChecks(f *excelize.File, sheet string) []string {
 		out = append(out, fmt.Sprintf("    ⚠ 数字格式吞小数共 %d 格（只列前 3）\n", zeroShown))
 	}
 	return out
+}
+
+// shownAsZero 「存了 (0,1) 小数却按整数样式显示」的类型与格式闸（③ 吞小数用）：
+// 数值/数值型公式格（CellTypeUnset=t 缺省 / CellTypeNumber）才参与；格式串排除
+// 百分比、带小数位、General/@ 与日期时间族（含 : 与 y/d/h 等字母）。
+// 颜色 / 条件段（[Red]、[>1000] 等）里的字母不是日期时间格式码：先剥掉再判，
+// 否则 [Red] 里那个 d 会让这类格式整条漏检。
+var fmtBracketRe = regexp.MustCompile(`\[[^\]]*\]`)
+
+func shownAsZero(f *excelize.File, sheet, axis, fmtStr string) bool {
+	if fmtStr == "" || fmtStr == "General" || fmtStr == "@" {
+		return false
+	}
+	fmtStr = fmtBracketRe.ReplaceAllString(fmtStr, "")
+	if strings.Contains(fmtStr, "%") || strings.Contains(fmtStr, ".") || strings.ContainsAny(fmtStr, ":yYdDhH") {
+		return false
+	}
+	switch ct, err := f.GetCellType(sheet, axis); {
+	case err != nil:
+		return false
+	case ct == excelize.CellTypeUnset || ct == excelize.CellTypeNumber:
+		return true
+	}
+	return false
 }
 
 // numFmtString 单元格样式的显示格式串（自定义优先；内建只展开与本检相关的
@@ -431,9 +480,11 @@ func rangeEndDimsFull(ref string) (r1, c1, r2, c2 int, ok bool) {
 	return r1, c1, r2, c2, true
 }
 
-// axisDims 合并格起止轴 → 行列。
+// axisDims 合并格起止轴 → 行列。起止轴用 ":" 连接（2026-12-26 审计 A1：此前
+// 用 "_" 连接，rangeEndDimsFull 按 ":" 分割 → CellNameToCoordinates("C1_D1")
+// 必错 → ok 恒 false，「合并格压数据区」深检对任何工作簿零发现）。
 func axisDims(start, end string) (r1, c1, r2, c2 int, ok bool) {
-	return rangeEndDimsFull(strings.ReplaceAll(start+"_"+end, "$", ""))
+	return rangeEndDimsFull(strings.ReplaceAll(start+":"+end, "$", ""))
 }
 
 // cellA1 行列 → A1 记法。

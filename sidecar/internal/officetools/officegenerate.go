@@ -50,7 +50,7 @@ func (t *OfficeGenerateTool) Schema() json.RawMessage {
     "output_path":{"type":"string","description":"声明写路径（建议绝对路径，如 D:/项目/造价/交付/说明.docx）；相对路径须带 workspace；扩展名须与 format 一致"},
     "workspace":{"type":"string","description":"可选：会话工作目录的绝对路径——output_path 写相对路径时用它作锚；登记模板也先查它下面的 .gaea/templates/docx/"},
     "title":{"type":"string","description":"文档标题（缺省取 Markdown 首个标题）"},
-    "template":{"type":"string","description":"docx 模板：内置名 通用|公文|报告|合同|标书（缺省 通用；标书=宋体正文/黑体黑标题/章另起页/页眉下框线中文标书口径，封面五要素 subtitle/author/bid_copy/bid_date 可传），、技术方案（正式）（宋体五号 10.5pt/1.25 行距/黑体黑标题/章另起页/图片满版心——专项方案、可研、技术报告）、技术方案（精简）（10pt/1.08/章不另起页——内部讨论稿），或登记格式模板名（会话工作区 .gaea/templates/docx/<名>.json 优先）"},
+    "template":{"type":"string","description":"docx 模板：内置名 通用|公文|报告|合同|标书（缺省 通用；标书=宋体正文/黑体黑标题/章另起页/页眉下框线中文标书口径，封面五要素 subtitle/author/bid_copy/bid_date 可传）、技术方案（正式）（宋体五号 10.5pt/1.25 行距/黑体黑标题/章另起页/图片满版心——专项方案、可研、技术报告）、技术方案（精简）（10pt/1.08/章不另起页——内部讨论稿），或登记格式模板名（会话工作区 .gaea/templates/docx/<名>.json 优先）"},
     "cover":{"type":"boolean","description":"docx 生成封面"},
     "toc":{"type":"boolean","description":"docx 生成目录"},
     "header":{"type":"string","description":"docx 页眉"},

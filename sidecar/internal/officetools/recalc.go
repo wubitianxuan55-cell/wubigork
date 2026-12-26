@@ -69,7 +69,7 @@ func (t *XlsxRecalcTool) Execute(_ context.Context, args json.RawMessage) (strin
 		return "", fmt.Errorf("非法路径: %s", in.Path)
 	}
 	if !xlsxedit.AuditFileExists(path) {
-		return "", fmt.Errorf("文件不存在：%s", in.Path)
+		return "", fmt.Errorf("文件不存在：%s%s", in.Path, bootResolveNote(t.workRoot, in.Path))
 	}
 	// 占用预检（V5 修订 2026-12-16 025A 实测）：目标文件被 Excel/WPS 打开时，
 	// LibreOffice 拿不到写锁会挂满整个超时窗才报「超时」，根因被掩盖。锁文件

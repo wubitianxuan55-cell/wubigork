@@ -5,12 +5,17 @@ package docmd
 // poppler 套件，同一套三级查找。页码回填两遍法用它定位每个标题的渲染实测页。
 
 import (
+	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
+
+	"gaea-sidecar/internal/proc"
 )
 
 // pdftotextLookup 抽取前置查找 seam（与 pdftoppmLookup 同款：包级变量以便
@@ -36,6 +41,43 @@ func findPdftotext() string {
 	return ""
 }
 
+// popplerExecTimeout 单次 poppler 查询/抽取的超时（2026-12-26 审计 A16：坏 PDF
+// 会把 pdftotext/pdfimages/pdfinfo 卡死，工具调用永久挂起且 MCP 上层杀不掉已
+// 启动的子进程树）。包级变量以便测试注入短超时。
+var popplerExecTimeout = 120 * time.Second
+
+// runPopplerTracked 带超时与 Job Object 树杀地跑一次 poppler 工具并返回 stdout
+// （2026-12-26 审计 A16，与 runPdftoppm 同一纪律：ctx 超时 + StartTracked/
+// KillTracked + HideWindow——此前 PDFPageTexts/PDFImagesInfo/PDFTextBBoxes/
+// PDFPageCount 是裸 exec.Command，无 ctx 无超时、GUI 下还闪控制台窗）。
+func runPopplerTracked(exe string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), popplerExecTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, exe, args...)
+	proc.HideWindow(cmd) // Windows: 防止弹出控制台窗
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = &out
+	job, err := proc.StartTracked(cmd)
+	if err != nil {
+		return "", fmt.Errorf("%s 启动失败: %w", filepath.Base(exe), err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case <-ctx.Done():
+		proc.KillTracked(cmd, job)
+		<-done
+		return "", fmt.Errorf("%s 超时（%s，坏 PDF 常见）: %w", filepath.Base(exe), popplerExecTimeout, ctx.Err())
+	case waitErr := <-done:
+		proc.KillTracked(cmd, job) // close the tracked job handle after Wait
+		if waitErr != nil {
+			return "", fmt.Errorf("%s 执行失败: %w\n输出: %s", filepath.Base(exe), waitErr, out.String())
+		}
+	}
+	return out.String(), nil
+}
+
 // PDFPageTexts 抽取 PDF 每页文本（pdftotext stdout 以 \f 分页）。返回切片
 // 下标即 1-based 页码-1；文本只做空白归一以外的原样保留（匹配由调用方决定
 // 归一口径）。
@@ -44,11 +86,11 @@ func PDFPageTexts(pdfPath string) ([]string, error) {
 	if exe == "" {
 		return nil, fmt.Errorf("未找到 pdftotext（poppler 套件，与 pdftoppm 同目录）；静态目录页码回填需要它")
 	}
-	out, err := exec.Command(exe, "-enc", "UTF-8", pdfPath, "-").Output()
+	out, err := runPopplerTracked(exe, "-enc", "UTF-8", pdfPath, "-")
 	if err != nil {
-		return nil, fmt.Errorf("pdftotext 执行失败: %w", err)
+		return nil, err
 	}
-	pages := strings.Split(string(out), "\f")
+	pages := strings.Split(out, "\f")
 	if n := len(pages); n > 0 && strings.TrimSpace(pages[n-1]) == "" {
 		pages = pages[:n-1] // 尾部孤立 \f 不算一页
 	}
@@ -95,12 +137,12 @@ func PDFImagesInfo(pdfPath string) ([]PDFImageInfo, error) {
 	if exe == "" {
 		return nil, fmt.Errorf("未找到 pdfimages（poppler 套件，与 pdftoppm 同目录）；版面机检图片面需要它")
 	}
-	out, err := exec.Command(exe, "-list", pdfPath).Output()
+	out, err := runPopplerTracked(exe, "-list", pdfPath)
 	if err != nil {
-		return nil, fmt.Errorf("pdfimages 执行失败: %w", err)
+		return nil, err
 	}
 	var imgs []PDFImageInfo
-	for _, ln := range strings.Split(string(out), "\n") {
+	for _, ln := range strings.Split(out, "\n") {
 		fields := strings.Fields(ln)
 		// 表头/分隔行以字母开头；数据行以数字开头且列数充足。
 		if len(fields) < 14 {
@@ -156,14 +198,14 @@ func PDFTextBBoxes(pdfPath string) ([]PDFPageText, error) {
 	if exe == "" {
 		return nil, fmt.Errorf("未找到 pdftotext（poppler 套件）；版面机检文本面需要它")
 	}
-	out, err := exec.Command(exe, "-bbox", "-enc", "UTF-8", pdfPath, "-").Output()
+	out, err := runPopplerTracked(exe, "-bbox", "-enc", "UTF-8", pdfPath, "-")
 	if err != nil {
-		return nil, fmt.Errorf("pdftotext -bbox 执行失败: %w", err)
+		return nil, err
 	}
 	var pages []PDFPageText
 	rePage := regexp.MustCompile(`<page width="([0-9.]+)" height="([0-9.]+)"`)
 	reWord := regexp.MustCompile(`<word xMin="([0-9.eE+-]+)" yMin="([0-9.eE+-]+)" xMax="([0-9.eE+-]+)" yMax="([0-9.eE+-]+)">([^<]*)</word>`)
-	for _, block := range strings.Split(string(out), "<page ") {
+	for _, block := range strings.Split(out, "<page ") {
 		if block == string(out) {
 			continue // 首段（<page 前的 head）无页
 		}

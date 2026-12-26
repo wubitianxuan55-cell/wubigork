@@ -186,7 +186,14 @@ func structureAuditSheet(f *excelize.File, sheet string) StructureReport {
 	}
 
 	// ② 疑似缺序号：B 列（名称列）有内容、A 列没有序号、又不像合计/小计/空隔行。
+	// 表头行及其上方（标题）不检（2026-12-26 审计 A3：真实样表第 1 行标题、
+	// 第 2 行表头全被报 seq_missing——样例名额被吃掉，回执修法还引导清空表头）；
+	// 找不到表头行则保持全检。
+	headerRow := treeHeaderRow(rows)
 	for i, row := range rows {
+		if i+1 <= headerRow {
+			continue
+		}
 		code := ""
 		b := ""
 		if len(row) > 0 {
@@ -271,6 +278,41 @@ func structureAuditSheet(f *excelize.File, sheet string) StructureReport {
 
 	// 收敛清单：逐行发现封顶 maxStructureFindings，段尾给计数（渲染层）。
 	return rep
+}
+
+// treeHeaderWords 表头行特征词：单元格命中其一记一票（每格至多一票，避免
+// 「项目名称」同时命中「名称」重复计）。标题行通常只沾一个词（如「综合单价
+// 分析表」里的「单价」），表头行一排列名能中好几个——≥2 票认表头。
+var treeHeaderWords = []string{"序号", "编码", "编号", "项目名称", "定额名称", "工程名称", "费用名称", "名称", "单位", "数量", "单价", "合价"}
+
+// treeHeaderRow 定位表头行（1-based；找不到=0）。只在前 10 行里找——表头恒在
+// 标题行之下、首明细行之上，中段撞词的普通行不参与。
+func treeHeaderRow(rows [][]string) int {
+	for i, row := range rows {
+		if i >= 10 {
+			break
+		}
+		hits := 0
+		for _, col := range []int{0, 1, 2, 3} {
+			if col >= len(row) {
+				continue
+			}
+			v := strings.ToLower(strings.TrimSpace(row[col]))
+			if v == "" {
+				continue
+			}
+			for _, w := range treeHeaderWords {
+				if strings.Contains(v, w) {
+					hits++
+					break
+				}
+			}
+		}
+		if hits >= 2 {
+			return i + 1
+		}
+	}
+	return 0
 }
 
 // maxStructureFindings 逐行发现的上限（超出转 Truncated，段尾给计数）。

@@ -90,7 +90,7 @@ func (t *DocxApplyTool) applyEdit(rel, selectedText, replacement string) (string
 		return "", fmt.Errorf("非法工作区相对路径: %s", rel)
 	}
 	if _, err := os.Stat(path); err != nil {
-		return "", fmt.Errorf("文件不存在：%s", rel)
+		return "", fmt.Errorf("文件不存在：%s%s", rel, bootResolveNote(t.workRoot, rel))
 	}
 	baseline, berr := fileBaseline(t.workRoot, path)
 	if berr != nil {
@@ -123,7 +123,7 @@ func (t *DocxApplyTool) acceptChanges(rel string) (string, error) {
 		return "", fmt.Errorf("非法工作区相对路径: %s", rel)
 	}
 	if _, err := os.Stat(path); err != nil {
-		return "", fmt.Errorf("文件不存在：%s", rel)
+		return "", fmt.Errorf("文件不存在：%s%s", rel, bootResolveNote(t.workRoot, rel))
 	}
 	baseline, berr := fileBaseline(t.workRoot, path)
 	if berr != nil {

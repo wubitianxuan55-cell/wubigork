@@ -1416,12 +1416,20 @@ func applyCopyRowStyle(f *excelize.File, op Op) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("读原型行大纲失败: %w", err)
 		}
-		for r := r1; r <= r2; r++ {
-			if err := f.SetRowOutlineLevel(op.Sheet, r, lv); err != nil {
-				return "", fmt.Errorf("刷第 %d 行大纲失败: %w", r, err)
+		if lv < 1 {
+			// 原型行没设大纲级别（Excel 导出的树样表合计行常无级别）——此前
+			// SetRowOutlineLevel(r, 0) 撞 ErrOutlineLevel（级别须 1~7）把整个
+			// op 拒掉且模型无从自救（2026-12-26 审计 A11）。跳过大纲刷并在
+			// 回执注明，样式照刷。
+			extra += "｜大纲级别（原型行无大纲级别，未刷）"
+		} else {
+			for r := r1; r <= r2; r++ {
+				if err := f.SetRowOutlineLevel(op.Sheet, r, lv); err != nil {
+					return "", fmt.Errorf("刷第 %d 行大纲失败: %w", r, err)
+				}
 			}
+			extra += "｜大纲级别"
 		}
-		extra += "｜大纲级别"
 	}
 	return fmt.Sprintf("按第 %d 行原型刷样式 %s（%d 行 × %d 列%s）", op.SrcRow, op.Range, r2-r1+1, c2-c1+1, extra), nil
 }

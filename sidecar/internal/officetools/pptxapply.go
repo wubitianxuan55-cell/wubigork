@@ -77,7 +77,7 @@ func (t *PptxApplyTool) Execute(_ context.Context, args json.RawMessage) (string
 		return "", fmt.Errorf("非法工作区相对路径: %s", in.Path)
 	}
 	if _, err := os.Stat(path); err != nil {
-		return "", fmt.Errorf("文件不存在：%s", in.Path)
+		return "", fmt.Errorf("文件不存在：%s%s", in.Path, bootResolveNote(t.workRoot, in.Path))
 	}
 	baseline, berr := fileBaseline(t.workRoot, path)
 	if berr != nil {

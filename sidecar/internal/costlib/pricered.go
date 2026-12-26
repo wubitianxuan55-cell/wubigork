@@ -8,9 +8,9 @@ package costlib
 // 重组金额链才看清。现在 0 价独立红牌段（带消耗量与受影响清单合价，按影响排
 // 序），对账不平段只留真断裂。
 //
-// B1 的实态：演练回执是纯文本、逐段 12 条截断、无结构化落盘。现在 export=true
-// 把全量清单写 .gaea/work/receipts/import-dryrun-<时间戳>.json，终端只给计数
-// 与样例。
+// B1 的实态：演练回执是纯文本、逐段 12 条截断、无结构化落盘。现在
+// export_receipt=true 把全量清单写 .gaea/work/receipts/import-dryrun-<时间戳>.json
+//（同秒连发递增后缀不覆盖，2026-12-26 审计 A14），终端只给计数与样例。
 
 import (
 	"encoding/json"
@@ -96,7 +96,7 @@ func clCountSkips(skipped []workcost.SkippedRow, reason string) int {
 	return n
 }
 
-// clDumpDryRunReceipt 演练回执全量落盘（export=true 时）。路径缺省
+// clDumpDryRunReceipt 演练回执全量落盘（export_receipt=true 时）。路径缺省
 // <workRoot>/.gaea/work/receipts/import-dryrun-<时间戳>.json；返回落盘路径，
 // 失败返回空串（落盘失败不拦演练，回执里不提）。
 func clDumpDryRunReceipt(workRoot, display string, b *workcost.ProjectBundle, rejected []string, billRej []string, recon []workcost.ReconIssue, reds []PriceRed) string {
@@ -136,7 +136,15 @@ func clDumpDryRunReceipt(workRoot, display string, b *workcost.ProjectBundle, re
 	if err != nil {
 		return ""
 	}
+	// 秒级时间戳命名同秒连发会互相覆盖（2026-12-26 审计 A14）——文件已存在
+	// 就递增后缀 -2/-3…，旧回执保住。
 	path := filepath.Join(dir, fmt.Sprintf("import-dryrun-%s.json", time.Now().Format("20060102-150405")))
+	for i := 2; ; i++ {
+		if _, err := os.Stat(path); err != nil {
+			break // 名字没被占用就用它
+		}
+		path = filepath.Join(dir, fmt.Sprintf("import-dryrun-%s-%d.json", time.Now().Format("20060102-150405"), i))
+	}
 	if err := os.WriteFile(path, raw, 0o644); err != nil {
 		return ""
 	}

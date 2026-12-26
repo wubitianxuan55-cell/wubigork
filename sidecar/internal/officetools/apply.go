@@ -114,7 +114,7 @@ func (t *XlsxApplyTool) applyEdit(rel, opsJSON string) (XlsxEditResult, error) {
 		return XlsxEditResult{}, fmt.Errorf("非法工作区相对路径: %s", rel)
 	}
 	if _, err := os.Stat(path); err != nil {
-		return XlsxEditResult{}, fmt.Errorf("文件不存在：%s", rel)
+		return XlsxEditResult{}, fmt.Errorf("文件不存在：%s%s", rel, bootResolveNote(t.workRoot, rel))
 	}
 	if strings.TrimSpace(opsJSON) == "" {
 		return XlsxEditResult{}, fmt.Errorf("操作集为空，请重新规划（顶层参数 ops_json：JSON 数组的字符串形态；传 ops 也可以）")
