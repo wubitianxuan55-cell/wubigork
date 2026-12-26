@@ -1,5 +1,14 @@
 
-## 2026-12-26 下午 各模式预设文件树重设计（用户令「优化完善各个模式的预设文件树，现在的过于简单和单一」；规范块 v6；未发版未推送；3094 未重启未热重载）
+## 2026-12-26 午后 V5.0.16 补修批打包（用户令「git打包，做好文件记录」；不升版、四件重导、未推送）
+
+- **口径**：V5.0.16 当日晨已发版推送（首包 `8baaffb`、远端头 `5d18082`），其后本线 22 笔（142 文件，+7942 / −1447）按补修线先例（V5.0.10 / V5.0.13）**不升版**，`releases/V5.0.16/` 四件按新提交重导、覆写晨间首包的四件；「git打包」不带「推送」= 只入库出包、不推远端（远端头仍在 `5d18082`）。
+- **内容三块**：① 第二轮全板块审计修复批（`34a3454`→`6e5aa75`，13 笔 + 收尾 3 笔）；② 记忆索引量具（`d1415c5`）；③ 各模式预设文件树重设计（`796d5ef`→`cd265f6` 四笔，规范块 v6）；另 `684d4d3` 冷重启记账。逐主题带提交号的清单在发布记录「补修批」节。
+- **验证**：代码顶点 `cd265f6` 上 verify-all 27 步全绿（181s）；`clean-tree-verify` 10/10 ALL GREEN（约 6 分钟：根 npm install、profile 依赖改写、pnpm install、旁车 vet / test / build、11 面板、静态五项、双冒烟、boot 冒烟 3095——临时 worktree 自清，3094 未受影响）。docs 批落在其后，可构建物零差。
+- **导包**：docs 批 = 导包点（本节所在的提交；提交号见 zip 档案注释与 PACKAGE-INFO）→ `python work/mem-eval/make-release.py V5.0.16 gaea-v5.0.16-release-notes-2026-12-26.md` 四件落 `releases/V5.0.16/`；PACKAGE-INFO 手补「补修批」两行（首包提交、未推送）后 `sha256sum -b` 三件重算 SHA256SUMS、`-c` 自校；zip 自检（档案注释 = 完整提交号、无 node_modules / renders / work、版本号、profile 无外来回写）。
+- **发布记录**：`docs/gaea-v5.0.16-release-notes-2026-12-26.md` 卷首补「补修批」说明 + 文末「补修批」节（三块内容 / 验证 / 使用注意）；根 `AGENTS.md`「当前分支」行与三段交接、`.gaea/AGENTS.md` 头部、本文件三节标题、`todos.md` 两行的状态同步为「已随补修批打包（未推送）」。
+- **没做 / 待用户**：**未推送**（要推时 `git push v4-origin <导包点完整提交>:refs/heads/V5.0.16`，再 `ls-remote` 核对）；**未重启 3094**——文件树 v6 与旁车 `longdoc_manifest` 提示要重启才生效（审计批的宿主半边已随 11:14 冷重启生效）；丰宁 `造价/交付/参考资料/` 的过程文档搬不搬；壳侧真机两项。
+
+## 2026-12-26 下午 各模式预设文件树重设计（用户令「优化完善各个模式的预设文件树，现在的过于简单和单一」；规范块 v6；已随 V5.0.16 补修批打包（未推送）；3094 未重启未热重载）
 
 - **问题定位**：v5 及以前造价 / 方案两棵树逐字相同（`交付/交互文件/原始文件` 三格），聊天一格、编程零格。对照 `D:\新工作` 十几个现场 + 两边技能 / 旁车工具的真实落点，三类缺口：① 造价的**过程文档没有家**——丰宁皮革的模型在 `造价/交付/` 下手工建 `参考资料/`，放口径卡 ×2、综合单价复核说明、修订记录工作底稿、清单整理、原始文件信息梳理等十来份；沧州 / 沿江 / 包1 各有「入库记录」没处放；② 方案**交付件的源埋在 `.gaea/work/`**——太化南厂两轮可研精编的章节 / 清单 / 图件 / 脚本 70 多个文件平铺在 `.gaea/work/` 根，而 `.gaea/` 的口径是过程件、不手动整理；③ **聊天树是死目录**——板块固定在 `default-workspace`（`__GAEA_BOARD_META.fixedWorkspace`）、预设 allow 只有联网 / 记忆 / 出卡 / 反馈六件、没有 `agent-instructions`（AGENTS.md 不注入）；且 `standard`（上游默认预设，带全套文件工具）被按聊天对待，ZCode 起的 standard 会话把空 `聊天/交付/` 种进了 `C:\AI\Gaea`、`C:\AI\tuwen\文学`（session-log-scan 实证：带轮次的 standard 会话全在仓库里）。
 - **新树**（`plugins/gaea-workspace/lib/index.js` 的 `MODE_SPECS` 改成树的声明 `nodes`：目录名 + 一句话用途 + 子目录，既 mkdir 也渲染规范块）：
@@ -14,7 +23,7 @@
 - **生效时点**：v6 要宿主重载 gaea-workspace——3094 重启（或主补丁注释行触发热重载）后的第一次会话 / 补播自动升级存量工作区。**没做**：重启会打断用户会话、热重载会清引擎托管登记（当时 qwenox 引擎在跑），两者都留给用户口令。
 - **提交**：代码三笔 `796d5ef`（feat workspace：插件 + 回归 + 预演量具）→ `dcc8c66`（chore scripts：守门 + 负向）→ `ed4c8c1`（fix proposal：旁车提示 + 技能），本条与其后一笔 docs 为记账；未发版未推送。全文 `docs/gaea-workspace-file-conventions-2026-12-23.md`（已按 v6 改写）；根 `AGENTS.md` 新增一段交接。
 
-## 2026-12-26 中午 记忆索引超限解决 + 防复发（用户问「记忆索引超限解决，以后又超了怎么办」；只动 ZCode 自己的记忆目录与本仓库脚本，未发版未推送）
+## 2026-12-26 中午 记忆索引超限解决 + 防复发（用户问「记忆索引超限解决，以后又超了怎么办」；只动 ZCode 自己的记忆目录与本仓库脚本，已随 V5.0.16 补修批打包（未推送））
 
 - **现象与根因**：ZCode 记忆索引 MEMORY.md 每个会话全量进上下文，硬上限 25,000 字符 / 200 行（`formatProjectMemoryIndexContent`：JS 字符串长度，trim 后去顶层 HTML 注释；超限只加载前 200 行、并在 25,000 字符内最后一个空格处截断）。本机实况 31,539 字符（126%）、71 行：后 19 条记忆整个不加载，其中含 `local-engine-stop-after-verify`、`junction-sandbox-writes-hit-real-tree`、`never-hand-launch-dsh-hosts` 这类红线。根因 = 68 条记忆的 description 合计 26,755 字符，最长的 15 条就占 15,160（单条 562–1,789）——索引行就是 description 原文，描述被当正文写。
 - **索引怎么生成的（反查 `resources\glm\zcode.cjs` 钉死，量具按它校准到差 2 个字符）**：每个记忆文件读开头若干行，frontmatter 按 YAML 解析取 `name` / `description`（带引号去引号、折行续行并成空格；原行里被 YAML 当注释砍掉的「 #」尾巴按原行补回，所以 `#,##0.###` 这类格式串不丢）；索引行 `- [标签](文件.md) — description`，标签沿用现有索引行（早期记忆是中文短标题，不等于 frontmatter 的 name），没有旧行才用 name；记忆目录键 = `<目录名小写>-<sha256(项目路径小写) 前 16 位>`（本仓库 `gaea-bdd39b8115e76892`）。文件一变系统自动重建索引（工具结果里 `[memory] index reconciled from file frontmatter` 那行就是）。
@@ -25,7 +34,7 @@
 - **没验的**：hook 要下个会话才加载——**下个会话开场看到 `[记忆索引体检] MEMORY.md … 正常` 这行即已生效**，没有就按 `zcode-guide:diagnosing-hooks` 查（配置文件 hook 须 `hooks.enabled: true`、process hook 只带 command / args / timeoutMs、输出 JSON 是严格 schema）；真拦一次（写一条超长描述的记忆被拒）留到自然遇到或专门验。`.zcode\config.json` 不入库：换目录 / 换机器后跑一次 `--install-hook`。
 - **提交**：`scripts/memory-index-check.mjs`（新）、`scripts/verify-all.mjs`（+1 步，步骤可带 `{note:true}` 把 stdout 末行带到 ✓ 行尾）、记录三份（根 `AGENTS.md`、`.gaea\AGENTS.md`、本节）。
 
-## 2026-12-26 上午 第二轮全板块审计落地（用户令「继续新一轮审计，检查上一轮审计后新变更的内容有没有缺点和遗漏」；未发版未推送）
+## 2026-12-26 上午 第二轮全板块审计落地（用户令「继续新一轮审计，检查上一轮审计后新变更的内容有没有缺点和遗漏」；已随 V5.0.16 补修批打包（未推送））
 
 - **范围与方法**：基点 c1914a0（V5.0.11 审计导包点）→ 5d18082（V5.0.16），179 文件 +33.5k 行。13 路只读子代理分区审（报告 `work/audit-2026-12-26/p1–p13.md`）→ 主代理逐条读码核实 → 六路施工子代理并行（SH-1 壳 / Go-A / Go-B / FE-1 / FE-2 / FE-3）→ 审 diff 对照真实事实源 → 主代理补漏 → 回归 + 负向对照 → 活体。口径不变：真缺陷 / 安全 / 与事实不符的文案 / 死代码（带可达性证明）/ 测试缺口 /「记录已做但没做」；核实不成立的如实不改并记档。
 - **主代理自查批（反馈插件与接线）**：S1 反馈池盘为真源（此前启动时扫进内存：夜间改盘要等宿主重载才可见，并入还会拿内存旧副本盖掉 `fixed` 与 `resolution`）；S2 `context.model` 取 `agent.model.current()`；S4 脱敏补七条漏网形态；S5 工具描述补「只提 Gaea 自身的工程/产品问题」；S6 llama-proc / qwenox-proc 两份冒烟挂进 PLAN；S7 并入时 context 缺失的可选链；S3 chat 预设 allow 补 `ai_feedback` + `check-patch-yaml` 两道守门（负向自测 15 项）。回归 `gaea-feedback.test.mjs` 106 项。
