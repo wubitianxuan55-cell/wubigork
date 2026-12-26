@@ -410,6 +410,28 @@ const CHAT_ALLOW_EXEMPT = { image_gen: '绘梦板块专属，聊天板块不吃�
   }
   console.log(`chat allow 对账：根级工具 ${registered.map(({ tool }) => tool).join(' / ')}，allow=${[...allow].join(',')}`)
 }
+
+// ── 聊天无文件工具 ↔ gaea-workspace「聊天不建树」对账（2026-12-26 文件树重设计）──────
+// gaea-workspace 的 PRESET_MODE 里没有 chat：聊天板块固定在 default-workspace，预设里没有
+// 文件工具、也不装 agent-instructions（AGENTS.md 不注入）——给它种树、写规范块都是死目录
+// 死文案（v5 就种过 聊天/交付/）。前提在这里钉住：哪天给 chat 挂了文件能力（fs / 命令行 /
+// 文档族 / cordis / MCP 行，或 allow 点名了文件类工具），这里会红——要保留就去
+// plugins/gaea-workspace/lib/index.js 给聊天补模式与规范块，别让聊天会话又开始乱放文件。
+{
+  const plugins = chatPresetRow?.config?.plugins || []
+  const allowRow = plugins.find((p) => p.id === 'tool-registry-native')
+  const allow = new Set(allowRow?.config?.allow || [])
+  const FILE_ROW = /^tool-(fs|bash|pwsh|document|cordis)(-|$)|^mcp-/
+  const FILE_NAME = /^(write|edit|read|bash|pwsh|glob|grep|document|mcp__)/
+  const rows = plugins.filter((p) => FILE_ROW.test(String(p.id || '')) || FILE_ROW.test(String(p.name || ''))).map((p) => p.id || p.name)
+  const names = [...allow].filter((tool) => FILE_NAME.test(tool))
+  if (rows.length || names.length) {
+    console.error('FAIL: chat 预设挂上了文件类工具（' + [...rows, ...names].join('、') + '）——gaea-workspace 的「聊天不建树」以此为前提（聊天没有文件工具，种树是死目录）：'
+      + '要保留这些工具就去 plugins/gaea-workspace/lib/index.js 给聊天补模式与规范块，不要就把这些行撤掉')
+    process.exit(1)
+  }
+  console.log('聊天无文件工具对账：chat 预设零文件类行、allow 零文件类工具（gaea-workspace 聊天不建树的前提成立）')
+}
 for (const [label, plugins] of [
   ['chat', chatPresetRow?.config?.plugins],
   ['standard', stdPresetRow?.config?.plugins],

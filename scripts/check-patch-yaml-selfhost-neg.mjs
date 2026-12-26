@@ -5,8 +5,10 @@
 //
 //   自托管路由块（标记「自托管对话路由必须自带凭据」）十三个用例：原样 / 摘头 ×2 / 头值为空 /
 //   头名不对 / cf-aig-authorization / 路由行整条删掉 ×3 / 声明思考线格式却没有 reasoningEfforts ×2。
-//   chat allow 对账块（标记「Gaea 根级工具 ↔ chat 预设 allow 对账」）三个用例：原样 / allow 缺
-//   ai_feedback / 豁免表里留着已进 allow 的工具。
+//   chat allow 对账块（标记「Gaea 根级工具 ↔ chat 预设 allow 对账」；切到 for (const [label, plugins]
+//   之前，连带其后的「聊天无文件工具」对账块一起跑）七个用例：原样 / allow 缺 ai_feedback /
+//   豁免表里留着已进 allow 的工具 / allow 点名了 write / 预设里挂了 tool-fs 行 / 挂了 MCP 行——
+//   后三条是 gaea-workspace「聊天不建树」的前提（2026-12-26 文件树重设计）。
 //
 //   node scripts/check-patch-yaml-selfhost-neg.mjs
 //
@@ -93,6 +95,24 @@ const chatCases = [
 ]
 must(real, ', render_ui, ai_feedback ]')
 must(chatAllowBlock, allowRowOf)
+// 只改 chat 预设那一段（chat 是补丁里第一个预设行，到 preset-standard 之前）。
+const CHAT_HEAD = '    id: chat\n'
+const CHAT_END = '- id: preset-standard\n'
+const inChat = (text, fn) => {
+  const a = text.indexOf(CHAT_HEAD)
+  const b = text.indexOf(CHAT_END, a)
+  if (a < 0 || b < 0) throw new Error('chat 预设段的锚点变了（同步改本脚本）：' + CHAT_HEAD + CHAT_END)
+  return text.slice(0, a) + fn(text.slice(a, b)) + text.slice(b)
+}
+const CHAT_COMPACTION = '      - id: compaction\n        name: cordis:group\n'
+must(real.slice(real.indexOf(CHAT_HEAD), real.indexOf(CHAT_END)), CHAT_COMPACTION)
+const noFileBlock = '// ── 聊天无文件工具 ↔ gaea-workspace「聊天不建树」对账'
+must(chatAllowBlock, noFileBlock)
+chatCases.push(
+  ['N allow 点名了 write（聊天有文件工具了）', chatAllowBlock, inChat(real, (s) => s.replace(', render_ui, ai_feedback ]', ', render_ui, ai_feedback, write ]')), 1, 'FAIL: chat 预设挂上了文件类工具（write）'],
+  ['O chat 预设挂了 tool-fs 行', chatAllowBlock, inChat(real, (s) => s.replace(CHAT_COMPACTION, "      - id: tool-fs\n        name: '@deepseek-ai/dsh-tool-fs'\n" + CHAT_COMPACTION)), 1, 'FAIL: chat 预设挂上了文件类工具（tool-fs）'],
+  ['P chat 预设挂了 MCP 行', chatAllowBlock, inChat(real, (s) => s.replace(CHAT_COMPACTION, "      - id: mcp-x\n        name: '@deepseek-ai/dsh-mcp-client'\n" + CHAT_COMPACTION)), 1, 'FAIL: chat 预设挂上了文件类工具（mcp-x）'],
+)
 
 // 用例文件只落系统临时目录（没有联接），跑完即删。
 const work = mkdtempSync(join(tmpdir(), 'gaea-selfhost-neg-'))
