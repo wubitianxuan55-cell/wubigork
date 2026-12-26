@@ -26,7 +26,7 @@
 
 ## 工作空间文档第三次梳理
 
-- 新增 `docs/archive/`：11 份零活引用文档移入（立项期设计单七份、被取代的 memory-2026-12-13、众神殿终稿后失引用两份）；两处活指路随迁改带 archive/ 前缀；docs 顶层 47→36。work/ 引荐扫描后仅归档纯台账件。详见 `docs/gaea-workspace-map-2026-12-20.md`「第三次整理」。
+- 新增 `docs/archive/`：11 份零活引用文档移入（立项期设计单八份、被取代的 memory-2026-12-13、众神殿终稿后失引用两份）；两处活指路随迁改带 archive/ 前缀；docs 顶层 47→36。work/ 引荐扫描后仅归档纯台账件。详见 `docs/gaea-workspace-map-2026-12-20.md`「第三次整理」。
 
 ## profiles 在途回写（chore(profiles)，点名）
 
@@ -37,10 +37,18 @@
 - 单元：`scripts/host-smoke/gaea-feedback.test.mjs` 42/42（挂入 host-smoke 计划）；sidecar `go vet ./...` + `go test ./...` 全绿（新增 `TestShelfCacheMergesBursts`）。
 - 面板冒烟：21 场景全套绿（memory 场景 47→54 断言）。
 - 真机：探针 `scripts/gaea-feedback-probe.mjs` 主/子代理两档 + 活体去重 occ=2；IAB 面板渲染 + 截图；书架缓存活体 2ms。
-- verify-all + 干净树验证见下节（发版当日记录）。
+- verify-all 22 步 123s、干净树 10/10（发版当日实跑，记录在 `.gaea/progress.md` 12-26 晨节；本行原写「见下节」而全文无此节——2026-12-26 勘误）。
 
 ## 已知未决（留白天拍板，不阻塞发版）
 
 1. 旁车孤儿根因在上游 dsh-mcp-client（重载不关旧 stdio 管道）：向上游提 issue 或走宿主补丁线；
 2. `ai_feedback` 工具描述补「只提 Gaea 工程/产品反馈」一句（重载扳机在主补丁注释行，随手做）；
 3. soffice 常驻托管（响应速度第二批：recalc/doc_render 5–8s → 亚秒，模型中心第四张卡按需启停）待拍板。
+
+## 勘误（2026-12-26 第二轮审计核对，原文保留、以本节为准）
+
+- **监督面路由**不止三个端点：`/api/gaea-selfevo` 随 7c87f8b 入库的是 pool / reports / report / archive / restore / delete 六个动作 + 归档根 `archive/model|reports`；记忆面板有「已归档」页签、批量彻底删除、晨报勾选列表（`panel-smoke/memory.mjs`）。当时发布记录与交接只写了三个、这批零记录。
+- **SQLite「2MB×2 连接」只对旁车 MCP 面**（`sidecar/main.go` 与 `cmd/gaea-proposal/main.go`）：两份面板 HTTP 面（`sidecar/httpface.go`、`cmd/gaea-proposal/httpface.go`）仍是 8MB×4（懒拉、按首击才起），hephaestus 的 `internal/db/database.go` 也是旧口径。
+- **归档份数**：`docs/archive/` 11 份 = 立项期设计单 **8** 份 + 被取代的 memory 一份 + 失引用两份（原文写「七份」，算不平；`docs/gaea-workspace-map-2026-12-20.md` 同步更正）。
+- **验证数字**：「gaea-feedback 42/42」「memory 场景 54 断言」是中间状态的数——随同一提交入库的测试文件当时已有 53 个断言点、memory 场景约 74 个；审计后的实跑值见 `.gaea/progress.md` 12-26 节。
+- **已知未决 2**（工具描述补「只提 Gaea 自身的工程/产品问题」）发版当日没做，2026-12-26 审计已做（随 `plugins/gaea-feedback` 修复批入库）。

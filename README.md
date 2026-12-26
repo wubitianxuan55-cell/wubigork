@@ -93,15 +93,16 @@ node scripts\verify-all.mjs          # 重建十一个面板与三个旁车 exe�
 便携 Node 在 `runtime\node-v24.24.0-win-x64\`，不在库里，换机器要自带。跨机器装机没有做
 （2026-12-13 拍板只在本机使用）。
 
-## 当前方向（2026-12-20）
+## 当前方向（2026-12-26 更新）
 
-收敛期里用户放开的一个新方向：**手机端**（2026-12-19 立项）——自研鸿蒙薄壳
-（`tools\gaea-mobile-shell`，现 1.3.0，装在 Mate 70 Pro+）+ 局域网入口 / natapp 公网通道 +
+**手机端**（2026-12-19 立项）——自研鸿蒙薄壳
+（`tools\gaea-mobile-shell`，现 1.6.0，装在 Mate 70 Pro+；安卓壳 `tools\gaea-android-shell` 1.5.2 并存）+ 局域网入口 / natapp 公网通道 +
 Gaea 网页侧手机模式，手机上显示的就是 Gaea 自己的界面；手册 `docs\gaea-mobile-shell-build.md`。
 2026-12-20 摘除了 `dsh-ops`（它的会话 bash 层对账会吃满宿主主线程，不要装回）。
 
-其余仍是系统收敛期：暂停新增功能与 V4 `❓` 对齐项，按系统审计逐项消除重复控制面、模糊上下文和
-不合理耦合；新项先过「真实反复需求 / 上游能否原生完成 / 现有能力能否覆盖」三问。
+收敛期已于 2026-12-25 告别（用户令），新主线=**自我进化**（模型自主反馈工具 `ai_feedback` + 夜间自动消化，
+见 `docs\gaea-selfevo-night.md`）；收敛期里立的规矩沿用：按系统审计消除重复控制面、模糊上下文和
+不合理耦合，新项先过「真实反复需求 / 上游能否原生完成 / 现有能力能否覆盖」三问。
 红队清洗已分叉到独立 `redteam\` 实例（`scripts\start-gaea-redteam.ps1`，端口 3096）；主 V5
 自 2026-12-16 起装载 `dsh-wubi` 但**只作编程与文学两板块的注入通道**（清洗三开关与三扳手全关，
 `check-patch-yaml` 反向守门）；产物只保留 DSH 官方 `present` / changed-files / changes-review。详见

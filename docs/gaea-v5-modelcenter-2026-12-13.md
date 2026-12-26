@@ -157,3 +157,13 @@ opencode-go / strata / llama / whirl（本地推理，本机未装如实 down）
 - **引擎升级（qwen4 的前置）**：装机 llama-server 原是 2026-11-20 的 0.8.0-dev（f7c01c5），不认 12-04 才出的 qwen4 pre-tokenizer（`unknown pre-tokenizer type: 'qwen4'`，拉起即退）。上游 PR #27739 已合 qwen4/qwen4exp/MTP 支持——升级到 **b13598**（2026-12-22 release，1.2.0-dev；Vulkan 官方构建）换入 `bin\`，旧版整目录存 `bin\bin-mainline-20261120\`（回滚位；更早的 bin-mainline-broken-20261111 是 V4 时代的失败换版）。b13598 双验：qwen35 旧权重全 GPU 起服务应答正常（回归）、官方 qwen4 GGUF vocab+arch 接受。qwen35 经 llama-proc 生产链路在新二进制上回归绿（就绪 45 秒〔下载占 IO 偏慢〕）。
 - **量具**：`scripts/host-smoke/llama-proc.test.mjs` 29 项（假装机现造，盖装机解析/两档启动计划逐旗面/缺件/served 映射；生命周期由 breeze-proc 31 项盖过——抓出并修掉 qwen4 档漏迁 specType）；面板冒烟模型中心 60 条全绿（+8 条 Llama 卡场景，抓出并修掉下拉 option value 塌 label 的真 bug）。
 - **内存账**：63.6 GB 机器——qwen35（ctx 32K）可与 WHIRL（40 GB）同跑（真机验过）；**qwen4（42.8 GB 权重 + 128K ctx）独跑**，跑它之前先停 WHIRL。验证完就停。
+
+## 补充（2026-12-26 第二轮审计）：本地引擎互斥卫与路由感知
+
+- **互斥卫矩阵**（显存口径，机器 63.6 GB）：Qwenox ↔ Llama 全档互拦；Qwenox ↔ WHIRL 互拦；WHIRL ↔ Llama 的 qwen4 档（约 42.8 GB 权重）互拦；Llama 的 qwen3.6 档（约 19 GB）与 WHIRL 可同跑。被拦时启动端点回 `{ ok:false, reason:'engine-conflict', conflict:{engine, how:'starting'|'listening', profile, port} }`，文案点明「正在运行」还是「正在启动（模型加载中）」。
+- **卫的构成**：端口探活（`ENGINE_PORTS`：llama 8124、whirl 8126、qwenox 8731 API 口 + 8730 引擎口）+ 进程内「在途登记」（`claimStart` / `releaseStart` / `engineOccupied`，`lib/engine-proc.js`）。**盲窗**：Qwenox 的 `start_win.sh` 要等模型加载完才起 API 口 8731——只靠端口探活有分钟级窗口，靠在途登记补上（仅同一宿主进程内有效；另一个进程拉起的引擎在盲窗里探不到）。
+- **同窗守卫**：「停止」在启动途中按下 → `startOnce` 在最后一次端口确认之后、拉起命令之前再读 `stopRequested`，回 `reason:'stopped'`，不会「停了又自己起来」。
+- **路由感知**：对话路由是纯配置、恒在册（`listModels` 走声明模型不碰引擎）；「测试连接」与「刷新」对本地引擎先 TCP 探活（1 秒，`localEngineDown`）——没在听就如实报「本地引擎未运行（host:port 无监听）——先在「引擎管理」页启动它，再测试连接」，失败态落卡；云端路由不探端口。
+- **`qwenoxStatus` 带 `facts.activeProfile`**（从 `/v1/models` 读出实际在跑的档，如 `qwen4-heretic`）：WHIRL 的卫靠它判 Llama 现行档，认不出时保守拦下并说明「档位认不出」。
+- **量具**：`node scripts/modelcenter-call.mjs <engine>Start …` 的 curl 超时对齐到 960 秒（llama 最长等 900 秒），其余端点 120 秒；本侧超时只会提示「宿主可能仍在拉起引擎」，别急着再点 Start。
+- **回归**：`scripts/host-smoke/engine-guards.test.mjs`（端口表、三引擎互斥、在途登记、同窗守卫、`activeProfile`，全用假引擎与临时端口）+ `modelcenter.test.mjs` 的本地引擎探活块；2026-12-26 起 `llama-proc` / `qwenox-proc` 两份也挂进 `host-smoke/all.mjs`，随 `verify-all` 回归。

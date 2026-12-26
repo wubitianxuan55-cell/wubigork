@@ -87,7 +87,7 @@
 
 - **新增 `docs\archive\`**：11 份零活引用文档移入（引用面=根/.gaea AGENTS、todos、plugins、
   scripts、sidecar、tools、skills、docs 交叉、记忆全扫过；引用只剩 progress 台账或 work\
-  内旧备份的才算零）——12-12/13 立项期设计单七份（kickoff、longterm-plan、m0-evidence、
+  内旧备份的才算零）——12-12/13 立项期设计单八份（kickoff、longterm-plan、m0-evidence、
   ui-consolidation、cost-ui-design、dream-ui、modelcenter-ui、wenxue-library-ui）、被 12-16
   插件文档取代的 `gaea-v5-memory-2026-12-13.md`、12-18 众神殿终稿后失去引用的两份
   （backend-hardening、pantheon-ui）。git 历史全在，移动即归档。
