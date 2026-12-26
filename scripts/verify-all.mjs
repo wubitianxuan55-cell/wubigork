@@ -36,6 +36,8 @@ steps.push(
   // 手机入口三份手工清单的对账 + 负向自测（2026-12-26 审计：导轨加板块手机没跟是静默缺入口）
   ['check-phone-entries', [node, 'scripts/check-phone-entries.mjs'], root],
   ['手机入口对账负向', [node, 'scripts/check-phone-entries.mjs', '--self-test'], root],
+  // 会话日志扫描器的自测（2026-12-26 审计固化：多帧 zstd 解码 / 现行预设 / 记忆块判读，排障量具先自证）
+  ['会话日志扫描自测', [node, 'scripts/session-log-scan.mjs', '--self-test'], root],
   ['check-patch-yaml', [node, 'scripts/check-patch-yaml.mjs'], root],
   // 守门块的负向自测（2026-12-26 审计接链：写完后从没被调用，用例 F 烂了四天没人知道）
   ['patch 守门负向', [node, 'scripts/check-patch-yaml-selfhost-neg.mjs'], root],

@@ -958,7 +958,7 @@ function MemoryPanel() {
     }
   }, [utilityView, fbDetail, centerView, composer, selected])
 
-  // 键盘：/ 聚焦检索，Esc 优先收起便签 / 侧栏（阅读台、工具、反馈详情同一出口），其次清空检索。
+  // 键盘：/ 聚焦检索，Esc 优先收起工具 / 反馈详情 / 便签 / 选中条目（同一出口，不动侧栏本身），其次清空检索。
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
