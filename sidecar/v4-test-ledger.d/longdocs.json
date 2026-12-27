@@ -1,0 +1,52 @@
+{
+  "entries": {
+    "longdocs/TestBundledSkillScriptsInSync": {
+      "status": "na",
+      "reason": "镜像漂移对账（internal/app/bundled ↔ 仓库 .gaea/skills）在 V5 无对象：V5 bundled 脚本是自持源（带 V5 修订——如缺 python-docx 不自动 pip 安装，见 bundled/docx/create_docx.py），仓库侧没有 .gaea/skills 对照树，且 pptx 脚本不内嵌（seams.go「最小面：只带 docx 脚本」）。查找序与端到端两半分别由 TestFindSkillScriptBundledBeatsForeignMirror / TestExportDocxBundledScriptEmbedsRelativeImages 钉住"
+    },
+    "longdocs/TestGaeaConvertToPdf_Validation": {
+      "status": "na",
+      "reason": "V4 宿主 App 绑定 GaeaConvertToPdf（.gaea/uploads 布局 + withinReadRoots 读根白名单 + 文件对话框登记）未迁入旁车——V5 的 pdf 腿在 gaeaExportDeliverable→markdownToPdf→docmd.ConvertToPdfFile，无独立转换绑定与读根机制（sidecar/README.md longdocs 行「App 接收器剥离」）。真实转换冒烟以 TestConvertToPdf_Smoke 走同源转换腿移植"
+    },
+    "longdocs/TestParsePptxOutlineOutput": {
+      "status": "na",
+      "reason": "解析层 parsePptxOutline（python-pptx 大纲 JSON → 预览结构）无 V5 对应物——pptx 大纲/预览是 V4 宿主 App 绑定（GaeaPptxOutline，Wails/web UI 消费），旁车未迁（sidecar/README.md longdocs 行「App 接收器剥离」）"
+    },
+    "longdocs/TestGaeaPptxOutline_Missing": {
+      "status": "na",
+      "reason": "V4 宿主 App 绑定 GaeaPptxOutline 未迁入旁车（pptx 大纲预览面，V5 无对应物——sidecar/README.md longdocs 行「App 接收器剥离」）"
+    },
+    "longdocs/TestGaeaPptxOutline_NotPptx": {
+      "status": "na",
+      "reason": "V4 宿主 App 绑定 GaeaPptxOutline 未迁入旁车（pptx 大纲预览面，V5 无对应物）"
+    },
+    "longdocs/TestGaeaPptxOutline_Smoke": {
+      "status": "na",
+      "reason": "V4 宿主 App 绑定 GaeaPptxOutline 的真机冒烟（导出后解析大纲）未迁——大纲绑定与解析层 parsePptxOutline 在 V5 无对应物"
+    },
+    "longdocs/TestGaeaPreview_Pptx": {
+      "status": "na",
+      "reason": "V4 宿主 App 绑定 GaeaPreview 的 pptx 预览分支（verifyConvertToPdf/verifyRenderPages seam、缓存、页缩略 dataUrl）未迁入旁车——预览是 web UI 面，V5 无对应物"
+    },
+    "longdocs/TestGaeaPreview_Pptx_ConvertFail": {
+      "status": "na",
+      "reason": "V4 宿主 App 绑定 GaeaPreview 的转换失败分支未迁入旁车（V5 无预览绑定）"
+    },
+    "longdocs/TestGaeaPreview_Pptx_RenderFallback": {
+      "status": "na",
+      "reason": "V4 宿主 App 绑定 GaeaPreview 的渲染回退分支（整本 PDF dataUrl）未迁入旁车（V5 无预览绑定）"
+    },
+    "longdocs/TestGaeaPptxSlideText": {
+      "status": "na",
+      "reason": "V4 宿主 App 绑定 GaeaPptxSlideText（pptx 真编辑刀2 的段落全文读取，裸文件名回退走 resolvePreviewPath）未迁入旁车——pptx 文本编辑面在 V5 无对应绑定（internal/pptxedit 底座另在、其测试 V5 已有）"
+    },
+    "longdocs/TestGaeaPptxSlideText_NotPptx": {
+      "status": "na",
+      "reason": "V4 宿主 App 绑定 GaeaPptxSlideText 未迁入旁车（V5 无对应绑定）"
+    },
+    "longdocs/TestGaeaPptxSlideText_Missing": {
+      "status": "na",
+      "reason": "V4 宿主 App 绑定 GaeaPptxSlideText 未迁入旁车（V5 无对应绑定）"
+    }
+  }
+}

@@ -205,12 +205,21 @@ func TestSemanticChainEndToEnd(t *testing.T) {
 		}
 		time.Sleep(30 * time.Millisecond)
 	}
-	// 另外两类的源也走得通（索引器对三类都有一份文档源）
-	if st, ok := sem.ix.Last(workcost.IndexKindResource); !ok || st.Count != 2 {
-		t.Fatalf("工料机索引应当两条，实际 %+v ok=%v", st, ok)
-	}
-	if st, ok := sem.ix.Last(workcost.IndexKindQuota); !ok || st.Count != 0 {
-		t.Fatalf("空定额库对账后应当 0 条，实际 %+v ok=%v", st, ok)
+	// 另外两类的源也走得通（索引器对三类都有一份文档源）。索引器的「最近一轮」统计
+	// 在每类整轮对账之后才记，而向量是边对账边可查的——挖机刚能召回时工料机那条
+	// 统计可能还没落账；整仓并发跑时这个缝隙会被放大（2026-12-27 全量 go test 偶发
+	// 「工料机索引应当两条」，单跑恒绿）。统计也轮询等到位，不再一刀切断言。
+	deadline = time.Now().Add(8 * time.Second)
+	for {
+		rs, rok := sem.ix.Last(workcost.IndexKindResource)
+		qs, qok := sem.ix.Last(workcost.IndexKindQuota)
+		if rok && rs.Count == 2 && qok && qs.Count == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("索引统计没落账：resource=%+v ok=%v quota=%+v ok=%v", rs, rok, qs, qok)
+		}
+		time.Sleep(30 * time.Millisecond)
 	}
 	if _, err := searcher.Quotas(context.Background(), workcost.SearchQuery{Text: "挖机", Limit: 5}); err != nil {
 		t.Fatalf("定额检索不该报错: %v", err)

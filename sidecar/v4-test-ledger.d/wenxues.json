@@ -1,0 +1,240 @@
+{
+  "entries": {
+    "wenxues/TestWenxueBaseToolsImageGenWorkTagged": {
+      "status": "na",
+      "reason": "V4 宿主接线：image_gen 装配面的空间分档断言（wenxueBaseTools/gaeaExtraTools/builtin.SpaceTagOf），V5 旁车不迁装配面（image_gen/ocr 装配面 wenxueBaseTools 不迁，见 sidecar/README.md internal/wenxues 行），上游 DSH 承担"
+    },
+    "wenxues/TestWenxueBootWriteRootsOverride": {
+      "status": "na",
+      "reason": "V4 宿主接线：boot.Build 的 WriteRoots 接管（config.toml workspace_root 不得劫持图文写入边界），V5 无对应物——上游 DSH boot 承担写边界"
+    },
+    "wenxues/TestWenxueBookInfoContractSync": {
+      "status": "na",
+      "reason": "V4 宿主接线：建书档案的档位行↔执行契约节投影同步（wenxueSyncBookInfoContract + maturecraft.JailbreakSection），V5 旁车无该投影链（建书/档案在文学面板）"
+    },
+    "wenxues/TestWenxueBookInfoSafetyLineUpgrade": {
+      "status": "na",
+      "reason": "V4 宿主接线：恒守线行按锚升级/摘除（wenxueSyncBookInfoContract 投影半边），V5 无对应物（同上，面板建书链）"
+    },
+    "wenxues/TestWenxueChatSessionBindingSmoke": {
+      "status": "na",
+      "reason": "V4 宿主接线：图文会话态绑定（WenxueEngineInit/NewSession/ListSessions/Meta 锚小说目录/Rewind 桩/命令清单），V5 里会话生命周期由上游 DSH 会话承担，旁车无引擎与会话态"
+    },
+    "wenxues/TestWenxueContextInsightsAnchorsWenxueSessions": {
+      "status": "na",
+      "reason": "V4 宿主接线：文学洞察聚合锚书内会话目录族（WenxueContextInsights 洞察面板数据面），V5 无洞察面板对应物（上游 DSH 承担会话洞察）"
+    },
+    "wenxues/TestWenxueCreateNovelScaffoldsFinalDir": {
+      "status": "na",
+      "reason": "V4 宿主接线：建书 App 方法 WenxueCreateNovel 的定稿目录脚手架，V5 无对应物——V5 书锚检查的报错文案即指路文学面板「新建书」（面板 HTTP 面承担）"
+    },
+    "wenxues/TestWenxueCreateNovelStaysUnderTuwenRoot": {
+      "status": "na",
+      "reason": "V4 宿主接线：建书落点/重名/Windows 非法名守卫（WenxueCreateNovel + WenxueListWorkspaces），V5 无对应物（书=会话工作区，面板建书）"
+    },
+    "wenxues/TestWenxueCreateNovel_BookInfoAndPin": {
+      "status": "na",
+      "reason": "V4 宿主接线：建书写书籍信息.md（成人等级/分级说明/无限制档执行契约）并自动固定 pinned.json，V5 无对应物（面板建书链；maturecraft 投影件不在旁车面）"
+    },
+    "wenxues/TestWenxueDeleteNovelOnlyDirectChildren": {
+      "status": "na",
+      "reason": "V4 宿主接线：删书边界（WenxueDeleteNovel 只许书库根直接子目录、现书切换语义），V5 无对应物（面板书架管理）"
+    },
+    "wenxues/TestWenxueEngineInitLoaderCompletesUnderGaMu": {
+      "status": "na",
+      "reason": "V4 宿主接线：图文引擎 loader 持 ga.mu 重入死锁回归（WenxueEngineInit 注册全局 loader），V5 无引擎重载/loader 对应物（上游 DSH 承担引擎）"
+    },
+    "wenxues/TestWenxueEnsureEngine_DispatchErrors": {
+      "status": "na",
+      "reason": "V4 宿主接线：本地引擎按档拉起的分发错误（wenxueEnsureEngine：档位目录守卫/云端直通/strata 冷启动禁令），V5 引擎托管在模型中心插件（engine-proc/breeze-proc），旁车无该面"
+    },
+    "wenxues/TestWenxueFunnelMetrics": {
+      "status": "na",
+      "reason": "测试主体 wenxueFunnelCompute / wenxueFunnelReport（V4 wenxue_funnel.go 文件尾的漏斗指标 M1–M6）没有移植进 V5：V4 全仓只有它自己的测试引用、零工具消费方（2026-12-27 grep 核过），V5 瘦版不带无消费方的代码；将来要给工具接漏斗指标时，代码与这条测试一起移。"
+    },
+    "wenxues/TestWenxueLanReaderEmptyFinalRejected": {
+      "status": "na",
+      "reason": "V4 宿主接线：LAN 手机阅读服务（wenxue_lan_reader.go HTTP 面）定稿空拒，V5 旁车无 LAN 阅读面（手机端走宿主+壳，上游 DSH 承担）"
+    },
+    "wenxues/TestWenxueLanReaderLifecycleAndPages": {
+      "status": "na",
+      "reason": "V4 宿主接线：LAN 手机阅读服务生命周期/令牌门禁/清单与章节页渲染，V5 旁车无 LAN 阅读面（同上）"
+    },
+    "wenxues/TestWenxueLease_ProtectsEngineFromReaper": {
+      "status": "na",
+      "reason": "V4 宿主接线：图文租约保护托管引擎不被空闲收割（wenxueLeases + reapManagedEngineIdleOnce），V5 无对应物（引擎托管=模型中心插件的面，旁车不管引擎）"
+    },
+    "wenxues/TestWenxuePreflight_EnsuresEveryTurnAndTouchesLease": {
+      "status": "na",
+      "reason": "V4 宿主接线：每轮发送前的引擎预检（wenxuePreflight 每轮过闸+租约续期），V5 无对应物（对话路由由上游 DSH；引擎就绪由模型中心托管面管）"
+    },
+    "wenxues/TestWenxuePreflight_ErrorSurfacedWithContext": {
+      "status": "na",
+      "reason": "V4 宿主接线：预检失败的图文绑定上下文错误文案（「图文绑定的模型 llama/qwen35 未能就绪」），V5 无预检面对应物（同上）"
+    },
+    "wenxues/TestWenxuePreflight_GuardSkipsNonManaged": {
+      "status": "na",
+      "reason": "V4 宿主接线：预检守卫跳过非托管引擎（云端直通不拉起/离线模式拦截），V5 无对应物（同上）"
+    },
+    "wenxues/TestWenxuePrivacyAutoHideOnCreate": {
+      "status": "na",
+      "reason": "V4 宿主接线：建书按成人等级自动隐藏（WenxueCreateNovel + windowsGetFileAttributes 目录隐藏位），V5 旁车无书架隐私面（书=会话工作区）"
+    },
+    "wenxues/TestWenxuePrivacyHiddenListAndAttribute": {
+      "status": "na",
+      "reason": "V4 宿主接线：书隐藏清单+Windows 目录隐藏属性（WenxuePrivacySetBookHidden），V5 旁车无书架隐私面"
+    },
+    "wenxues/TestWenxuePrivacyListFilterAndAdultLevel": {
+      "status": "na",
+      "reason": "V4 宿主接线：书架列表锁定过滤/成人等级填充/现书豁免（WenxueListWorkspaces/WenxueListProjectSessions/WenxueSwitchWorkspace），V5 无书架列表对应物（面板承担）"
+    },
+    "wenxues/TestWenxuePrivacyOverviewRedaction": {
+      "status": "na",
+      "reason": "V4 宿主接线：隐私总览锁定态脱敏/遮罩开关（WenxuePrivacyOverview/SetMaskOnBlur），V5 无对应物"
+    },
+    "wenxues/TestWenxuePrivacyPinLifecycle": {
+      "status": "na",
+      "reason": "V4 宿主接线：书架 PIN 生命周期（设置/校验/解锁/改 PIN 回锁），V5 旁车无隐私区对应物（宿主面板承担）"
+    },
+    "wenxues/TestWenxuePrivacyPinLockout": {
+      "status": "na",
+      "reason": "V4 宿主接线：PIN 连错 5 次退避锁定，V5 旁车无隐私区对应物"
+    },
+    "wenxues/TestWenxuePrivacyRedactPath": {
+      "status": "na",
+      "reason": "V4 宿主接线：无限制档/隐藏书路径脱敏（wenxueRedactPath 私密书籍标记），V5 旁车无隐私面（工具回执不出书外路径）"
+    },
+    "wenxues/TestWenxueProjectGroupsOnlyContainNovelDirectories": {
+      "status": "na",
+      "reason": "V4 宿主接线：项目会话分组只含小说目录（WenxueListProjectSessions/WenxueListSessions），V5 无对应物（会话面由上游 DSH 承担）"
+    },
+    "wenxues/TestWenxuePromptGet_Semantics": {
+      "status": "na",
+      "reason": "V4 宿主接线：设置中枢文学提示词收编绑对语义（ga.cfg WenxueSystemPrompt/File 键优先/缺档硬报错），V5 persona 由上游 DSH 承担，旁车无配置绑定面"
+    },
+    "wenxues/TestWenxueReloadIfInitCompletesUnderFollowUpCallback": {
+      "status": "na",
+      "reason": "V4 宿主接线：图文切书/热重载整板块冻结死锁回归（wx.mu 跨 wenxueBuildController + OnFollowUpReady 回锁），V5 无引擎热重载对应物（上游 DSH 承担）"
+    },
+    "wenxues/TestWenxueResolvePreviewPathWhitelist": {
+      "status": "na",
+      "reason": "V4 宿主接线：预览绝对分支白名单（wenxueResolvePreviewPath 拾取登记+读根白名单+ListDir 绝对摘除），V5 预览取图走面板 HTTP 面（cmd/gaea-wenxue /api/image 的 inBook+ExportImageVisible 口径），无该 App 方法"
+    },
+    "wenxues/TestWenxueResolveRoute_FallbackChain": {
+      "status": "na",
+      "reason": "V4 宿主接线：图文模型绑定路由回落链（wenxue 绑定→gaea 绑定→全局活跃），V5 路由由上游 DSH 的 profile/模型选择承担，旁车无绑定配置"
+    },
+    "wenxues/TestWenxueResolveRoute_NormalizesLlamaPathReadOnly": {
+      "status": "na",
+      "reason": "V4 宿主接线：llama GGUF 绝对路径归一档位 id 且只读不落档（wenxueResolveRoute），V5 无绑定路由对应物（同上）"
+    },
+    "wenxues/TestWenxueRunning_IncludesSendPreflight": {
+      "status": "na",
+      "reason": "V4 宿主接线：发送预检在途时运行态如实 true（beginWenxueSend 计数，防前端 watchdog 假停取消），V5 无该运行态对应物（上游 DSH 承担发送生命周期）"
+    },
+    "wenxues/TestWenxueSeedBookSkills": {
+      "status": "na",
+      "reason": "V4 宿主接线：书技能播种链（wenxueSeedBookSkills 落 .gaea/skills 专属件/幂等/用户改动保留），V5 技能面由上游 DSH 承担，旁车不播种"
+    },
+    "wenxues/TestWenxueSkillExtrasSelfPassFilter": {
+      "status": "na",
+      "reason": "V4 宿主接线：内嵌技能件自证通过 allowlist（wenxueSkillExtras/wenxueSkillFilter 装配序），V5 技能装配由上游 DSH 承担，旁车无技能缝"
+    },
+    "wenxues/TestWenxueSkillFacesDynamicAcceptance": {
+      "status": "na",
+      "reason": "V4 宿主接线：boot.Build 全链装配下 read_skill/run_skill 动态终验（图文 allowlist fail-closed），V5 无 boot 装配对应物（上游 DSH 承担）"
+    },
+    "wenxues/TestWenxueSkillFilterAllowsWorkbenchAndMeta": {
+      "status": "na",
+      "reason": "V4 宿主接线：图文技能 allowlist（wenxueSkillFilter 放行 workbench/元技能、genui 摘除），V5 技能过滤由上游 DSH 承担，旁车无技能面"
+    },
+    "wenxues/TestWenxueSkillFilterDeniesOfficeSkills": {
+      "status": "na",
+      "reason": "V4 宿主接线：办公域技能对图文引擎隐藏（wenxueSkillFilter allowlist），V5 技能过滤由上游 DSH 承担（旁车工具面即全部面）"
+    },
+    "wenxues/TestWenxueSkillFilterRetiredNovelSkillsHidden": {
+      "status": "na",
+      "reason": "V4 宿主接线：五件退役写作技能恒隐藏（wenxueSkillFilter），V5 无技能过滤对应物"
+    },
+    "wenxues/TestWenxueSkillFilterUnrestrictedGate": {
+      "status": "na",
+      "reason": "V4 宿主接线：无限制档专属技能动态档位闸（书籍信息.md 档位行=事实源），V5 旁车无技能面与档位闸（无限制档内容口径也不在旁车承担）"
+    },
+    "wenxues/TestWenxueSkillSeedMirrorDrift": {
+      "status": "na",
+      "reason": "V4 宿主接线：技能播种资产双源防漂移（internal/app/wenxue_skill_seed 嵌入快照↔仓源 .gaea/skills 逐字节对账），V5 旁车无播种资产对应物"
+    },
+    "wenxues/TestWenxueSubagentSteer_RejectsHonest": {
+      "status": "na",
+      "reason": "V4 宿主接线：子代理插话的诚实拒绝（空内容/非法引用/未知引用），V5 子代理由上游 DSH 承担，旁车无 steer 面"
+    },
+    "wenxues/TestWenxueSubagentSteer_TerminalRunUsesWenxueRunner": {
+      "status": "na",
+      "reason": "V4 宿主接线：子代理插话终态腿走图文引擎 runner（wx.followUp 不被办公 runner 接走），V5 无对应物（上游 DSH 承担子代理编排）"
+    },
+    "wenxues/TestWenxueSurfaceDeniesFactAndOfficeFamilies": {
+      "status": "na",
+      "reason": "V4 宿主接线：图文引擎装配面 census 守卫（builtin+space 闸+wenxueToolFilter 拒办公/瘦身族），V5 装配面不迁（旁车工具面=注册面，过滤由上游 DSH 承担）"
+    },
+    "wenxues/TestWenxueSurfaceKeepsExclusiveFamily": {
+      "status": "na",
+      "reason": "V4 宿主接线：wenxue_* 专属件全装配 census（装配谓词 space=work+filter），V5 装配面不迁（旁车 WenxueExtraTools() 注册面即装配面，无过滤链）"
+    },
+    "wenxues/TestWenxueSurfaceKeepsGenericBaseAndMedia": {
+      "status": "na",
+      "reason": "V4 宿主接线：通用底座/媒体/技能入口在场 census（read_skill/ocr/vision/image_gen 装配），V5 装配面不迁（image_gen/ocr 装配面 wenxueBaseTools 不迁，见 sidecar/README.md）"
+    },
+    "wenxues/TestWenxueSwitchWorkspaceRejectsOutsideRoot": {
+      "status": "na",
+      "reason": "V4 宿主接线：切书边界（WenxueSwitchWorkspace 只许书库根内/现书保持），V5 书=会话工作区（由宿主会话承载），旁车无切书态"
+    },
+    "wenxues/TestWenxueToolFaceBudget": {
+      "status": "na",
+      "reason": "V4 宿主接线：图文工具面字符预算防回胖守卫（量 ctrl.Schemas 模型实见面+deny 名单对账），V5 工具面预算由上游 DSH 会话承担，旁车 MCP 注册面无预算消费方"
+    },
+    "wenxues/TestWenxueToolFaceDump": {
+      "status": "na",
+      "reason": "V4 宿主接线：工具面逐工具尺寸按需导出（GAEA_TOOLDUMP_OUT，同 TestWenxueToolFaceBudget 的量具半边），V5 无对应物"
+    },
+    "wenxues/TestWenxueToolFilterAllowsGenericBase": {
+      "status": "na",
+      "reason": "V4 宿主接线：图文工具过滤器通用底座放行名单（wenxueToolFilter），V5 无过滤器对应物（旁车工具面全注册）"
+    },
+    "wenxues/TestWenxueToolFilterDeniesBrowserPrefixFamily": {
+      "status": "na",
+      "reason": "V4 宿主接线：浏览器族前缀整族拒绝（wenxueToolFilter 前缀规则），V5 无过滤器对应物"
+    },
+    "wenxues/TestWenxueToolFilterDeniesOfficeFamily": {
+      "status": "na",
+      "reason": "V4 宿主接线：办公域工具 deny 名单（wenxueToolFilter，与前端 disabledDomains.ts 同源），V5 无过滤器对应物"
+    },
+    "wenxues/TestWenxueToolFilterDeniesRunModeGroups": {
+      "status": "na",
+      "reason": "V4 宿主接线：造价/长文方案两组整组不装（tool.ToolGroupMembers 按组反查），V5 无工具组过滤对应物"
+    },
+    "wenxues/TestWenxueToolFilterDeniesSlimmedFamily": {
+      "status": "na",
+      "reason": "V4 宿主接线：图文瘦身刀 13 件物理不装（wenxueToolFilter deny），V5 无过滤器对应物"
+    },
+    "wenxues/TestOfficeExtraToolsHaveNoFactFamily": {
+      "status": "na",
+      "reason": "V4 宿主接线：办公 ExtraTools 无会话事实族残留（extraToolsWithMediaRoot 装配面），V5 装配面不迁（fact 族本就不在旁车）"
+    },
+    "wenxues/TestWenxueWithinWriteRootsNoOfficeRoots": {
+      "status": "na",
+      "reason": "V4 宿主接线：图文 UI 绑定边界不混入办公 WriteRoots（wenxueWithinWriteRoots），V5 UI 绑定面由面板 HTTP 面承担（无该边界函数）"
+    },
+    "wenxues/TestWenxueWorkbenchSessionReadDiscipline": {
+      "status": "na",
+      "reason": "V4 宿主接线：workbench 内嵌技能正文的会话读取纪律三子串（wenxueWorkbenchBody），V5 技能正文由上游 DSH 技能面承担，旁车无内嵌技能件"
+    },
+    "wenxues/TestWenxueWorkbenchV1Body": {
+      "status": "na",
+      "reason": "V4 宿主接线：workbench 技能 v1.0 冻结包正文锚（wenxueWorkbenchBody 自称/过程文件行/导出句/禁词），V5 无内嵌技能件对应物（同上）"
+    },
+    "wenxues/TestWenxueWorkbenchWritebackSentence": {
+      "status": "na",
+      "reason": "V4 宿主接线：workbench 技能正文回写句三子串（wenxueWorkbenchBody），V5 无内嵌技能件对应物（同上）"
+    }
+  }
+}

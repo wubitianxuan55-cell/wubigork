@@ -1,0 +1,16 @@
+{
+  "entries": {
+    "fileutil/TestBackupCorruptContentPreserved": {
+      "status": "na",
+      "reason": "V5 刻意未移植 corrupt.go：26bb902（2026-12-19 死代码审计批）把 fileutil/corrupt.go 与 AtomicWriteSync 一并删除（无调用方；BackupCorrupt 服务的是 V4 宿主壳 config.toml/recent-workspaces.json 损坏自愈，旁车无此站点）。V5 无对应物，测试无从移植。"
+    },
+    "fileutil/TestBackupCorruptUniqueTimestamps": {
+      "status": "na",
+      "reason": "同上：V5 无 corrupt.go（26bb902 死代码审计删除），BackupCorrupt/nextCorruptStamp 无对应物。"
+    },
+    "fileutil/TestBackupCorruptWriteFailure": {
+      "status": "na",
+      "reason": "同上：V5 无 corrupt.go（26bb902 死代码审计删除），BackupCorrupt 无对应物。"
+    }
+  }
+}

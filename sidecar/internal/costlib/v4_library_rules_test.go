@@ -1,0 +1,382 @@
+package costlib
+
+// v4_library_rules_test.go — 移植 V4 office_cost_library_rules_test.go：库定规矩在
+// 工具层的契约（2026-11-25）：字典动作、维度盘点、整理归类（演练不写库）、借鉴生成、
+// 定额专业固定、演练即校验、导入口径、入参键与说明对账。全部走隔离库。测试函数名
+// 与 V4 逐字一致。TestCostProjectApplySpecialty（cost_project_apply / cost_audit
+// 主体）落在 costtools 包。confirm 口径差异见 v4_helpers_test.go clRun 注释。
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+
+	"gaea-sidecar/internal/costtools"
+	"gaea-sidecar/internal/db"
+	"gaea-sidecar/internal/workcost"
+)
+
+// TestCostLibraryDict 字典动作：查看、新增（演练不写库、幂等）、分类上级必须先在、
+// 改名、被引用的不能删而没被引用的能删。
+func TestCostLibraryDict(t *testing.T) {
+	s := v4Store(t)
+	tl := v4Lib(t, s)
+	dict := func(op string, kv map[string]any) map[string]any {
+		kv["op"] = op
+		return map[string]any{"action": "dict", "dict": kv}
+	}
+
+	// 专业字典预设了规划专业表（SchemaV40）；地区、工料机分类仍是空的。
+	out := clMust(t, tl, map[string]any{"action": "dict"}, fmt.Sprintf("专业 %d 项", len(db.PlannedSpecialties)))
+	if !strings.Contains(out, "只读") {
+		t.Fatalf("不带 dict 对象应是只读查看：%s", out)
+	}
+	dryAdd := dict("add", map[string]any{"kind": "specialty", "name": "市政", "code": "04"})
+	dryAdd["dry_run"] = true
+	clMust(t, tl, dryAdd, "**将新增专业**「市政」")
+	if ok, _ := s.DictHas(workcost.DictSpecialty, "市政"); ok {
+		t.Fatal("演练不应写字典")
+	}
+	clMust(t, tl, dict("add", map[string]any{"kind": "specialty", "name": "市政", "code": "04"}), "已新增")
+	clMust(t, tl, dict("add", map[string]any{"kind": "specialty", "name": "市政"}), "已在字典里")
+	out = clMust(t, tl, dict("list", map[string]any{"kind": "specialty"}), "市政（代码 04）")
+	if !strings.Contains(out, fmt.Sprintf("专业 %d 项", len(db.PlannedSpecialties)+1)) {
+		t.Fatalf("按种类查看应只列该种类（规划专业 + 刚加的市政）：%s", out)
+	}
+	// 上级先存在：周转材料不在 V41 种子里 → 先加父，才能加子。材料已在种子
+	// 里（重复新增幂等=已在字典里），材料/钢材 仍可正常新增。
+	clMustFail(t, tl, dict("add", map[string]any{"kind": "category", "name": "周转材料/钢材"}), "上级分类「周转材料」不在字典里")
+	clMust(t, tl, dict("add", map[string]any{"kind": "category", "name": "周转材料"}), "已新增")
+	clMust(t, tl, dict("add", map[string]any{"kind": "category", "name": "材料"}), "已在字典里")
+	clMust(t, tl, dict("add", map[string]any{"kind": "category", "name": "材料/钢材"}), "已新增")
+	clMustFail(t, tl, dict("add", map[string]any{"kind": "nope", "name": "x"}), "字典新增需要 kind=")
+
+	// 改名：没给 rename 时只改其他字段；给了 rename 才改名。
+	clMust(t, tl, dict("update", map[string]any{"kind": "category", "name": "材料/钢材", "rename": "材料/钢筋"}), "已修改")
+	clMust(t, tl, dict("update", map[string]any{"kind": "category", "name": "材料/钢筋", "sort": 3}), "已修改")
+	clMustFail(t, tl, dict("update", map[string]any{"kind": "specialty", "name": "不存在"}), "没有")
+	// 删除：仍被工料机引用的不能删；没被引用的能删。
+	if _, err := s.SaveResource(workcost.Resource{Kind: workcost.KindMaterial, Title: "螺纹钢筋", Unit: "t", CategoryPath: "材料/钢筋"}); err != nil {
+		t.Fatal(err)
+	}
+	clMust(t, tl, dict("delete", map[string]any{"kind": "category", "name": "材料/钢筋"}), "仍被 1 条数据引用")
+	clMust(t, tl, dict("delete", map[string]any{"kind": "category", "name": "材料"}), "已删除")
+	clMustFail(t, tl, dict("delete", map[string]any{"kind": "specialty", "name": "不存在"}), "没有")
+}
+
+// TestCostLibraryDims 维度盘点：字典、项目口径、分布与待整理计数。
+func TestCostLibraryDims(t *testing.T) {
+	s := v4Store(t)
+	tl := v4Lib(t, s)
+	ruleSeed(t, s)
+	out := clMust(t, tl, map[string]any{"action": "dims"}, "## 造价库维度盘点（只读）")
+	for _, want := range []string{fmt.Sprintf("专业 %d 项", len(db.PlannedSpecialties)+1), "地区 1 项：四川省", "测算P（清单 1）｜专业 未标注｜地区 未标注",
+		"定额专业分布", "土壤修复 1", "待整理", "工料机未标地区 1", "定额未归分部 1"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("盘点应含 %q：%s", want, out)
+		}
+	}
+}
+
+// TestCostLibraryClassify 整理归类：演练给方案不写库；正式落库；冲突点名不执行。
+func TestCostLibraryClassify(t *testing.T) {
+	s := v4Store(t)
+	tl := v4Lib(t, s)
+	pid, item := ruleSeed(t, s)
+
+	classify := func(kv map[string]any) map[string]any {
+		return map[string]any{"action": "classify", "classify": kv}
+	}
+	plan := map[string]any{
+		"projects": []map[string]any{{"id": pid, "specialty": "土壤修复", "region": "四川省", "price_period": "2026年6月"}},
+		"bills":    []map[string]any{{"id": item.ID, "division": "垫层工程"}},
+		"quotas":   []map[string]any{{"code": "A", "chapter": "混凝土工程"}, {"code": "A", "specialty": "市政"}},
+		"resources": []map[string]any{
+			{"code": "NOPE", "region": "四川省"},
+			{"code": c20Code(t, s), "region": "广东省", "category_path": "不在字典的分类"},
+		},
+	}
+	args := classify(plan)
+	args["dry_run"] = true
+	out := clMust(t, tl, args, "演练（未写库）：整理归类")
+	for _, want := range []string{"将改动", "项目专业「土壤修复」：1 条", "项目计价期「2026-06」：1 条",
+		"定额分部·土壤修复「混凝土工程」：1 条", "未执行 4 条", "[quota] A「垫层」 specialty → 市政", "borrow_quota",
+		"[resource] NOPE「」：工料机不存在", "region → 广东省", "category_path → 不在字典的分类", "不在地区字典里", "不在工料机分类字典里"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("演练回执应含 %q：%s", want, out)
+		}
+	}
+	if p := findBillProject(s, pid); p.Specialty != "" || p.Region != "" {
+		t.Fatal("演练不应写库")
+	}
+	if q, _ := s.GetQuota("A"); q.Chapter != "" {
+		t.Fatal("演练不应写定额分部")
+	}
+	out = clMust(t, tl, classify(plan), "已完成：整理归类")
+	if !strings.Contains(out, "未执行 4 条") {
+		t.Fatalf("正式执行的回执同样要点名冲突：%s", out)
+	}
+	p := findBillProject(s, pid)
+	if p.Specialty != "土壤修复" || p.Region != "四川省" || p.PricePeriod != "2026-06" {
+		t.Fatalf("项目口径应已落库，得到 %+v", p)
+	}
+	// 定额 A 只被土壤修复专业的清单引用，要改成市政 → 冲突不改；章节照归。
+	if q, _ := s.GetQuota("A"); q.Chapter != "混凝土工程" || q.Specialty != "土壤修复" {
+		t.Fatalf("章节应已归、专业不应被改，得到 %+v", q)
+	}
+	clMustFail(t, tl, map[string]any{"action": "classify"}, "需要 classify 对象")
+	clMustFail(t, tl, classify(map[string]any{}), "四组都是空的")
+	// 字典外的值不报错，进冲突清单。
+	out = clMust(t, tl, classify(map[string]any{"projects": []map[string]any{{"id": pid, "specialty": "不在字典的专业"}}}), "未执行 1 条")
+	if !strings.Contains(out, "不在专业字典里") {
+		t.Fatalf("冲突原因应道出值不在字典里：%s", out)
+	}
+}
+
+// TestCostLibraryBorrowQuota 借鉴生成：演练不写库；正式生成并改挂；幂等复用；同专业拒。
+func TestCostLibraryBorrowQuota(t *testing.T) {
+	s := v4Store(t)
+	tl := v4Lib(t, s)
+	pid, item := ruleSeed(t, s)
+
+	clMustFail(t, tl, map[string]any{"action": "borrow_quota", "from_code": "A", "specialty": "土壤修复"}, "同专业")
+	clMustFail(t, tl, map[string]any{"action": "borrow_quota", "from_code": "A"}, "需要 from_code")
+	clMustFail(t, tl, map[string]any{"action": "borrow_quota", "from_code": "A", "specialty": "不在字典的专业"}, "不在专业字典里")
+	out := clMust(t, tl, map[string]any{"action": "borrow_quota", "from_code": "A", "specialty": "市政",
+		"item_ids": []int64{item.ID, 999999}, "dry_run": true}, "**将生成本专业定额** [A-2]「垫层」（市政专业）")
+	for _, want := range []string{"溯源：借鉴 土壤修复 A", "将改挂清单行 1 条", "未改挂 1 条", "清单行 #999999 不存在"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("演练回执应含 %q：%s", want, out)
+		}
+	}
+	if q, _ := s.GetQuota("A-2"); q != nil {
+		t.Fatal("演练不应写库")
+	}
+	clMust(t, tl, map[string]any{"action": "borrow_quota", "from_code": "A", "specialty": "市政", "item_ids": []int64{item.ID}}, "已生成本专业定额")
+	got, _ := s.BillItems(pid)
+	if len(got) != 1 || got[0].QuotaCode != "A-2" {
+		t.Fatalf("清单行应已改挂到借鉴生成的定额，得到 %+v", got)
+	}
+	clMust(t, tl, map[string]any{"action": "borrow_quota", "from_code": "A", "specialty": "市政"}, "复用既有的本专业定额")
+}
+
+// TestCostLibraryQuotaSpecialtyIsFixed 定额专业固定：已有定额 save_quota 改不了专业，
+// 错误指路借鉴生成；新建定额回执显形专业（未标注也显形）。
+func TestCostLibraryQuotaSpecialtyIsFixed(t *testing.T) {
+	s := v4Store(t)
+	tl := v4Lib(t, s)
+	ruleSeed(t, s)
+
+	clMustFail(t, tl, map[string]any{"action": "save_quota", "quota": map[string]any{"code": "A", "specialty": "市政"}}, "专业固定不改")
+	clMust(t, tl, map[string]any{"action": "save_quota", "quota": map[string]any{"code": "A", "title": "垫层"}}, "**更新定额** A「垫层」（m³）｜专业 土壤修复")
+	clMustFail(t, tl, map[string]any{"action": "save_quota", "quota": map[string]any{"code": "Q9", "title": "x", "unit": "m", "specialty": "不在字典的专业",
+		"items": []any{}, "dry_run": true}}, "不在专业字典里")
+	clMust(t, tl, map[string]any{"action": "save_quota", "quota": map[string]any{"code": "Q9", "title": "新定额", "unit": "m",
+		"specialty": "市政", "items": []any{}}}, "**新建定额** Q9「新定额」（m）｜专业 市政")
+	clMust(t, tl, map[string]any{"action": "save_quota", "quota": map[string]any{"code": "Q10", "title": "待归类的定额", "unit": "m",
+		"items": []any{}}}, "专业 未标注")
+}
+
+// TestCostLibraryDryRunValidates 演练即校验：保存工料机、保存定额、调价的演练对字典外
+// 的地区/专业、认不出的期数、四类之外的类别一律当场拒收，不等到正式执行。
+func TestCostLibraryDryRunValidates(t *testing.T) {
+	s := v4Store(t)
+	tl := v4Lib(t, s)
+	ruleSeed(t, s)
+	res, _ := s.ListResources("", "C20")
+
+	save := func(resource map[string]any) map[string]any {
+		return map[string]any{"action": "save_resource", "dry_run": true, "resource": resource}
+	}
+	clMustFail(t, tl, save(map[string]any{"kind": "材料", "title": "新料", "unit": "t", "region": "广东省"}), "不在地区字典里")
+	clMustFail(t, tl, save(map[string]any{"kind": "材料", "title": "新料", "unit": "t", "price_date": "2026年第7期"}), "不是年月写法")
+	clMustFail(t, tl, save(map[string]any{"kind": "一段备注", "title": "新料", "unit": "t"}), "工料机类别须为")
+	clMust(t, tl, save(map[string]any{"kind": "材料", "title": "新料", "unit": "t", "region": "四川省", "price_date": "2026年12月"}), "演练通过")
+	clMustFail(t, tl, map[string]any{"action": "set_price", "dry_run": true, "resource_code": res[0].Code, "price": 480, "period": "2026年第7期"}, "不是年月写法")
+	clMustFail(t, tl, map[string]any{"action": "set_price", "dry_run": true, "resource_code": res[0].Code, "price": 480, "region": "广东省"}, "不在地区字典里")
+	// 「2026年12月」能归一；演练回执显形归一后的期数。
+	clMust(t, tl, map[string]any{"action": "set_price", "dry_run": true, "resource_code": res[0].Code, "price": 480, "period": "2026年12月"}, "期数 2026-12")
+}
+
+// TestCostLibraryImportProjectScope 导入口径是规范值：字典外的专业、认不出的计价期演练
+// 当场拒收；口径随导入落库；新定额专业随项目；有价的工料机各记一条价格事实。
+// 夹具 = 沿江包1 三级树表（旧什邡夹具删除后这里曾 Skipf 静默跳过——缺夹具即失败）。
+func TestCostLibraryImportProjectScope(t *testing.T) {
+	s := v4Store(t)
+	tl := v4Lib(t, s)
+	fixture := v4YanjiangFixture(t)
+	clMustFail(t, tl, map[string]any{"action": "import_project", "dry_run": true, "path": fixture, "specialty": "不存在专业"}, "导入口径不合规矩")
+	clMustFail(t, tl, map[string]any{"action": "import_project", "dry_run": true, "path": fixture, "period": "2026年第7期"}, "不是年月写法")
+	clMust(t, tl, map[string]any{"action": "dict", "dict": map[string]any{"op": "add", "kind": "specialty", "name": "土壤修复"}}, "已在字典里，无需新增") // 规划专业（SchemaV40）
+	clMust(t, tl, map[string]any{"action": "dict", "dict": map[string]any{"op": "add", "kind": "region", "name": "四川省"}}, "已新增")
+	clMust(t, tl, map[string]any{"action": "import_project", "dry_run": true, "path": fixture,
+		"specialty": "土壤修复", "region": "四川省", "period": "2026年6月"}, "**导入口径**: 专业 土壤修复｜地区 四川省｜计价期 2026-06")
+	if projects, _ := s.BillProjects(); len(projects) != 0 {
+		t.Fatal("演练不应落库")
+	}
+	// 干净夹具：演练不应有将被拒收的工料机行。
+	out := clMust(t, tl, map[string]any{"action": "import_project", "dry_run": true, "path": fixture,
+		"specialty": "土壤修复", "region": "四川省"}, "🔍 演练（未写库）")
+	if strings.Contains(out, "**将被拒收的工料机行") {
+		t.Fatalf("干净夹具的演练不应有将被拒收的工料机行：%s", out)
+	}
+	clMust(t, tl, map[string]any{"action": "import_project", "path": fixture,
+		"specialty": "土壤修复", "region": "四川省", "period": "2026年6月"}, "**价格事实**")
+	projects, _ := s.BillProjects()
+	if len(projects) != 1 || projects[0].Specialty != "土壤修复" || projects[0].Region != "四川省" || projects[0].PricePeriod != "2026-06" {
+		t.Fatalf("项目口径应随导入落库，得到 %+v", projects)
+	}
+	quotas, _ := s.ListQuotas("", "")
+	if len(quotas) == 0 {
+		t.Fatal("导入后应有定额")
+	}
+	for _, q := range quotas {
+		if q.Specialty != "土壤修复" {
+			t.Fatalf("新定额的专业应随项目专业，得到 %+v", q)
+		}
+	}
+	list, _ := s.ListResources("", "")
+	priced, facts := 0, 0
+	for _, r := range list {
+		if ok, _ := workcost.CodeWellFormed(r.Code); !ok {
+			t.Fatalf("编码不像编码的行不应入库：%.40q", r.Code)
+		}
+		if r.Region != "四川省" {
+			t.Fatalf("导入的工料机应带地区，得到 %+v", r)
+		}
+		if r.EffectivePrice() > 0 {
+			priced++
+			if r.PriceDate != "2026-06" {
+				t.Fatalf("有价的工料机应带计价期，得到 %+v", r)
+			}
+		}
+		ps, _ := s.ResourcePrices(r.ID)
+		facts += len(ps)
+	}
+	if facts == 0 || facts != priced {
+		t.Fatalf("每条有价的工料机应有一条价格事实：有价 %d / 事实 %d", priced, facts)
+	}
+}
+
+// TestCostLibraryArgsMatchDocumentedKeys 入参结构的 JSON 键必须与工具说明里写的键一字
+// 不差——错一个字母，模型按说明传的值就会被静默丢掉（实测踩到 pricePeriod /
+// categoryPath 与说明里的 price_period / category_path 不一致）。逐键用说明里的写法
+// 喂进去，断言值落到了对应字段。
+//
+// V5 口径差：cost_project_apply 半边在 V4 里直接解 app 私有的 costProjectApplyArgs
+// 断言字段；V5 的 costtools 入参结构同样未导出，改经工具行为等价覆盖（说明键喂进
+// 工具、值落到库）——断言对象同为「说明键 = 入参键」这一契约，未弱化。
+func TestCostLibraryArgsMatchDocumentedKeys(t *testing.T) {
+	s := v4Store(t)
+	impDict(t, s) // 行为等价覆盖走真库：项目口径是字典制，先收 土壤修复/四川省（市政 在规划专业种子 SchemaV40 里）
+	schema := costLibraryDocumentedSchema()
+	documented := map[string]string{
+		// 入参键 → 说明文本里应出现的同名键（防说明与结构各自漂移）。嵌套
+		// dict 对象（op/kind/name…）不再对模型说明（增改删走 dict_add/
+		// dict_update/dict_delete 扁平动作），下面的解码核对留作兼容路径。
+		"classify": `"classify"`, "projects": `"projects"`, "bills": `"bills"`, "quotas": `"quotas"`, "resources": `"resources"`,
+		"price_period": `"price_period"`, "category_path": `"category_path"`, "division": `"division"`, "chapter": `"chapter"`, "period": `"period"`,
+		"kind": `"kind"`, "name": `"name"`, "rename": `"rename"`, "code": `"code"`, "parent": `"parent"`, "sort": `"sort"`, "note": `"note"`,
+		"specialty": `"specialty"`, "region": `"region"`, "from_code": `"from_code"`, "new_code": `"new_code"`, "new_title": `"new_title"`, "item_ids": `"item_ids"`,
+	}
+	raw := string(schema)
+	for _, needle := range documented {
+		if !strings.Contains(raw, needle) {
+			t.Errorf("工具说明里应有键 %s", needle)
+		}
+	}
+	var p costLibraryArgs
+	if err := json.Unmarshal([]byte(`{
+		"action":"classify","specialty":"市政","region":"四川省","period":"2026-06","from_code":"A","new_code":"A-9","new_title":"垫层","item_ids":[7],
+		"classify":{
+			"projects":[{"id":1,"specialty":"土壤修复","region":"四川省","price_period":"2026-06"}],
+			"bills":[{"id":2,"specialty":"市政","division":"垫层工程"}],
+			"quotas":[{"code":"A","specialty":"市政","chapter":"混凝土工程"}],
+			"resources":[{"code":"L01","kind":"人工","category_path":"人工/普工","region":"四川省","period":"2026-06"}]
+		},
+		"dict":{"op":"add","kind":"specialty","name":"市政","rename":"道路","code":"04","parent":"x","level":1,"sort":3,"note":"n"}
+	}`), &p); err != nil {
+		t.Fatal(err)
+	}
+	checks := []struct {
+		what string
+		got  string
+		want string
+	}{
+		{"specialty", p.Specialty, "市政"},
+		{"region", p.Region, "四川省"},
+		{"period", p.Period, "2026-06"},
+		{"from_code", p.FromCode, "A"},
+		{"new_code", p.NewCode, "A-9"},
+		{"new_title", p.NewTitle, "垫层"},
+		{"projects[0].specialty", p.Classify.Projects[0].Specialty, "土壤修复"},
+		{"projects[0].region", p.Classify.Projects[0].Region, "四川省"},
+		{"projects[0].price_period", p.Classify.Projects[0].PricePeriod, "2026-06"},
+		{"bills[0].division", p.Classify.Bills[0].Division, "垫层工程"},
+		{"bills[0].specialty", p.Classify.Bills[0].Specialty, "市政"},
+		{"quotas[0].chapter", p.Classify.Quotas[0].Chapter, "混凝土工程"},
+		{"resources[0].category_path", p.Classify.Resources[0].CategoryPath, "人工/普工"},
+		{"resources[0].region", p.Classify.Resources[0].Region, "四川省"},
+		{"resources[0].period", p.Classify.Resources[0].Period, "2026-06"},
+		{"resources[0].kind", p.Classify.Resources[0].Kind, "人工"},
+		{"dict.op", p.Dict.Op, "add"},
+		{"dict.kind", p.Dict.Kind, "specialty"},
+		{"dict.name", p.Dict.Name, "市政"},
+		{"dict.rename", p.Dict.Rename, "道路"},
+		{"dict.code", p.Dict.Code, "04"},
+		{"dict.parent", p.Dict.Parent, "x"},
+		{"dict.level", itoa(p.Dict.Level), "1"},
+		{"dict.sort", itoa(*p.Dict.Sort), "3"},
+		{"dict.note", *p.Dict.Note, "n"},
+	}
+	for _, c := range checks {
+		if c.got != c.want {
+			t.Errorf("%s = %q, want %q（入参键与工具说明不一致？）", c.what, c.got, c.want)
+		}
+	}
+	if len(p.ItemIDs) != 1 || p.ItemIDs[0] != 7 {
+		t.Errorf("item_ids = %v, want [7]", p.ItemIDs)
+	}
+	// cost_project_apply 同理：说明里有这三个键；键喂进工具，值落到库（V4 直接解
+	// costProjectApplyArgs 的等价覆盖，V5 结构未导出——见函数头注释）。
+	work := t.TempDir()
+	apply := costtools.NewApplyTool(s, work)
+	applySchema := string(apply.Schema())
+	for _, needle := range []string{`"specialty"`, `"region"`, `"price_period"`} {
+		if !strings.Contains(applySchema, needle) {
+			t.Errorf("cost_project_apply 说明里应有键 %s", needle)
+		}
+	}
+	out, err := clRun(t, apply, map[string]any{"action": "create_project", "name": "入参键对账",
+		"specialty": "土壤修复", "region": "四川省", "price_period": "2026-06"})
+	if err != nil {
+		t.Fatalf("create_project 失败: %v", err)
+	}
+	if !strings.Contains(out, "专业 土壤修复｜地区 四川省｜计价期 2026-06") {
+		t.Fatalf("cost_project_apply 的说明键应落到字段：%s", out)
+	}
+	pid := parseID(t, out)
+	// save_items 要挂真实定额：建 工料机←定额A 一条（只测键落位，不做业务断言）。
+	res, err := s.SaveResource(workcost.Resource{Kind: workcost.KindLabor, Title: "键对账人工", Unit: "工日", BasePrice: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SaveQuota(workcost.Quota{Code: "KEYS-A", Title: "键对账定额", Unit: "m³",
+		Items: []workcost.QuotaItem{{ResourceCode: res.Code, Quantity: 1}}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := clRun(t, apply, map[string]any{"action": "save_items", "project_id": pid,
+		"items": []map[string]any{{"code": "S01", "title": "垫层", "unit": "m³", "quantity": 1, "quota_code": "KEYS-A", "specialty": "土壤修复"}}}); err != nil {
+		t.Fatalf("save_items 失败: %v", err)
+	}
+	items, _ := s.BillItems(pid)
+	if len(items) != 1 || items[0].Specialty != "土壤修复" {
+		t.Fatalf("items[].specialty 键应落到清单行字段，得到 %+v", items)
+	}
+}
+
+func itoa(n int) string {
+	b, _ := json.Marshal(n)
+	return string(b)
+}

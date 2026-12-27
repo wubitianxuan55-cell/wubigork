@@ -1,0 +1,252 @@
+{
+  "entries": {
+    "characterlib/TestMergeFill_OnlyFillsEmpty": {
+      "status": "na",
+      "reason": "V4 宿主 HTTP handler（characterlib_gen_handler.go 未迁）的生成帮手 mergeFill——角色生成链不在 V5 只读瘦客户端面（sidecar/README.md characterlib 行：写路径与语音/立绘维护不在旁车面内）"
+    },
+    "characterlib/TestMergeFill_FillsEmptyTags": {
+      "status": "na",
+      "reason": "V4 宿主 HTTP handler 的生成帮手 mergeFill——角色生成链不在 V5 只读瘦客户端面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestMergeFill_SkipsEmptyGenerated": {
+      "status": "na",
+      "reason": "V4 宿主 HTTP handler 的生成帮手 mergeFill——角色生成链不在 V5 只读瘦客户端面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestMergeFill_FillsDefaultDims": {
+      "status": "na",
+      "reason": "V4 宿主 HTTP handler 的生成帮手 mergeFill（dims=whisper 人格维度）——生成链与 whisper 维度不在 V5 面（dims 列照读不解析，store.go 包注释）"
+    },
+    "characterlib/TestMergeFill_KeepsCustomDims": {
+      "status": "na",
+      "reason": "V4 宿主 HTTP handler 的生成帮手 mergeFill（dims=whisper 人格维度）——生成链与 whisper 维度不在 V5 面"
+    },
+    "characterlib/TestMergeRandom_DimsTarget": {
+      "status": "na",
+      "reason": "V4 宿主 HTTP handler 的随机生成帮手 mergeRandom（dims 目标）——角色生成链不在 V5 只读瘦客户端面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestParseDims_StringForms": {
+      "status": "na",
+      "reason": "V4 宿主 HTTP handler 的 parseDims（身高体重字符串解析）——角色生成链不在 V5 只读瘦客户端面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestParseRandomFields_IncludesDims": {
+      "status": "na",
+      "reason": "V4 宿主 HTTP handler 的 parseRandomFields——角色随机生成链不在 V5 只读瘦客户端面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestParseRandomFields_IncludesTTSLine": {
+      "status": "na",
+      "reason": "V4 宿主 HTTP handler 的 parseRandomFields（TTSLine）——生成链与语音维护不在 V5 只读瘦客户端面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestMergeRandom_TTSLineTarget": {
+      "status": "na",
+      "reason": "V4 宿主 HTTP handler 的 mergeRandom（TTSLine 目标）——生成链与语音维护不在 V5 只读瘦客户端面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestMergeFill_FillsEmptyTTSLine": {
+      "status": "na",
+      "reason": "V4 宿主 HTTP handler 的 mergeFill（TTSLine 补全）——生成链与语音维护不在 V5 只读瘦客户端面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestBuildPortraitPrompt": {
+      "status": "na",
+      "reason": "V4 宿主 HTTP handler 的 buildPortraitPrompt（立绘生成提示词）——立绘生成链不在 V5 只读瘦客户端面（sidecar/README.md characterlib 行：立绘维护不在旁车面内）"
+    },
+    "characterlib/TestBuildPortraitPrompt_SkipsEmpty": {
+      "status": "na",
+      "reason": "V4 宿主 HTTP handler 的 buildPortraitPrompt——立绘生成链不在 V5 只读瘦客户端面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestSummarizeExisting": {
+      "status": "na",
+      "reason": "V4 宿主 HTTP handler 的 summarizeExisting（既有角色摘要喂生成）——角色生成链不在 V5 只读瘦客户端面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestCharacterSave_CreatesChatCharacterAndAssistant": {
+      "status": "na",
+      "reason": "V4 宿主 HTTP handler（角色库写面：保存并联动聊天角色/助理）——依赖 chat/assistant/whisper 装配且库只读不回写，V5 旁车无此装配面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestCharacterImportAssociateSyncProject": {
+      "status": "na",
+      "reason": "V4 宿主 HTTP handler（项目角色导入/关联/同步）——写链路不在 V5 只读面（库只读不回写，sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestCharacterAssociateTo_PicksSpecificNovel": {
+      "status": "na",
+      "reason": "V4 宿主 HTTP handler（角色关联到指定小说）——写链路不在 V5 只读面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestCharacterSave_JSONRoundTrip": {
+      "status": "na",
+      "reason": "V4 宿主 HTTP handler（保存载荷往返）——写链路不在 V5 只读面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestCharacterSyncProject_RefusesLegacyChars": {
+      "status": "na",
+      "reason": "V4 宿主 HTTP handler（项目同步拒旧 chars）——写链路不在 V5 只读面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestCharacterDrawRandom_ReturnsLibraryCharacters": {
+      "status": "na",
+      "reason": "V4 宿主 HTTP handler（抽卡返回库角色）——DrawRandom 与宿主装配面未迁（V5 只复刻 Get/FindByName/List）"
+    },
+    "characterlib/TestCharacterSetProgressions": {
+      "status": "na",
+      "reason": "V4 宿主 HTTP handler（角色阶段进度写面）——写链路不在 V5 只读面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestSyncProject_CarriesInjectFields": {
+      "status": "na",
+      "reason": "V4 宿主 HTTP handler（项目同步带注入字段）——写链路不在 V5 只读面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestBuildPortraitImageRequest_RefSlot": {
+      "status": "na",
+      "reason": "生图参考槽请求构造（buildPortraitImageRequest，img2img/denoise 契约）——立绘生成链不在 V5 只读瘦客户端面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestCheckPortraitRefSupport_ModelGate": {
+      "status": "na",
+      "reason": "参考图模型门禁（checkPortraitRefSupport，comfyui 白名单）——立绘生成链不在 V5 只读瘦客户端面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestCharacterGeneratePortraitWithRef_Img2ImgPath": {
+      "status": "na",
+      "reason": "带参考图立绘生成编排（img2img 路径）——立绘生成链不在 V5 只读瘦客户端面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestCharacterGeneratePortraitWithRef_Txt2ImgWhenNoRef": {
+      "status": "na",
+      "reason": "带参考图立绘生成编排（无参考图走 txt2img）——立绘生成链不在 V5 只读瘦客户端面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestCharacterGeneratePortraitWithRef_ComfyModelGate": {
+      "status": "na",
+      "reason": "带参考图立绘生成编排（comfyui 模型门禁）——立绘生成链不在 V5 只读瘦客户端面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestBuildConsistencyScorePrompt": {
+      "status": "na",
+      "reason": "一致性评分提示词（buildConsistencyScorePrompt，characterlib_score.go 未迁）——评分链不在 V5 只读瘦客户端面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestParseConsistencyScoreReply": {
+      "status": "na",
+      "reason": "一致性评分回复解析（parseConsistencyScoreReply，characterlib_score.go 未迁）——评分链不在 V5 只读瘦客户端面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestCharacterScoreConsistency": {
+      "status": "na",
+      "reason": "一致性评分编排（LLM 调用+分数写回）——评分链不在 V5 只读瘦客户端面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestAttachComfyProgress": {
+      "status": "na",
+      "reason": "comfyui 进度回传编排（图生成链）——不在 V5 只读瘦客户端面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestCharacterGenerateSheetCancel": {
+      "status": "na",
+      "reason": "设定书生成取消编排（图生成链）——不在 V5 只读瘦客户端面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestEnsureBuiltins_Idempotent": {
+      "status": "na",
+      "reason": "内置角色种子化 EnsureBuiltins（写路径，whisper.PersonalityPreset 依赖）——V5 只复刻读路径，写路径由 V4 维护（store.go 包注释）"
+    },
+    "characterlib/TestDelete_BuiltinSoftCustomHard": {
+      "status": "na",
+      "reason": "删除软/硬语义（Delete 写路径+Associate 级联）——V5 只读面无 Delete（store.go 包注释）"
+    },
+    "characterlib/TestImportProjectCharacters_IdempotentAndOneWay": {
+      "status": "na",
+      "reason": "项目角色导入幂等/单向约束（ImportProjectCharacters，types.Character 依赖）——写链路不在 V5 只读面（store.go 包注释）"
+    },
+    "characterlib/TestImportProjectCharacters_EmptyFill": {
+      "status": "na",
+      "reason": "导入空字段补全（ImportProjectCharacters）——写链路不在 V5 只读面（store.go 包注释）"
+    },
+    "characterlib/TestImportProjectCharacters_OverwriteConfirmed": {
+      "status": "na",
+      "reason": "导入逐字段确认覆盖（ImportProjectCharacters overwrites）——写链路不在 V5 只读面（store.go 包注释）"
+    },
+    "characterlib/TestProjectCharactersForNovel_MergesPerProjectState": {
+      "status": "na",
+      "reason": "项目角色物化 ProjectCharactersForNovel（写播种+项目态合并读）——未复刻（V5 只复刻 Get/FindByName/List，store.go 包注释）"
+    },
+    "characterlib/TestEnsureAssistants_MirrorsChatConfig": {
+      "status": "na",
+      "reason": "助手镜像同步 EnsureAssistants（写路径，assistant/whisper 依赖）——不在 V5 只读面（store.go 包注释）"
+    },
+    "characterlib/TestEnsureAssistants_GuardSkipsCustomKeepsMirror": {
+      "status": "na",
+      "reason": "助手镜像守卫（写路径）——不在 V5 只读面（store.go 包注释）"
+    },
+    "characterlib/TestToPreset_CarriesChatFields": {
+      "status": "na",
+      "reason": "ToPreset（Character→聊天预设，whisper 人格维度消费）未复刻——V5 的 dims 列照读不解析（store.go 偏离清单）"
+    },
+    "characterlib/TestToPreset_CarriesPersonaDepth": {
+      "status": "na",
+      "reason": "ToPreset 人格厚度折叠（性格/背景/样本进 voiceGuide）——聊天预设消费面不在 V5（store.go 偏离清单）"
+    },
+    "characterlib/TestDrawRandom_FiltersAndLimit": {
+      "status": "na",
+      "reason": "抽卡 DrawRandom——未复刻（V5 只复刻 Get/FindByName/List，store.go 包注释）"
+    },
+    "characterlib/TestCapPortraitURL": {
+      "status": "na",
+      "reason": "超大内联头像截断（capPortraitURL，防撑爆 V4 Wails IPC）——宿主 IPC 面不在 V5"
+    },
+    "characterlib/TestUpsertSavesPortraitToFile": {
+      "status": "na",
+      "reason": "data URL 剧照落盘（Upsert 写路径+portrait.go）——不在 V5 只读面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestMigratePortraitsToFiles": {
+      "status": "na",
+      "reason": "历史 base64 剧照迁移（写路径）——不在 V5 只读面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestUpsertLocalizesRemotePortrait": {
+      "status": "na",
+      "reason": "远程剧照下载本地化（Upsert 写路径）——不在 V5 只读面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestMigrateRemotePortraits": {
+      "status": "na",
+      "reason": "历史远程剧照迁移（写路径）——不在 V5 只读面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestPreviewImport_ReadOnlyConflicts": {
+      "status": "na",
+      "reason": "导入预览（PreviewImport，写链路的只读前探）——未复刻（V5 只复刻 Get/FindByName/List）"
+    },
+    "characterlib/TestMigrateSchemaV2_IdempotentAndLegacyCompat": {
+      "status": "na",
+      "reason": "schema v2 迁移属 V4 写路径（GetDatabase 单例池自动迁移）——V5 只读现库不做迁移；NULL 老行读面已由 V5 自有 TestStoreToleratesNullColumns 钉住"
+    },
+    "characterlib/TestMarshalStringList_NilBecomesEmptyArray": {
+      "status": "na",
+      "reason": "marshalStringList（写路径列值帮手，nil→'[]'）未复刻——V5 读路径 COALESCE+json.Unmarshal，写列语义由 V4 维护（store.go 包注释）"
+    },
+    "characterlib/TestUpsertRefsWriteEmptyArrayToDB": {
+      "status": "na",
+      "reason": "Upsert 写列语义（空参考落 '[]' 非 null）——写路径不在 V5 只读面（store.go 包注释）"
+    },
+    "characterlib/TestReferenceScoresCapAlignment": {
+      "status": "na",
+      "reason": "超限 data URL 剔除+评分同索引对齐是 Upsert 写路径行为——V5 照读不重排（store.go 包注释）；读路径分数往返由已移植的 TestReferenceScoresRoundTrip 钉住"
+    },
+    "characterlib/TestReferenceScoresShorterThanImages": {
+      "status": "na",
+      "reason": "短分数表补 0 对齐是 Upsert 写路径行为——V5 照读不重排（store.go 包注释）"
+    },
+    "characterlib/TestPortraitFileBase": {
+      "status": "na",
+      "reason": "立绘文件名构形（portrait.go 未迁）——立绘维护不在 V5 只读瘦客户端面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestPortraitIDHash_Deterministic": {
+      "status": "na",
+      "reason": "立绘 id 哈希（portrait.go 未迁）——立绘维护不在 V5 只读瘦客户端面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestSavePortraitFile_RejectsTraversal": {
+      "status": "na",
+      "reason": "data URL 剧照落盘防穿越（portrait.go 写路径）——不在 V5 只读面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestSavePortraitFile_SafeIDKeepsName": {
+      "status": "na",
+      "reason": "安全 id 落盘保留名（portrait.go 写路径）——不在 V5 只读面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestSavePortraitFile_NonDataURLPassthrough": {
+      "status": "na",
+      "reason": "非 data URL 透传（portrait.go 写路径）——不在 V5 只读面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestSaveRemotePortrait_Downloads": {
+      "status": "na",
+      "reason": "远程立绘下载（portrait.go 写路径）——不在 V5 只读面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestSaveRemotePortrait_FailureKeepsURL": {
+      "status": "na",
+      "reason": "远程立绘下载失败保 URL（portrait.go 写路径）——不在 V5 只读面（sidecar/README.md characterlib 行）"
+    },
+    "characterlib/TestExtFromContentType": {
+      "status": "na",
+      "reason": "Content-Type→扩展名判定（portrait.go 未迁）——立绘维护不在 V5 只读瘦客户端面（sidecar/README.md characterlib 行）"
+    }
+  }
+}

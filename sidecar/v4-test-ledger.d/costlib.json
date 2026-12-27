@@ -1,0 +1,12 @@
+{
+  "entries": {
+    "costlib/TestCostLibraryPromptAnchors": {
+      "status": "na",
+      "reason": "V4 被测对象是 app 层的档位提示词（officeRunModeLine / officeModeSystemPrompt(OfficeRunModeCost, config.Default()) / officeCostEstimationPlaybookBody）——V5 旁车无提示词层：造价档的模式行 / 身份稿 / 技能正文在宿主 profile 补丁（cordis.patch.yml persona 与技能 assets），Go 侧无对应对象可断言，锚句守卫随宿主侧 check-patch-yaml 走"
+    },
+    "costtools/TestCostLibraryPromptAnchors": {
+      "status": "na",
+      "reason": "同 costlib/TestCostLibraryPromptAnchors（对账按函数名全局认，两个包的视图都列缺——被测对象是 V4 app 层档位提示词，V5 无对应 Go 对象，见 costlib 侧同条目）"
+    }
+  }
+}

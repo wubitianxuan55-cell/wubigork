@@ -1,0 +1,8 @@
+{
+  "entries": {
+    "vision/TestResolveVisionRuntime_ResolverPrecedence": {
+      "status": "na",
+      "reason": "V4 的动态解析钩子 visionRuntimeResolver + 静态注入 SetVisionRuntime 两层优先级机制随 V5 缝整体撤除（vision.go 包头「V5 缝：后端配置不再走 gaea.toml 注入/动态钩子，改读模型中心能力绑定」），V5 只有模型中心绑定一路、无优先级概念。绑定生效的端到端由移植版 TestRecognizeImage_ConfigRouting / TestRecognizeImage_DefaultConfig 覆盖。"
+    }
+  }
+}

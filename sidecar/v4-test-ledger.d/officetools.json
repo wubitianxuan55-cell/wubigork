@@ -1,0 +1,72 @@
+{
+  "entries": {
+    "officetools/TestAIFeedback_ContextComesFromProgram": {
+      "status": "na",
+      "reason": "V4 Go 工具 aifeedback 在 V5 由 JS 插件 plugins/gaea-feedback 取代，Go 侧无对应实现（旁车 internal/ 无 feedback 包）。"
+    },
+    "officetools/TestAIFeedback_UnrelatedFailureIsNotAttached": {
+      "status": "na",
+      "reason": "V4 Go 工具 aifeedback 在 V5 由 JS 插件 plugins/gaea-feedback 取代，Go 侧无对应实现。"
+    },
+    "officetools/TestAIFeedback_SameProblemAccumulates": {
+      "status": "na",
+      "reason": "V4 Go 工具 aifeedback 在 V5 由 JS 插件 plugins/gaea-feedback 取代，Go 侧无对应实现。"
+    },
+    "officetools/TestAIFeedback_ValidationAndRedaction": {
+      "status": "na",
+      "reason": "V4 Go 工具 aifeedback 在 V5 由 JS 插件 plugins/gaea-feedback 取代（脱敏在 JS 侧实现），Go 侧无对应实现。"
+    },
+    "officetools/TestAIFeedback_GlobalPieceOpensDefaultStore": {
+      "status": "na",
+      "reason": "V4 Go 工具 aifeedback 在 V5 由 JS 插件 plugins/gaea-feedback 取代，Go 侧无对应实现。"
+    },
+    "officetools/TestLastFailure": {
+      "status": "na",
+      "reason": "V4 Go 工具 aifeedback 的 lastFailure 记账在 V5 由 JS 插件 plugins/gaea-feedback 取代，Go 侧无对应实现。"
+    },
+    "officetools/TestAIFeedback_SpaceAndContract": {
+      "status": "na",
+      "reason": "V4 Go 工具 aifeedback 在 V5 由 JS 插件 plugins/gaea-feedback 取代，Go 侧无对应实现。"
+    },
+    "officetools/TestMDValidate_ReadTargetsWithPathsOnly": {
+      "status": "na",
+      "reason": "V4 的 ReadTarget/ReadPaths 是宿主访问系统装配面方法，V5 旁车无此层（md_validate.go 头注声明不迁）；paths-only 调用可用性的行为面已由 TestMDValidate_MultiFileCrossRefClosed 与 TestMDValidate_PathAloneStillWorks 钉住。"
+    },
+    "officetools/TestFormatConvertPreserveImagesWritePaths": {
+      "status": "na",
+      "reason": "V4 宿主 WritePaths 声明面（formatconvert.go 头注：ReadTarget/WritePaths/Compact* 是 V4 宿主访问系统的声明面，V5 旁车无此层），无对应方法可测。"
+    },
+    "officetools/TestFormatConvertToExcel_WritePaths": {
+      "status": "na",
+      "reason": "同上：V4 宿主 WritePaths 声明面，V5 旁车无此层（formatconvert.go 头注）。"
+    },
+    "officetools/TestOfficeLivePromptSectionPinned": {
+      "status": "na",
+      "reason": "boot.OfficeLivePromptSection 是 V4 宿主提示词拼装面，V5 旁车无 boot 层（comhelper/probe_windows.go 头注同记：preferLive 引导归宿主内核侧）；后半句 ProbeSuiteAvailable 冒烟本就无断言（t.Log 记录环境），不单独成测。"
+    },
+    "officetools/TestOCRProgressPayloadShape": {
+      "status": "na",
+      "reason": "ocrProgressPayload 是 V4 前端 OCR 进度大卡的事件载荷整形（kind=ocr_progress 信封给 web 通道），V5 旁车无前端通道不迁（同 office_file_saved 事件口径）；docmd 的进度钩子本体（OCRProgressEvent/emitOCRProgress）已随迁，缺的是消费端。"
+    },
+    "officetools/TestOfficeGenerateWritePathsResolves": {
+      "status": "na",
+      "reason": "V4 宿主 WritePathResolver 声明面（DAG write_paths 地基），V5 旁车无此层（officegenerate.go 头注；本批头注同记）；声明落点行为面已由 TestOfficeGenerateDeclaredPathByteExact（workspace 锚 + 逐字节一致）钉住。"
+    },
+    "officetools/TestOfficeApplyToolsWritePathsAndShape": {
+      "status": "na",
+      "reason": "V4 宿主面三件套（WritePathResolver + tool.IsPersistWrite 过滤语义 + gaeaExtraTools 装配），V5 旁车无宿主访问/过滤层；docx/pptx/xlsx_apply 的参数校验与执行行为已由 TestDocxApplyAcceptMerge / TestOfficeApplyExecuteTargetsMissingFileFailsLoud / TestXlsxApplyCleanToNumberFullChain 钉住。"
+    },
+    "officetools/TestExtraToolsRetiredNamesAbsent": {
+      "status": "na",
+      "reason": "V4 守的是 gaeaExtraTools 装配清单；V5 旁车没有可枚举的装配函数（方案旁车在 cmd/gaea-proposal/main.go 逐件 reg()），且 9 个已下线名在 V5 旁车源码里没有任何工具注册点（2026-12-27 grep 核过：docx_accept 仅作 docx_apply 的证据卡名出现，其余 8 个零出现）——无回归面可守。"
+    },
+    "officetools/TestVerifyChannelAOfficeToolsNoFakePass": {
+      "status": "na",
+      "reason": "VerifyChannelA（GaeaVerifyRecord/验收账本）是 V4 宿主验收面，V5 已整体撤下、只保留 DSH 官方交付面（2026-12-15 产物页官定批）；docx_apply 的 fail-loud 行为已由 TestDocxApplyAcceptMerge / TestOfficeApplyExecuteTargetsMissingFileFailsLoud 钉住。"
+    },
+    "officetools/TestXlsxProfileToolShape": {
+      "status": "na",
+      "reason": "V4 的 xlsx_profile 只读工具 V5 未移植（旁车 internal/ 无对应物——xlsxedit/parse.go 仅复用其列概况判定，无工具壳）；宿主 ReadTargeter 半边亦属不迁面。"
+    }
+  }
+}

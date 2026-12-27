@@ -1,0 +1,55 @@
+{
+  "entries": {
+    "filetools/TestEditFileConfined": { "status": "na", "reason": "V4 主体是 write-scope confine（roots 工作区限定）拦界外编辑；V5 旁车无 confine（有意差异：路径口径=resolvePath+读面围栏），无对应闸" },
+    "filetools/TestEditFileSymlinkEscapeBlocked": { "status": "na", "reason": "V4 主体是符号链接越出 write scope 的写拦；V5 无 write-scope 边界（有意差异），符号链接路径没有对应闸" },
+
+    "filetools/TestGrepBasicContract": { "status": "na", "reason": "V4 grep 工具在 V5 由 file_search（字面量检索）+ bash grep 取代；命中「文件:行号: 内容」格式与 .git/node_modules 噪音目录跳过由 filesearch_test.go（TestFileSearchTextHitsAndQueryEcho / TestFileSearchNoiseDirSkipped）承接" },
+    "filetools/TestGrepZeroMatches": { "status": "na", "reason": "V4 grep 工具契约（零命中回执）；V5 file_search 的「0 处命中」回执由 filesearch_test.go 承接，无同构 grep 工具" },
+    "filetools/TestGrepInvalidRegex": { "status": "na", "reason": "V4 grep 正则校验契约；V5 file_search 只做字面量检索（有意差异，描述明说「要正则用 bash grep」），无正则编译闸" },
+    "filetools/TestGrepSkipsBinary": { "status": "na", "reason": "V4 grep NUL 二进制跳过契约；V5 file_search 同语义内核（解码后 NUL 探测）由 filesearch_test.go TestFileSearchSkipsNamed 承接" },
+    "filetools/TestGrepIncludeFilter": { "status": "na", "reason": "V4 grep include=*.go 通配过滤契约；V5 file_search 无 include 参数（收窄 paths 替代），无对应物" },
+    "filetools/TestGrepMaxResultsTruncates": { "status": "na", "reason": "V4 grep max_results 截断契约；V5 file_search 的 max_hits 封顶语义（恰好不报、多探一条才报）由 filesearch_test.go TestFileSearchTruncationSemantics 承接" },
+    "filetools/TestGrepSingleFileAndRelativePath": { "status": "na", "reason": "V4 grep 单文件/相对目录 path 契约；V5 file_search 的 paths 清单（含单文件）与 workspace 相对锚由 filesearch_test.go TestFileSearchWorkspaceAnchor 承接" },
+    "filetools/TestGrepSkipsUnreadableGracefully": { "status": "na", "reason": "V4 grep 缺根如实记 scan=partial 契约；V5 file_search 缺路径逐条点名（TestFileSearchMissingPathReported 承接），无 scan=partial 三态口径" },
+    "filetools/TestGrepLongLineGapAccounted": { "status": "na", "reason": "V4 grep 有界扫描内核（bufio.Scanner 1MB 截断的缺口记账）V5 无同构函数——file_search 单文件整读（16MB 上限），无超长行截断缺口" },
+    "filetools/TestGrepCancelledScanHonest": { "status": "na", "reason": "V4 grep ctx 取消如实报 scan interrupted 的内核 V5 无同构函数——file_search 无逐文件取消记账" },
+    "filetools/TestGrepGapSuppressesContinuation": { "status": "na", "reason": "V4 grep「缺口不发续读指引」依赖 offset 续页与缺口记账内核，V5 file_search 无 offset 续页（一次性 max_hits 封顶），无对应物" },
+    "filetools/TestGrepCursorRoundtrip": { "status": "na", "reason": "V4 grep 自校验续读游标（g1 token）内核 V5 无同构函数——file_search 无 cursor 续页" },
+    "filetools/TestGrepCursorTreeChangeConflict": { "status": "na", "reason": "V4 grep 游标树变化冲突（结构化 conflict 失败）内核 V5 无同构函数（file_search 无 cursor）" },
+    "filetools/TestGrepCursorBindMismatch": { "status": "na", "reason": "V4 grep 游标查询绑定校验与伪造 token 拒绝内核 V5 无同构函数（file_search 无 cursor）" },
+    "filetools/TestGrepGapSuppressesCursorEmission": { "status": "na", "reason": "V4 grep「有缺口不发 cursor」内核 V5 无同构函数（file_search 无 cursor）" },
+    "filetools/TestGrepSkipsGaeaHostSubtrees": { "status": "na", "reason": "V4 grep 跳过宿主自管子树（journal/rollback/quarantine/renders/archive）——旁车没有这些宿主子树；.gaea/sessions 由会话件围栏承接（fences_test.go TestGrepSessionFenceSkips），.gaea/work 在 V5 是过程件正当地盘、有意可搜（filesearch.go 注明）" },
+    "filetools/TestGrepHeaderLineFirst": { "status": "na", "reason": "V4 grep offset 分页头行契约；V5 file_search 无 offset 分页（一次列完 + max_hits 封顶）" },
+    "filetools/TestGrepNegativeOffsetClampedInEcho": { "status": "na", "reason": "V4 grep 负 offset 钳位回显契约；V5 file_search 无 offset 参数" },
+    "filetools/TestGrepOffsetCursorAndFence": { "status": "na", "reason": "V4 主体是 grep offset 分页 + 自校验游标（V5 file_search 无 offset/cursor 内核，有意差异）；凭据围栏跳过记账半边由 filesearch_test.go TestFileSearchFencesSkipWithoutLeaking 承接" },
+
+    "filetools/TestMarkdownConverterRegistry_AllKinds": { "status": "na", "reason": "V5 read_file 直连 internal/docmd，无 markdown 转换器注册表（readfile.go 头注明注册表与运行时配置注入不迁）" },
+    "filetools/TestMarkdownConverterRegistry_ConfigRouting": { "status": "na", "reason": "V5 read_file 无转换器注册表即无 kind→实现路由（直连 docmd）" },
+    "filetools/TestMarkdownConverterRegistry_UnknownKindError": { "status": "na", "reason": "V5 read_file 无转换器注册表即无未知 kind fail-closed（直连 docmd）" },
+    "filetools/TestMarkdownConverterRegistry_DuplicateKindPanics": { "status": "na", "reason": "V5 read_file 无转换器注册表即无互斥注册（直连 docmd）" },
+    "filetools/TestMarkdownConverterRegistry_EmptyKindPanics": { "status": "na", "reason": "V5 read_file 无转换器注册表即无空 kind 注册校验（直连 docmd）" },
+    "filetools/TestMarkdownConverterKind_DefaultAndConfigured": { "status": "na", "reason": "V5 read_file 无 markdownConverterKind 配置注入面（boot 注入不迁，直连 docmd）" },
+    "filetools/TestMarkdownCLIConverter_ExtensionGate": { "status": "na", "reason": "V5 无 markitdownCLIConverter；read_file 二进制件走 tryMarkItDownFn 直调（扩展名门在 V4 注册表实现里，V5 无此物）" },
+
+    "filetools/TestFailureAsValueB2": { "status": "na", "reason": "V4 主体是 tool.Failure 结构化信封断言（Code/Retryable/EffectState）；V5 旁车改裸 error（有意差异），同文案前缀 REVISION_CONFLICT / CREDENTIAL_DENIED 分别由 revision_cas_test.go 与 fences_test.go 承接，结构化字段无可承接" },
+
+    "filetools/TestMoveFileSymlinkEscapeBlocked": { "status": "na", "reason": "V4 主体是符号链接越出 write scope 的移动拦（TEMP 重定向造界外）；V5 无 confine 写域（有意差异），move 经符号链接没有对应闸" },
+
+    "filetools/TestWriteScopePolicyContainment": { "status": "na", "reason": "V4 主体是 WriteScopePolicy 节点写作用域策略（声明内放行/声明外拒/父边界先行/读透传）；V5 旁车无 write-scope 围栏（confine/PathAccessPolicy 不迁，有意差异）" },
+    "filetools/TestWriteScopePolicyCaseInsensitive": { "status": "na", "reason": "V4 主体是 WriteScopePolicy 的 RealPath 归一大小写判定；V5 无 WriteScopePolicy，无对应物" },
+    "filetools/TestWriteScopePolicyUnresolvableRootDropped": { "status": "na", "reason": "V4 主体是声明根解析失败丢弃、空根集全拒的纪律；V5 无 WriteScopePolicy 与声明根解析，无对应物" },
+
+    "filetools/TestWriteFileReceiptReportsBaseline": { "status": "na", "reason": "V4 主体是 evidence.ChangeLedger 写前基线快照回执（baseline: <path>.before + 保留份数）；V5 旁车 evidence 接口不同、基线快照未接（writefile.go 头注明），回执恒无 baseline 行" },
+
+    "filetools/TestBashFailClosed": { "status": "na", "reason": "V4 主体是 sandbox enforce 拿不到隔离时 fail_closed 拒绝执行的策略闸（sandbox.Spec{Mode:enforce,FailClosed}，2026-11-08 众神殿结论第四步）；V5 旁车无沙箱面（bashtool.go 头注明「V5 无 sandbox 机制相关部分不移植」），无 Mode/FailClosed 配置，无对应闸（有意差异）" },
+    "filetools/TestHeredocTruncationJSONHardFailure": { "status": "na", "reason": "V4 主体是 output_format=json 分离 stderr 流上的 heredoc 硬失败；V5 bash 无 output_format 参数（schema 无该键，stdout/stderr 恒合流），合流文本上的同一硬失败由 TestHeredocTruncationBecomesHardFailure 承接" },
+    "filetools/TestBash_PublishViolationNoteRidesInResult": { "status": "na", "reason": "V4 主体是发布边界（PublishGuard）拦截文案经 result 传输的契约（2026-11-21 反馈 P0-1，error 首行+detail 全文）；V5 旁车无发布边界/隔离机制（bashtool.go 头注明 sandbox/publish 面不移植），拦截文案不存在，无对应契约" },
+    "filetools/TestBashPublishRelocationWithinWorkspacePasses": { "status": "na", "reason": "V4 主体是发布边界的随迁件说明（工作区内 mv 的既有 Office 件不隔离、回执点名，2026-11-28 黄甲反馈）；V5 无发布边界与随迁记账（bashtool.go 头注明不迁），无对应物" },
+    "filetools/TestBashPublishRestagesRewrittenFormalFile": { "status": "na", "reason": "V4 主体是脚本改写「已有正式件」被发布边界拦截后自动 restage 一份到 .gaea/work/（2026-11-27 AI 反馈 #4）；V5 无发布边界、无隔离件、无后台作业悬挂点（bashtool.go 头注明不迁），无对应物" },
+    "filetools/TestBashXlsxCacheNotes": { "status": "na", "reason": "V4 主体是命令写出的 xlsx 公式缓存值缺失时在 bash 回执尾部注记（publish.Touched() 记账附属，2026-11-27 AI 反馈 #7）；V5 有意不迁——xlsx 体检走独立工具面（sidecar internal/officetools/audit.go）+ write_file 的 health 行（writefile_health.go），bash 回执注记无对应物" },
+    "filetools/TestBashXlsxCacheNotesOnQuarantinedFile": { "status": "na", "reason": "V4 主体是被隔离件按隔离后落点（PublishGuard.LastQuarantineDest）体检；V5 无发布边界与隔离落点（bashtool.go 头注明不迁），xlsx 体检面由 internal/officetools/audit.go 承接，无对应物" },
+    "filetools/TestBashXlsxCacheNotesBackgroundJob": { "status": "na", "reason": "V4 主体是后台作业（jobs 管理器 run_in_background）完成回调上的体检注记；V5 bash 无 run_in_background 参数、无 jobs 面、无发布边界，三处前提都不存在（bashtool.go 头注 + schema）" },
+    "filetools/TestXlsxCacheNotesUnsettledSkipsUnopenable": { "status": "na", "reason": "V4 主体是 settled=false（后台仍在跑）时不报「打不开」的记账纪律；V5 bash 恒前台等终态、无后台作业与 settled 记账（bashtool.go 头注），无对应形态" }
+  }
+}
+
