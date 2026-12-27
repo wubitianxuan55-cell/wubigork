@@ -231,6 +231,34 @@ func wenxueWriteAnchorCheck() error {
 	return nil
 }
 
+// wenxueBookDirCheck 读面书锚校验（2026-12-27 文学场反馈批 fbmy5frv2k /
+// fbmy5frv3z④，显式传 book 的体检/开场快照专用）：
+//   - 显式 book 且解析出的目录不存在 → 报错（此前 wenxue_quality_check 对
+//     不存在的书名回 ok:true 全 0 组——绿得理直气壮，比报错更伤人）；
+//   - 目录存在但不像一本书（wenxueRootLooksLikeBook=false：无 章节/定稿 目录
+//     也无 书籍信息.md，如书库根本身/普通目录）→ 报错——书库根没有约定章节
+//     目录时章节枚举回退扫根层 md，书库根的 AGENTS.md 会被当成「第 0 章」，
+//     体检与开场快照出垃圾还带 ok:true；
+//   - 没传 book 不在此收窄（旧式单书根直接可用；多书根漏传 book 的读面 ⚠ 头
+//     在 Execute 层已有——workFiles 观测面等裸根用例照旧）。
+func wenxueBookDirCheck(root string) error {
+	if bookOverride == "" {
+		return nil
+	}
+	info, err := os.Stat(root)
+	if err != nil {
+		return fmt.Errorf("book 指向的目录不存在: %s（现有书：%s）", root, wenxueBookNames(workRootValue))
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("book 指向的不是目录: %s", root)
+	}
+	if !wenxueRootLooksLikeBook(root) {
+		return fmt.Errorf("%s 不像一本书的目录（缺 章节/定稿 目录与 书籍信息.md）——book 应传书目录名或书的绝对路径，不是书库根本身或普通目录。现有书：%s",
+			root, wenxueBookNames(workRootValue))
+	}
+	return nil
+}
+
 // wenxueExtraTools 图文引擎专属工具装配单点（只进 wx boot.Build 的 ExtraTools）。
 func WenxueExtraTools() []Tool {
 	return []Tool{
@@ -340,12 +368,27 @@ func wenxueCountHanzi(s string) int {
 //     汉字数不是词数，勿按汉字数读；三个口径均含章标题行（hanziBody 不含）。
 const wenxueWordCountRule = "门禁对 hanzi（纯汉字）对线；nonSpaceChars=含标点的非空白字符（勿当汉字数读）；口径均含章标题行"
 
+// wenxueHanziBoundsCheck 字数门禁配置矛盾闸（2026-12-27 文学场反馈批
+// fbmy5frv3z②）：min_hanzi > max_hanzi 的双线自相矛盾——此前两条线各自判定
+// （min=5000/max=3000 下任何稿子两头都不过线），工具不报配置错误。矛盾在进
+// 正文判定前就拒；chapter_write（含 dry_run）/chapter_patch/wenxue_count 入口
+// 各调一次，wenxueHanziGate 内再兜一道（写族正式路径）。
+func wenxueHanziBoundsCheck(tool string, minHanzi, maxHanzi int) error {
+	if minHanzi > 0 && maxHanzi > 0 && minHanzi > maxHanzi {
+		return fmt.Errorf("%s 字数门禁配置矛盾：min_hanzi=%d > max_hanzi=%d（min 不得大于 max）——两条线分别判定任何稿子都过不了；改 min 或 max 使 min≤max", tool, minHanzi, maxHanzi)
+	}
+	return nil
+}
+
 // wenxueHanziGate 字数门禁（2026-11-23 实测反馈「不过线不要当成写完」）：
 // minHanzi>0 且 hanzi 不达线时拒写；maxHanzi>0 且 hanzi 超线时拒写（2026-12-15
 // 日本之家报告：第2章写到 9139 字超口径上限没人拦）。双线皆硬闸，宁拒不误标完成。
 func wenxueHanziGate(tool, content string, minHanzi, maxHanzi int) error {
 	if minHanzi <= 0 && maxHanzi <= 0 {
 		return nil
+	}
+	if err := wenxueHanziBoundsCheck(tool, minHanzi, maxHanzi); err != nil {
+		return err
 	}
 	hanzi := wenxueCountHanzi(content)
 	if minHanzi > 0 && hanzi < minHanzi {
@@ -673,7 +716,7 @@ func wenxueChapterReadTool() *wenxueTool {
 	return &wenxueTool{
 		name:     "wenxue_chapter_read",
 		desc:     "读一章正文：内容+章号/标题/字数+前后章接口（prevTail/nextHead）。回执带 hanzi/nonSpaceChars 基线（门禁按 hanzi 对线）。按 path 或 number 定位。轻读三件：tail_chars 只取本章结尾 N 字（对齐接口）；head_chars 只取开头 N 字；max_chars 截断正文防大 JSON（截读统计恒按全文）。summary_only=true 走核对模式：不回正文，回字数+首尾各 100 字+revision+前后章指针。",
-		schema:   `{"type":"object","properties":{"book":{"type":"string","description":"书目录（可选）：绝对路径，或书库根 C:/AI/tuwen 下的子目录名；缺省=书库根本身。多书并存时指定本次操作的书"},"path":{"type":"string","description":"章节文件工作区相对路径（优先）"},"number":{"type":"integer","description":"章号（path 缺省时按号定位）"},"prevTail":{"type":"integer","description":"附上一章结尾字符数；缺省 200，0=明确不附（第四批 R-01：0 不再回落缺省）"},"nextHead":{"type":"integer","description":"附下一章开头字符数（接口衔接），缺省 0 不附"},"tail_chars":{"type":"integer","description":"只取本章结尾 N 字（正文截尾，对齐下一章接口用；content 字段替换为结尾片段并带 truncated:true）"},"head_chars":{"type":"integer","description":"只取本章开头 N 字（content 字段替换为开头片段并带 truncated:true）"},"max_chars":{"type":"integer","description":"正文截断上限字符数（超限截断并带 truncated:true，防整章大 JSON）"},"summary_only":{"type":"boolean","description":"核对模式：不回正文，回字数口径+首尾各 100 字+revision+前后章指针——落盘核对/对账用，省整章返回体"}},"additionalProperties":false}`,
+		schema:   `{"type":"object","properties":{"book":{"type":"string","description":"书目录（可选）：绝对路径，或书库根 C:/AI/tuwen 下的子目录名；缺省=书库根本身。多书并存时指定本次操作的书"},"path":{"type":"string","description":"章节文件工作区相对路径（优先）"},"number":{"type":"integer","description":"章号（path 缺省时按号定位）"},"prevTail":{"type":"integer","description":"附上一章结尾字符数；缺省（不传）200，0=明确不附（第四批 R-01：0 不再回落缺省）；负数拒绝"},"nextHead":{"type":"integer","description":"附下一章开头字符数（接口衔接），缺省（不传）0 不附；负数拒绝"},"tail_chars":{"type":"integer","description":"只取本章结尾 N 字（正文截尾，对齐下一章接口用；content 字段替换为结尾片段并带 truncated:true）；0=不截（回全文）；负数拒绝"},"head_chars":{"type":"integer","description":"只取本章开头 N 字（content 字段替换为开头片段并带 truncated:true）；0=不截（回全文）；负数拒绝"},"max_chars":{"type":"integer","description":"正文截断上限字符数（超限截断并带 truncated:true，防整章大 JSON）；0=不截断；负数拒绝"},"summary_only":{"type":"boolean","description":"核对模式：不回正文，回字数口径+首尾各 100 字+revision+前后章指针——落盘核对/对账用，省整章返回体"}},"additionalProperties":false}`,
 		readOnly: true,
 		run: func(args json.RawMessage) (string, error) {
 			var in struct {
@@ -681,13 +724,19 @@ func wenxueChapterReadTool() *wenxueTool {
 				Number      int    `json:"number"`
 				PrevTail    *int   `json:"prevTail"`
 				NextHead    int    `json:"nextHead"`
-				TailChars   int  `json:"tail_chars"`
-				HeadChars   int  `json:"head_chars"`
-				MaxChars    int  `json:"max_chars"`
-				SummaryOnly bool `json:"summary_only"`
+				TailChars   int    `json:"tail_chars"`
+				HeadChars   int    `json:"head_chars"`
+				MaxChars    int    `json:"max_chars"`
+				SummaryOnly bool   `json:"summary_only"`
 			}
 			if err := json.Unmarshal(args, &in); err != nil {
 				return "", err
+			}
+			// 2026-12-27 文学场反馈批 findings L13：tail_chars=-1 此前被静默忽略
+			//（负数过不了 >0 闸，正文原样返回，调用方以为截了）——轻读三件负数
+			// 一律拒绝；0=不截（回全文）。
+			if in.TailChars < 0 || in.HeadChars < 0 || in.MaxChars < 0 {
+				return "", fmt.Errorf("tail_chars/head_chars/max_chars 负数无效（收到 tail=%d head=%d max=%d）：0=不截（回全文），正数=截取字符数", in.TailChars, in.HeadChars, in.MaxChars)
 			}
 			root := workRoot()
 			chapters := wenxueListChapters(root)
@@ -736,7 +785,7 @@ func wenxueChapterReadTool() *wenxueTool {
 				out := map[string]any{"chapter": chapters[idx], "summaryOnly": true,
 					"hanzi": fullHanzi, "nonSpaceChars": fullWords,
 					"contentChars": utf8.RuneCountInString(body),
-					"head": head, "tail": tail, "revision": wenxueRevision(body),
+					"head":         head, "tail": tail, "revision": wenxueRevision(body),
 					"wordCountRule": wenxueWordCountRule}
 				if p := neighborPtrs(-1); p != nil {
 					out["prev"] = p
@@ -776,9 +825,16 @@ func wenxueChapterReadTool() *wenxueTool {
 			}
 			// R-01（第四批）：prevTail 用指针区分「没传」（缺省 200）与「传 0」
 			//（明确不附）——原实现 0 被当 falsy 回落 200，想省上下文省不掉。
+			// 2026-12-27 反馈批：负数拒绝（此前静默当「不附」）。
 			prevTail := 200
 			if in.PrevTail != nil {
+				if *in.PrevTail < 0 {
+					return "", fmt.Errorf("prevTail 负数无效（收到 %d）：0=明确不附，缺省（不传）=200", *in.PrevTail)
+				}
 				prevTail = *in.PrevTail
+			}
+			if in.NextHead < 0 {
+				return "", fmt.Errorf("nextHead 负数无效（收到 %d）：0=不附（缺省即 0），正数=附下一章开头字符数", in.NextHead)
 			}
 			if prevTail > 0 && idx > 0 {
 				prevBody, _, err := wenxueReadBody(root, chapters[idx-1].Path)
@@ -811,7 +867,7 @@ func wenxueChapterWriteTool() *wenxueTool {
 	return &wenxueTool{
 		name:     "wenxue_chapter_write",
 		desc:     "写/建一章：全量覆盖或新建。正文传 content 全文，或传 content_path 指向书工作区内草稿文件（含 .gaea/work）——改稿循环免整篇内联重发。overwrite=false 时目标已存在即拒；回执带 hanzi/nonSpaceChars 口径与门禁判定、前后章衔接；min_hanzi/max_hanzi 双向字数硬门禁（不过线拒写）；overwrite=true 覆盖时旧稿自动归档到 .gaea/archives/chapters/（回执 archivedPrevious）；dry_run=true 只验证与计数不落盘（已存在章不吃存在性拦截，带相邻章接口预览）。task_kind：revision=纯文字微调、rewrite=整章重写——两者都把写回 stale 提示降级为 note，账本可区分。",
-		schema:   `{"type":"object","properties":{"book":{"type":"string","description":"书目录（可选）：绝对路径，或书库根 C:/AI/tuwen 下的子目录名；缺省=书库根本身。多书并存时指定本次操作的书"},"path":{"type":"string","description":"目标文件工作区相对路径（缺省按 number+title 在约定章节目录生成 序号-标题.md）；number 与 path 章号不一致会被拒绝"},"number":{"type":"integer","description":"章号（用于定位/命名；与 path 同传时必须一致）"},"title":{"type":"string","description":"章节标题（新建命名用）"},"content":{"type":"string","description":"章节正文全文（与 content_path 二选一）"},"content_path":{"type":"string","description":"正文来源文件的书工作区内相对路径（含 .gaea/work 草稿；绝对路径收编为相对）——工具直接读文件写入与计数，改稿循环只传路径免整篇重发；与 content 二选一"},"overwrite":{"type":"boolean","description":"允许覆盖已存在文件，缺省 false；覆盖时旧稿自动归档到 .gaea/archives/chapters/（每书保留最近 10 份）"},"min_hanzi":{"type":"integer","description":"字数硬门禁下限：正文纯汉字数最低线（如本书契约要求 3000 就传 3000）；不过线拒写，缺省不设线"},"max_hanzi":{"type":"integer","description":"字数硬门禁上限：正文纯汉字数最高线（如本书口径日常章 4200 上限就传 4200）；超线拒写，缺省不设线"},"target_hanzi":{"type":"integer","description":"字数目标（软带不拦）：回执给「距目标差/超 N 字」——硬边界之外的目标口径（如目标 4800–6500 传中值）"},"dry_run":{"type":"boolean","description":"只验证与计数、不落盘：已存在章不吃存在性拦截（带 needOverwrite 提示）；回执带目标路径/existed/门禁判定/双口径字数/相邻章接口预览"},"writeback_off":{"type":"boolean","description":"关掉回执的回写提醒（writeback 段）——子代理只写章/同事件重写时派发侧显式关掉，免 stale 催写噪音"},"task_kind":{"type":"string","enum":["plot","revision","rewrite"],"description":"任务性质（缺省 plot）：revision=纯文字微调；rewrite=整章重写（自动归档不变，回写提示同 revision 降级，账本区分重写与微调）；plot=新剧情（回写提醒全量）"}},"additionalProperties":false}`,
+		schema:   `{"type":"object","properties":{"book":{"type":"string","description":"书目录（可选）：绝对路径，或书库根 C:/AI/tuwen 下的子目录名；缺省=书库根本身。多书并存时指定本次操作的书"},"path":{"type":"string","description":"目标文件工作区相对路径（缺省按 number+title 在约定章节目录生成 序号-标题.md）；number 与 path 章号不一致会被拒绝"},"number":{"type":"integer","description":"章号（用于定位/命名；与 path 同传时必须一致）"},"title":{"type":"string","description":"章节标题（新建命名用）"},"content":{"type":"string","description":"章节正文全文（与 content_path 二选一）"},"content_path":{"type":"string","description":"正文来源文件的书工作区内相对路径（含 .gaea/work 草稿；绝对路径收编为相对）——工具直接读文件写入与计数，改稿循环只传路径免整篇重发；与 content 二选一"},"overwrite":{"type":"boolean","description":"允许覆盖已存在文件，缺省 false；覆盖时旧稿自动归档到 .gaea/archives/chapters/（每书保留最近 10 份）"},"min_hanzi":{"type":"integer","description":"字数硬门禁下限：正文纯汉字数最低线（如本书契约要求 3000 就传 3000）；不过线拒写，缺省不设线；min 不得大于 max（矛盾即拒，含 dry_run）"},"max_hanzi":{"type":"integer","description":"字数硬门禁上限：正文纯汉字数最高线（如本书口径日常章 4200 上限就传 4200）；超线拒写，缺省不设线"},"target_hanzi":{"type":"integer","description":"字数目标（软带不拦）：回执给「距目标差/超 N 字」——硬边界之外的目标口径（如目标 4800–6500 传中值）"},"dry_run":{"type":"boolean","description":"只验证与计数、不落盘：已存在章不吃存在性拦截（带 needOverwrite 提示）；回执带目标路径/existed/门禁判定/双口径字数/相邻章接口预览"},"writeback_off":{"type":"boolean","description":"关掉回执的回写提醒（writeback 段）——子代理只写章/同事件重写时派发侧显式关掉，免 stale 催写噪音"},"task_kind":{"type":"string","enum":["plot","revision","rewrite"],"description":"任务性质（缺省 plot）：revision=纯文字微调；rewrite=整章重写（自动归档不变，回写提示同 revision 降级，账本区分重写与微调）；plot=新剧情（回写提醒全量）"}},"additionalProperties":false}`,
 		readOnly: false,
 		run: func(args json.RawMessage) (string, error) {
 			var in struct {
@@ -833,6 +889,11 @@ func wenxueChapterWriteTool() *wenxueTool {
 			}
 			if in.TaskKind != "" && in.TaskKind != "plot" && in.TaskKind != "revision" && in.TaskKind != "rewrite" {
 				return "", fmt.Errorf("task_kind 只支持 plot/revision/rewrite，收到 %q", in.TaskKind)
+			}
+			// fbmy5frv3z②：min/max 配置矛盾即拒——dry_run 也拒（配置错误不该
+			// 等到正文判定才被发现）。
+			if err := wenxueHanziBoundsCheck("wenxue_chapter_write", in.MinHanzi, in.MaxHanzi); err != nil {
+				return "", err
 			}
 			// content_path（第四批 W-02：《日本之家》大修报告——干跑/正式/改后
 			// 重干跑每趟整篇内联 14–23KB 白烧 token，且「干跑一份、落盘另一份」
@@ -1094,7 +1155,7 @@ func wenxueChapterWriteTool() *wenxueTool {
 				Type: "body_write", Entry: "chapter_write", Kind: kind,
 				Chapter: meta.Number, Path: meta.Path, Words: meta.Words,
 				Delta: meta.Words - prevWords, Revision: wenxueRevision(in.Content),
-				TaskKind: in.TaskKind,
+				TaskKind:  in.TaskKind,
 				Writeback: wb,
 			})
 			hz := wenxueCountHanzi(in.Content)
@@ -1105,7 +1166,7 @@ func wenxueChapterWriteTool() *wenxueTool {
 				// 不同口径不再只能硬猜着比。
 				"nonSpaceChars": meta.Words, "hanziBody": wenxueCountHanzi(bodyOnly),
 				"prevNonSpaceChars": prevWords, "prevHanzi": prevHanzi,
-				"delta":     meta.Words - prevWords, "prev": prev, "next": next,
+				"delta": meta.Words - prevWords, "prev": prev, "next": next,
 				"revision":     wenxueRevision(in.Content),
 				"contentChars": utf8.RuneCountInString(in.Content), "wordCountRule": wenxueWordCountRule,
 				"bytes": len(in.Content), // fb-稚龙-1211 #18：磁盘验收口径（mtime 在 saved）
@@ -1344,7 +1405,7 @@ func wenxueOutlineLine(root string, num int) map[string]any {
 			}
 			stem := strings.TrimSuffix(name, filepath.Ext(name))
 			if strings.Contains(stem, "大纲") || strings.Contains(stem, "目录") {
-				addCandidate(base+name)
+				addCandidate(base + name)
 			}
 		}
 	}
@@ -1374,17 +1435,21 @@ func wenxueCountTool() *wenxueTool {
 	return &wenxueTool{
 		name:     "wenxue_count",
 		desc:     "只读字数与门禁预检：传 content 全文或 path（书工作区内文件，含 .gaea/work 草稿），回 hanzi/hanziBody/nonSpaceChars/contentChars 与 min/max/target 门禁线判定。落盘前快查不必走 chapter_write 干跑；本地计数也不必再借桌面自动化的 run_code（X-02）。",
-		schema:   `{"type":"object","properties":{"book":{"type":"string","description":"书目录（可选）：绝对路径，或书库根 C:/AI/tuwen 下的子目录名；缺省=书库根本身。多书并存时指定本次操作的书"},"content":{"type":"string","description":"待统计的正文全文（与 path 二选一）"},"path":{"type":"string","description":"待统计文件的书工作区内相对路径（含 .gaea/work 草稿；绝对路径收编为相对）——与 content 二选一"},"min_hanzi":{"type":"integer","description":"模拟硬门禁下限（纯汉字），回执给达标判定"},"max_hanzi":{"type":"integer","description":"模拟硬门禁上限（纯汉字），回执给达标判定"},"target_hanzi":{"type":"integer","description":"模拟目标带（软带不拦），回执给距目标差/超 N 字"}},"additionalProperties":false}`,
+		schema:   `{"type":"object","properties":{"book":{"type":"string","description":"书目录（可选）：绝对路径，或书库根 C:/AI/tuwen 下的子目录名；缺省=书库根本身。多书并存时指定本次操作的书"},"content":{"type":"string","description":"待统计的正文全文（与 path 二选一）"},"path":{"type":"string","description":"待统计文件的书工作区内相对路径（含 .gaea/work 草稿；绝对路径收编为相对）——与 content 二选一"},"min_hanzi":{"type":"integer","description":"模拟硬门禁下限（纯汉字），回执给达标判定；min 不得大于 max（矛盾即拒）"},"max_hanzi":{"type":"integer","description":"模拟硬门禁上限（纯汉字），回执给达标判定"},"target_hanzi":{"type":"integer","description":"模拟目标带（软带不拦），回执给距目标差/超 N 字"}},"additionalProperties":false}`,
 		readOnly: true,
 		run: func(args json.RawMessage) (string, error) {
 			var in struct {
-				Content      string `json:"content"`
-				Path         string `json:"path"`
-				MinHanzi     int    `json:"min_hanzi"`
-				MaxHanzi     int    `json:"max_hanzi"`
-				TargetHanzi  int    `json:"target_hanzi"`
+				Content     string `json:"content"`
+				Path        string `json:"path"`
+				MinHanzi    int    `json:"min_hanzi"`
+				MaxHanzi    int    `json:"max_hanzi"`
+				TargetHanzi int    `json:"target_hanzi"`
 			}
 			if err := json.Unmarshal(args, &in); err != nil {
+				return "", err
+			}
+			// fbmy5frv3z②：min/max 配置矛盾即拒（同 chapter_write）。
+			if err := wenxueHanziBoundsCheck("wenxue_count", in.MinHanzi, in.MaxHanzi); err != nil {
 				return "", err
 			}
 			root := workRoot()
@@ -1452,7 +1517,7 @@ func wenxueChapterPatchTool() *wenxueTool {
 	return &wenxueTool{
 		name:     "wenxue_chapter_patch",
 		desc:     "章节增量修订：expectedRevision（当前正文 sha256，从 chapter_read/summary_only 或上次写回执 revision 取）守卫基线，edits 按 old/new 片段替换（不必整行；old 须唯一命中，多处命中传 replace_all=true，零命中如实拒绝）。dry_run=true 只出 diff 预演不落盘。回执带逐条 diff/新 revision/字数口径/门禁复检。小改免整章重传；改前先 summary_only 拿 revision。",
-		schema:   `{"type":"object","properties":{"book":{"type":"string","description":"书目录（可选）：绝对路径，或书库根 C:/AI/tuwen 下的子目录名；缺省=书库根本身。多书并存时指定本次操作的书"},"path":{"type":"string","description":"目标章节工作区相对路径（优先）"},"number":{"type":"integer","description":"章号（path 缺省时按号定位）"},"expectedRevision":{"type":"string","description":"必填：当前正文 sha256（chapter_read summary_only 回执 revision 字段，或上次写回执 revision）；与磁盘不符拒绝——防基于旧稿打补丁"},"edits":{"type":"array","items":{"type":"object","properties":{"old":{"type":"string","description":"待替换片段（原文字面子串，须唯一命中；含换行按字面）"},"new":{"type":"string","description":"替换为（可为空串=删除）"},"replace_all":{"type":"boolean","description":"old 多处命中时全部替换（缺省 false=仅唯一命中才动手）"}},"required":["old","new"]},"description":"修订清单（1~20 条，按序应用）"},"dry_run":{"type":"boolean","description":"只预演：出逐条 diff 与改后字数，不落盘不记账"},"min_hanzi":{"type":"integer","description":"改后字数硬门禁下限（可选复检）"},"max_hanzi":{"type":"integer","description":"改后字数硬门禁上限（可选复检）"},"target_hanzi":{"type":"integer","description":"改后目标带（软带不拦，回执给差/超）"},"task_kind":{"type":"string","enum":["plot","revision","rewrite"],"description":"任务性质（缺省 revision——增量修订天然是修订；回写 stale 提示降级）"}},"required":["expectedRevision","edits"],"additionalProperties":false}`,
+		schema:   `{"type":"object","properties":{"book":{"type":"string","description":"书目录（可选）：绝对路径，或书库根 C:/AI/tuwen 下的子目录名；缺省=书库根本身。多书并存时指定本次操作的书"},"path":{"type":"string","description":"目标章节工作区相对路径（优先）"},"number":{"type":"integer","description":"章号（path 缺省时按号定位）"},"expectedRevision":{"type":"string","description":"必填：当前正文 sha256（chapter_read summary_only 回执 revision 字段，或上次写回执 revision）；与磁盘不符拒绝——防基于旧稿打补丁"},"edits":{"type":"array","items":{"type":"object","properties":{"old":{"type":"string","description":"待替换片段（原文字面子串，须唯一命中；含换行按字面）"},"new":{"type":"string","description":"替换为（可为空串=删除）"},"replace_all":{"type":"boolean","description":"old 多处命中时全部替换（缺省 false=仅唯一命中才动手）"}},"required":["old","new"]},"description":"修订清单（1~20 条，按序应用）"},"dry_run":{"type":"boolean","description":"只预演：出逐条 diff 与改后字数，不落盘不记账"},"min_hanzi":{"type":"integer","description":"改后字数硬门禁下限（可选复检）；min 不得大于 max（矛盾即拒，含 dry_run）"},"max_hanzi":{"type":"integer","description":"改后字数硬门禁上限（可选复检）"},"target_hanzi":{"type":"integer","description":"改后目标带（软带不拦，回执给差/超）"},"task_kind":{"type":"string","enum":["plot","revision","rewrite"],"description":"任务性质（缺省 revision——增量修订天然是修订；回写 stale 提示降级）"}},"required":["expectedRevision","edits"],"additionalProperties":false}`,
 		readOnly: false,
 		run: func(args json.RawMessage) (string, error) {
 			var in struct {
@@ -1478,6 +1543,10 @@ func wenxueChapterPatchTool() *wenxueTool {
 			}
 			if len(in.Edits) == 0 || len(in.Edits) > 20 {
 				return "", fmt.Errorf("edits 需 1~20 条，收到 %d", len(in.Edits))
+			}
+			// fbmy5frv3z②：min/max 配置矛盾即拒（同 chapter_write）。
+			if err := wenxueHanziBoundsCheck("wenxue_chapter_patch", in.MinHanzi, in.MaxHanzi); err != nil {
+				return "", err
 			}
 			root := workRoot()
 			meta, body, err := wenxueLocateChapter(root, in.Path, in.Number)
@@ -1541,7 +1610,7 @@ func wenxueChapterPatchTool() *wenxueTool {
 			}
 			out := map[string]any{
 				"dryRun": in.DryRun, "target": meta.Path, "editsApplied": len(diffs),
-				"diff": diffs,
+				"diff":         diffs,
 				"revisionPrev": curRev, "revision": wenxueRevision(working),
 				"hanzi": hz, "hanziBody": wenxueCountHanzi(working),
 				"nonSpaceChars": wenxueCountWords(working),
@@ -1615,7 +1684,7 @@ func wenxueChapterBriefTool() *wenxueTool {
 	return &wenxueTool{
 		name:     "wenxue_chapter_brief",
 		desc:     "单章写作上下文一次拼装（批量生产开场用）：章元数据+字数基线+prevTail/nextHead 接口+时间线该章行+本章出场角色卡（名字命中正文的卡，带当前状态摘要）+大纲行（按 大纲/目录 命名约定尽力扫）+.gaea/work 工艺文件 Top5。替代逐件零散读取；细读仍按需（角色全卡 wenxue_character_read）。",
-		schema:   `{"type":"object","properties":{"book":{"type":"string","description":"书目录（可选）：绝对路径，或书库根 C:/AI/tuwen 下的子目录名；缺省=书库根本身。多书并存时指定本次操作的书"},"number":{"type":"integer","description":"章号（path 缺省时必传）"},"path":{"type":"string","description":"章节相对路径（优先）"},"prevTail":{"type":"integer","description":"附上一章结尾字符数，缺省 200；0=不附"},"nextHead":{"type":"integer","description":"附下一章开头字符数，缺省 100；0=不附"},"statusMax":{"type":"integer","description":"单卡「当前状态」摘要字符上限（缺省 160）"}},"additionalProperties":false}`,
+		schema:   `{"type":"object","properties":{"book":{"type":"string","description":"书目录（可选）：绝对路径，或书库根 C:/AI/tuwen 下的子目录名；缺省=书库根本身。多书并存时指定本次操作的书"},"number":{"type":"integer","description":"章号（path 缺省时必传）"},"path":{"type":"string","description":"章节相对路径（优先）"},"prevTail":{"type":"integer","description":"附上一章结尾字符数，缺省（不传）200；0=不附；负数拒绝"},"nextHead":{"type":"integer","description":"附下一章开头字符数，缺省（不传）100；0=不附；负数拒绝"},"statusMax":{"type":"integer","description":"单卡「当前状态」摘要字符上限（缺省 160）"}},"additionalProperties":false}`,
 		readOnly: true,
 		run: func(args json.RawMessage) (string, error) {
 			var in struct {
@@ -1628,10 +1697,16 @@ func wenxueChapterBriefTool() *wenxueTool {
 			_ = json.Unmarshal(args, &in)
 			prevTail := 200
 			if in.PrevTail != nil {
+				if *in.PrevTail < 0 {
+					return "", fmt.Errorf("prevTail 负数无效（收到 %d）：0=明确不附上一章接口，缺省（不传）=200", *in.PrevTail)
+				}
 				prevTail = *in.PrevTail
 			}
 			nextHead := 100
 			if in.NextHead != nil {
+				if *in.NextHead < 0 {
+					return "", fmt.Errorf("nextHead 负数无效（收到 %d）：0=明确不附下一章接口，缺省（不传）=100", *in.NextHead)
+				}
 				nextHead = *in.NextHead
 			}
 			if in.StatusMax <= 0 {
@@ -1764,22 +1839,34 @@ func wenxueCardStatusSection(body string, maxRunes int) string {
 func wenxueBriefingTool() *wenxueTool {
 	return &wenxueTool{
 		name:     "wenxue_briefing",
-		desc:     "开场快照：一次调用返回写作上下文底数——workspace 绝对路径 + 章节统计（总数/总字数/最新3章/序号风格）+ 时间线最近 N 条（缺省 20）+ 角色卡清单（name / path 相对路径 / words / 当前状态摘要）+ 设定文档清单 + workFiles（.gaea/work 最近修改 Top5：进度/口径/场面规划等工艺文件断点，跨会话续作先看这）。批量生产开场用它替代逐件零散读取；细读按需（角色全卡 wenxue_character_read、正文 wenxue_chapter_read）。",
-		schema:   `{"type":"object","properties":{"book":{"type":"string","description":"书目录（可选）：绝对路径，或书库根 C:/AI/tuwen 下的子目录名；缺省=书库根本身。多书并存时指定本次操作的书"},"timelineTail":{"type":"integer","description":"时间线尾部条数（缺省 20）"},"statusMax":{"type":"integer","description":"单角色「当前状态」摘要字符上限（缺省 200）"}},"additionalProperties":false}`,
+		desc:     "开场快照：一次调用返回写作上下文底数——workspace 绝对路径 + 章节统计（总数/总字数/最新3章/序号风格）+ 时间线最近 N 条（缺省 20；0=明确不附时间线）+ 角色卡清单（name / path 相对路径 / words / 当前状态摘要）+ 设定文档清单 + workFiles（.gaea/work 最近修改 Top5：进度/口径/场面规划等工艺文件断点，跨会话续作先看这）。批量生产开场用它替代逐件零散读取；细读按需（角色全卡 wenxue_character_read、正文 wenxue_chapter_read）。",
+		schema:   `{"type":"object","properties":{"book":{"type":"string","description":"书目录（可选）：绝对路径，或书库根 C:/AI/tuwen 下的子目录名；缺省=书库根本身。多书并存时指定本次操作的书"},"timelineTail":{"type":"integer","description":"时间线尾部条数；缺省（不传）20，0=明确不附时间线（第四批 R-01 同款，传 0 不再回落缺省）；负数拒绝"},"statusMax":{"type":"integer","description":"单角色「当前状态」摘要字符上限（缺省 200）"}},"additionalProperties":false}`,
 		readOnly: true,
 		run: func(args json.RawMessage) (string, error) {
 			var in struct {
-				TimelineTail int `json:"timelineTail"`
-				StatusMax    int `json:"statusMax"`
+				TimelineTail *int `json:"timelineTail"`
+				StatusMax    int  `json:"statusMax"`
 			}
 			_ = json.Unmarshal(args, &in)
-			if in.TimelineTail <= 0 {
-				in.TimelineTail = 20
+			// fbmy5frv39：timelineTail 0=明确不附时间线（此前 0 被当 falsy 回落
+			// 缺省 20，约 2 万字白进上下文——与 chapter_read prevTail R-01 同病）。
+			// 指针区分「没传」（缺省 20）与「传 0」（不附）；负数拒绝。
+			timelineTail := 20
+			if in.TimelineTail != nil {
+				if *in.TimelineTail < 0 {
+					return "", fmt.Errorf("timelineTail 负数无效（收到 %d）：0=明确不附时间线，缺省（不传）=20", *in.TimelineTail)
+				}
+				timelineTail = *in.TimelineTail
 			}
 			if in.StatusMax <= 0 {
 				in.StatusMax = 200
 			}
 			root := workRoot()
+			// fbmy5frv3z④：显式 book=书库根时根级 md（AGENTS.md）会被章节枚举
+			// 回退当成「第 0 章」——非书目录如实报错。
+			if err := wenxueBookDirCheck(root); err != nil {
+				return "", err
+			}
 			chapters := wenxueListChapters(root)
 			totalWords := 0
 			styleCnt := map[string]int{}
@@ -1800,13 +1887,15 @@ func wenxueBriefingTool() *wenxueTool {
 				latest = append(latest, map[string]any{"number": chapters[i].Number, "title": chapters[i].Title, "path": chapters[i].Path})
 			}
 			entries := wenxueTimelineEntries(root)
-			tail := entries
-			if len(tail) > in.TimelineTail {
-				tail = tail[len(tail)-in.TimelineTail:]
-			}
-			tl := make([]map[string]any, 0, len(tail))
-			for _, e := range tail {
-				tl = append(tl, map[string]any{"chapter": e.Chapter, "text": e.Text})
+			tl := []map[string]any{}
+			if timelineTail > 0 {
+				tail := entries
+				if len(tail) > timelineTail {
+					tail = tail[len(tail)-timelineTail:]
+				}
+				for _, e := range tail {
+					tl = append(tl, map[string]any{"chapter": e.Chapter, "text": e.Text})
+				}
 			}
 			cards := make([]map[string]any, 0, 8)
 			for _, m := range wenxueListCharacters(root) {
@@ -2090,6 +2179,96 @@ func wenxueListCharacters(root string) []map[string]any {
 	return out
 }
 
+// wenxueStripParenNote 去掉括号备注（「崔氏（皇后）」→「崔氏」；半角括号同款）。
+// 显示名带备注是建卡常态，正文引用的从来是主名——孤儿卡判定按主名算。
+func wenxueStripParenNote(s string) string {
+	if i := strings.IndexAny(s, "（("); i > 0 {
+		return strings.TrimSpace(s[:i])
+	}
+	return strings.TrimSpace(s)
+}
+
+// wenxueCharacterAliasKeys 从角色卡正文扫别名（2026-12-27 文学场反馈批 fbmy5f63s5：
+// 卡名全串在正文零命中不等于角色没出场——正文引用的是主名/别名）。卡契约没有
+// 独立别名节，按行内约定尽力扫：「别名：/曾用名：/亦称：/又称：/也称：」行，
+// 行内多值按 、，,;；/／ 分隔；每个别名再去一次括号备注。至多 8 个，防异常卡。
+func wenxueCharacterAliasKeys(body string) []string {
+	out := []string{}
+	add := func(v string) {
+		v = strings.TrimSpace(v)
+		if v == "" || len([]rune(v)) > 30 {
+			return
+		}
+		for _, have := range out {
+			if have == v {
+				return
+			}
+		}
+		if len(out) >= 8 {
+			return
+		}
+		out = append(out, v)
+	}
+	for _, ln := range strings.Split(body, "\n") {
+		t := strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(ln), "#-•* "))
+		idx := -1
+		for _, kw := range []string{"别名", "曾用名", "亦称", "又称", "也称"} {
+			if strings.HasPrefix(t, kw) {
+				idx = len(kw)
+				break
+			}
+		}
+		if idx < 0 {
+			continue
+		}
+		rest := strings.TrimSpace(t[idx:])
+		rest = strings.TrimPrefix(rest, "：")
+		rest = strings.TrimPrefix(rest, ":")
+		for _, tok := range strings.FieldsFunc(rest, func(r rune) bool {
+			return strings.ContainsRune("、，,;；/／", r)
+		}) {
+			add(tok)
+			if main := wenxueStripParenNote(tok); main != "" && main != tok {
+				add(main)
+			}
+		}
+	}
+	return out
+}
+
+// wenxueCharacterMatchKeys 角色卡在正文里的引用匹配键全集：显示名 + 去括号
+// 主名 + 文件名 stem 及其去括号名 + 卡内别名（含各自去括号名）。全去重非空——
+// 孤儿卡判定按「任一键命中即非孤儿」，检查项文案附实际用键供核对。
+func wenxueCharacterMatchKeys(name, path, body string) []string {
+	out := []string{}
+	add := func(v string) {
+		v = strings.TrimSpace(v)
+		if v == "" {
+			return
+		}
+		for _, have := range out {
+			if have == v {
+				return
+			}
+		}
+		out = append(out, v)
+	}
+	add(name)
+	if main := wenxueStripParenNote(name); main != "" {
+		add(main)
+	}
+	if stem := strings.TrimSuffix(filepath.Base(filepath.ToSlash(path)), filepath.Ext(path)); stem != "" {
+		add(stem)
+		if main := wenxueStripParenNote(stem); main != "" {
+			add(main)
+		}
+	}
+	for _, a := range wenxueCharacterAliasKeys(body) {
+		add(a)
+	}
+	return out
+}
+
 func wenxueCharacterListTool() *wenxueTool {
 	return &wenxueTool{
 		name:     "wenxue_character_list",
@@ -2111,7 +2290,10 @@ func wenxueCharacterListTool() *wenxueTool {
 				}
 				items, _, err := CharLib.List("", "", false, 500, 0)
 				if err != nil {
-					res["charlib_error"] = err.Error()
+					// findings L7 同批：驱动原文（含 SQL 逻辑错误/查询片段）不进
+					// 模型上下文——人话短因 + stderr 记原文。
+					fmt.Fprintf(os.Stderr, "[wenxue] charlib List(charlib_hits) 失败: %v\n", err)
+					res["charlib_error"] = charlibHumanReason(err)
 				} else {
 					hits := []map[string]any{}
 					for i := range items {
@@ -2557,9 +2739,9 @@ func wenxueTimelineReadTool() *wenxueTool {
 		readOnly: true,
 		run: func(args json.RawMessage) (string, error) {
 			var in struct {
-				SinceChapter  int `json:"sinceChapter"`
+				SinceChapter int `json:"sinceChapter"`
 				UntilChapter int `json:"untilChapter"`
-				Limit         int `json:"limit"`
+				Limit        int `json:"limit"`
 			}
 			_ = json.Unmarshal(args, &in)
 			root := workRoot()
@@ -3426,6 +3608,11 @@ func wenxueQualityCheckTool() *wenxueTool {
 		readOnly: true,
 		run: func(args json.RawMessage) (string, error) {
 			root := workRoot()
+			// fbmy5frv2k：显式 book 指向不存在/不像书的目录时如实报错，
+			// 不回 ok:true 全 0 组（书库根还会把根级 md 认成「第 0 章」）。
+			if err := wenxueBookDirCheck(root); err != nil {
+				return "", err
+			}
 			var groups []wenxueQualityGroup
 			var groupsChecked []string
 			add := func(gName, severity string, items []wenxueQualityItem) {
@@ -3965,6 +4152,10 @@ func wenxueQualityCheckTool() *wenxueTool {
 			// 10) 孤儿卡（D1）：卡名全书正文零引用=外书混入或未出场角色——提示级
 			//     （info，不自动删除）。书不足 3 章不检（预导入演员表是正常形态）。
 			//     单字名也检（零计数即有效信号；正文出现的单字名不会误报）。
+			//     2026-12-27 文学场反馈批 fbmy5f63s5：匹配键按「主名+别名」——
+			//     带括号备注的显示名（「崔氏（皇后）」）按全串 Count 必然零命中，
+			//     正文引用的是主名（第43章「崔氏」5 处）——显示名/去括号主名/文件
+			//     名 stem/卡内别名行 任一键命中即非孤儿；文案附实际用键供核对。
 			{
 				var items []wenxueQualityItem
 				if len(chapters) >= 3 {
@@ -3974,13 +4165,20 @@ func wenxueQualityCheckTool() *wenxueTool {
 						if name == "" {
 							continue
 						}
+						body, _, err := wenxueReadBody(root, p)
+						if err != nil {
+							body = ""
+						}
+						keys := wenxueCharacterMatchKeys(name, p, body)
 						hits := 0
-						for _, b := range chapterBodies {
-							hits += strings.Count(b, name)
+						for _, key := range keys {
+							for _, b := range chapterBodies {
+								hits += strings.Count(b, key)
+							}
 						}
 						if hits == 0 {
 							items = append(items, wenxueQualityItem{Path: p,
-								Message: fmt.Sprintf("孤儿卡：《%s》全书正文零引用（外书混入或未出场角色；确认后移出或留待出场——仅提示不自动删）", name)})
+								Message: fmt.Sprintf("孤儿卡：《%s》全书正文零引用（匹配键：%s；外书混入或未出场角色；确认后移出或留待出场——仅提示不自动删）", name, strings.Join(keys, "、"))})
 						}
 					}
 				}
@@ -4542,8 +4740,8 @@ func wenxueTopEntries(counts map[string]int, samples map[string]string, top int)
 //   - sentenceHeads / sentenceTails：按。！？；…切句，句首/句尾前 k 个汉字
 //     （k=3，可调 2~4）Top N 带「一句样例」——句架复现直接可读。
 func wenxueNgramReport(root string, chapters []wenxueChapterMeta, pick func(wenxueChapterMeta) bool, top, k, minCount int) (string, error) {
-	// 缺省 k=3（2026-12-19 审计）：schema 承诺「缺省 3，可 2~4」，此前 k=0 落进
-	// 下面的 <2 钳位变成 2，与文档不符。
+	// 缺省 k=3（2026-12-19 审计）。越界（<2 / >4）在 style_report 工具入口拒绝
+	//（2026-12-27 反馈批）——函数体不再静默钳位，直调方按入口契约传值。
 	if k == 0 {
 		k = 3
 	}
@@ -4562,12 +4760,6 @@ func wenxueNgramReport(root string, chapters []wenxueChapterMeta, pick func(wenx
 	body, _, err := wenxueReadBody(root, target.Path)
 	if err != nil {
 		return "", err
-	}
-	if k < 2 {
-		k = 2
-	}
-	if k > 4 {
-		k = 4
 	}
 	// 4-gram
 	gramCounts := map[string]int{}
@@ -4645,11 +4837,11 @@ func wenxueNgramReport(root string, chapters []wenxueChapterMeta, pick func(wenx
 	}
 	out := map[string]any{
 		"ok": true, "mode": "ngram",
-		"chapter":     map[string]any{"path": target.Path, "number": target.Number, "title": target.Title},
-		"fourGrams":   fourGrams,
+		"chapter":       map[string]any{"path": target.Path, "number": target.Number, "title": target.Title},
+		"fourGrams":     fourGrams,
 		"sentenceHeads": wenxueTopEntries(headCounts, headSamples, top),
 		"sentenceTails": wenxueTopEntries(tailCounts, tailSamples, top),
-		"note":        "4-gram 只在连续汉字段内计数（不跨标点）；句首/句尾骨架按。！？；…切句后取首/末 k 个汉字——高频句架（如「她不应」「妈妈说」开头）直接看 sentenceHeads 样例",
+		"note":          "4-gram 只在连续汉字段内计数（不跨标点）；句首/句尾骨架按。！？；…切句后取首/末 k 个汉字——高频句架（如「她不应」「妈妈说」开头）直接看 sentenceHeads 样例",
 	}
 	if len(copyExempts) > 0 {
 		// Q-02（第四批）：豁免透明——滤掉了哪些规定词组回执可见。
@@ -4665,15 +4857,10 @@ func wenxueNgramReport(root string, chapters []wenxueChapterMeta, pick func(wenx
 // 短句：最长连排与 ≥3 连排的游程数）；全书聚合给句首词频 Top N（句界与 ngram
 // 同款：。！？；…\n，收束引号剥除）。
 func wenxueSentenceReport(root string, chapters []wenxueChapterMeta, pick func(wenxueChapterMeta) bool, top, k int) (string, error) {
-	// 缺省 k=3（2026-12-19 审计）：同 ngram，schema 承诺「缺省 3」此前实际缺省 2。
+	// 缺省 k=3（2026-12-19 审计）。越界（<2 / >4）在 style_report 工具入口拒绝
+	//（2026-12-27 反馈批）——函数体不再静默钳位，直调方按入口契约传值。
 	if k == 0 {
 		k = 3
-	}
-	if k < 2 {
-		k = 2
-	}
-	if k > 4 {
-		k = 4
 	}
 	const shortMax = 15
 	type row struct {
@@ -4799,8 +4986,8 @@ func wenxueStyleReportTool() *wenxueTool {
 	const name = "wenxue_style_report"
 	return &wenxueTool{
 		name:     name,
-		desc:     "文风确定性报告（零 LLM）。macro（缺省）：句长/段长/对话占比/叹问密度/高频句首，save_baseline 存基线附差值。punct：标点细扫——半角标点残留/ASCII 直引号/直角/弯引号计数（配对差值只给数）；lexicon=词表（一行一词，可标级）出全书词频。ngram：单章重复度——4-gram 高频短语 Top N + 句首/句尾骨架 Top N（带样例句，句架复现直接可读）。sentence：句式细扫——句长分布/连续短句游程（≤15 字句连排，「连续三短句合并」类句式禁令的机器面）/句首词频 Top N。",
-		schema:   `{"type":"object","properties":{"book":{"type":"string","description":"书目录（可选）：绝对路径，或书库根 C:/AI/tuwen 下的子目录名；缺省=书库根本身。多书并存时指定本次操作的书"},"mode":{"type":"string","enum":["macro","punct","ngram","sentence"],"description":"macro=宏观指标（缺省）；punct=标点与词表细扫；ngram=单章 4-gram 高频短语+句首/句尾骨架（需 number/path 指定单章）；sentence=句长分布+连续短句游程+句首词频"},"number":{"type":"integer","description":"只报告指定章（缺省=全书各章+汇总；ngram 模式必须指定单章）"},"save_baseline":{"type":"boolean","description":"把当前全书汇总指标存为书内基线（仅 macro 全书口径）"},"path":{"type":"string","description":"按路径指定单章（与 number 互斥，path 优先）"},"lexicon":{"type":"string","description":"词表文件相对路径（punct 可选）：一行一词，可标级"},"top":{"type":"integer","description":"ngram/sentence 模式：各清单条数上限（缺省 10）"},"k":{"type":"integer","description":"ngram/sentence 模式：句首/句尾骨架取字数（缺省 3，可 2~4）"},"min_count":{"type":"integer","description":"ngram 模式：4-gram 最低次数过滤（缺省 1=不过滤；传 3 只看出现≥3 次的）"}},"additionalProperties":false}`,
+		desc:     "文风确定性报告（零 LLM）。macro（缺省）：句长/段长/对话占比/叹问密度/高频句首，save_baseline 存基线；存过基线的后续调用回执带 baselineDelta（与基线的差值，值=当前−基线；基线本体在 .gaea/style-baseline.json——2026-12-27 前该字段误名 baseline）。punct：标点细扫——半角标点残留/ASCII 直引号/直角/弯引号计数（配对差值只给数）；lexicon=词表（一行一词，可标级）出全书词频。ngram：单章重复度——4-gram 高频短语 Top N + 句首/句尾骨架 Top N（带样例句，句架复现直接可读）。sentence：句式细扫——句长分布/连续短句游程（≤15 字句连排，「连续三短句合并」类句式禁令的机器面）/句首词频 Top N。",
+		schema:   `{"type":"object","properties":{"book":{"type":"string","description":"书目录（可选）：绝对路径，或书库根 C:/AI/tuwen 下的子目录名；缺省=书库根本身。多书并存时指定本次操作的书"},"mode":{"type":"string","enum":["macro","punct","ngram","sentence"],"description":"macro=宏观指标（缺省）；punct=标点与词表细扫；ngram=单章 4-gram 高频短语+句首/句尾骨架（需 number/path 指定单章）；sentence=句长分布+连续短句游程+句首词频"},"number":{"type":"integer","description":"只报告指定章（缺省=全书各章+汇总；ngram 模式必须指定单章）"},"save_baseline":{"type":"boolean","description":"把当前全书汇总指标存为书内基线（仅 macro 全书口径）"},"path":{"type":"string","description":"按路径指定单章（与 number 互斥，path 优先）"},"lexicon":{"type":"string","description":"词表文件相对路径（punct 可选）：一行一词，可标级"},"top":{"type":"integer","description":"ngram/sentence 模式：各清单条数上限（缺省 10）"},"k":{"type":"integer","description":"ngram/sentence 模式：句首/句尾骨架取字数（缺省（不传）3，可 2~4；0=缺省 3；越界即拒，此前被静默钳位）"},"min_count":{"type":"integer","description":"ngram 模式：4-gram 最低次数过滤（缺省 1=不过滤；传 3 只看出现≥3 次的）"}},"additionalProperties":false}`,
 		readOnly: true,
 		run: func(args json.RawMessage) (string, error) {
 			var in struct {
@@ -4818,6 +5005,11 @@ func wenxueStyleReportTool() *wenxueTool {
 			}
 			if in.Mode != "" && in.Mode != "macro" && in.Mode != "punct" && in.Mode != "ngram" && in.Mode != "sentence" {
 				return "", fmt.Errorf("mode 只支持 macro/punct/ngram/sentence（收到 %q）", in.Mode)
+			}
+			// fbmy5frv3z①：k 越界即拒——schema 承诺「可 2~4」，此前 5 被静默钳到
+			// 4、负数/1 被钳到 2，模型拿到的骨架口径与传参不符。0=缺省 3。
+			if (in.Mode == "ngram" || in.Mode == "sentence") && in.K != 0 && (in.K < 2 || in.K > 4) {
+				return "", fmt.Errorf("k 越界（收到 %d）：ngram/sentence 模式 k 只支持 2~4（0=缺省 3）", in.K)
 			}
 			root := workRoot()
 			chapters := wenxueListChapters(root)
@@ -4921,7 +5113,10 @@ func wenxueStyleReportTool() *wenxueTool {
 				if raw, rerr := os.ReadFile(basePath); rerr == nil && !in.SaveBaseline {
 					var base wenxueStyleBaseline
 					if jerr := json.Unmarshal(raw, &base); jerr == nil && base.Chapters > 0 {
-						resp["baseline"] = map[string]any{
+						// findings L4（2026-12-27 反馈批）：字段原误名 baseline，内容
+						// 实为与基线的差值——改名 baselineDelta 如实（值=当前−基线，
+						// 基线本体在 .gaea/style-baseline.json）。
+						resp["baselineDelta"] = map[string]any{
 							"savedAt":        base.SavedAt,
 							"chapters":       base.Chapters,
 							"avgSentenceLen": summary.AvgSentenceLen - base.AvgSentenceLen,

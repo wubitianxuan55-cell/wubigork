@@ -8,10 +8,10 @@ package longdocs
 //     永不回落——旧序在没播种的工作区会命中四个月前的 Codex 时代副本；
 //   - 端到端：空工作区（没播种任何技能）经导出链把工作区相对的图片引用嵌进 docx。
 //
-// V4 的 TestBundledSkillScriptsInSync（bundled 镜像 ↔ 仓库 .gaea/skills 漂移对账）
-// 未移植：V5 旁车的 bundled 脚本是自持源（带 V5 修订，如缺 python-docx 不自动
-// pip 安装——见 bundled/docx/create_docx.py），仓库侧没有 .gaea/skills 对照树，
-// pptx 脚本也不内嵌（seams.go「最小面：只带 docx 脚本」）；台账 na 条目记档。
+// V4 的 TestBundledSkillScriptsInSync 的「镜像 ↔ 仓库 .gaea/skills 漂移对账」半边
+// 不适用（V5 旁车的 bundled 脚本是自持源，仓库侧没有 .gaea/skills 对照树）；
+// 「内嵌清单齐全 + 镜像可读」半边以同名测试保留（2026-12-27：pptx 脚本补内嵌后
+// 移植回来——此前「最小面只带 docx」让 office_generate format=pptx 整条不可用）。
 // 机械改动：V4 ga.cfg → V5 withScriptLookupEnv（workRoot=ws + USERPROFILE/HOME/
 // LOCALAPPDATA 隔离）。
 
@@ -53,6 +53,61 @@ func plantForeignMirror(t *testing.T, home, skill, name, body string) string {
 	return p
 }
 
+// TestBundledSkillScriptsInSync V4 同名测试的 V5 半边：内嵌清单必须齐（docx +
+// pptx），每个镜像可读、非空、是 Python 脚本。V4 的「镜像 ↔ 仓库 .gaea/skills
+// 漂移对账」半边不适用（V5 的 bundled 是自持源，没有对照树）——负向对照：
+// 清单里少一个键本测试即红。
+func TestBundledSkillScriptsInSync(t *testing.T) {
+	for _, rel := range []string{"docx/scripts/create_docx.py", "pptx/scripts/create_pptx.py"} {
+		if !isBundledSkillScript(strings.Split(rel, "/")[0], "scripts", filepath.Base(rel)) {
+			t.Errorf("内嵌清单缺 %s", rel)
+		}
+	}
+	for rel, mirror := range bundledSkillScripts {
+		b, err := bundledFS.ReadFile(mirror)
+		if err != nil {
+			t.Errorf("读镜像 %s（%s）: %v", mirror, rel, err)
+			continue
+		}
+		if len(b) == 0 || !bytes.HasPrefix(lfOnly(b), []byte("#!/usr/bin/env python3")) {
+			t.Errorf("镜像 %s（%s）不像 Python 脚本（%d 字节）", mirror, rel, len(b))
+		}
+	}
+}
+
+// TestExportDeliverablePptxBundledSmoke 端到端冒烟：空工作区（没播种任何技能、
+// 用户级目录也没有脚本）经内嵌 create_pptx.py 出一份 pptx。本机缺 python-pptx
+// 时跳过（脚本依赖它；不自动 pip 安装）。
+func TestExportDeliverablePptxBundledSmoke(t *testing.T) {
+	if err := runPython([]string{"-c", "import pptx"}, 60); err != nil {
+		t.Skipf("本机缺 python-pptx，跳过端到端冒烟: %v", err)
+	}
+	ws, _ := withScriptLookupEnv(t)
+	in := ExportDeliverableInput{
+		Format:     "pptx",
+		OutputPath: filepath.Join(ws, "交付", "smoke.pptx"),
+		Markdown:   "# 第一页\n\n- 要点甲\n- 要点乙\n\n# 第二页\n\n正文一段。\n",
+		Title:      "冒烟",
+	}
+	res, degrade, err := ExportDeliverable(in)
+	if err != nil {
+		t.Fatalf("pptx 导出应走内嵌脚本成功: %v（降级备注：%s）", err, degrade)
+	}
+	_ = res
+	zr, err := zip.OpenReader(filepath.Join(ws, "交付", "smoke.pptx"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer zr.Close()
+	names := map[string]bool{}
+	for _, f := range zr.File {
+		names[f.Name] = true
+	}
+	if !names["ppt/slides/slide1.xml"] || !names["ppt/slides/slide2.xml"] {
+		t.Errorf("pptx 应含两页幻灯片，实际条目 %d 个", len(names))
+	}
+}
+
 func TestFindSkillScriptBundledBeatsForeignMirror(t *testing.T) {
 	ws, home := withScriptLookupEnv(t)
 	// 外厂目录躺着旧副本：没播种的工作区不得再命中它
@@ -74,11 +129,18 @@ func TestFindSkillScriptBundledBeatsForeignMirror(t *testing.T) {
 	if again := findSkillScript("docx", "scripts", "create_docx.py"); again != got {
 		t.Errorf("二次查找应幂等: %q vs %q", again, got)
 	}
-	// V4 断言 pptx 构建脚本同样随包 → V5 只内嵌 docx 脚本（seams.go「最小面：
-	// 只带 docx 脚本」），pptx 查找回落用户级 ~/.gaea/skills——本例隔离环境里
-	// 两者皆无 → 空串（仍不得命中外厂目录）。
-	if p := findSkillScript("pptx", "scripts", "create_pptx.py"); p != "" {
-		t.Errorf("V5 pptx 脚本不内嵌（最小面），隔离环境应回空: %q", p)
+	// pptx 构建脚本同样随包（V4 断言；2026-12-27 补回内嵌）：物化到缓存目录、
+	// 内容等于镜像，仍不得命中外厂目录。
+	p := findSkillScript("pptx", "scripts", "create_pptx.py")
+	if p == "" || !strings.HasPrefix(p, bundledSkillCacheRoot()+string(os.PathSeparator)) {
+		t.Fatalf("pptx 脚本应物化内置副本到缓存目录，got %q", p)
+	}
+	wantPptx, _ := bundledFS.ReadFile("bundled/pptx/create_pptx.py")
+	if body, err := os.ReadFile(p); err != nil || !bytes.Equal(lfOnly(body), lfOnly(wantPptx)) {
+		t.Errorf("pptx 物化内容应等于镜像: err=%v", err)
+	}
+	if strings.Contains(p, ".codex") {
+		t.Fatalf("pptx 不得回落外厂目录: %q", p)
 	}
 
 	// 工作区自己播种了副本：工作区优先（定制点先到先得），即使它是旧版

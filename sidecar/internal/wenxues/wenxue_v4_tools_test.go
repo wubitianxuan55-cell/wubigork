@@ -429,8 +429,10 @@ func TestWenxueStyleReport(t *testing.T) {
 			AvgSentenceLen float64 `json:"avgSentenceLen"`
 			DialogueRatio  float64 `json:"dialogueRatio"`
 		} `json:"summary"`
-		BaselineSaved string                 `json:"baselineSaved"`
-		Baseline      map[string]interface{} `json:"baseline"`
+		BaselineSaved string `json:"baselineSaved"`
+		// V5 差异依据：2026-12-27 反馈批 findings L4——baseline 字段内容实为与基线
+		// 的差值，改名 baselineDelta 如实；断言随 V5 现行行为（V4 原件读 baseline）。
+		BaselineDelta map[string]interface{} `json:"baselineDelta"`
 		TopStarts     []struct {
 			Start string `json:"start"`
 			Count int    `json:"count"`
@@ -467,8 +469,8 @@ func TestWenxueStyleReport(t *testing.T) {
 	if err := json.Unmarshal([]byte(outCmp), &resp); err != nil {
 		t.Fatalf("对比回执解析: %v", err)
 	}
-	if resp.Baseline == nil {
-		t.Fatalf("应自动附 baseline 差值: %s", outCmp)
+	if resp.BaselineDelta == nil {
+		t.Fatalf("应自动附 baselineDelta 差值: %s", outCmp)
 	}
 
 	// 单章口径：chapters 一行 + topStarts 在位。

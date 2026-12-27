@@ -19,6 +19,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"gaea-sidecar/internal/docmd"
 	"gaea-sidecar/internal/longdocs"
@@ -57,7 +58,7 @@ func (MdValidateTool) Schema() json.RawMessage {
   "path":{"type":"string","description":"文档路径（建议绝对路径）：.md 或 .docx；与 paths 至少给一个。相对路径只在带 workspace 或同调用有能推出会话工作区的绝对路径时按会话工作区解析"},
   "workspace":{"type":"string","description":"可选：会话工作目录的绝对路径——path/paths 写相对路径时用它作锚"},
   "paths":{"type":"array","items":{"type":"string"},"description":"多文件全册模式（可单独给）：各章 md/docx 一起对账，跨章引用闭合即通过、撞号跨文件检出"},
-  "checks":{"type":"array","items":{"type":"string","enum":["numbering","orphans","order","table_columns","content","tone","words","images","headings","index_audit"]},"description":"可选，默认跑 numbering/orphans/table_columns（content 需 source，没给则跳过）。tone=内部口吻与过程口径词（按用户…确认/已确认口径/底稿/过程稿/版本1222/本次修改/已删除 等，与 longdoc_verify provenance 的 tone 同一张词表）——正式方案交稿前必点名。words=逐文件回执汉字数（口径=longdoc_manifest words：只数汉字，数字/标点/英文不计），配 words_range 出篇幅判定——长文并行编制的篇幅闭环就用它，别再自写 pwsh 正则逐章数。images=图引存在性（md 里的 ![](路径) 逐个核到真实文件，缺图=硬伤；相对路径按 md 所在目录解析，http/data 跳过，认带 title 与 <角括号>、URL 编码路径）。headings=标题编号机检（跳号/重号/父级缺失/层级与编号段数不符）。order=题注出现顺序（同章同 kind 逆序检出；numbering 默认含它）。index_audit=章末图表索引与正文题注双向对账（漏行/多余/名称不符）——order 与 index_audit 都可脱离 numbering 单独点名（2026-12-27 审计：此前单独点名会被静默忽略）。未知 checks 名当场报错"},
+  "checks":{"type":"array","items":{"type":"string","enum":["numbering","orphans","order","table_columns","content","tone","words","images","headings","index_audit"]},"description":"可选，默认跑 numbering/orphans/table_columns（content 需 source，没给则跳过）。tone=内部口吻与过程口径词（按用户…确认/已确认口径/底稿/过程稿/版本1222/本次修改/已删除 等，与 longdoc_verify provenance 的 tone 同一张词表）——正式方案交稿前必点名。words=逐文件回执汉字数（口径=longdoc_manifest words：只数汉字，数字/标点/英文不计），配 words_range 出篇幅判定——长文并行编制的篇幅闭环就用它，别再自写 pwsh 正则逐章数。images=图引存在性（md 里的 ![](路径) 逐个核到真实文件，缺图=硬伤；相对路径按 md 所在目录解析，http/data 跳过，认带 title 与 <角括号>、URL 编码路径）。headings=标题编号机检（跳号/重号/父级缺失/层级与编号段数不符；认点分编号——含「1.」尾句点与「# 文档标题 + ## 1 结论」起始层级偏移——与中文序号「一、」「第X章」「（一）」「（1）」，中文序号的重号/跳号只出提示）。order=题注出现顺序（同章同 kind 逆序检出；numbering 默认含它）。index_audit=章末图表索引与正文题注双向对账（漏行/多余/名称不符）——order 与 index_audit 都可脱离 numbering 单独点名（2026-12-27 审计：此前单独点名会被静默忽略）。未知 checks 名当场报错"},
   "words_range":{"type":"array","items":{"type":"integer"},"description":"可选（checks 含 words 时有效）：[下限, 上限] 两个整数且下限≤上限；给了逐文件判定并提示越界（提示不拦），不给只报数不判"},
   "allow_tone":{"type":"array","items":{"type":"string"},"description":"可选（checks 含 tone 时有效）：放行短语清单——所在行含任一短语则该行免 tone 判（项目耦合的正式术语放行口，provenance 的 allow 同款语义）"},
   "bad_words":{"type":"array","items":{"type":"string"},"description":"可选：项目耦合禁用词的正则清单（R 系列代号、造价金额、chN/figN_M 内部代号进正文等），逐行命中=硬伤；给了就扫，不依赖 checks 点名（2026-12-27 审计补声明：参数早已在收，schema 漏了）"},
@@ -92,8 +93,35 @@ var reMDVCaption = regexp.MustCompile(`^(?:>\s*)?(表|图|Table|Figure)\s*([0-9]
 var reMDVRef = regexp.MustCompile(`(表|图|Table|Figure)\s*([0-9]+(?:[-–—][0-9]+)*[A-Za-z]?)`)
 
 // reMDVDottedCaptionTail 点号编号题注的紧跟形态：编号主干后是「.数字」
-//（图3.1、表3-1.2）——点号编号体系按整行跳过（2026-12-27 审计，见 mdvAnalyze）。
+// （图3.1、表3-1.2）——点号编号体系按整行跳过（2026-12-27 审计，见 mdvAnalyze）。
 var reMDVDottedCaptionTail = regexp.MustCompile(`^[.．][0-9]`)
+
+// mdvCaptionProse 题注编号后面的文字像不像正文而非题注名（2026-12-27 造价场自测
+// fbmy5fdqaw-0）。题注名是短语：不带句内标点、不以「的」「如」这类虚词起头、不以逗号
+// 冒号收尾、不会很长；「表 9-9 的数据如 表1-1 所示。」「表 3-5 的数据如下：」是以
+// 引用开头的正文句。判成正文的行不当题注（否则多出一个幽灵题注，章节内连续性 /
+// 逆序 / 索引对账都会被它带歪），整行照常抽引用。四道判据都取「题注名几乎不会
+// 出现」的形态，宁可漏判（仍按旧行为当题注、只是引用不再丢）。
+func mdvCaptionProse(rest string) (bool, string) {
+	s := strings.TrimSpace(rest)
+	if s == "" {
+		return false, ""
+	}
+	if i := strings.IndexAny(s, "。；！？"); i >= 0 {
+		return true, "题注名里带句内标点「" + string([]rune(s[i:])[0]) + "」"
+	}
+	if strings.HasSuffix(s, "，") || strings.HasSuffix(s, "：") || strings.HasSuffix(s, ":") {
+		return true, "以逗号 / 冒号收尾"
+	}
+	first := string([]rune(s)[0])
+	if strings.Contains("的所如之而则均皆也", first) {
+		return true, "编号后紧跟虚词「" + first + "」"
+	}
+	if utf8.RuneCountInString(s) > 80 {
+		return true, "超过 80 字"
+	}
+	return false, ""
+}
 
 // mdvCompoundPrefixes 复合词前缀（复盘 B6：「附图8」被读作内部引用「图8」、
 // 一次报 13 项假阳性——这些是附录/外部编号体系，不参与本文档题注对账，引用
@@ -187,6 +215,7 @@ type mdvIssue struct {
 	summary  string
 	severity string // "hard" 硬伤（撞号/跳号/孤立引用/列数不一致）｜"hint" 提示（未引用题注/跨章待核）——沿江包1 复盘 T2 分级
 	key      string // 内容主键（版本无关）：基线对比按它去重，行号漂移不影响
+	group    string // 聚合主键（2026-12-27 回执聚合批）：解析后的目标路径等——回执按它把同一条规则的大量同类硬伤合成一行；空=不参与聚合
 }
 
 const (
@@ -248,25 +277,34 @@ func mdvAnalyze(loaded []mdvLoaded, run map[string]bool, multi bool, contentGram
 		for _, lf := range loaded {
 			for i, ln := range lf.lines {
 				trimmed := strings.TrimSpace(ln)
+				// 2026-12-27 造价场自测（fbmy5fdqaw-0）：行首恰为「表 9-9」的正文行
+				//（「表 9-9 的数据如 表1-1 所示。」）此前整行当题注后 continue，行内
+				// 引用一个不收——既记下一个幽灵题注，又让「表1-1」丢了唯一的引用。
+				// 现在：题注名像正文的（mdvCaptionProse）不当题注、整行照常抽引用；
+				// 真题注行只摘掉行首自己的编号再抽——题注名里引了别的图表同样算
+				// 引用，而题注自己不能算（否则每个题注都「自引」，未引用检查整项失效）。
+				rest := trimmed
 				if m := reMDVCaption.FindStringSubmatch(trimmed); m != nil {
-					// 2026-12-27 审计：编号后紧跟点号+数字（图3.1/表3-1.2）=点号编号
-					// 体系——题注正则只收连字号，「图3.1」此前被读成「图3」，同章
-					// 图3.1/图3.2 全部撞成「图3」刷硬伤洪水。按点号体系整行跳过，
-					// 不参与题注对账（引用侧 reMDVDottedRef 同口径），回执注明条数。
-					if reMDVDottedCaptionTail.MatchString(trimmed[len(m[0]):]) {
+					rest = strings.TrimPrefix(trimmed, m[0])
+					if prose, _ := mdvCaptionProse(rest); prose {
+						rest = trimmed
+					} else if reMDVDottedCaptionTail.MatchString(rest) {
+						// 2026-12-27 审计：编号后紧跟点号+数字（图3.1/表3-1.2）=点号编号
+						// 体系——题注正则只收连字号，「图3.1」此前被读成「图3」，同章
+						// 图3.1/图3.2 全部撞成「图3」刷硬伤洪水。按点号体系不参与题注
+						// 对账（引用侧 reMDVDottedRef 同口径），回执注明条数。
 						dottedCaptions++
-						continue
+					} else {
+						captions = append(captions, mdvCaption{
+							kind: mdvNormalizeKind(m[1]),
+							num:  mdvNormNum(m[2]),
+							name: strings.TrimSpace(rest),
+							line: i + 1,
+							file: lf.name,
+						})
 					}
-					captions = append(captions, mdvCaption{
-						kind: mdvNormalizeKind(m[1]),
-						num:  mdvNormNum(m[2]),
-						name: strings.TrimSpace(strings.TrimPrefix(trimmed, m[0])),
-						line: i + 1,
-						file: lf.name,
-					})
-					continue
 				}
-				for _, m := range mdvExtractRefs(ln) {
+				for _, m := range mdvExtractRefs(rest) {
 					k := mdvNormalizeKind(m[0]) + mdvNormNum(m[1])
 					refs[k] = append(refs[k], mdvRefLoc{file: lf.name, line: i + 1})
 				}
@@ -377,8 +415,103 @@ func mdvCheckImages(file, dir string, lines []string) []mdvIssue {
 			}
 			out = append(out, mdvIssue{kind: "images", file: file, line: i + 1, severity: mdvHard,
 				key:     "images:" + ref,
+				group:   target, // 聚合主键=解析后的目标路径（2026-12-27 回执聚合批）：200 个图引指向同一个不存在的文件此前逐行刷 40KB
 				summary: fmt.Sprintf("图引指向的文件不存在：%s（按 md 所在目录解析为 %s）——插图未落盘就先引了，落图或改引用", ref, target)})
 		}
+	}
+	return out
+}
+
+// ── 同类硬伤聚合（2026-12-27 回执聚合批，实测反馈 fbmy5fk230-0）────────────
+// 200 个图引指向同一个不存在的文件，回执曾逐行刷 40KB「图引指向的文件不存在：
+// 同一个路径」。images 的发现带 group（=解析后的目标路径），回执输出前按
+// 「规则+去重后的根因」聚合：每个缺失路径一行「×N → 同一路径 …（首例 L8，末例
+// L3391）」；单条发现原样透传（信息不减）；缺失路径超过 mdvAggImageMax 个时
+// 其余折叠。tone/bad_words 等其它检查的逐命中行嵌着该行独有的上下文摘录，且
+// md_validate 无明细落盘参数可收容被折叠的内容——不在本批聚合，照旧逐条。
+
+// mdvAggImageMax 回执里展开的缺失路径组数上限，其余折叠成一行。
+const mdvAggImageMax = 20
+
+// mdvAggregateImages images 硬伤按解析后的目标路径聚合成行。入参 issue 序列已按
+// 文件/行号排序（Execute 的硬伤排前面那趟），组内首例/末例即按该序取。单条发现
+// 与单条组原样透传；折叠行插在最后一个展开组之后。
+func mdvAggregateImages(issues []mdvIssue) []mdvIssue {
+	type imgGrp struct {
+		firstIdx int
+		idxs     []int
+	}
+	groups := map[string]*imgGrp{}
+	var order []string
+	for idx, is := range issues {
+		if is.group == "" {
+			continue
+		}
+		g := groups[is.group]
+		if g == nil {
+			g = &imgGrp{firstIdx: idx}
+			groups[is.group] = g
+			order = append(order, is.group)
+		}
+		g.idxs = append(g.idxs, idx)
+	}
+	if len(order) == 0 {
+		return issues
+	}
+	skip := map[int]bool{}
+	foldGroups, foldIssues := 0, 0
+	lastFirstIdx := -1
+	for gi, key := range order {
+		g := groups[key]
+		if gi >= mdvAggImageMax {
+			// 折叠组：整组不展开（路径不点名），只在折叠行里给组数与处数。
+			for _, ix := range g.idxs {
+				skip[ix] = true
+			}
+			foldGroups++
+			foldIssues += len(g.idxs)
+			continue
+		}
+		lastFirstIdx = g.firstIdx
+		if len(g.idxs) == 1 {
+			continue // 单条发现：透传原文（首例行原样，信息不减）
+		}
+		for _, ix := range g.idxs[1:] {
+			skip[ix] = true
+		}
+		first := issues[g.firstIdx]
+		last := issues[g.idxs[len(g.idxs)-1]]
+		loc := func(m mdvIssue) string {
+			if m.file != "" && m.file != first.file {
+				return m.file + " L" + strconv.Itoa(m.line)
+			}
+			return "L" + strconv.Itoa(m.line)
+		}
+		issues[g.firstIdx] = mdvIssue{kind: first.kind, severity: first.severity, group: first.group,
+			summary: fmt.Sprintf("图引指向的文件不存在 ×%d → 同一路径 %s（首例 %s，末例 %s）——插图未落盘就先引了，落图或改引用",
+				len(g.idxs), first.group, loc(first), loc(last))}
+	}
+	// 重建输出：被合并/折叠的组员行跳过（聚合行已取代首例）；折叠行插在最后
+	// 一个展开组之后。此处必须无条件重建——只改首例不删组员会把 50 行原样留下。
+	fold := mdvIssue{}
+	if foldGroups > 0 {
+		fold = mdvIssue{kind: "images", severity: mdvHard,
+			summary: fmt.Sprintf("另有 %d 个缺失路径未展开（涉及 %d 处图引；先补上面 %d 个路径的图，重跑再看余下）", foldGroups, foldIssues, mdvAggImageMax)}
+	}
+	out := make([]mdvIssue, 0, len(issues))
+	inserted := false
+	for idx, is := range issues {
+		if skip[idx] {
+			continue
+		}
+		out = append(out, is)
+		if foldGroups > 0 && idx == lastFirstIdx && !inserted {
+			out = append(out, fold)
+			inserted = true
+		}
+	}
+	if foldGroups > 0 && !inserted {
+		out = append(out, fold)
 	}
 	return out
 }
@@ -387,7 +520,7 @@ func mdvCheckImages(file, dir string, lines []string) []mdvIssue {
 // provenance 的 tone 同一张表）。按行匹配、逐命中一条硬伤带行号与上下文——md 是
 // 源文件，行号即精确位置：起草阶段就该清掉，不要等进了 docx 才被 provenance 拦。
 // 不跳过代码块/引用行：正式方案里这些位置同样不许出现。allowTone=项目级放行短语
-//（fbmy49k0c5-0：所在行含任一短语则该行免判——正式行业术语按项目放行，不动共享词表）。
+// （fbmy49k0c5-0：所在行含任一短语则该行免判——正式行业术语按项目放行，不动共享词表）。
 func mdvCheckTone(file string, lines []string, allowTone []string) []mdvIssue {
 	var out []mdvIssue
 	for i, ln := range lines {
@@ -540,76 +673,407 @@ func mdvJoinSegsSep(segs []int, sep string) string {
 	return strings.Join(parts, sep)
 }
 
-// ── 标题编号机检（fbmy4drjkb-0 / 4drus6-0）────────────────────────────
-// 编号标题（#~###### + 数字段编号）四规则：①层级标记数=编号段数（「### 8.6」
-// 三级标记两段编号=误降级，实测连续 3 个二级章被降级靠节计数异常才发现）②同父
-// 子号必须 +1 递进（2.4.4→2.4.7 跳号）③同父路径不得重复（重复「## 7.8」）④父级
-// 标题须先出现（2.4.7 无 2.4 前缀）。未编号标题跳过（概述/前言类合法）。
-var reMDVHeading = regexp.MustCompile(`^(#{1,6})\s+([0-9]+(?:\.[0-9]+)*)(?:\s|$)`)
+// ── 标题编号机检（fbmy4drjkb-0 / 4drus6-0；2026-12-27 四板块自测批扩：fbmy5fhss7-0 + 文学 L5）──
+// 点分编号（1 / 3.1 / 2.4.4）的规则：
+//
+//	① 层级标记数 = 编号段数 + 文档偏移（「### 8.6」三级标记两段编号=误降级，实测连续
+//	   3 个二级章被降级靠节计数异常才发现）；② 同父子号必须 +1 递进（2.4.4→2.4.7
+//	   跳号）；③ 同父路径不得重复（重复「## 7.8」）；④ 父级标题须先出现（2.4.7 无
+//	   2.4 前缀）；⑤ 子标题须比父标题恰深一级（「## 3.1」挂在「## 3」下=同级、
+//	   「#### 3.1」跳级）。
+//
+// 文档偏移 = 本文最浅的编号标题（几段编号就对应几级标记）——「# 文档标题 + ## 1 结论
+// + ### 3.1」是最常见的中文技术文档结构（说明书、工作区规范块都是），偏移一致不算错。
+// 2026-12-27 起三件此前不认的：
+//
+//	· 「## 1. 结论」的尾句点不算空段——原正则要求数字后紧跟空白，遇到「1.」整行当
+//	  未编号跳过，其下「### 3.1」反被报层级不符 + 父级缺失（造价场 fbmy5fhss7-0）；
+//	· 一段编号挂在更浅的标题下（H1 书名下的「## 1 结论」、公文形态「（一）」下的
+//	  「1. 甲」）只跟同一上级下的同级比（跳号 / 重号 / 层级一致是硬伤），不做绝对
+//	  层级判定；
+//	· 中文序号体系（文学 L5）：「一、」「第一章 / 第1章 / 第一回 / 第一卷…」「（一）」
+//	  「（1）」的重号 / 跳号 / 上级缺失只出提示（卷结构重起号等有意为之很常见），
+//	  同类编号直接挂在同类编号下、同上级下层级忽深忽浅这两类结构错才是硬伤；
+//	  「第X章」「五、」同时充当点分编号的父（「### 1.1」挂在「## 第一章」下合法）。
+//
+// 未编号标题不查（概述/前言类合法），但它们是括号序号 / 公文形态的上位，参与父级链；
+// 代码块里的「# 注释 / ## 示例」不是标题。
+var (
+	reMDVHeadingLine    = regexp.MustCompile(`^(#{1,6})\s+(.+?)\s*$`)
+	reMDVHeadingClose   = regexp.MustCompile(`\s+#+$`)
+	reMDVHeadingDot     = regexp.MustCompile(`^([0-9]+(?:[.．][0-9]+)*)(?:[.．](?:\s|$|[^\s0-9.．])|\s|$)`)
+	reMDVHeadingYear    = regexp.MustCompile(`^年`)
+	reMDVHeadingCnUnit  = regexp.MustCompile(`^第([0-9]+|[一二三四五六七八九十百千零〇两]+)(章|回|节|卷|篇|部|集|话|幕|折|册|讲|课|记|季|辑)(?:[\s　_＿]|$|[：:、，,．.（）()\-—－·])`)
+	reMDVHeadingCnList  = regexp.MustCompile(`^([一二三四五六七八九十百千零〇两]+)(?:、|\s+)`)
+	reMDVHeadingParenCn = regexp.MustCompile(`^[（(]([一二三四五六七八九十百千零〇两]+)[)）]`)
+	reMDVHeadingParenAr = regexp.MustCompile(`^[（(]([0-9]{1,3})[)）](?:[\s　]|$|[：:、，,．.])`)
+)
+
+// mdvHeadingNum 一个编号标题的编号解析。
+type mdvHeadingNum struct {
+	style  string // dot：阿拉伯点分｜cn：中文章节（第一章 / 一、）｜paren：括号序号（（一）/（1））
+	label  string // 回执里的编号原文（点分归一成 "3.1"；尾句点不算）
+	segs   []int  // dot：段序列
+	val    int    // cn / paren：序号值
+	series string // 体系键：dot / 第章 / 第回 … / 、 / （中） / （阿）
+	arab   bool   // cn：序号原文是阿拉伯数字（第12章），回执照原样
+}
+
+func (h mdvHeadingNum) key() string {
+	if h.style == "dot" {
+		return "d:" + h.label
+	}
+	return "c:" + h.series + ":" + strconv.Itoa(h.val)
+}
+
+// mdvCnToInt 中文数字（一 / 十一 / 二十 / 一百零八 / 两百…）转整数，上限千级。
+func mdvCnToInt(s string) (int, bool) {
+	digits := map[rune]int{'零': 0, '〇': 0, '一': 1, '二': 2, '两': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9}
+	units := map[rune]int{'十': 10, '百': 100, '千': 1000}
+	total, num := 0, 0
+	any := false
+	for _, r := range s {
+		if d, ok := digits[r]; ok {
+			num, any = d, true
+			continue
+		}
+		u, ok := units[r]
+		if !ok {
+			return 0, false
+		}
+		if u == 10 && num == 0 {
+			num = 1 // 「十」= 10、「十一」= 11
+		}
+		total += num * u
+		num = 0
+		any = true
+	}
+	if !any {
+		return 0, false
+	}
+	return total + num, true
+}
+
+// mdvIntToCn 整数转中文数字（回执里「期望「三、」」用），万级以上退回阿拉伯数字。
+func mdvIntToCn(n int) string {
+	if n <= 0 || n >= 10000 {
+		return strconv.Itoa(n)
+	}
+	d := []rune("零一二三四五六七八九")
+	out := ""
+	th, hu := n/1000, n/100%10
+	te, on := n/10%10, n%10
+	if th > 0 {
+		out += string(d[th]) + "千"
+	}
+	if hu > 0 {
+		out += string(d[hu]) + "百"
+	}
+	if te > 0 {
+		if out != "" && hu == 0 && th > 0 {
+			out += "零"
+		}
+		if te > 1 || out != "" {
+			out += string(d[te])
+		}
+		out += "十"
+	}
+	if on > 0 {
+		if out != "" && te == 0 {
+			out += "零"
+		}
+		out += string(d[on])
+	}
+	return out
+}
+
+// mdvSeriesShow 体系内第 v 号怎么写（「三、」「第12章」「（一）」「（2）」）。
+func mdvSeriesShow(series string, v int, arab bool) string {
+	switch {
+	case series == "、":
+		return mdvIntToCn(v) + "、"
+	case series == "（中）":
+		return "（" + mdvIntToCn(v) + "）"
+	case series == "（阿）":
+		return "（" + strconv.Itoa(v) + "）"
+	}
+	if arab {
+		return "第" + strconv.Itoa(v) + strings.TrimPrefix(series, "第")
+	}
+	return "第" + mdvIntToCn(v) + strings.TrimPrefix(series, "第")
+}
+
+// mdvParseHeadingNum 标题文字起头的编号：认点分（含「1.」尾句点形态）、中文章节
+// （第X章/回/节/卷…）、「一、」、括号序号；「2024 年…」是年份不是编号。
+func mdvParseHeadingNum(text string) (mdvHeadingNum, bool) {
+	var h mdvHeadingNum
+	if m := reMDVHeadingDot.FindStringSubmatch(text); m != nil {
+		if reMDVHeadingYear.MatchString(strings.TrimPrefix(text, m[0])) {
+			return h, false
+		}
+		for _, p := range strings.Split(strings.ReplaceAll(m[1], "．", "."), ".") {
+			n, _ := strconv.Atoi(p)
+			h.segs = append(h.segs, n)
+		}
+		h.style, h.series = "dot", "dot"
+		h.label = mdvJoinSegsSep(h.segs, ".")
+		return h, true
+	}
+	if m := reMDVHeadingCnUnit.FindStringSubmatch(text); m != nil {
+		n, ok := mdvNumToInt(m[1])
+		if !ok {
+			return h, false
+		}
+		h.style, h.val, h.series = "cn", n, "第"+m[2]
+		h.label, h.arab = "第"+m[1]+m[2], m[1][0] >= '0' && m[1][0] <= '9'
+		return h, true
+	}
+	if m := reMDVHeadingCnList.FindStringSubmatch(text); m != nil {
+		if n, ok := mdvCnToInt(m[1]); ok {
+			h.style, h.val, h.series, h.label = "cn", n, "、", m[1]+"、"
+			return h, true
+		}
+	}
+	if m := reMDVHeadingParenCn.FindStringSubmatch(text); m != nil {
+		if n, ok := mdvCnToInt(m[1]); ok {
+			h.style, h.val, h.series, h.label = "paren", n, "（中）", "（"+m[1]+"）"
+			return h, true
+		}
+	}
+	if m := reMDVHeadingParenAr.FindStringSubmatch(text); m != nil {
+		n, _ := strconv.Atoi(m[1])
+		h.style, h.val, h.series, h.label = "paren", n, "（阿）", "（"+m[1]+"）"
+		return h, true
+	}
+	return h, false
+}
+
+// mdvNumToInt 阿拉伯或中文数字串转整数。
+func mdvNumToInt(s string) (int, bool) {
+	if n, err := strconv.Atoi(s); err == nil {
+		return n, true
+	}
+	return mdvCnToInt(s)
+}
 
 func mdvCheckHeadings(file string, lines []string) []mdvIssue {
-	var out []mdvIssue
-	seen := map[string]bool{}
-	lastChild := map[string]int{}
+	type node struct {
+		num      mdvHeadingNum
+		level    int
+		line     int
+		numbered bool
+		key      string // 自身身份：编号的=体系:编号；不编号的=上位链/标题#第几次
+		parent   string // 上位标题的身份（""=前面没有更浅的标题）
+		pSeries  string // 上位是编号标题时的体系（""=上位不编号 / 没有上位）
+		pSegs    int    // 上位是点分编号时的段数（一章「## 2 方法」= 1）
+	}
+	// 第一遍：按标题层级维护一条上位链——每个标题的「上位」是它前面最近的更浅标题
+	//（编号的或不编号的都算；不编号的按「上位链 + 标题 + 第几次」给唯一身份，各章
+	// 反复出现的「小结」互不相干）。
+	var nodes []node
+	var stack []node
+	unnumSeen := map[string]int{}
+	fence := ""
 	for i, ln := range lines {
-		m := reMDVHeading.FindStringSubmatch(ln)
+		trimmed := strings.TrimSpace(ln)
+		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
+			if fence == "" {
+				fence = trimmed[:3]
+			} else if strings.HasPrefix(trimmed, fence) {
+				fence = ""
+			}
+			continue
+		}
+		if fence != "" {
+			continue
+		}
+		m := reMDVHeadingLine.FindStringSubmatch(trimmed)
 		if m == nil {
 			continue
 		}
-		level := len(m[1])
-		parts := strings.Split(m[2], ".")
-		segs := make([]int, 0, len(parts))
-		ok := true
-		for _, p := range parts {
-			n, err := strconv.Atoi(p)
-			if err != nil {
-				ok = false
-				break
-			}
-			segs = append(segs, n)
+		text := reMDVHeadingClose.ReplaceAllString(m[2], "")
+		for len(stack) > 0 && stack[len(stack)-1].level >= len(m[1]) {
+			stack = stack[:len(stack)-1]
 		}
-		if !ok || len(segs) == 0 {
-			continue
-		}
-		if level != len(segs) {
-			out = append(out, mdvIssue{kind: "headings", file: file, line: i + 1, severity: mdvHard,
-				key:     "head:level:" + m[2],
-				summary: fmt.Sprintf("标题层级与编号段数不符：%s %s（%d 级标记、%d 段编号）——编辑器锚点回填时层级最易写错", m[1], m[2], level, len(segs))})
-		}
-		// 2026-12-27 审计：head:dup / head:seq 的 key 原混入行下标（:i）——同一缺陷
-		// 整体下移几行后 key 变了，基线差集失效（注释与基线逻辑都声称「行号漂移不
-		// 影响」）。行下标不构成内容差异，已从下面两类主键里去掉。
-		for d := 1; d < len(segs); d++ {
-			anc := mdvJoinSegsSep(segs[:d], ".")
-			if !seen[anc] {
-				out = append(out, mdvIssue{kind: "headings", file: file, line: i + 1, severity: mdvHard,
-					key:     "head:parent:" + m[2],
-					summary: fmt.Sprintf("父级标题缺失：%s 出现前没有 %s 标题", m[2], anc)})
+		n := node{level: len(m[1]), line: i + 1}
+		if len(stack) > 0 {
+			n.parent = stack[len(stack)-1].key
+			if stack[len(stack)-1].numbered {
+				n.pSeries = stack[len(stack)-1].num.series
+				n.pSegs = len(stack[len(stack)-1].num.segs)
 			}
 		}
-		full := mdvJoinSegsSep(segs, ".")
-		if seen[full] {
-			out = append(out, mdvIssue{kind: "headings", file: file, line: i + 1, severity: mdvHard,
-				key:     "head:dup:" + full,
-				summary: fmt.Sprintf("标题重号：%s（首次见于此文件更早处）——重复标题通常是锚点回填错位", m[2])})
+		if num, ok := mdvParseHeadingNum(text); ok {
+			n.num, n.numbered = num, true
+			n.key = num.key()
+		} else {
+			birth := n.parent + "\x00" + text
+			unnumSeen[birth]++
+			n.key = n.parent + "/u:" + text + "#" + strconv.Itoa(unnumSeen[birth])
+		}
+		nodes = append(nodes, n)
+		stack = append(stack, n)
+	}
+
+	// 文档偏移 k：拿「自成体系」的点分编号算——两段以上的全算；一段编号里前面没有
+	// 更浅标题的、或挂在无编号标题下的（H1 书名下的「## 1 结论」）算，挂在别的编号
+	// 标题下的（公文形态「（一）」下的「1. 甲」）不算。最浅的编号标题几段编号，它就
+	// 该是几级标记。章必须算进来：只拿小节算的话，「#### 3.1」这种整个文档只有它
+	// 一处降级会被 k 自己吸收掉。
+	k, minLevel, minSegs := 0, 7, 7
+	baseMark := ""
+	for i := range nodes {
+		n := &nodes[i]
+		if !n.numbered || n.num.style != "dot" {
 			continue
 		}
-		parentPath := ""
-		if len(segs) > 1 {
-			parentPath = mdvJoinSegsSep(segs[:len(segs)-1], ".") + "."
+		if len(n.num.segs) == 1 && n.parent != "" && n.pSeries != "" {
+			continue
 		}
-		v := segs[len(segs)-1]
-		if last, ok := lastChild[parentPath]; ok && v != last+1 {
+		if n.level < minLevel {
+			minLevel, baseMark = n.level, strings.Repeat("#", n.level)+" "+n.num.label
+		}
+		if len(n.num.segs) < minSegs {
+			minSegs = len(n.num.segs)
+		}
+	}
+	if minLevel < 7 {
+		k = minLevel - minSegs
+	}
+
+	var out []mdvIssue
+	issue := func(n *node, key, summary string, hard bool) {
+		sev := mdvHard
+		if !hard {
+			sev = mdvHint
+		}
+		out = append(out, mdvIssue{kind: "headings", file: file, line: n.line, severity: sev, key: key, summary: summary})
+	}
+	seen := map[string]int{}      // 点分编号 / 章节号 → 最浅首见级别（「3.1」找父「3」）
+	dupSeen := map[string]bool{}  // 已出现过的（体系 + 上位 + 编号）
+	lastChild := map[string]int{} // 同上级下上一个子号
+	// remember 章节号登记进点分父表，同级取更浅的（一章在公文形态下也可能有深层的「1.」）。
+	remember := func(label string, level int) {
+		if lv, ok := seen[label]; !ok || level < lv {
+			seen[label] = level
+		}
+	}
+	for i := range nodes {
+		n := &nodes[i]
+		if !n.numbered {
+			continue
+		}
+		h := n.num
+		shown := strings.Repeat("#", n.level) + " " + h.label
+		if h.style == "dot" && len(h.segs) == 1 && n.parent != "" {
+			// 一段编号挂在更浅的标题下：H1 书名下的「## 1 结论」、公文形态「（一）」下
+			// 的「1. 甲」——只跟同一上级下的同级比。
+			path := "dot|" + n.parent
+			if n.pSeries == "dot" && n.pSegs == 1 {
+				// 章直接挂在章下（「### 3. 分类明细」紧跟在「## 2. 方法」后）——H1 标题
+				// 结构里章被锚点回填降了一级，层级偏移把绝对判定让掉了，靠这条补上。
+				issue(n, "head:nest:dot|"+strconv.Itoa(h.segs[0]), fmt.Sprintf("同类编号嵌套：%s 直接挂在同为点分编号的上位标题下——应是同级的 %s（编辑器锚点回填时层级最易写错）",
+					shown, strings.Repeat("#", n.level-1)), true)
+			}
+			v := h.segs[0]
+			if n.pSeries == "" || n.pSeries == "dot" {
+				remember(h.label, n.level)
+			}
+			id := path + "|" + h.label
+			if dupSeen[id] {
+				issue(n, "head:dup:"+id, fmt.Sprintf("标题重号：%s（同一上级下更早处已有）——重复标题通常是锚点回填错位", shown), true)
+				continue
+			}
+			if last, ok := lastChild[path]; ok && v != last+1 {
+				rel := "跳号"
+				if v < last {
+					rel = "顺序倒退"
+				}
+				issue(n, "head:seq:"+path+":"+strconv.Itoa(v), fmt.Sprintf("编号%s：同级上一个编号 %d，本标题 %s（期望 %d）", rel, last, h.label, last+1), true)
+			}
+			dupSeen[id] = true
+			lastChild[path] = v
+			continue
+		}
+		if h.style == "dot" {
+			if n.level != len(h.segs)+k {
+				issue(n, "head:level:"+h.label, fmt.Sprintf("标题层级与编号段数不符：%s（%d 级标记、%d 段编号）——本文档最浅的编号标题是「%s」，%d 段编号应是 %d 级标记；编辑器锚点回填时层级最易写错",
+					shown, n.level, len(h.segs), baseMark, len(h.segs), len(h.segs)+k), true)
+			}
+			// 2026-12-27 审计：head:dup / head:seq 的 key 原混入行下标（:i）——同一缺陷
+			// 整体下移几行后 key 变了，基线差集失效（注释与基线逻辑都声称「行号漂移不
+			// 影响」）。行下标不构成内容差异，已从下面各类主键里去掉。
+			for d := 1; d < len(h.segs); d++ {
+				anc := mdvJoinSegsSep(h.segs[:d], ".")
+				if _, ok := seen[anc]; !ok {
+					note := ""
+					if want := d + k; want >= 1 && want <= 6 {
+						note = fmt.Sprintf("（按本文档的层级应是 %d 级标记「%s %s …」）", want, strings.Repeat("#", want), anc)
+					}
+					issue(n, "head:parent:"+h.label, fmt.Sprintf("父级标题缺失：%s 出现前没有 %s 标题%s", h.label, anc, note), true)
+				}
+			}
+			parent := mdvJoinSegsSep(h.segs[:len(h.segs)-1], ".")
+			if pl, ok := seen[parent]; ok {
+				switch {
+				case n.level <= pl:
+					issue(n, "head:depth:"+h.label, fmt.Sprintf("子标题与父标题同级或更浅：%s（%d 级标记）的父标题「%s」也是 %d 级标记——应深一级用 %s",
+						shown, n.level, parent, pl, strings.Repeat("#", pl+1)), true)
+				case n.level > pl+1:
+					issue(n, "head:depth:"+h.label, fmt.Sprintf("子标题跳级：%s（%d 级标记）的父标题「%s」是 %d 级标记——应紧随一级用 %s",
+						shown, n.level, parent, pl, strings.Repeat("#", pl+1)), true)
+				}
+			}
+			if dupSeen[h.label] {
+				issue(n, "head:dup:"+h.label, fmt.Sprintf("标题重号：%s（首次见于此文件更早处）——重复标题通常是锚点回填错位", h.label), true)
+				continue
+			}
+			parentPath := ""
+			if len(h.segs) > 1 {
+				parentPath = parent + "."
+			}
+			v := h.segs[len(h.segs)-1]
+			if last, ok := lastChild[parentPath]; ok && v != last+1 {
+				rel := "跳号"
+				if v < last {
+					rel = "顺序倒退"
+				}
+				issue(n, "head:seq:"+parentPath+":"+strconv.Itoa(v), fmt.Sprintf("编号%s：同级上一个编号 %s%d，本标题 %s（期望 %s%d）", rel, parentPath, last, h.label, parentPath, last+1), true)
+			}
+			dupSeen[h.label] = true
+			lastChild[parentPath] = v
+			remember(h.label, n.level)
+			continue
+		}
+		// 中文序号体系（「一、」「第X章」「（一）」「（1）」）。
+		path := h.series + "|" + n.parent
+		if n.pSeries == h.series {
+			issue(n, "head:nest:"+h.series+"|"+strconv.Itoa(h.val), fmt.Sprintf("同类编号嵌套：%s 直接挂在同为「%s」编号的上位标题下——应是同级的 %s（编辑器锚点回填时层级最易写错）",
+				shown, h.series, strings.Repeat("#", n.level-1)), true)
+		}
+		if n.parent == "" && h.style == "paren" {
+			issue(n, "head:orphan:"+h.series+"|"+strconv.Itoa(h.val), fmt.Sprintf("上级标题缺失：%s 前面没有任何更浅的标题——括号序号一般挂在章节标题下", shown), false)
+		}
+		id := path + "|" + strconv.Itoa(h.val)
+		if dupSeen[id] {
+			issue(n, "head:dup:"+id, fmt.Sprintf("编号重号：%s 在同一上级下重复出现（卷结构 / 番外有意重起号可忽略）", shown), false)
+			continue
+		}
+		if last, ok := lastChild[path]; ok && h.val != last+1 {
 			rel := "跳号"
-			if v < last {
+			if h.val < last {
 				rel = "顺序倒退"
 			}
-			out = append(out, mdvIssue{kind: "headings", file: file, line: i + 1, severity: mdvHard,
-				key:     "head:seq:" + parentPath + ":" + strconv.Itoa(v),
-				summary: fmt.Sprintf("编号%s：同级上一个编号 %s%d，本标题 %s（期望 %s%d）", rel, parentPath, last, m[2], parentPath, last+1)})
+			issue(n, "head:seq:"+path+":"+strconv.Itoa(h.val), fmt.Sprintf("编号%s：同一上级下上一个序号是「%s」，本标题「%s」（期望「%s」；卷结构 / 番外有意重起号可忽略）",
+				rel, mdvSeriesShow(h.series, last, h.arab), h.label, mdvSeriesShow(h.series, last+1, h.arab)), false)
 		}
-		lastChild[parentPath] = v
-		seen[full] = true
+		dupSeen[id] = true
+		lastChild[path] = h.val
+		// 「第X章 / 第1章」「五、」同时是点分编号的父：「### 1.1」挂在「## 第一章」下、
+		// 「### 5.1」挂在「## 五、综合单价表」下都合法（说明书就是中文章号配阿拉伯小节号）。
+		if strings.HasPrefix(h.series, "第") || h.series == "、" {
+			remember(strconv.Itoa(h.val), n.level)
+		}
 	}
 	return out
 }
@@ -1037,10 +1501,23 @@ func (v MdValidateTool) Execute(ctx context.Context, args json.RawMessage) (stri
 	if !hintsOn && hintCount > 0 {
 		fmt.Fprintf(&b, "（另有提示 %d 条已折叠——hints=false；要逐条看传 hints=true）\n", hintCount)
 	}
-	for _, is := range issues {
+	// 逐条输出前把 images 的同类硬伤按解析路径聚合成行（2026-12-27 回执聚合批）；
+	// 头部的条数统计仍按聚合前的原始发现数（「硬伤 200」+「×200」互相印证）。
+	listed := mdvAggregateImages(issues)
+	for _, is := range listed {
 		sev := "提示"
 		if is.severity == mdvHard {
 			sev = "硬伤"
+		}
+		if is.line <= 0 {
+			// 聚合行/无行号条目（折叠行、index_audit 多余行等）：位置已写在
+			// summary 里，不再带 L0 前缀。
+			if multi && is.file != "" {
+				fmt.Fprintf(&b, "[%s·%s] %s %s\n", is.kind, sev, is.file, is.summary)
+			} else {
+				fmt.Fprintf(&b, "[%s·%s] %s\n", is.kind, sev, is.summary)
+			}
+			continue
 		}
 		if multi && is.file != "" {
 			fmt.Fprintf(&b, "[%s·%s] %s L%d %s\n", is.kind, sev, is.file, is.line, is.summary)

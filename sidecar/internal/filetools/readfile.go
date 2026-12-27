@@ -128,7 +128,10 @@ func readFileByteWindow(path string, src io.Reader, offset, max int) (string, er
 	if max <= 0 {
 		max = readFileByteWindowDefault
 	}
+	// 越界钳制提示（同 limit 口径）：max_bytes 超上限此前静默钳到 24576。
+	clampNote := ""
 	if max > readFileByteWindowMax {
+		clampNote = fmt.Sprintf("\n⚠ 参数已钳制：max_bytes %d→%d\n", max, readFileByteWindowMax)
 		max = readFileByteWindowMax
 	}
 	if info, err := os.Stat(path); err == nil && info.Size() > readFileByteWindowMaxFile {
@@ -140,14 +143,14 @@ func readFileByteWindow(path string, src io.Reader, offset, max int) (string, er
 	}
 	total := len(all)
 	if offset >= total {
-		return fmt.Sprintf("(byte_offset %d is past EOF — file has %d bytes)", offset, total), nil
+		return appendClampNote(fmt.Sprintf("(byte_offset %d is past EOF — file has %d bytes)", offset, total), clampNote), nil
 	}
 	start := offset
 	for start < total && !utf8.RuneStart(all[start]) {
 		start++ // 游标落在多字节字符中间：进到下一个字符起点
 	}
 	if start >= total {
-		return fmt.Sprintf("(byte_offset %d is past EOF — file has %d bytes)", offset, total), nil
+		return appendClampNote(fmt.Sprintf("(byte_offset %d is past EOF — file has %d bytes)", offset, total), clampNote), nil
 	}
 	end := start + max
 	if end >= total {
@@ -167,7 +170,7 @@ func readFileByteWindow(path string, src io.Reader, offset, max int) (string, er
 	if rev, rerr := RevisionSHA256(path); rerr == nil {
 		fmt.Fprintf(&b, "[revision sha256:%s]\n", rev)
 	}
-	return b.String(), nil
+	return appendClampNote(b.String(), clampNote), nil
 }
 
 func (ReadFileTool) Description() string {
@@ -220,11 +223,15 @@ func (r ReadFileTool) Execute(ctx context.Context, args json.RawMessage) (string
 	if byteMode && p.ByteOffset < 0 {
 		return "", fmt.Errorf("byte_offset 不能为负（字节窗口从文件头起算）")
 	}
+	// 越界钳制提示（2026-12-27 工具自测反馈）：limit 超上限此前静默钳到 10000，
+	// 回执看不出实际生效值——钳制时明示 from→to。≤0 走缺省不算钳制、不提示；
+	// 字节窗口模式 limit 不消费，也不提示。
+	limitClampNote := ""
+	const readFileMaxLimit = 10000
 	if p.Limit <= 0 {
 		p.Limit = readFileDefaultLimit
-	}
-	const readFileMaxLimit = 10000
-	if p.Limit > readFileMaxLimit {
+	} else if p.Limit > readFileMaxLimit {
+		limitClampNote = fmt.Sprintf("\n⚠ 参数已钳制：limit %d→%d\n", p.Limit, readFileMaxLimit)
 		p.Limit = readFileMaxLimit
 	}
 	// V10.5: line_numbers defaults to true (backward-compatible)
@@ -403,7 +410,7 @@ func (r ReadFileTool) Execute(ctx context.Context, args json.RawMessage) (string
 		}
 		sec := lines[span.start:span.end] // 含命中标题行
 		if p.Offset >= len(sec) {
-			return fmt.Sprintf("(section %q has %d lines; offset %d is past its end)", p.Section, len(sec), p.Offset), nil
+			return appendClampNote(fmt.Sprintf("(section %q has %d lines; offset %d is past its end)", p.Section, len(sec), p.Offset), limitClampNote), nil
 		}
 		win := sec[p.Offset:]
 		if len(win) > p.Limit {
@@ -428,7 +435,7 @@ func (r ReadFileTool) Execute(ctx context.Context, args json.RawMessage) (string
 			return "", readScanErr(p.Path, err)
 		}
 		if total == 0 {
-			return "(empty file)", nil
+			return appendClampNote("(empty file)", limitClampNote), nil
 		}
 		start := total - tailLines
 		if start < 0 {
@@ -489,10 +496,10 @@ func (r ReadFileTool) Execute(ctx context.Context, args json.RawMessage) (string
 			longLineAt = lineNo + 1
 		}
 		if lineNo == 0 && !hasMore {
-			return "(empty file)", nil
+			return appendClampNote("(empty file)", limitClampNote), nil
 		}
 		if len(collected) == 0 {
-			return fmt.Sprintf("(offset %d is past EOF — file has %d lines)", p.Offset, lineNo), nil
+			return appendClampNote(fmt.Sprintf("(offset %d is past EOF — file has %d lines)", p.Offset, lineNo), limitClampNote), nil
 		}
 	}
 
@@ -588,6 +595,11 @@ func (r ReadFileTool) Execute(ctx context.Context, args json.RawMessage) (string
 	if longLineAt > 0 {
 		fmt.Fprintf(&b, "\n[第 %d 行单行超过 1MB 未读取（多半是内嵌的 base64 图片）；要看该行用 byte_offset/max_bytes 字节窗口，或重新 format_convert（默认已不带图片；需要图片用 preserve_images=true）]\n", longLineAt)
 	}
+	// 越界钳制提示（若有）恒在 revision 尾标之前：尾标是文件指纹、提示是本次
+	// 调用的参数事实，两者互不吞行。
+	if limitClampNote != "" {
+		b.WriteString(limitClampNote)
+	}
 	// A3 revision 尾标（dsh-ops 蒸馏）：模型经此取 expected_revision 做 CAS 写。
 	// marker 恒最后追加（hasMore 提示行之前的内容在两种截断形态下都可存活）；
 	// 取不到哈希（竞态删除）静默省略——模型不传 expected_revision 即旧行为。
@@ -618,6 +630,15 @@ func cutRuneBoundary(s string, max int) string {
 		cut--
 	}
 	return s[:cut]
+}
+
+// appendClampNote 把越界钳制提示行贴到回执尾（note 为空原样返回）——钳制不
+// 静默（2026-12-27 工具自测反馈：limit=10001 静默按 10000 返回，回执看不出）。
+func appendClampNote(out, note string) string {
+	if note == "" {
+		return out
+	}
+	return out + note
 }
 
 // ── markitdown 集成（V5.9）────────────────────────────────────────────

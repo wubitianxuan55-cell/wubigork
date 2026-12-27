@@ -151,3 +151,34 @@ func TestChartGenSingleSeriesRegression(t *testing.T) {
 		t.Fatalf("单系列 chart_gen 应成功（nil series=null 回归）: %v", err)
 	}
 }
+
+// 回归锁（2026-12-27 方案场工具自测 fbmy5f38n7-0）：waterfall 带图内标题且有负值时，
+// 负值数据标签此前一律放柱顶——瀑布的负值柱顶在累计高水位上，标签被顶进标题区，
+// 排版自检报「-200 ↔ 标题 overlap=21%」。修=标签按符号分侧（负值放柱底下方）；
+// 本测用反馈里的原参数钉「排版自检: 通过」。
+func TestChartGenWaterfallNegativeLabelsClearTitle(t *testing.T) {
+	if _, err := resolvePythonWithMatplotlib(); err != nil {
+		t.Skip("python 不可用，跳过渲染回归")
+	}
+	out := filepath.Join(t.TempDir(), "waterfall.png")
+	raw, _ := json.Marshal(map[string]interface{}{
+		"chart_type": "waterfall", "labels": []string{"基期", "工程量变化", "单价变化", "措施费"},
+		"values": []float64{1200, 350, -200, 80}, "show_total": true, "thousands": true,
+		"width_in": 6.3, "height_in": 3.5, "dpi": 220,
+		"title": "工具自测瀑布图", "ylabel": "金额（万元）", "output": out,
+	})
+	res, err := (chartGen{}).Execute(context.Background(), raw)
+	if err != nil {
+		if strings.Contains(err.Error(), "matplotlib not installed") {
+			t.Skip("matplotlib 不可用，跳过渲染回归")
+		}
+		t.Fatalf("waterfall chart_gen 应成功: %v", err)
+	}
+	if !strings.Contains(res, "排版自检: 通过") {
+		t.Fatalf("带标题的负值瀑布图应通过排版自检，实际: %s", res)
+	}
+	// 量具有牙：负值标签必须仍在图里（分侧是挪位置，不是不画）
+	if !strings.Contains(res, "-200") {
+		t.Fatalf("负值标签不应被省略，实际: %s", res)
+	}
+}

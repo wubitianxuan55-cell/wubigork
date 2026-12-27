@@ -442,6 +442,58 @@ func (t mapFigureTool) Schema() json.RawMessage {
 }`)
 }
 
+// ── 出图参数的缺省与越界回落 ──────────────────────────────────────────────
+
+// 画布与缩放参数的缺省与合法域（schema 同口径）。越界不钳到边界，而是该参数
+// 整体回落缺省：width/height→1400/700，zoom→按点位自适应、上限 15。
+const (
+	mapDefaultWidth   = 1400
+	mapDefaultHeight  = 700
+	mapMinWidthPx     = 300
+	mapMaxWidthPx     = 4000
+	mapMinHeightPx    = 300
+	mapMaxHeightPx    = 3000
+	mapZoomParamMin   = 3
+	mapZoomParamMax   = 17
+	mapDefaultMaxZoom = 15.0
+)
+
+// mapViewParams 出图画布与自适应缩放上限的生效值 + 越界提示（空串=没越界）。
+type mapViewParams struct {
+	width, height int
+	maxZoom       float64
+	clampNote     string
+}
+
+// mapResolveViewParams width/height/zoom 的缺省与越界回落（生效值与提示一处算，
+// 回执直接用同一份结论）。given* 区分「没给→走缺省、不提示」与「给了越界值→
+// 回落缺省、回执提示」（int 零值区分不了，指针重读）。zoom 的参数语义是自适应
+// 上限（mapFitView 的 maxZoom），越界回落=按点位自适应、上限 15——实际级别随
+// 点位跨度，由回执第一行的「自适应 z%.1f」如实给出，这里不代答。
+func mapResolveViewParams(givenW, givenH, givenZ bool, width, height, zoom int) mapViewParams {
+	out := mapViewParams{width: mapDefaultWidth, height: mapDefaultHeight, maxZoom: mapDefaultMaxZoom}
+	var parts []string
+	if width >= mapMinWidthPx && width <= mapMaxWidthPx {
+		out.width = width
+	} else if givenW {
+		parts = append(parts, fmt.Sprintf("width %d→%d", width, mapDefaultWidth))
+	}
+	if height >= mapMinHeightPx && height <= mapMaxHeightPx {
+		out.height = height
+	} else if givenH {
+		parts = append(parts, fmt.Sprintf("height %d→%d", height, mapDefaultHeight))
+	}
+	if zoom >= mapZoomParamMin && zoom <= mapZoomParamMax {
+		out.maxZoom = float64(zoom)
+	} else if givenZ {
+		parts = append(parts, fmt.Sprintf("zoom %d→按点位自适应（上限 %.0f）", zoom, mapDefaultMaxZoom))
+	}
+	if len(parts) > 0 {
+		out.clampNote = "参数越界，已回落缺省出图：" + strings.Join(parts, "，")
+	}
+	return out
+}
+
 func (t mapFigureTool) Execute(_ context.Context, args json.RawMessage) (string, error) {
 	var p struct {
 		Places []mapPlace `json:"places"`
@@ -455,6 +507,14 @@ func (t mapFigureTool) Execute(_ context.Context, args json.RawMessage) (string,
 	if err := json.Unmarshal(args, &p); err != nil {
 		return "", fmt.Errorf("map_figure 参数解析失败: %w", err)
 	}
+	// 给定标记：区分「没给→走缺省、不提示」与「给了越界值→回落缺省、要提示」
+	//（int 零值区分不了；显式 null 同缺席）。
+	var given struct {
+		Width  *int `json:"width"`
+		Height *int `json:"height"`
+		Zoom   *int `json:"zoom"`
+	}
+	_ = json.Unmarshal(args, &given)
 	if len(p.Places) == 0 {
 		return "", fmt.Errorf("places 为空：至少一个点位")
 	}
@@ -495,24 +555,16 @@ func (t mapFigureTool) Execute(_ context.Context, args json.RawMessage) (string,
 		return "", fmt.Errorf("所有点位都没能定位：%s（建议直接给 lat/lng）", strings.Join(geoFails, "；"))
 	}
 
-	// 视野与瓦片。
-	width, height := 1400, 700
-	if p.Width >= 300 && p.Width <= 4000 {
-		width = p.Width
-	}
-	if p.Height >= 300 && p.Height <= 3000 {
-		height = p.Height
-	}
+	// 视野与瓦片（缺省/越界回落与提示由 mapResolveViewParams 一处算）。
+	vp := mapResolveViewParams(given.Width != nil, given.Height != nil, given.Zoom != nil,
+		p.Width, p.Height, p.Zoom)
+	width, height := vp.width, vp.height
 	size := mapSize{width: width, height: height}
 	world := make([]mapPoint, len(pts))
 	for i, pt := range pts {
 		world[i] = mapProject(pt.latlng.lat, pt.latlng.lng)
 	}
-	maxZoom := 15.0
-	if p.Zoom >= 3 && p.Zoom <= 17 {
-		maxZoom = float64(p.Zoom)
-	}
-	view := mapFitView(world, size, 36, maxZoom)
+	view := mapFitView(world, size, 36, vp.maxZoom)
 	tiles := mapVisibleTiles(view, size)
 
 	cacheDir := filepath.Join(t.workRoot, ".gaea", "work", "map-tiles")
@@ -579,12 +631,17 @@ func (t mapFigureTool) Execute(_ context.Context, args json.RawMessage) (string,
 	// 回执。
 	var b strings.Builder
 	fmt.Fprintf(&b, "区位图已生成：%s（%dx%d，瓦片 %d 张合成", outPath, width, height, len(tileImgs))
-	if p.Zoom >= 3 && p.Zoom <= 17 {
+	if p.Zoom >= mapZoomParamMin && p.Zoom <= mapZoomParamMax {
 		fmt.Fprintf(&b, "，固定级别 z%d", p.Zoom)
 	} else {
 		fmt.Fprintf(&b, "，自适应 z%.1f", view.zoom)
 	}
 	b.WriteString("）\n")
+	if vp.clampNote != "" {
+		// 越界参数回执明示（2026-12-27 批：此前 zoom=18 / width=200 这类请求
+		// 静默整体回落缺省，回执看不出参数没被采纳）。
+		fmt.Fprintf(&b, "⚠ %s\n", vp.clampNote)
+	}
 	if len(tileFails) > 0 {
 		fmt.Fprintf(&b, "⚠ 瓦片缺失 %d 张（缺处露底色，可重跑重试）：%s\n", len(tileFails), strings.Join(tileFails[:minInt(len(tileFails), 3)], "；"))
 	}

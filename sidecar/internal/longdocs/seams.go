@@ -42,13 +42,19 @@ func NewLongdocBuildTool(workRoot string) longdocBuildTool {
 }
 func NewLongdocVerifyTool() longdocVerifyTool { return longdocVerifyTool{} }
 
-// ── 内置 create_docx.py 的物化（V4 bundled_skills.go 最小面：只带 docx 脚本）──
+// ── 内置 Office 构建脚本的物化（V4 bundled_skills.go：docx + pptx 两个脚本）──
+//
+// 2026-12-27 之前这里是「最小面：只带 docx 脚本」，pptx 脚本没跟过来——
+// office_generate format=pptx 在任何工作区都报「未找到 create_pptx.py」（四场工具
+// 自测里方案 / 造价两场各自撞上，fbmy5et2d0-0 / fbmy5fbdaj-0）。V4 原件
+// internal/app/bundled/pptx/create_pptx.py 逐字节拷入，与 docx 同一套查找序。
 
 //go:embed bundled
 var bundledFS embed.FS
 
 var bundledSkillScripts = map[string]string{
 	"docx/scripts/create_docx.py": "bundled/docx/create_docx.py",
+	"pptx/scripts/create_pptx.py": "bundled/pptx/create_pptx.py",
 }
 
 // bundledSkillCacheRoot 物化根目录：%LOCALAPPDATA%\gaea\builtin-skills（缺失回退临时目录）。

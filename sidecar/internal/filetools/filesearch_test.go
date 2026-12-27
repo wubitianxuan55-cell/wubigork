@@ -265,6 +265,9 @@ func TestFileSearchTruncationSemantics(t *testing.T) {
 	if strings.Contains(out, "还有更多命中") {
 		t.Fatalf("恰好 max_hits 条不该报截断:\n%s", out)
 	}
+	if strings.Contains(out, "早停") {
+		t.Fatalf("恰好 max_hits 条不该报早停:\n%s", out)
+	}
 	if got := strings.Count(out, "dup line "); got != 3 {
 		t.Fatalf("恰好 3 条命中应全列，got %d:\n%s", got, out)
 	}
@@ -275,11 +278,108 @@ func TestFileSearchTruncationSemantics(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, "还有更多命中，仅列前 3 条") {
-		t.Fatalf("max_hits+1 条应报截断:\n%s", out)
+	// 早停口径（2026-12-27 造价场自测）：写明是达到 max_hits 后早停、扫了多少 /
+	// 候选多少——别让「检索 N 个文件」读成「只扫了 N 个」的上限缺陷。
+	if !strings.Contains(out, "达到 max_hits=3 后早停") || !strings.Contains(out, "已检索 1 个文件、候选共 1 个") {
+		t.Fatalf("max_hits+1 条应按早停口径报:\n%s", out)
+	}
+	if !strings.Contains(out, "耗时") {
+		t.Fatalf("回执应带耗时:\n%s", out)
 	}
 	if got := strings.Count(out, "dup line "); got != 3 {
 		t.Fatalf("截断后只应列 3 条，got %d:\n%s", got, out)
+	}
+}
+
+// TestFileSearchArtifactDirsSkippedByDefault（2026-12-27 造价场自测 B3）：递归默认
+// 跳过 .gaea/renders 与 .gaea/versions（工具产物 + 交付快照的重复拷贝），.gaea/work
+// 照搜；paths 显式指到过程产物目录时不跳。
+func TestFileSearchArtifactDirsSkippedByDefault(t *testing.T) {
+	root := t.TempDir()
+	writeNested := func(rel, content string) string {
+		t.Helper()
+		p := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return writeTemp(t, filepath.Dir(p), filepath.Base(p), content)
+	}
+	writeNested(".gaea/renders/a/页图说明.txt", "needle 在渲染目录\n")
+	writeNested(".gaea/versions/b/交付快照.txt", "needle 在快照目录\n")
+	work := writeNested(".gaea/work/c/底稿.txt", "needle 在工作底稿\n")
+	// 别的目录里同名的普通子目录不受影响：只有 .gaea 下的 renders / versions 才算。
+	writeNested("交付/renders/图纸说明.txt", "needle 在交付的 renders 子目录\n")
+	out, err := NewFileSearchTool(root).Execute(context.Background(),
+		mustArgs(t, map[string]any{"paths": []string{root}, "query": "needle"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(out, "needle 在") != 2 {
+		t.Fatalf("应只搜中 .gaea/work 与交付目录下的普通 renders 子目录:\n%s", out)
+	}
+	if !strings.Contains(out, "needle 在工作底稿") || !strings.Contains(out, "needle 在交付的 renders 子目录") {
+		t.Fatalf("应命中的两处缺失:\n%s", out)
+	}
+	if !strings.Contains(out, "默认跳过过程产物目录 2 个") {
+		t.Fatalf("回执应说明默认跳过了过程产物目录:\n%s", out)
+	}
+	_ = work
+	// 显式指到过程产物目录：不跳。
+	out, err = NewFileSearchTool(root).Execute(context.Background(),
+		mustArgs(t, map[string]any{"paths": []string{filepath.Join(root, ".gaea", "renders")}, "query": "needle"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "needle 在渲染目录") || strings.Contains(out, "默认跳过") {
+		t.Fatalf("显式指向过程产物目录时不应跳过:\n%s", out)
+	}
+}
+
+// TestFileSearchConvertCache（2026-12-27 B3）：docx / PDF 的转文本结果（含「无
+// 文字层」的判定）按（路径、大小、mtime）缓存在进程里——第二次不重读；文件一改
+// 键就变，不会读到旧文本。
+func TestFileSearchConvertCache(t *testing.T) {
+	fileSearchClearCache()
+	t.Cleanup(fileSearchClearCache)
+	root := t.TempDir()
+	docx := filepath.Join(root, "稿.docx")
+	writeMinimalDocx(t, docx, []string{"初稿内容 alpha", "第二段"})
+	run := func() string {
+		out, err := NewFileSearchTool(root).Execute(context.Background(),
+			mustArgs(t, map[string]any{"paths": []string{docx}, "query": "alpha"}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	first := run()
+	if strings.Contains(first, "来自缓存") || !strings.Contains(first, "初稿内容") {
+		t.Fatalf("首搜应真抽取并命中:\n%s", first)
+	}
+	second := run()
+	if !strings.Contains(second, "来自缓存 1 份") || !strings.Contains(second, "初稿内容") {
+		t.Fatalf("二搜应命中缓存:\n%s", second)
+	}
+	// 改文件（内容变长 → 大小与 mtime 都变）：旧键失效，按新内容检索。
+	writeMinimalDocx(t, docx, []string{"改后内容 beta beta beta", "第二段第二段"})
+	out := run()
+	if strings.Contains(out, "初稿内容") || strings.Contains(out, "来自缓存") {
+		t.Fatalf("文件改了不应读到缓存旧文:\n%s", out)
+	}
+	// 「无文字层」的判定同样进缓存：第二次不再重读。
+	pdf := writeTemp(t, root, "扫描件.pdf", "%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\n%%EOF\n")
+	for i := 0; i < 2; i++ {
+		out, err := NewFileSearchTool(root).Execute(context.Background(),
+			mustArgs(t, map[string]any{"paths": []string{pdf}, "query": "needle"}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out, "PDF 无可用文字层 1 个") {
+			t.Fatalf("第 %d 次：应如实报无文字层:\n%s", i+1, out)
+		}
+		if i == 1 && !strings.Contains(out, "来自缓存") {
+			t.Fatalf("第二次无文字层判定应来自缓存:\n%s", out)
+		}
 	}
 }
 

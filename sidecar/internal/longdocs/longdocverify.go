@@ -36,6 +36,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -150,9 +151,10 @@ type ldvParams struct {
 	ExpectFigs   *int      `json:"expect_figs"`
 	ExpectTabs   *int      `json:"expect_tabs"`
 	Placeholders []string  `json:"placeholders"`
-	Required     []string  `json:"required"` // provenance：现行口径必备词（缺一 fail）
-	Allow        []string  `json:"allow"`    // provenance：允许语境（命中所在分句含其一=不计）
-	Tone         bool      `json:"tone"`     // provenance：扫内部口吻/过程口径词（LdvTonePatterns）
+	Required     []string  `json:"required"`    // provenance：现行口径必备词（缺一 fail）
+	Allow        []string  `json:"allow"`       // provenance：允许语境（命中所在分句含其一=不计）
+	Tone         bool      `json:"tone"`        // provenance：扫内部口吻/过程口径词（LdvTonePatterns）
+	DetailFile   string    `json:"detail_file"` // layout：逐条明细落盘路径（可选；同类硬伤聚合成行后，逐条页码与数值全量写这里）
 	// anchor 本次调用的会话工作区锚（Execute 里从 args 推，2026-12-26 审计 B6）；
 	// 非入参字段（无 json 标签，Unmarshal 恒零值）。
 	anchor longdocAnchor
@@ -187,7 +189,8 @@ func (longdocVerifyTool) Schema() json.RawMessage {
   "required":{"type":"array","items":{"type":"string"},"description":"provenance：现行口径必备词（正文/表格/页眉/页脚全文层缺一 fail，如现行成本版本号）"},
   "expect_figs":{"type":"integer","description":"chapter：期望图题注数（缺省只查连续性与对账不查总数）"},
   "expect_tabs":{"type":"integer","description":"chapter：期望表题注数"},
-  "placeholders":{"type":"array","items":{"type":"string"},"description":"docx 占位残留词（默认 图片加载失败/TODO/【待补充】/【占位）"}
+  "placeholders":{"type":"array","items":{"type":"string"},"description":"docx 占位残留词（默认 图片加载失败/TODO/【待补充】/【占位）"},
+  "detail_file":{"type":"string","description":"可选（layout）：逐条明细落盘路径——大册同类硬伤（空白页/文本越界等）在回执里聚合成一行后，逐条页码与数值全量写这个文件，回执给路径。相对路径按会话工作区解析（锚=workspace 或 docx 所在工作区），推不出工作区即不落盘并在回执注明"}
 }
 }`)
 }
@@ -336,6 +339,11 @@ func (t longdocVerifyTool) Execute(ctx context.Context, args json.RawMessage) (s
 type ldvReceipt struct {
 	lines  []string
 	issues []string
+	// 2026-12-27 回执聚合批（layout 门）：同类硬伤聚合成一行后，正文不再逐条
+	// 刷屏，「验证未通过」段也改按规则给计数（summaryRules 非空即启用），不再
+	// 把逐条内容原样重复一遍。其它门不登记 summaryRules，汇总行为不变。
+	summaryRules []string
+	detailPath   string // layout：逐条明细文件落点（detail_file 给了且写成功时非空）
 }
 
 func (r *ldvReceipt) line(format string, a ...any) {
@@ -347,12 +355,29 @@ func (r *ldvReceipt) fail(format string, a ...any) {
 	r.lines = append(r.lines, "  ✗ "+msg)
 }
 
+// failRule 记一条（聚合后的）硬伤行，同时在汇总段登记规则级计数——「空白页
+// 99 处」这样的规则口径。layout 门全部硬伤走这里。
+func (r *ldvReceipt) failRule(ruleText, summaryRule string) {
+	r.issues = append(r.issues, ruleText)
+	r.lines = append(r.lines, "  ✗ "+ruleText)
+	r.summaryRules = append(r.summaryRules, summaryRule)
+}
+
 func (r *ldvReceipt) String(title string) string {
 	var b strings.Builder
 	b.WriteString(title + "\n")
 	b.WriteString(strings.Join(r.lines, "\n"))
 	b.WriteString("\n")
 	if len(r.issues) > 0 {
+		if len(r.summaryRules) > 0 {
+			// 聚合模式（layout 门）：逐条内容正文已列（明细可另落 detail_file），
+			// 汇总只给规则级计数，不重复。
+			fmt.Fprintf(&b, "✗ 验证未通过（修复后重跑本工具确认清零）——%s\n", strings.Join(r.summaryRules, "；"))
+			if r.detailPath != "" {
+				fmt.Fprintf(&b, "  逐条明细已落文件：%s\n", r.detailPath)
+			}
+			return b.String()
+		}
 		fmt.Fprintf(&b, "✗ 验证未通过 %d 项（修复后重跑本工具确认清零）：\n", len(r.issues))
 		for _, is := range r.issues {
 			b.WriteString("  - " + is + "\n")
@@ -1670,6 +1695,8 @@ func (t longdocVerifyTool) runLayout(ctx context.Context, p *ldvParams) (string,
 		return "", fmt.Errorf("layout 门输入须为 docx 或 pdf（当前 %s）", filepath.Ext(src))
 	}
 	r := &ldvReceipt{}
+	// 逐条明细（detail_file 给了才落盘；2026-12-27 回执聚合批）。
+	var detail []string
 
 	// ① 像素面：72dpi 渲染逐页墨覆盖。页 PNG 落每次独立临时目录（2026-12-19
 	// 审计）：固定名共享目录会被并发 verify 互删互踩（pdftoppm 按同名落页、
@@ -1681,6 +1708,7 @@ func (t longdocVerifyTool) runLayout(ctx context.Context, p *ldvParams) (string,
 	defer func() { _ = os.RemoveAll(pageDir) }()
 	pngs, perr := docmd.RenderPDFPageRange(ctx, pdfPath, filepath.Join(pageDir, "page"), 72, 0, 0)
 	var inks []ldvInkRow
+	var blanks []ldvInkRow // 空白页命中（聚合成一行，2026-12-27 回执聚合批）
 	if perr == nil {
 		// 逐页 PNG 的清理由上方 RemoveAll(pageDir) 统一承担（2026-12-19 审计改）。
 		for i, png := range pngs {
@@ -1692,38 +1720,50 @@ func (t longdocVerifyTool) runLayout(ctx context.Context, p *ldvParams) (string,
 			}
 			inks = append(inks, ldvInkRow{Page: i + 1, InkPctPage: pctPage, InkPctOcc: pctOcc})
 			if ink < 0.005 {
-				r.fail("空白页：第 %d 页墨覆盖 %.2f%%（<0.5%%）——成册出现空白页=分页/空段问题", i+1, pctPage*100)
+				blanks = append(blanks, inks[len(inks)-1])
 				continue
 			}
 			// 稀疏页判定挪到 ⑤（相对全册正文页中位数判，并豁免图面占页——像素面
 			// 与图片面都齐了才算）。
 		}
+		if len(blanks) > 0 {
+			// 同一条规则的大量同类硬伤不再逐条 fail（200 页册 99 个近空白页曾把
+			// 回执刷到 15KB、汇总段还原样重复）——聚合成一行，逐条落明细。
+			r.failRule(ldvBlankRuleLine(blanks), fmt.Sprintf("空白页 %d 处", len(blanks)))
+			detail = append(detail, fmt.Sprintf("空白页（%d 处，<0.5%%）：", len(blanks)))
+			for _, k := range blanks {
+				detail = append(detail, fmt.Sprintf("  第 %d 页墨覆盖 %.2f%%", k.Page, k.InkPctPage*100))
+			}
+		}
 	} else {
 		// 硬检面没执行不能算通过（2026-12-06 审计 AP3-02）：poppler 缺席或超时时
 		// 空白页这一项硬伤没查，此前只记一行信息，回执结论却是「✓ 全部通过」。
-		r.fail("版面机检未执行：像素面不可用（%v）——空白页 / 墨覆盖没查，本回执不代表版面通过", perr)
+		r.failRule(fmt.Sprintf("版面机检未执行：像素面不可用（%v）——空白页 / 墨覆盖没查，本回执不代表版面通过", perr), "版面机检未执行（像素面不可用）")
 	}
 
 	// ② 文本面：bbox 越界。
 	pages, terr := docmd.PDFTextBBoxes(pdfPath)
 	if terr == nil {
-		overflow := 0
+		var overflowPages []int
+		var overflowItems []string
 		for pi, pg := range pages {
 			for _, w := range pg.Words {
 				if w.XMax > pg.Width+0.5 || w.XMin < -0.5 {
-					overflow++
-					if overflow <= 8 {
-						r.fail("文本越界：第 %d 页词 %q xMax=%.1f 超页宽 %.1f（物理裁切，渲染才能看到）", pi+1, ldvShort(w.Text, 16), w.XMax, pg.Width)
-					}
+					overflowPages = append(overflowPages, pi+1)
+					overflowItems = append(overflowItems, fmt.Sprintf("第 %d 页词 %q xMax=%.1f 超页宽 %.1f", pi+1, ldvShort(w.Text, 16), w.XMax, pg.Width))
 				}
 			}
 		}
-		if overflow > 8 {
-			r.fail("文本越界共 %d 处（上列前 8）", overflow)
+		if len(overflowItems) > 0 {
+			r.failRule(ldvOverflowRuleLine(overflowPages, overflowItems), fmt.Sprintf("文本越界 %d 处", len(overflowItems)))
+			detail = append(detail, fmt.Sprintf("文本越界（%d 处）：", len(overflowItems)))
+			for _, it := range overflowItems {
+				detail = append(detail, "  "+it)
+			}
 		}
 	} else {
 		// 同上：文本越界是硬伤，没查就是没通过。
-		r.fail("版面机检未执行：文本 bbox 面不可用（%v）——文本越界没查，本回执不代表版面通过", terr)
+		r.failRule(fmt.Sprintf("版面机检未执行：文本 bbox 面不可用（%v）——文本越界没查，本回执不代表版面通过", terr), "版面机检未执行（文本 bbox 面不可用）")
 	}
 
 	// ③ 图片面：有效 ppi + 图面折算占版（逐页图面同时留给 ⑤ 的稀疏页豁免）。
@@ -1731,6 +1771,7 @@ func (t longdocVerifyTool) runLayout(ctx context.Context, p *ldvParams) (string,
 	imgs, ierr := docmd.PDFImagesInfo(pdfPath)
 	if ierr == nil {
 		low := 0
+		var lowItems []string
 		var imgAreaPt float64
 		var pagesAreaPt float64
 		for _, pg := range pages {
@@ -1746,10 +1787,32 @@ func (t longdocVerifyTool) runLayout(ctx context.Context, p *ldvParams) (string,
 			}
 			if im.XPPI < 96 || im.YPPI < 96 {
 				low++
-				if low <= 8 {
-					r.line("    [warn] 第 %d 页图片 %d×%d 有效 %0.fppi（<96=插入尺寸放大，打印可能糊）", im.Page, im.Width, im.Height, (im.XPPI+im.YPPI)/2)
-				}
+				lowItems = append(lowItems, fmt.Sprintf("第 %d 页图片 %d×%d 有效 %.0fppi", im.Page, im.Width, im.Height, (im.XPPI+im.YPPI)/2))
 			}
+		}
+		// 低 ppi 图片同属「同一条消息刷屏」形态（2026-12-27 回执聚合批）：≤3 条
+		// 逐条列（信息不减），更多聚合成一行（页码列表截 10 个），逐条落明细。
+		if len(lowItems) > 0 {
+			if len(lowItems) <= 3 {
+				for _, it := range lowItems {
+					r.line("    [warn] %s（<96=插入尺寸放大，打印可能糊）", it)
+				}
+			} else {
+				lowPages := make([]int, 0, len(lowItems))
+				for _, im := range imgs {
+					if im.XPPI < 96 || im.YPPI < 96 {
+						lowPages = append(lowPages, im.Page)
+					}
+				}
+				pagesStr, truncated := ldvAggPages(lowPages, ldvAggListMax)
+				more := ""
+				if truncated {
+					more = fmt.Sprintf("…等 %d 处", len(lowItems))
+				}
+				r.line("    [warn] 低 ppi 图片 ×%d：第 %s 页%s（有效 ppi<96=插入尺寸放大，打印可能糊）", len(lowItems), pagesStr, more)
+			}
+			detail = append(detail, fmt.Sprintf("低 ppi 图片（%d 张，<96ppi）：", len(lowItems)))
+			detail = append(detail, lowItems...)
 		}
 		if pagesAreaPt > 0 {
 			r.line("[3] 图片 %d 张（有效 ppi<96 共 %d 张）；图面折算占版 %.1f%%（图面合计 %.0f pt² / 全册版面 %.0f pt²；同位图重叠按上界计）", len(imgs), low, imgAreaPt/pagesAreaPt*100, imgAreaPt, pagesAreaPt)
@@ -1763,12 +1826,17 @@ func (t longdocVerifyTool) runLayout(ctx context.Context, p *ldvParams) (string,
 	// ④ 墨覆盖两口径总览（默认公布口径=整页面积分母；已占用版面分母同给）。
 	if len(inks) > 0 {
 		r.line("[4] 逐页墨覆盖（页面积%% / 已占用版面%%——对外报数注明口径）：")
+		// 回执仍截 40 页；全册逐页两口径进明细文件（2026-12-27 回执聚合批）。
 		for i, k := range inks {
 			if i >= 40 {
 				r.line("    …余 %d 页略", len(inks)-i)
 				break
 			}
 			r.line("    P%-3d %5.1f%%  %5.1f%%", k.Page, k.InkPctPage*100, k.InkPctOcc*100)
+		}
+		detail = append(detail, fmt.Sprintf("逐页墨覆盖（%d 页，页面积%% / 已占用版面%%）：", len(inks)))
+		for _, k := range inks {
+			detail = append(detail, fmt.Sprintf("  P%-3d %5.1f%%  %5.1f%%", k.Page, k.InkPctPage*100, k.InkPctOcc*100))
 		}
 	}
 	// ⑤ 稀疏页（2026-12-23 太化南厂反馈 5.2 起；2026-12-25 改相对口径）：旧口径
@@ -1808,16 +1876,124 @@ func (t longdocVerifyTool) runLayout(ctx context.Context, p *ldvParams) (string,
 		}
 		sparse := ldvSparsePages(inks, limit, len(inks), exempt)
 		r.line("[5] 稀疏页 %d 页（线=正文页墨覆盖中位数的一半=%.1f%%；封面/目录/尾页与图面占页 ≥25%% 的页豁免）", len(sparse), limit*100)
-		for i, p := range sparse {
-			if i >= 8 {
-				r.line("    …余 %d 页略", len(sparse)-i)
-				break
+		if len(sparse) > 8 {
+			// 同上（2026-12-27 回执聚合批）：>8 页不再逐页刷 warn 行，聚合成一行
+			//（页码列表截 10 个+墨覆盖范围），逐条落明细。
+			minv, maxv := byPage[sparse[0]].InkPctPage, byPage[sparse[0]].InkPctPage
+			for _, p := range sparse {
+				if byPage[p].InkPctPage < minv {
+					minv = byPage[p].InkPctPage
+				}
+				if byPage[p].InkPctPage > maxv {
+					maxv = byPage[p].InkPctPage
+				}
 			}
-			r.line("    [warn] 疑似稀疏页：第 %d 页墨覆盖 %.1f%%／已占用版面 %.1f%%——不到半页，多半由图表整体换页造成，目视确认", p, byPage[p].InkPctPage*100, byPage[p].InkPctOcc*100)
+			pagesStr, truncated := ldvAggPages(sparse, ldvAggListMax)
+			more := ""
+			if truncated {
+				more = fmt.Sprintf("…等 %d 页", len(sparse))
+			}
+			r.line("    [warn] 疑似稀疏页 ×%d：第 %s 页%s（墨覆盖 %.1f%%~%.1f%%／线 %.1f%%——不到半页，多半由图表整体换页造成，目视确认）", len(sparse), pagesStr, more, minv*100, maxv*100, limit*100)
+		} else {
+			for _, p := range sparse {
+				r.line("    [warn] 疑似稀疏页：第 %d 页墨覆盖 %.1f%%／已占用版面 %.1f%%——不到半页，多半由图表整体换页造成，目视确认", p, byPage[p].InkPctPage*100, byPage[p].InkPctOcc*100)
+			}
+		}
+		if len(sparse) > 0 {
+			detail = append(detail, fmt.Sprintf("稀疏页（%d 页，线 %.1f%%；封面/目录/尾页与图面占页豁免）：", len(sparse), limit*100))
+			for _, p := range sparse {
+				detail = append(detail, fmt.Sprintf("  第 %d 页墨覆盖 %.1f%%／已占用版面 %.1f%%", p, byPage[p].InkPctPage*100, byPage[p].InkPctOcc*100))
+			}
+		}
+	}
+	// detail_file（可选，layout 门独有，2026-12-27 回执聚合批）：同类硬伤在回执
+	// 聚合成行后，逐条页码与数值全量写这里。落点解析与 longdoc_build 的
+	// output_path 同一套（锚=workspace 或 docx 推得的工作区；相对路径推不出
+	// 锚=拒绝，不落别处）。落盘失败不拦验证结论，回执如实注明。
+	if strings.TrimSpace(p.DetailFile) != "" && len(detail) > 0 {
+		abs, werr := p.anchor.resolve(p.DetailFile, "detail_file")
+		if werr != nil {
+			r.line("[warn] detail_file 解析失败（%v）——逐条明细只保留在上方回执", werr)
+		} else {
+			body := strings.Join(append([]string{fmt.Sprintf("longdoc_verify · layout 逐条明细（输入 %s）", src), ""}, detail...), "\n") + "\n"
+			// 父目录不存在就建（与同包 manifest 落盘同一惯例）。
+			if werr := os.MkdirAll(filepath.Dir(abs), 0o755); werr != nil {
+				r.line("[warn] detail_file 建父目录失败（%v）——逐条明细只保留在上方回执", werr)
+			} else if werr := os.WriteFile(abs, []byte(body), 0o644); werr != nil {
+				r.line("[warn] detail_file 写入失败（%v）——逐条明细只保留在上方回执", werr)
+			} else {
+				r.line("逐条明细已落文件：%s", abs)
+				r.detailPath = abs
+			}
 		}
 	}
 	r.line("layout 门说明：空白页/文本越界=硬伤；低 ppi 图片与稀疏页（正文页墨覆盖不足全册正文页中位数的一半，封面/目录/尾页豁免）=warn；表格断表/图题同页等语义面留技能层。")
 	return r.String("longdoc_verify · layout"), nil
+}
+
+// ldvAggListMax 聚合行里最多展开的位置数（chart_gen 排版自检「展开前 5、余数
+// 注明」同思想的 layout 口径，2026-12-27 回执聚合批取 10）。
+const ldvAggListMax = 10
+
+// ldvAggPages 页码列表串（"4,6,8" 形态）：最多列 maxN 个；截断时返回
+// truncated=true，调用方自行补「…等 N 处」。
+func ldvAggPages(pages []int, maxN int) (string, bool) {
+	list := pages
+	if len(list) > maxN {
+		list = list[:maxN]
+	}
+	parts := make([]string, 0, len(list))
+	for _, pg := range list {
+		parts = append(parts, strconv.Itoa(pg))
+	}
+	return strings.Join(parts, ","), len(pages) > maxN
+}
+
+// ldvBlankRuleLine 空白页聚合行（2026-12-27 回执聚合批）：同一条规则的大量同类
+// 硬伤此前逐条 fail、汇总段还原样重复（200 页册 99 个近空白页，回执约 15KB）。
+// ≤10 条逐条全列（页码+各自数值，信息不减）；更多列前 10 个页码+墨覆盖范围。
+func ldvBlankRuleLine(blanks []ldvInkRow) string {
+	n := len(blanks)
+	if n <= ldvAggListMax {
+		parts := make([]string, 0, n)
+		for _, k := range blanks {
+			parts = append(parts, fmt.Sprintf("第 %d 页墨覆盖 %.2f%%", k.Page, k.InkPctPage*100))
+		}
+		return fmt.Sprintf("空白页 ×%d：%s（<0.5%%）——成册出现空白页=分页/空段问题", n, strings.Join(parts, "、"))
+	}
+	min, max := blanks[0].InkPctPage, blanks[0].InkPctPage
+	pages := make([]int, 0, n)
+	for _, k := range blanks {
+		if k.InkPctPage < min {
+			min = k.InkPctPage
+		}
+		if k.InkPctPage > max {
+			max = k.InkPctPage
+		}
+		pages = append(pages, k.Page)
+	}
+	pagesStr, truncated := ldvAggPages(pages, ldvAggListMax)
+	more := ""
+	if truncated {
+		more = fmt.Sprintf("…等 %d 处", n)
+	}
+	return fmt.Sprintf("空白页 ×%d：第 %s 页%s（墨覆盖 %.2f%%~%.2f%%，<0.5%%）——成册出现空白页=分页/空段问题", n, pagesStr, more, min*100, max*100)
+}
+
+// ldvOverflowRuleLine 文本越界聚合行（2026-12-27 回执聚合批）：此前前 8 条逐条
+// fail+一条计数行、汇总段再全部重复；现 ≤3 条逐条全列（页码+词+数值），更多
+// 聚合成一行（页码列表截 10 个），逐词明细落明细文件。
+func ldvOverflowRuleLine(pages []int, items []string) string {
+	n := len(items)
+	if n <= 3 {
+		return fmt.Sprintf("文本越界 ×%d：%s（物理裁切，渲染才能看到）", n, strings.Join(items, "、"))
+	}
+	pagesStr, truncated := ldvAggPages(pages, ldvAggListMax)
+	more := ""
+	if truncated {
+		more = fmt.Sprintf("…等 %d 处", n)
+	}
+	return fmt.Sprintf("文本越界 ×%d：第 %s 页%s（词 bbox 超页宽=物理裁切，渲染才能看到）", n, pagesStr, more)
 }
 
 // ldvPageInk 单页墨覆盖：整页面积分母 / 已占用版面（墨 bbox）分母两个口径。

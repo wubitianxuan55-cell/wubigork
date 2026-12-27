@@ -8,10 +8,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"gaea-sidecar/internal/proc"
@@ -92,6 +92,10 @@ type chartInput struct {
 	Baseline  *float64           `json:"baseline,omitempty"` // 参考线/龙卷风基准
 	Thousands bool               `json:"thousands,omitempty"`
 	ShowTotal bool               `json:"show_total,omitempty"` // waterfall：追加合计柱
+
+	// clampNote 尺寸钳制提示（parseChartInput 里算出，Execute 拼进回执；
+	// 不参与脚本输入）。空串=没有钳制发生。
+	clampNote string
 }
 
 // chart_gen 出图尺寸缺省与钳制域。缺省 10×6in 不动（存量行为）；文档契约靠
@@ -118,6 +122,7 @@ func parseChartInput(raw json.RawMessage) (chartInput, error) {
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return p, fmt.Errorf("参数无效: %w", err)
 	}
+	given := chartGivenOf(raw)
 	if len(p.Labels) == 0 {
 		return p, fmt.Errorf("labels 不能为空")
 	}
@@ -137,7 +142,8 @@ func parseChartInput(raw json.RawMessage) (chartInput, error) {
 				return p, fmt.Errorf("series[%d] 的 values 长度（%d）与 labels（%d）不一致", i, len(s.Values), len(p.Labels))
 			}
 		}
-		return clampChartSize(p), nil
+		p, p.clampNote = clampChartSize(p, given)
+		return p, nil
 	}
 	if p.ChartType == "grouped_bar" || p.ChartType == "stacked_bar" || p.ChartType == "tornado" {
 		return p, fmt.Errorf("chart_type=%s 需要 series 参数提供多系列数据", p.ChartType)
@@ -151,25 +157,84 @@ func parseChartInput(raw json.RawMessage) (chartInput, error) {
 	if len(p.Values) != len(p.Labels) {
 		return p, fmt.Errorf("labels 和 values 长度不一致")
 	}
-	return clampChartSize(p), nil
+	p, p.clampNote = clampChartSize(p, given)
+	return p, nil
+}
+
+// chartSizeGiven 三个尺寸参数是否显式出现在请求里：区分「没给→走缺省、不算
+// 钳制、不提示」与「给了越界值→要提示」（float64/int 零值区分不了这两者）。
+// 显式 null 同缺席——与脚本 params.get('width_in') 的 None→`or 缺省` 一路同口径。
+type chartSizeGiven struct {
+	WidthIn  bool
+	HeightIn bool
+	DPI      bool
+}
+
+// chartGivenOf 从原始参数读给定标记（主参数已通过解析，这里不会再错）。
+func chartGivenOf(raw json.RawMessage) chartSizeGiven {
+	var p struct {
+		WidthIn  *float64 `json:"width_in"`
+		HeightIn *float64 `json:"height_in"`
+		DPI      *int     `json:"dpi"`
+	}
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return chartSizeGiven{}
+	}
+	return chartSizeGiven{WidthIn: p.WidthIn != nil, HeightIn: p.HeightIn != nil, DPI: p.DPI != nil}
 }
 
 // clampChartSize 出图尺寸缺省与钳制（宽 2..20in、高 1..20in、dpi 72..300）。
-func clampChartSize(p chartInput) chartInput {
+// 生效值只在这里算（Execute 把钳完的值显式传给脚本，脚本里 `or 10` 等只剩下
+// 拿到 0/None 兜底——Go 侧不会传 0，两边不会各算一套）。没给=走缺省不算钳制；
+// 给了但越界（含 0/负数回落缺省）拼一条 from→to，回执明示（2026-12-27 批，
+// 此前静默钳制）。数值写法与回执对齐：生效英寸一位小数（sizeNote 的 %.1f）、
+// dpi 整数，来源值紧凑写法（1.9/21/0/-3）。
+func clampChartSize(p chartInput, given chartSizeGiven) (chartInput, string) {
+	var notes []string
 	if p.WidthIn <= 0 {
+		if given.WidthIn {
+			notes = append(notes, fmt.Sprintf("width_in %s→%.1f（缺省）", fmtCompactNum(p.WidthIn), chartDefaultWidthIn))
+		}
 		p.WidthIn = chartDefaultWidthIn
+	} else if p.WidthIn < 2 {
+		notes = append(notes, fmt.Sprintf("width_in %s→2.0", fmtCompactNum(p.WidthIn)))
+		p.WidthIn = 2
+	} else if p.WidthIn > 20 {
+		notes = append(notes, fmt.Sprintf("width_in %s→20.0", fmtCompactNum(p.WidthIn)))
+		p.WidthIn = 20
 	}
-	p.WidthIn = math.Max(2, math.Min(20, p.WidthIn))
 	if p.HeightIn <= 0 {
+		if given.HeightIn {
+			notes = append(notes, fmt.Sprintf("height_in %s→%.1f（缺省）", fmtCompactNum(p.HeightIn), chartDefaultHeightIn))
+		}
 		p.HeightIn = chartDefaultHeightIn
+	} else if p.HeightIn < 1 {
+		notes = append(notes, fmt.Sprintf("height_in %s→1.0", fmtCompactNum(p.HeightIn)))
+		p.HeightIn = 1
+	} else if p.HeightIn > 20 {
+		notes = append(notes, fmt.Sprintf("height_in %s→20.0", fmtCompactNum(p.HeightIn)))
+		p.HeightIn = 20
 	}
-	p.HeightIn = math.Max(1, math.Min(20, p.HeightIn))
 	if p.DPI <= 0 {
+		if given.DPI {
+			notes = append(notes, fmt.Sprintf("dpi %d→%d（缺省）", p.DPI, chartDefaultDPI))
+		}
 		p.DPI = chartDefaultDPI
+	} else if p.DPI < 72 {
+		notes = append(notes, fmt.Sprintf("dpi %d→72", p.DPI))
+		p.DPI = 72
+	} else if p.DPI > 300 {
+		notes = append(notes, fmt.Sprintf("dpi %d→300", p.DPI))
+		p.DPI = 300
 	}
-	p.DPI = clampInt(p.DPI, 72, 300)
-	return p
+	if len(notes) == 0 {
+		return p, ""
+	}
+	return p, "参数已钳制：" + strings.Join(notes, "，")
 }
+
+// fmtCompactNum 越界来源值的紧凑写法（1.9/21/0/-3；'g' 去尾零）。
+func fmtCompactNum(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }
 
 var chartScript = `
 import json, sys, os
@@ -324,9 +389,14 @@ elif ctype == 'waterfall':
         if i + 1 < len(cats):
             ax.plot([i + 0.3, i + 1 - 0.3], [end, end], color='#999999',
                     linewidth=0.9, linestyle='--')
-        lab_y = max(run, end)
-        ax.text(i, lab_y + abs(end - run) * 0.02 + (max(abs(min(bottoms)), abs(max(b + h for b, h in zip(bottoms, heights)))) * 0.02),
-                fmt_num(v), ha='center', va='bottom', fontsize=8)
+        # 标签按符号分侧（2026-12-27 方案场自测 fbmy5f38n7-0）：此前一律放柱顶——瀑布的
+        # 负值柱顶在累计高水位上，标签被顶进标题区，排版自检报与图内标题重叠 21%。
+        # 正值标签在柱顶上方，负值标签在柱底下方，各让出柱高与全图量程的 2%。
+        span = max(abs(min(bottoms)), abs(max(b + h for b, h in zip(bottoms, heights))))
+        up = v >= 0
+        lab_y = max(run, end) if up else min(run, end)
+        ax.text(i, lab_y + (abs(end - run) * 0.02 + span * 0.02) * (1 if up else -1),
+                fmt_num(v), ha='center', va='bottom' if up else 'top', fontsize=8)
         run = end
     if show_total:
         ax.text(len(values), cum, fmt_num(cum), ha='center', va='bottom', fontsize=9, fontweight='bold')
@@ -511,7 +581,12 @@ func (c chartGen) Execute(ctx context.Context, args json.RawMessage) (string, er
 		return "", fmt.Errorf("图表生成失败: %s", result.Error)
 	}
 
-	layoutNote := "\n" + formatFigureLayout(result.Layout, result.FontNote)
+	layoutNote := ""
+	if p.clampNote != "" {
+		// 越界参数回执明示（与下方「⚠ 10in 宽的图…」提示同级），排在最前。
+		layoutNote += "\n⚠ " + p.clampNote
+	}
+	layoutNote += "\n" + formatFigureLayout(result.Layout, result.FontNote)
 	// 图中文本清单（口径审计面）：图内实际渲染出的全部文字——版本词/旧数残留
 	// 在图里时 docx 文本层扫不到，按这份清单核对（太化南厂反馈 4.3）。
 	if len(result.Texts) > 0 {

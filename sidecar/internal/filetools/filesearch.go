@@ -27,7 +27,10 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"gaea-sidecar/internal/docmd"
 )
@@ -48,7 +51,7 @@ func (FileSearchTool) Schema() json.RawMessage {
 	return json.RawMessage(`{
 "type":"object",
 "properties":{
-  "paths":{"type":"array","items":{"type":"string"},"description":"文件或目录路径（建议绝对路径；目录递归走，.git/node_modules 等噪音目录自动跳过；不存在的路径会在回执里点名）"},
+  "paths":{"type":"array","items":{"type":"string"},"description":"文件或目录路径（建议绝对路径；目录递归走，.git/node_modules 等噪音目录自动跳过，.gaea/renders 与 .gaea/versions（工具产物、交付快照）默认也跳——要搜它们就把路径显式写进来；不存在的路径会在回执里点名）"},
   "query":{"type":"string","description":"检索词（字面量，大小写不敏感；不给正则——正则用 bash grep）"},
   "max_hits":{"type":"integer","description":"最多返回多少条命中（默认 50）；确实还有更多命中时回执会写明"},
   "workspace":{"type":"string","description":"可选：会话工作目录的绝对路径——相对路径用它作锚"}
@@ -98,10 +101,28 @@ var fileSearchNoiseDirs = map[string]bool{
 	".cache": true, ".codegraph": true, "coverage": true, ".pytest_cache": true, ".mypy_cache": true,
 }
 
+// fileSearchArtifactDirs 工作区 .gaea/ 下的过程产物目录（2026-12-27 造价场自测：
+// 全工作区检索连 .gaea/renders 的几百张页图、.gaea/versions 的交付快照一起扫）。
+// 递归时默认整枝跳过：它们是工具产物不是工作内容，versions 里还是交付件的重复
+// 拷贝（同一份文件会被读好几遍）。paths 里显式指到它们（或其子目录）时不跳。
+var fileSearchArtifactDirs = map[string]bool{"renders": true, "versions": true}
+
+// underFileSearchArtifactDir 路径是否落在某个 .gaea/renders 或 .gaea/versions 之内。
+func underFileSearchArtifactDir(p string) bool {
+	parts := strings.Split(filepath.ToSlash(filepath.Clean(p)), "/")
+	for i := 0; i+1 < len(parts); i++ {
+		if parts[i] == ".gaea" && fileSearchArtifactDirs[parts[i+1]] {
+			return true
+		}
+	}
+	return false
+}
+
 // fileSearchStats 单次检索的账（跳过原因逐类计数，进回执）。
 type fileSearchStats struct {
 	scanned     int            // 真正检索过的文件数
-	converted   int            // docx/pdf 转文本成功的件数
+	converted   int            // docx/pdf 转文本成功的件数（含缓存命中）
+	cached      int            // 转文本结果来自缓存的件数
 	readBytes   int64          // 已读取的字节（预算）
 	skippedExt  map[string]int // office 类按扩展名
 	binary      int
@@ -112,6 +133,68 @@ type fileSearchStats struct {
 	convertCap  int
 	fenced      int
 	sessioned   int
+	artifactDir int // 默认跳过的 .gaea/renders、.gaea/versions 目录数
+}
+
+// ── 转文本结果缓存（2026-12-27）────────────────────────────────────────────
+//
+// docx 抽取 / PDF 文字层是检索里唯一的重活；「无文字层」的判定更是读完整个文件
+// 才知道。旁车是常驻单例，按（路径、大小、mtime）把结果留在进程里：同一次检索
+// 里 .gaea/versions 的重复拷贝、后续换词再搜、别的会话搜同一份，都不再重读。
+// 文件一改（大小 / mtime 变）键就变，不会读到旧文本。只放缓存里放得下的
+// （单条 ≤ 8MB、总量 ≤ 64MB），放不下就不缓存——不影响正确性。
+
+const (
+	fileSearchCacheEntryMax = 8 << 20
+	fileSearchCacheTotalMax = 64 << 20
+)
+
+type fileSearchCacheEntry struct {
+	text string
+	tag  string
+	skip string
+	size int
+}
+
+var fileSearchConvCache = struct {
+	mu      sync.Mutex
+	entries map[string]fileSearchCacheEntry
+	bytes   int
+}{entries: map[string]fileSearchCacheEntry{}}
+
+func fileSearchCacheKey(path string, fi os.FileInfo) string {
+	return path + "|" + strconv.FormatInt(fi.Size(), 10) + "|" + strconv.FormatInt(fi.ModTime().UnixNano(), 10)
+}
+
+func fileSearchCacheGet(key string) (fileSearchCacheEntry, bool) {
+	fileSearchConvCache.mu.Lock()
+	defer fileSearchConvCache.mu.Unlock()
+	e, ok := fileSearchConvCache.entries[key]
+	return e, ok
+}
+
+func fileSearchCachePut(key string, e fileSearchCacheEntry) {
+	if len(e.text) > fileSearchCacheEntryMax {
+		return
+	}
+	fileSearchConvCache.mu.Lock()
+	defer fileSearchConvCache.mu.Unlock()
+	if _, dup := fileSearchConvCache.entries[key]; dup {
+		return
+	}
+	if fileSearchConvCache.bytes+len(e.text) > fileSearchCacheTotalMax {
+		return // 放不下就不缓存（条目数有上限地慢慢长，键随文件变化自然失效）
+	}
+	fileSearchConvCache.entries[key] = e
+	fileSearchConvCache.bytes += len(e.text)
+}
+
+// fileSearchClearCache 测试用：清空转文本缓存。
+func fileSearchClearCache() {
+	fileSearchConvCache.mu.Lock()
+	fileSearchConvCache.entries = map[string]fileSearchCacheEntry{}
+	fileSearchConvCache.bytes = 0
+	fileSearchConvCache.mu.Unlock()
 }
 
 // fileSearchLoadText 读一个文件为可检索文本。返回 skipReason 非空表示没检索
@@ -130,30 +213,28 @@ func fileSearchLoadText(path, ext string, st *fileSearchStats) (text, tag, skip 
 	if st.readBytes+fi.Size() > fileSearchMaxTotalBytes {
 		return "", "", "budget"
 	}
-	switch ext {
-	case ".docx":
+	if ext == ".docx" || ext == ".pdf" {
 		if st.converted >= fileSearchMaxConvert {
 			return "", "", "convert-cap"
 		}
-		md, err := docmd.DocxText(path)
-		if err != nil {
-			return "", "", "convert-fail"
+		key := fileSearchCacheKey(path, fi)
+		if e, ok := fileSearchCacheGet(key); ok {
+			st.readBytes += fi.Size() // 缓存命中不读盘，预算照记（口径=处理过的体量）
+			st.cached++
+			if e.skip == "" {
+				st.converted++
+				return e.text, e.tag, ""
+			}
+			return "", "", e.skip
+		}
+		text, tag, skip := fileSearchExtractDoc(path, ext)
+		fileSearchCachePut(key, fileSearchCacheEntry{text: text, tag: tag, skip: skip, size: int(fi.Size())})
+		if skip != "" {
+			return "", "", skip
 		}
 		st.readBytes += fi.Size()
 		st.converted++
-		return md, "docx 转文本", ""
-	case ".pdf":
-		if st.converted >= fileSearchMaxConvert {
-			return "", "", "convert-cap"
-		}
-		layer, _, err := docmd.PdfTextLayer(path, 0)
-		if err != nil {
-			// 扫描件 / 无文字层 / 子集字体乱码：不是「没有命中」。
-			return "", "", "pdf-no-text"
-		}
-		st.readBytes += fi.Size()
-		st.converted++
-		return layer, "PDF 文字层", ""
+		return text, tag, ""
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -173,6 +254,23 @@ func fileSearchLoadText(path, ext string, st *fileSearchStats) (text, tag, skip 
 		return "", "", "binary"
 	}
 	return string(decoded), "", ""
+}
+
+// fileSearchExtractDoc docx / pdf 的转文本真身（结果进缓存；skip 非空=没检索）。
+func fileSearchExtractDoc(path, ext string) (text, tag, skip string) {
+	if ext == ".docx" {
+		md, err := docmd.DocxText(path)
+		if err != nil {
+			return "", "", "convert-fail"
+		}
+		return md, "docx 转文本", ""
+	}
+	layer, _, err := docmd.PdfTextLayer(path, 0)
+	if err != nil {
+		// 扫描件 / 无文字层 / 子集字体乱码：不是「没有命中」。
+		return "", "", "pdf-no-text"
+	}
+	return layer, "PDF 文字层", ""
 }
 
 func (t FileSearchTool) Execute(ctx context.Context, args json.RawMessage) (string, error) {
@@ -197,12 +295,14 @@ func (t FileSearchTool) Execute(ctx context.Context, args json.RawMessage) (stri
 	if maxHits <= 0 {
 		maxHits = fileSearchDefaultHits
 	}
+	start := time.Now()
 
 	// ── 收集候选文件 ────────────────────────────────────────────────
 	var (
-		seen    = map[string]bool{}
-		files   []string
-		missing []string
+		seen         = map[string]bool{}
+		files        []string
+		missing      []string
+		artifactDirs int // 默认跳过的 .gaea/renders、.gaea/versions 目录数
 	)
 	for _, raw := range q.Paths {
 		if strings.TrimSpace(raw) == "" {
@@ -230,12 +330,23 @@ func (t FileSearchTool) Execute(ctx context.Context, args json.RawMessage) (stri
 			files = append(files, fp)
 			continue
 		}
+		// paths 显式指到过程产物目录（或其子目录）= 要搜它们：递归时不再跳。
+		explicitArtifact := underFileSearchArtifactDir(fp)
 		_ = filepath.WalkDir(fp, func(walk string, d fs.DirEntry, err error) error {
 			if err != nil || walk == fp {
 				return nil // 不可读子树跳过，不炸整列
 			}
 			if d.IsDir() {
 				if fileSearchNoiseDirs[d.Name()] {
+					return filepath.SkipDir
+				}
+				if !explicitArtifact && d.Name() == ".gaea" {
+					// .gaea 本身要进（work/ 等是过程件正当地盘）；它的 renders /
+					// versions 两个子目录在下面按「父目录是 .gaea」判。
+					return nil
+				}
+				if !explicitArtifact && filepath.Base(filepath.Dir(walk)) == ".gaea" && fileSearchArtifactDirs[d.Name()] {
+					artifactDirs++
 					return filepath.SkipDir
 				}
 				return nil
@@ -319,11 +430,17 @@ search:
 	}
 
 	// ── 回执 ───────────────────────────────────────────────────────
+	elapsed := time.Since(start).Milliseconds()
 	var b strings.Builder
-	fmt.Fprintf(&b, "file_search %q：%d 处命中（检索 %d 个文件）", query, len(hits), st.scanned)
 	if truncated {
-		fmt.Fprintf(&b, "——还有更多命中，仅列前 %d 条（收窄 query 或 paths，或调大 max_hits）", maxHits)
+		// 早停口径写明白（2026-12-27 造价场自测 fbmy5g1mo5-0：「检索 354 个文件」
+		// 读起来像「只扫了 354 个」的上限缺陷，测试时被误判、复核两轮才排除）。
+		fmt.Fprintf(&b, "file_search %q：%d 处命中——达到 max_hits=%d 后早停：已检索 %d 个文件、候选共 %d 个，后面的没看（调大 max_hits 或收窄 query / paths 可继续）",
+			query, len(hits), maxHits, st.scanned, len(files))
+	} else {
+		fmt.Fprintf(&b, "file_search %q：%d 处命中（检索 %d 个文件）", query, len(hits), st.scanned)
 	}
+	fmt.Fprintf(&b, "；耗时 %d ms", elapsed)
 	b.WriteString("\n")
 	for _, h := range hits {
 		b.WriteString(h.line + "\n")
@@ -357,6 +474,12 @@ search:
 	}
 	if len(notes) > 0 {
 		b.WriteString("（未检索：" + strings.Join(notes, "；") + "）\n")
+	}
+	if artifactDirs > 0 {
+		b.WriteString(fmt.Sprintf("（默认跳过过程产物目录 %d 个（.gaea/renders、.gaea/versions）——要搜它们就把路径显式写进 paths）\n", artifactDirs))
+	}
+	if st.cached > 0 {
+		b.WriteString(fmt.Sprintf("（转文本结果来自缓存 %d 份，未重读）\n", st.cached))
 	}
 	if st.fenced > 0 || st.sessioned > 0 {
 		b.WriteString(fmt.Sprintf("（围栏跳过：凭据形态 %d、会话件 %d——不读，不计数为命中）\n", st.fenced, st.sessioned))

@@ -38,16 +38,42 @@ func SetWorkRoot(root string) { workRootValue = root }
 // CharLib 角色库只读客户端缝（main 注入；nil=未初始化，工具按 V4 同文案报）。
 var CharLib *characterlib.Store
 
+// charlibHumanReason 角色库驱动错误 → 人话短因（2026-12-27 文学场反馈批
+// findings L7：character_import 报错文案此前把驱动原文整段透传——「SQL logic
+// error: no such column: COALESCE(…)」这类查询片段直接进模型上下文）。原始
+// 错误进 stderr 日志，回执只给人话短因；已知形态逐类转译，未知形态不给原文。
+func charlibHumanReason(err error) string {
+	msg := err.Error()
+	switch {
+	case strings.Contains(msg, "unable to open database"):
+		return "角色库文件不存在或不可读（路径/权限问题）"
+	case strings.Contains(msg, "no such table"):
+		return "角色库缺数据表（库未初始化或与当前版本不匹配）"
+	case strings.Contains(msg, "no such column"):
+		return "角色库结构与当前版本不匹配（缺列）"
+	case strings.Contains(msg, "not a database"), strings.Contains(msg, "malformed"):
+		return "角色库文件损坏或不是有效的 SQLite 库"
+	case strings.Contains(msg, "locked"), strings.Contains(msg, "busy"):
+		return "角色库被占用（稍后重试即可）"
+	case strings.Contains(msg, "closed"):
+		return "角色库连接已关闭（重启旁车后重试）"
+	default:
+		return "角色库内部错误（详情已记旁车日志）"
+	}
+}
+
 func charlibByID(id string) (*characterlib.Character, error) {
 	if CharLib == nil {
 		return nil, fmt.Errorf("角色库未初始化")
 	}
-	c, err := CharLib.Get(strings.TrimSpace(id))
+	id = strings.TrimSpace(id)
+	c, err := CharLib.Get(id)
 	if err != nil {
-		return nil, fmt.Errorf("角色库读取失败: %w", err)
+		fmt.Fprintf(os.Stderr, "[wenxue] charlib Get(id=%s) 失败: %v\n", id, err)
+		return nil, fmt.Errorf("按 id 读取角色库卡「%s」失败：%s——先重试一次；仍失败检查角色库文件（角色面板可见），或改按 name 导入", id, charlibHumanReason(err))
 	}
 	if c == nil {
-		return nil, fmt.Errorf("角色库无 id=%s 的角色", strings.TrimSpace(id))
+		return nil, fmt.Errorf("角色库无 id=%s 的角色", id)
 	}
 	return c, nil
 }
@@ -62,7 +88,8 @@ func charlibByName(name string) (*characterlib.Character, error) {
 	}
 	items, _, err := CharLib.List(name, "", false, 50, 0)
 	if err != nil {
-		return nil, fmt.Errorf("角色库查询失败: %w", err)
+		fmt.Fprintf(os.Stderr, "[wenxue] charlib List(name=%s) 失败: %v\n", name, err)
+		return nil, fmt.Errorf("按名查询角色库「%s」失败：%s——先重试一次；仍失败检查角色库文件（角色面板可见），或改传 id 精确导入", name, charlibHumanReason(err))
 	}
 	var exact []characterlib.Character
 	for i := range items {

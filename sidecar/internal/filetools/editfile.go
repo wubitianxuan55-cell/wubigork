@@ -32,7 +32,9 @@ func NewEditFileTool(workDir string) *EditFileTool { return &EditFileTool{workDi
 func (EditFileTool) Name() string { return "edit_file" }
 
 func (EditFileTool) Description() string {
-	return "Replace an exact old_string with new_string in a file through JSON arguments, with no shell involved. Use this instead of bash heredocs/python -c when the replacement contains nested quotes, backslashes, literal \\n or \\t: those bytes arrive verbatim because the shell never interprets them. new_string may be empty to delete. Fails when old_string is missing or matches more than once (pass replace_all:true for all occurrences); when old_string is not found verbatim the error names the closest candidate lines. mode=insert_before/insert_after inserts new_string at a unique anchor (anchor kept); mode=append_end appends to the end of the file. Encoding (GB18030/UTF-16) and file permissions are preserved; inserted text takes the file's line-ending style. Binary files are refused."
+	// 并发写提示（2026-12-27 方案场自测 P2-10：并行子代理同改一个文件，不带
+	// expected_revision 时互相覆盖、没有任何提示——CAS 是可选的，但并行场景必须带）。
+	return "Replace an exact old_string with new_string in a file through JSON arguments, with no shell involved. Use this instead of bash heredocs/python -c when the replacement contains nested quotes, backslashes, literal \\n or \\t: those bytes arrive verbatim because the shell never interprets them. new_string may be empty to delete. Fails when old_string is missing or matches more than once (pass replace_all:true for all occurrences); when old_string is not found verbatim the error names the closest candidate lines. mode=insert_before/insert_after inserts new_string at a unique anchor (anchor kept); mode=append_end appends to the end of the file. Encoding (GB18030/UTF-16) and file permissions are preserved; inserted text takes the file's line-ending style. Binary files are refused. Concurrent writes: when several agents (parallel subagents, a workflow) may touch the same file, always pass expected_revision — the sha256 from the read_file trailer of the content you based this edit on; without it, changes another writer made since your read are silently built upon or overwritten and nothing tells either of you."
 }
 
 func (EditFileTool) Schema() json.RawMessage {
@@ -44,7 +46,7 @@ func (EditFileTool) Schema() json.RawMessage {
   "old_string":{"type":"string","description":"Exact text to replace (must be non-empty and unique unless replace_all). mode=insert_* 时作为锚点（同样须唯一）；mode=append_end 时忽略"},
   "new_string":{"type":"string","description":"Replacement text (empty string deletes old_string). mode=append_end 时为追加内容"},
   "replace_all":{"type":"boolean","description":"Replace every occurrence (default false)"},
-  "expected_revision":{"type":"string","description":"Optional CAS guard: sha256 from the read_file trailer. Mismatch = REVISION_CONFLICT (file changed since you read it)."}
+  "expected_revision":{"type":"string","description":"Optional CAS guard: sha256 from the read_file trailer. Mismatch = REVISION_CONFLICT (file changed since you read it). 并行写同一文件时必带（多子代理 / workflow 同改一份文件）：不带的话，别的写入方在你读取之后改的内容会被你这次编辑悄悄踩掉，谁都不会得到提示。"}
 },
 "required":["path","new_string"]
 }`)

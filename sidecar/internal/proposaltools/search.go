@@ -16,6 +16,32 @@ import (
 
 // ── proposal_search：全文 + 语义 → 精排 ─────────────────────────────
 
+// proposal_search 的 limit 生效规则，与 internal/proposal 的
+// SearchInput.normalize 同口径（<=0→缺省 10，>30→上限 30；那头的 10/30 是
+// 未导出字面量）。这里只按同一规则算提示，生效值仍由库侧 normalize 决定；
+// 对账由库侧 search_test 与本包回执测（limit=40 实测命中 30 条）两头守着。
+const (
+	proposalSearchDefaultLimit = 10
+	proposalSearchMaxLimit     = 30
+)
+
+// searchLimitClampNote limit 越界的钳制提示（无钳制返回空串）。givenLimit
+// 区分「没给→走库侧缺省、不算钳制、不提示」与「给了越界值→提示」。给了
+// 0/负数同样回落缺省，如实写「（缺省）」（2026-12-27 回执明示批：此前
+// limit=31 静默按 30 出）。
+func searchLimitClampNote(givenLimit bool, limit int) string {
+	if !givenLimit {
+		return ""
+	}
+	if limit > proposalSearchMaxLimit {
+		return fmt.Sprintf("⚠ 参数已钳制：limit %d→%d", limit, proposalSearchMaxLimit)
+	}
+	if limit <= 0 {
+		return fmt.Sprintf("⚠ 参数已钳制：limit %d→%d（缺省）", limit, proposalSearchDefaultLimit)
+	}
+	return ""
+}
+
 // SearchTool proposal_search。
 type SearchTool struct {
 	store *proposal.Store
@@ -56,6 +82,13 @@ func (t *SearchTool) Execute(_ context.Context, args json.RawMessage) (string, e
 	if err := json.Unmarshal(args, &p); err != nil {
 		return "", fmt.Errorf("参数无效: %w", err)
 	}
+	// 给定标记：没给 limit 走库侧缺省不算钳制（int 零值区分不了，指针重读；
+	// 显式 null 同缺席）。
+	var given struct {
+		Limit *int `json:"limit"`
+	}
+	_ = json.Unmarshal(args, &given)
+	clampNote := searchLimitClampNote(given.Limit != nil, p.Limit)
 	st := t.store
 	if strings.TrimSpace(p.Query) == "" {
 		text := ""
@@ -86,10 +119,15 @@ func (t *SearchTool) Execute(_ context.Context, args json.RawMessage) (string, e
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", proposal.ErrStoreUnreadable, err)
 	}
-	if len(res.Hits) == 0 {
-		return "方案库未命中。换词（两字以上的专业词最稳）、换说法，或用 scope=title 按章节标题找；不填 query 可看方案清单与标题树。", nil
+	// 钳制提示拼在回执最前（先报钳制再看结果；命中与未命中两条路都报——
+	// 钳制在库侧 normalize 已发生，与命中多少无关）。
+	if clampNote != "" {
+		clampNote += "\n\n"
 	}
-	return hitsText(res), nil
+	if len(res.Hits) == 0 {
+		return clampNote + "方案库未命中。换词（两字以上的专业词最稳）、换说法，或用 scope=title 按章节标题找；不填 query 可看方案清单与标题树。", nil
+	}
+	return clampNote + hitsText(res), nil
 }
 
 // overview 方案库清单（V4 proposalOverview 移植；「先 format_convert 转成
