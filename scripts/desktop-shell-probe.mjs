@@ -19,7 +19,7 @@
 // launcher) opens none of them.
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -103,6 +103,10 @@ const commands = {
   async launch() {
     if (!existsSync(exe)) throw new Error('shell not built: node tools/gaea-desktop-shell/build.mjs')
     const coldAt = args.indexOf('--cold')
+    // The shell starts the launcher with the repo root (or GAEA_ROOT) as its working directory, so a
+    // relative --cold path would miss: resolve it against the repo root and fail early if it is absent.
+    const coldLauncher = coldAt === -1 ? null : resolve(root, args[coldAt + 1] || '')
+    if (coldLauncher && !existsSync(coldLauncher)) throw new Error('cold launcher not found: ' + coldLauncher)
     // Default: isolated user data. To verify "the launcher hands its URL to a shell that is already
     // running" both must share one user data dir (Electron's single-instance lock is per user data),
     // so point GAEA_SHELL_USER_DATA at %APPDATA%\gaea-desktop-shell for that check.
@@ -112,7 +116,7 @@ const commands = {
       ...process.env,
       GAEA_SHELL_CDP_PORT: CDP_PORT,
       GAEA_SHELL_USER_DATA: userData,
-      ...(coldAt === -1 ? {} : { GAEA_SHELL_LAUNCHER: args[coldAt + 1] }),
+      ...(coldLauncher ? { GAEA_SHELL_LAUNCHER: coldLauncher } : {}),
     }
     const url = args.includes('--no-url') ? null : handoffUrl()
     const argv = [`--inspect=${INSPECT_PORT}`, ...(url ? [url] : [])]

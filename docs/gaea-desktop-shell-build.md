@@ -66,9 +66,9 @@ node scripts\desktop-shell-probe.mjs quit            # 退出并核实进程已�
 ```
 
 - 调试口：`GAEA_SHELL_CDP_PORT`（默认 9333，页面）与 `--inspect=<端口>`（默认 9229，主进程）。探针的 `launch` 两个都带上。
-- `--cold` 用 `GAEA_SHELL_LAUNCHER` 换掉启动器脚本——**验冷启动 / 失败 / 重试路径不用碰真实宿主**（配 `GAEA_ROOT` 指到一个空目录，快路径就会落空）。
+- `--cold` 用 `GAEA_SHELL_LAUNCHER` 换掉启动器脚本——**验冷启动 / 失败 / 重试路径不用碰真实宿主**。仓库里带了一个假启动器 `scripts\desktop-shell-fake-launcher.ps1`（等 5 秒后交出真实交接地址；`FAKE_LAUNCHER_FAIL_ONCE=1` 时第一次失败）。冷启动这样验：先把 `GAEA_ROOT` 指到一个空目录（快路径找不到交接文件才会落到启动器），再 `launch --no-url --cold scripts\desktop-shell-fake-launcher.ps1`。
 - 验「启动器把地址交给已在跑的壳」要让两边用同一个用户数据目录：`GAEA_SHELL_USER_DATA=%APPDATA%\gaea-desktop-shell`。
-- 桌面锁屏或远程隐私屏时**截屏只有壁纸**（连别的窗口都拍不到），UI 自动化也够不着窗口；要看原生窗口用窗口枚举（`EnumWindows`），要按对话框默认项给它投 `WM_KEYDOWN` 回车。
+- 桌面锁屏或远程隐私屏时**截屏只有壁纸**（连别的窗口都拍不到），UI 自动化也够不着窗口；要看原生窗口用 `scripts\desktop-shell-windows.ps1 -List`（`EnumWindows` 列出壳的全部顶层窗口），要按关窗确认框的默认项用 `-List -DialogEnter`（给 `#32770` 对话框投回车），`-DialogClose` 是取消。
 
 ## 守门与测试（都在 verify-all 里）
 
