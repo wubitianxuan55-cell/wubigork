@@ -51,7 +51,7 @@
 - 分支 `selfevo/<今日YYYY-MM-DD>`（当晚第一条时从当前 HEAD 建；已存在则续用）。
 - **路径精确暂存**：`git add` 只加本条改过的文件；工作树里其它在途改动（并行会话的、用户没提交的）一律不碰不提交。混在同一文件里挑块用 `scripts/stage-hunks.mjs`、挑行用 `scripts/stage-lines.mjs`。
 - 提交信息 conventional 风格（`fix(wenxue): …` / `feat(sidecar): …`），正文写明消化的是哪条反馈（条目 id）。
-- 回写条目：`status=fixed`、`resolution=<提交号 + 一句验证结果>`（直接改 JSON，`updatedAt` 顺手更新）。
+- 回写条目：`status=fixed`、`resolution=<提交号 + 一句验证结果>`——走 `scripts/gaea-feedback-resolve.mjs --map <map.json> --commits <标签>=<提交号>,…`，别手改 JSON（2026-12-27 白天批固化：状态迁移白名单——缺省只动 `new`，冻结的 blocked / 待定的 ask 不会被顺手改掉；提交号占位缺值整批不写；逐条 tmp + rename 原子写，`updatedAt` 自动刷新；`--dry-run` 先看）。map 形状：`{"<id>": {"status": "fixed", "resolution": "修了 {{标签}}…"}}`，给待定条目补进展用 `{"append": true, "resolution": "…"}` 并在 `--from` 里带上它的现行状态。
   - 写进 `resolution` 与晨报的文字同样要脱敏：提交号、路径、验证结论可以写，令牌 / 密钥 / 密码值不行（池文件与晨报原样显示在面板上）。
   - **盘是唯一真源**（2026-12-26 起）：宿主每次读写前重扫 `model/*.json`——直接改盘即时可见，模型再提同签名反馈时并入不会覆盖夜间回写（此前池是启动时扫进内存的副本：夜间改盘要等宿主重载才可见，并入还会拿内存旧副本盖掉 `fixed` 状态与 `resolution`）。
 

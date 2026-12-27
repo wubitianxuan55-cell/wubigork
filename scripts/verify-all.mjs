@@ -50,6 +50,9 @@ steps.push(
   // 7% 的 V4 测试、没人发现，就是没有这道对账）。
   ['V4 测试台账', [node, 'scripts/v4-test-ledger.mjs', '--strict'], root, { note: true }],
   ['V4 测试台账自测', [node, 'scripts/v4-test-ledger.mjs', '--self-test'], root],
+  // 反馈池回写工具的自测（2026-12-27 白天批固化）：状态迁移白名单、占位缺值拒写、原子写——
+  // 夜间消化与白天批都走它回写 home/storages/gaea-feedback/model，别再手改 JSON。
+  ['反馈池回写自测', [node, 'scripts/gaea-feedback-resolve.mjs', '--self-test'], root],
   ['check-patch-yaml', [node, 'scripts/check-patch-yaml.mjs'], root],
   // 守门块的负向自测（2026-12-26 审计接链：写完后从没被调用，用例 F 烂了四天没人知道）
   ['patch 守门负向', [node, 'scripts/check-patch-yaml-selfhost-neg.mjs'], root],
