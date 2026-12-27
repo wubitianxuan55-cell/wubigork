@@ -39,9 +39,31 @@ if (!costPersona?.config?.complete || !costPersona?.config?.prefix?.includes('mc
   process.exit(1)
 }
 // M2.7：工具面说明必须随开通状态走（八工具含 xlsx 三件套 + confirm 纪律 + 办公栈未开通如实告知）
-for (const needle of ['mcp__gaea-cost__cost_project_apply', '，开放二十四个', 'cad_ask（读图轻形态', 'ask=true 追加视觉问答', 'cost_library', 'confirm:true', 'xlsx_apply（对既有 .xlsx 应用操作集', 'xlsx_recalc（LibreOffice 公式重算写回缓存值——第 1 道门）', 'office_generate（受控 Markdown 生成 docx/pptx/xlsx/md/pdf', 'COM 实时档七件', 'move_file 未开通', 'cost-estimation-playbook']) {
+for (const needle of ['mcp__gaea-cost__cost_project_apply', '，开放二十四个', 'cad_ask（读图轻形态', 'ask=true 追加视觉问答', 'cost_library', 'confirm:true', 'xlsx_apply（对既有 .xlsx 应用操作集', 'xlsx_recalc（LibreOffice 公式重算写回缓存值——第 1 道门）', 'office_generate（受控 Markdown 生成 docx/pptx/xlsx/md/pdf', 'COM 实时档七件', 'cost-estimation-playbook']) {
   if (!costPersona?.config?.prefix?.includes(needle)) {
     console.error('FAIL: cost persona missing M2.4 tool-face note: ' + needle)
+    process.exit(1)
+  }
+}
+// 文件工具族切换（2026-12-27 用户令）：上游 read/edit/write/glob/grep/pwsh 屏蔽、
+// 旁车七件接位——persona 不得再留「move_file 未开通」旧口径（tool 说明随开通状态走），
+// bundle 行必须 disabled（glob/grep 在 tool-fs-search，一个 bundle 两件、无按件开关）。
+for (const needle of ['文件工具族已切换（2026-12-27 用户令）', '，文件操作与检索改走旁车七件 mcp__gaea-cost__', 'move_file（移动/改名', 'file_search（跨目录全文检索', 'glob/grep/pwsh 已不存在']) {
+  if (!costPersona?.config?.prefix?.includes(needle)) {
+    console.error('FAIL: cost persona missing 文件工具族切换 note: ' + needle)
+    process.exit(1)
+  }
+}
+for (const stale of ['move_file 未开通', '旁车五件']) {
+  if (costPersona?.config?.prefix?.includes(stale)) {
+    console.error('FAIL: cost persona still carries stale file-tool note: ' + stale)
+    process.exit(1)
+  }
+}
+for (const id of ['tool-pwsh', 'tool-fs', 'tool-fs-search']) {
+  const row = costPreset.config.plugins.find((p) => p.id === id)
+  if (!row || row.disabled !== true) {
+    console.error('FAIL: cost preset ' + id + ' 必须显式 disabled:true（上游文件/检索族切换，2026-12-27 用户令）')
     process.exit(1)
   }
 }
@@ -76,9 +98,29 @@ if (!propPersona?.config?.complete) {
 // 2026-12-24 太化南厂基坑支护实测批钉面：路径口径（相对落点推不出工作区即拒）、
 // 技术方案两档内置模板、版式内建不写后处理、tone 内部口吻扫描、words_range 字数口径、
 // diagram_gen 缺省不画图内标题——这些句子被后续编辑删掉时这里会红。
-for (const needle of ['mcp__gaea-proposal__proposal_save', '开放二十九个', '文档工具族已开通（2026-12-14 迁入）', 'md_validate（机检；checks=[tone]', 'vision（本地识图：读 doc_render 渲出的页图', 'diagram_gen（框架图/流程图', 'chart_gen（matplotlib 统计图', 'site_plan（平面布置图', 'map_figure（地图底图图件', 'longdoc_manifest（章节清单', 'longdoc_build（按清单序组装', 'longdoc_verify（六门机检', 'provenance 口径纯度', 'waterfall', 'tornado', '图中文本清单', 'confirm', 'proposal_search', 'proposal_read', 'proposal_update', 'proposal_delete', 'proposal_export', 'detect_headings', 'confirm:true', '一律给绝对路径', '新文件落点直接拒绝', 'schedule_*（已裁撤', 'proposal-longform', 'soil-remediation-proposal', '技术方案（正式）', '技术方案（精简）', 'tone=true', 'words_range=[下限,上限]', 'show_title=true', '不要自写后处理脚本', '正式文本只写正式依据']) {
+for (const needle of ['mcp__gaea-proposal__proposal_save', '开放三十个', '文档工具族已开通（2026-12-14 迁入）', 'md_validate（机检；checks=[tone]', 'fig_inventory（图件台账', 'sources.json 页码溯源', 'vision（本地识图：读 doc_render 渲出的页图', 'diagram_gen（框架图/流程图', 'chart_gen（matplotlib 统计图', 'site_plan（平面布置图', 'map_figure（地图底图图件', 'longdoc_manifest（章节清单', 'longdoc_build（按清单序组装', 'longdoc_verify（六门机检', 'provenance 口径纯度', 'waterfall', 'tornado', '图中文本清单', 'confirm', 'proposal_search', 'proposal_read', 'proposal_update', 'proposal_delete', 'proposal_export', 'detect_headings', 'confirm:true', '一律给绝对路径', '新文件落点直接拒绝', 'schedule_*（已裁撤', 'proposal-longform', 'soil-remediation-proposal', '技术方案（正式）', '技术方案（精简）', 'tone=true', 'words_range=[下限,上限]', 'show_title=true', '不要自写后处理脚本', '正式文本只写正式依据']) {
   if (!propPersona?.config?.prefix?.includes(needle)) {
     console.error('FAIL: proposal persona missing M3.2 tool-face note: ' + needle)
+    process.exit(1)
+  }
+}
+// 文件工具族切换（2026-12-27 用户令，与造价同款）：persona 七件口径 + bundle 行 disabled。
+for (const needle of ['文件工具族已切换（2026-12-27 用户令）', '，文件操作与检索改走旁车七件 mcp__gaea-proposal__', 'move_file（移动/改名', 'file_search（跨目录全文检索', 'glob/grep/pwsh 已屏蔽']) {
+  if (!propPersona?.config?.prefix?.includes(needle)) {
+    console.error('FAIL: proposal persona missing 文件工具族切换 note: ' + needle)
+    process.exit(1)
+  }
+}
+for (const stale of ['仍未开通（如实告知，相关步骤用会话工具或人工替代）：move_file', '旁车五件']) {
+  if (propPersona?.config?.prefix?.includes(stale)) {
+    console.error('FAIL: proposal persona still carries stale file-tool note: ' + stale)
+    process.exit(1)
+  }
+}
+for (const id of ['tool-pwsh', 'tool-fs', 'tool-fs-search']) {
+  const row = propPreset.config.plugins.find((p) => p.id === id)
+  if (!row || row.disabled !== true) {
+    console.error('FAIL: proposal preset ' + id + ' 必须显式 disabled:true（上游文件/检索族切换，2026-12-27 用户令）')
     process.exit(1)
   }
 }
