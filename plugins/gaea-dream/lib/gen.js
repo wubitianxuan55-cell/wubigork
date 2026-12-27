@@ -61,21 +61,27 @@ export async function generateImage({ baseUrl, apiKey, model, prompt, negative =
 
   const ctl = new AbortController()
   const timer = setTimeout(() => ctl.abort(), GEN_TIMEOUT_MS)
-  let resp
   try {
-    resp = await fetch(base + '/images/generations', {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}),
-      },
-      body: JSON.stringify(body),
-      signal: ctl.signal,
-    })
-  } catch (e) {
-    throw new Error(`生图请求失败: ${String((e && e.message) || e)}`)
-  }
-  try {
+    let resp
+    try {
+      resp = await fetch(base + '/images/generations', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}),
+        },
+        body: JSON.stringify(body),
+        signal: ctl.signal,
+      })
+    } catch (e) {
+      // 带上底层原因码（ECONNREFUSED / ENOTFOUND / 超时…）——Node 的 fetch 只给一句
+      // 「fetch failed」，分不清引擎没启动还是地址错（2026-12-27 文学场自测 fbmy5f63tb-0）。
+      const cause = e && e.cause && (e.cause.code || e.cause.message)
+      throw new Error(`生图请求失败: ${String((e && e.message) || e)}${cause ? `（${cause}）` : ''}`, { cause: e })
+    }
+    // 2026-12-27：超时定时器此前只在成功路径的 finally 里清——连接失败从上面那个
+    // catch 直接抛出，10 分钟的定时器就一直挂着（宿主里每失败一次漏一个；单测里
+    // 进程因此退不出去）。
     const raw = Buffer.from(await resp.arrayBuffer())
     if (raw.length > MAX_RESPONSE_BYTES) throw new Error('响应超过 64MB 读上限')
     if (resp.status !== 200) {

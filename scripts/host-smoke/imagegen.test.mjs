@@ -180,6 +180,35 @@ try {
   host.apply({ effect: (fn) => fn(), inject: (deps, cb) => cb({ connection: { fetch: { register: (route) => routes.push(route.path) } } }) }, undefined)
   check('根级面板面（无 face）：注册 /api/gaea-dream，不 inject tools', routes.join() === '/api/gaea-dream' && !injects.some((d) => d.includes('tools')), `${routes.join()} ${JSON.stringify(injects)}`)
   check('全程只打到假引擎源', blocked === 1, String(blocked))
+
+  console.log('引擎没启动时的失败回执（2026-12-27 文学场自测 fbmy5f63tb-0：此前只有「fetch failed」）')
+  // 绑到一个刚释放的端口（没人监听、又是 fetch 允许的端口——1 这类端口被 undici
+  // 以「bad port」挡在连接之前，测不到真实的 ECONNREFUSED）。
+  const probe = createServer()
+  await new Promise((r) => probe.listen(0, '127.0.0.1', r))
+  const closedPort = probe.address().port
+  await new Promise((r) => probe.close(r))
+  const closedBase = `http://127.0.0.1:${closedPort}/v1`
+  globalThis.fetch = (input, init) => {
+    const url = typeof input === 'string' ? input : (input && input.url) || ''
+    if (url.startsWith(closedBase)) return realFetch(input, init)
+    blocked += 1
+    return Promise.reject(new Error(`测试安全网：拒绝访问假引擎之外的地址 ${url.slice(0, 60)}`))
+  }
+  writeFileSync(join(mc, 'config.json'), JSON.stringify({ capabilities: { image: { engine: 'down', model: 'm9' } } }))
+  writeFileSync(join(mc, 'engines.json'), JSON.stringify({ order: ['down'], engines: {
+    down: { baseUrl: closedBase, type: 'herdsman', enabled: true, models: [{ id: 'm9', kind: 'image', name: 'M9' }] },
+  } }))
+  const downErr = await bad({ prompt: 'x' })
+  check('连接失败 → 回执说「没有在运行」', /没有在运行/.test(downErr), downErr)
+  check('带绑定的引擎与模型', /「down \/ m9」/.test(downErr), downErr)
+  check('带请求地址（主机:端口）与底层原因码', downErr.includes(`127.0.0.1:${closedPort}`) && /ECONNREFUSED/.test(downErr), downErr)
+  check('指路模型中心（启动 / 改绑定）', /引擎管理 启动/.test(downErr) && /生图能力 改绑定/.test(downErr), downErr)
+  check('不再只有一句 fetch failed', !/^Error: 生图请求失败: fetch failed$/.test(downErr), downErr)
+  // 非连接类错误原样透传（不乱改话术）。
+  const passthrough = mod.enrichImageGenError(new Error('生图失败（HTTP 401）: missing api key'), { engine: 'x', baseUrl: 'http://h:1/v1' })
+  check('非连接类失败原样透传', passthrough.message === '生图失败（HTTP 401）: missing api key', passthrough.message)
+  setBinding('fake', 'm1')
 } finally {
   globalThis.fetch = realFetch
   await cleanup()

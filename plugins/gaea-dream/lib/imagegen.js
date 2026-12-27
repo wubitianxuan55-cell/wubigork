@@ -135,6 +135,34 @@ async function writeUnique(dir, stem, ext, buffer) {
 
 const toSlash = (p) => p.split(sep).join('/')
 
+// 连接类失败的指纹：引擎没启动 / 地址不对 / 中途断开。
+const CONNECT_FAIL = /生图请求失败|fetch failed|ECONNREFUSED|ECONNRESET|ENOTFOUND|ECONNABORTED|ETIMEDOUT|UND_ERR|连不上/
+
+// hostOf 引擎地址里给模型看的那一段：主机名:端口（不含路径，更不含任何 Key）。
+function hostOf(baseUrl) {
+  try { return new URL(String(baseUrl || '')).host } catch { return String(baseUrl || '').slice(0, 60) }
+}
+
+/**
+ * enrichImageGenError 生图失败的回执带引擎名 / 地址 / 配置状态。
+ * 2026-12-27 文学场自测（fbmy5f63tb-0）：引擎没启动时只回「生图请求失败: fetch
+ * failed」——分不清是没配置还是没启动，模型只能让用户自己排查。连接类失败改写成
+ * 「绑定的是谁、请求的哪里、底层原因码、怎么处理」；其它错误原样透传。
+ */
+export function enrichImageGenError(e, binding) {
+  const msg = String((e && e.message) || e)
+  if (!CONNECT_FAIL.test(msg)) return e
+  const engine = binding && binding.engine
+    ? `${binding.engine}${binding.model ? ` / ${binding.model}` : ''}`
+    : '（未解析到引擎）'
+  const cause = e && e.cause && e.cause.cause && (e.cause.cause.code || e.cause.cause.message)
+  const detail = (cause ? `${cause}；` : '') + msg
+  const err = new Error(`生图引擎没有在运行（或地址不对）：本会话生图能力绑定的是「${engine}」，请求地址 ${hostOf(binding && binding.baseUrl)}——连接失败（${detail}）。`
+    + '处理：到 模型中心 → 引擎管理 启动该引擎后重试；绑错引擎到 模型中心 → 生图能力 改绑定。')
+  err.cause = e
+  return err
+}
+
 /**
  * Register image_gen in the agent scope that mounts this plugin.
  * @param ctx - agent-scoped services: tools, agents, workingDirectory.
@@ -189,31 +217,36 @@ export function registerImageGenTool(ctx) {
       await mkdir(outDir, { recursive: true })
       const stem = sanitizeStem(args.name)
       const files = []
-      const out = await runGeneration(ctx, {
-        prompt,
-        negative: args.negative,
-        count,
-        model: args.model,
-        size: args.size,
-        seed: args.seed,
-        loras: typeof args.lora === 'string' && args.lora.trim() ? args.lora.split(/[,，]/).map((x) => x.trim()).filter(Boolean).slice(0, 6) : [],
-        mode: initImage ? 'img2img' : 'txt2img',
-        initImage,
-        denoise: args.denoise,
-      }, {
-        signal: exec.signal,
-        onImage: async (buffer) => {
-          const { ext } = sniffImageType(buffer)
-          const real = sniffImageSize(buffer) || {}
-          const file = await writeUnique(outDir, stem || `gen-${Date.now()}`, ext, buffer)
-          files.push({
-            path: toSlash(relative(cwd, file)),
-            width: real.width || 0,
-            height: real.height || 0,
-            bytes: buffer.length,
-          })
-        },
-      })
+      let out
+      try {
+        out = await runGeneration(ctx, {
+          prompt,
+          negative: args.negative,
+          count,
+          model: args.model,
+          size: args.size,
+          seed: args.seed,
+          loras: typeof args.lora === 'string' && args.lora.trim() ? args.lora.split(/[,，]/).map((x) => x.trim()).filter(Boolean).slice(0, 6) : [],
+          mode: initImage ? 'img2img' : 'txt2img',
+          initImage,
+          denoise: args.denoise,
+        }, {
+          signal: exec.signal,
+          onImage: async (buffer) => {
+            const { ext } = sniffImageType(buffer)
+            const real = sniffImageSize(buffer) || {}
+            const file = await writeUnique(outDir, stem || `gen-${Date.now()}`, ext, buffer)
+            files.push({
+              path: toSlash(relative(cwd, file)),
+              width: real.width || 0,
+              height: real.height || 0,
+              bytes: buffer.length,
+            })
+          },
+        })
+      } catch (e) {
+        throw enrichImageGenError(e, binding)
+      }
 
       if (!note) {
         note = stem && /第\d{1,4}章/.test(stem)

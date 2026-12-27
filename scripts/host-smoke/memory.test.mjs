@@ -358,6 +358,12 @@ check('按名读不到时报错并说明范围', threw.includes('不存在') && 
 // ── 子代理沿父会话取归属（sub 已在审批门一节声明）──
 const subView = await run('memory_search', { query: '取费', limit: 10 }, sub)
 check('子代理看得到父会话（造价）的记忆', subView.text.includes('[MEM:取费规矩]'), subView.text)
+// limit 钳制如实注明（2026-12-27 文学场极限测试 fbmy5frv3z③：传 0 / 11 此前静默接受）。
+const over = await run('memory_search', { query: '取费', limit: 11 }, sub)
+check('limit 越界：钳到上限并注明', over.text.includes('[MEM:取费规矩]') && over.text.includes('limit=11') && over.text.includes('按 10 条'), over.text)
+const zero = await run('memory_search', { query: '取费', limit: 0 }, sub)
+check('limit=0：按缺省 5 条并注明', zero.text.includes('limit=0') && zero.text.includes('按 5 条'), zero.text)
+check('limit 在范围内不注', !subView.text.includes('（注：limit='), subView.text)
 
 // ── 面板写链 ──
 const mv = (await rpc('move', { key: K.cm, level: 'global' })).value

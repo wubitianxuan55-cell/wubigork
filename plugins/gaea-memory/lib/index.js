@@ -428,9 +428,16 @@ export function createService({ home, config = {}, fetchImpl, env, log = console
     const query = String(args.query ?? '').trim()
     if (!query) throw new Error('query 与 name 至少给一个（query=关键词检索，name=按名读全文）')
     const trace = {}
-    const hits = await searchVisible(scope, query, { maxHits: Math.min(Math.max(Number(args.limit) || 5, 1), 10), trace })
+    // 2026-12-27 文学场极限测试（fbmy5frv3z③）：limit 传 0 / 11 此前静默接受——钳到
+    // 1–10 之后如实注明，模型才知道回来的条数不是它要的。
+    const asked = Number(args.limit)
+    const limit = Math.min(Math.max(asked || 5, 1), 10)
+    const clampNote = Number.isFinite(asked) && asked !== limit
+      ? `\n\n（注：limit=${JSON.stringify(args.limit)} 超出 1–10，本次按 ${limit} 条处理。）`
+      : ''
+    const hits = await searchVisible(scope, query, { maxHits: limit, trace })
     store.touch(hits.map((h) => h.key), 'recall')
-    return renderResults(hits) + degradeNote(trace)
+    return renderResults(hits) + degradeNote(trace) + clampNote
   }
 
   // ── 会话常驻块 ─────────────────────────────────────────────────────────
