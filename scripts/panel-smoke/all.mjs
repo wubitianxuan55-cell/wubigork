@@ -18,6 +18,7 @@ const PLAN = [
   ['cost.mjs', []], ['cost.mjs', ['--variant=launch']],
   ['proposal.mjs', []], ['proposal.mjs', ['--variant=launch']],
   ['wenxue.mjs', []], ['sidepanel.mjs', []],
+  ['wenxue-contract.mjs', []], // 2026-12-26：设置面板「文学写作契约」节（读默认 → 保存 → 恢复本段默认）
   ['feedback.mjs', []],
   ['home-split.mjs', []], ['phone.mjs', []], ['phone-reader.mjs', []], // 手机模式：独立首页树、外壳层（底栏 / 沉浸申请）与文学阅读室手机形态
   ['shell-bridge.mjs', []], // 壳的任务提醒桥：在跑数 / 答完 / 等确认的报文序列与点通知回来的打开动作

@@ -28,6 +28,7 @@ import * as continueRetry from "./continue-retry.js";
 import * as uninstaller from "./uninstall.js";
 import { readDrillGrant, writeDrillGrant } from "./drill-grant.js";
 import { installRegionGate, readAllowText, writeAllowText } from "./net-scope.js";
+import { readLiveWenxueContract } from "./live-contract.js";
 import {
   applyShouldRestart,
   isInactiveContextError,
@@ -254,12 +255,21 @@ let moduleConfig = null;
 // **短路 prompt-inject.md 文件链**——不 sync（免得把加密槽默认铺回无文件的数据家）、
 // 不挂全局钉（键文本只该给白名单里的会话）。红队岛不带此键：走到这里恒 miss，
 // 行为与旧版逐字节一致。返回 null = 调用方回落原文件链。
-function presetInjectText(config, context) {
+export function presetInjectText(config, context) {
   const table = config.injectTextByPreset;
   if (!table || typeof table !== "object" || Array.isArray(table)) return null;
   let id = "";
   try { id = String(sessionAgentPreset(context) || ""); } catch { id = ""; }
   if (id === "") return null;
+  // 2026-12-26 用户令：文学写作执行契约可在设置面板直接改（gaea-wenxue「文学写作契约」节）。
+  // 覆盖档 $DSH_HOME/storages/gaea-wenxue/prompts.json 的 contract 有值就用它；缺失/空
+  // 回落补丁行默认 table[id]（行为与旧版一致）。
+  if (id === "wenxue") {
+    try {
+      const live = readLiveWenxueContract(core.findDshHome());
+      if (live) return live;
+    } catch { /* 覆盖档读不了 → 回落配置默认 */ }
+  }
   const text = table[id];
   return typeof text === "string" && text.trim() ? text : null;
 }

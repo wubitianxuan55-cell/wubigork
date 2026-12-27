@@ -265,6 +265,14 @@ func (c *shelfCache) get(root string) []bookEntry {
 	return c.data
 }
 
+// invalidate 写路径（删书）即时失效缓存——已删的书不等 15 秒 TTL 才从架上消失。
+func (c *shelfCache) invalidate() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.data = nil
+	c.fetched = time.Time{}
+}
+
 var shelf = newShelfCache(scanShelf, shelfCacheTTL)
 
 // readAdultLevel 读书籍信息.md 的成人等级行（V4 wenxueAdultLevelFromInfo 同口径）。
@@ -1083,6 +1091,48 @@ func runHTTPWenxue(addr, workRoot, charlibPath string) error {
 			return
 		}
 		writeJSON(w, map[string]any{"ok": true, "path": dir, "name": name})
+	})
+
+	// ── 删书（2026-12-26 用户令「书架增加书籍删除按钮，可以直接删除文件夹」）──
+	// 书架读盘（/api/shelf 扫书库根），删工作区碰不到书——删书只有删盘上目录这一
+	// 条路，面板此前没有入口。安全边界：书名走 create 同一道 sanitizeBookName，
+	// 且解析后必须直接落在书库根下（withinDir 拒 ../ 与子目录路径）；目录不存在
+	// /不是目录如实 404/400；删成后失效书架缓存（不让已删的书再挂 15 秒）。
+	// 确认责任在面板：有内容的书要求逐字输入书名才会发这个请求。
+	mux.HandleFunc("POST /api/book/delete", func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
+		var in struct {
+			Name string `json:"name"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			fail(w, 400, err)
+			return
+		}
+		name := sanitizeBookName(in.Name)
+		if name == "" || name == "." || name == ".." || len([]rune(name)) > 120 {
+			fail(w, 400, fmt.Errorf("书名无效: %q", in.Name))
+			return
+		}
+		dir := filepath.Join(workRoot, name)
+		if !withinDir(workRoot, dir) {
+			fail(w, 400, fmt.Errorf("书名无效: %q", in.Name))
+			return
+		}
+		info, serr := os.Stat(dir)
+		if serr != nil {
+			fail(w, 404, fmt.Errorf("书目录不存在: %s", dir))
+			return
+		}
+		if !info.IsDir() {
+			fail(w, 400, fmt.Errorf("不是书目录: %s", dir))
+			return
+		}
+		if err := os.RemoveAll(dir); err != nil {
+			fail(w, 500, fmt.Errorf("删除失败: %w", err))
+			return
+		}
+		shelf.invalidate()
+		writeJSON(w, map[string]any{"ok": true, "name": name, "path": dir})
 	})
 
 	// ── 书内角色卡（单向：导入/自写落卡，不回写共用库） ──

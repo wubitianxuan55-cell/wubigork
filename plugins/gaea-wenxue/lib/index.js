@@ -11,6 +11,13 @@ import { readFile } from 'node:fs/promises'
 import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { withFileLock, writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
+import {
+  effectiveGrading,
+  readPromptOverrides,
+  resetPromptOverrides,
+  savePromptOverrides,
+} from './prompt-store.js'
+import { DEFAULT_GRADING, GRADING_VARIABLE } from './prompt-defaults.js'
 
 export const name = 'gaea-wenxue'
 
@@ -333,6 +340,7 @@ function registerRoutes(ctx) {
     kind: 'prefix',
     path: PREFIX,
     handler: (request, response) => {
+      if (handleContractRoute(ctx, request, response)) return
       if (handleProgressRoute(request, response)) return
       ensureFace().then((ok) => {
         if (ok !== true) {
@@ -348,6 +356,140 @@ function registerRoutes(ctx) {
 /** Services required before mounting: the webserver carries the proxy route. */
 export const inject = ['webServer']
 
+// ── 文学写作契约（设置面板可改的文本）─────────────────────────────
+// 2026-12-26 用户令：系统提示「内容分级与恒守线」段与「文学写作执行契约」要能在设置
+// 面板直接改。两段文本的真源= $DSH_HOME/storages/gaea-wenxue/prompts.json（见
+// prompt-store.js）；本路由给出：生效文本（effective）、默认（defaults，契约= dsh-wubi
+// 补丁行 injectTextByPreset.wenxue）与是否被覆盖（overridden）。GET 读；PUT 存
+// {grading, contract} 或 {reset: 'grading'|'contract'|'all'}；DELETE 清全部覆盖。
+// 走 /gaea/wapi 前缀同一道鉴权栅栏，就地接住、不进旁车代理。
+const CONTRACT_PATH = `${PREFIX}/contract`
+const CONTRACT_BODY_MAX = 512 * 1024
+
+function loaderEntries(ctx) {
+  try {
+    const loader = (typeof ctx.get === 'function' && ctx.get('loader')) || ctx.loader
+    if (loader && typeof loader.entries === 'function') return Array.from(loader.entries())
+  } catch { /* loader 暂不可用（启动窗） */ }
+  return []
+}
+
+// wubiDefaultContract：契约的默认文本（dsh-wubi 运行树条目上配置的 injectTextByPreset.wenxue）。
+// 覆盖档没写时生效的就是它；恢复默认也回到它。
+function wubiDefaultContract(ctx) {
+  let suffixed = ''
+  for (const entry of loaderEntries(ctx)) {
+    const options = (entry && entry.options) || {}
+    const id = typeof options.id === 'string' ? options.id : (typeof entry.id === 'string' ? entry.id : '')
+    const config = options.config || (entry && entry.config) || {}
+    const table = config && config.injectTextByPreset
+    const text = table && table.wenxue
+    if (typeof text !== 'string' || !text.trim()) continue
+    if (id === 'dsh-wubi') return text.trim()
+    if (id.endsWith(':dsh-wubi')) suffixed = text.trim()
+  }
+  return suffixed
+}
+
+function contractSnapshot(ctx) {
+  const overrides = readPromptOverrides()
+  const defaultContract = wubiDefaultContract(ctx)
+  return {
+    grading: overrides.grading || DEFAULT_GRADING,
+    contract: overrides.contract || defaultContract,
+    defaults: { grading: DEFAULT_GRADING, contract: defaultContract },
+    overridden: { grading: Boolean(overrides.grading), contract: Boolean(overrides.contract) },
+  }
+}
+
+function readJsonBody(request, limit) {
+  return new Promise((resolve) => {
+    const chunks = []
+    let bytes = 0
+    let done = false
+    const finish = (value) => {
+      if (done) return
+      done = true
+      resolve(value)
+    }
+    request.on('data', (chunk) => {
+      chunks.push(chunk)
+      bytes += chunk.length
+      if (bytes > limit) {
+        finish({ error: 'body 过大' })
+        request.destroy()
+      }
+    })
+    request.on('end', () => {
+      if (done) return
+      try {
+        finish({ body: JSON.parse(Buffer.concat(chunks).toString('utf8')) })
+      } catch {
+        finish({ error: 'body 不是 JSON' })
+      }
+    })
+    request.on('error', () => finish({ error: 'body 读取失败' }))
+  })
+}
+
+function handleContractRoute(ctx, request, response) {
+  const url = request.url || ''
+  if (url !== CONTRACT_PATH && !url.startsWith(`${CONTRACT_PATH}?`)) return false
+  if (request.method === 'GET') {
+    try {
+      sendJson(response, 200, { ok: true, ...contractSnapshot(ctx) })
+    } catch (e) {
+      sendJson(response, 500, { ok: false, error: String((e && e.message) || e) })
+    }
+    return true
+  }
+  if (request.method === 'PUT' || request.method === 'DELETE') {
+    void (async () => {
+      if (request.method === 'DELETE') {
+        await resetPromptOverrides('all')
+        sendJson(response, 200, { ok: true, ...contractSnapshot(ctx) })
+        return
+      }
+      const read = await readJsonBody(request, CONTRACT_BODY_MAX)
+      if (read.error) {
+        sendJson(response, 400, { ok: false, error: `contract: ${read.error}` })
+        return
+      }
+      const body = read.body && typeof read.body === 'object' && !Array.isArray(read.body) ? read.body : {}
+      if (body.reset !== undefined) {
+        await resetPromptOverrides(body.reset)
+      } else {
+        await savePromptOverrides({ grading: body.grading, contract: body.contract })
+      }
+      sendJson(response, 200, { ok: true, ...contractSnapshot(ctx) })
+    })().catch((e) => sendJson(response, 500, { ok: false, error: String((e && e.message) || e) }))
+    return true
+  }
+  sendJson(response, 405, { ok: false, error: 'contract: 只认 GET/PUT/DELETE' })
+  return true
+}
+
+// 分级段在 wenxue persona 前缀里是 {{gaea_wenxue_grading}} 变量（每次提示汇编求值）：
+// 覆盖一存，下一条消息的提示就换新——已有会话也生效；契约覆盖由 dsh-wubi 在注入时读同
+// 一份档（见 plugins/dsh-wubi/lib/index.js 的 presetInjectText）。
+function registerGradingVariable(ctx) {
+  const wire = (cctx) => {
+    const sp = (cctx && cctx.systemPrompt) || (typeof ctx.get === 'function' ? ctx.get('systemPrompt') : undefined)
+    if (!sp || typeof sp.variable !== 'function') return
+    try {
+      const dispose = sp.variable(GRADING_VARIABLE, () => effectiveGrading())
+      if (typeof dispose === 'function' && cctx && typeof cctx.effect === 'function') {
+        cctx.effect(() => dispose, 'gaea-wenxue: grading prompt variable')
+      }
+    } catch (e) {
+      console.warn('[gaea-wenxue] 注册分级段提示变量失败：', String((e && e.message) || e))
+    }
+  }
+  if (typeof ctx.inject === 'function') ctx.inject(['systemPrompt'], wire)
+  else wire(ctx)
+}
+
 export function apply(ctx) {
   ctx.effect(() => registerRoutes(ctx), 'gaea-wenxue: api proxy route')
+  registerGradingVariable(ctx)
 }

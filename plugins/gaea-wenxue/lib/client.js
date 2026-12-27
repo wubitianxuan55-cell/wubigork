@@ -2123,6 +2123,97 @@ function bookCharacterPortraitProfile(parsed) {
     tags
   };
 }
+function DeleteBookDialog({ book, root, busy, onConfirm, onClose }) {
+  const [typed, setTyped] = (0, import_react2.useState)("");
+  const needName = book.chapters > 0 || book.finals > 0 || book.words > 0 || book.characters > 0;
+  const ready = !needName || typed === book.name;
+  const confirm = () => {
+    if (ready && !busy) onConfirm();
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+    "div",
+    {
+      style: {
+        position: "fixed",
+        inset: 0,
+        zIndex: 9999,
+        background: "var(--dsw-alias-bg-mask-1, rgba(0,0,0,.45))",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center"
+      },
+      onMouseDown: (event) => {
+        if (event.target === event.currentTarget) onClose();
+      },
+      children: /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+        "div",
+        {
+          role: "dialog",
+          "aria-modal": "true",
+          "aria-label": "\u5220\u9664\u4E66\u7C4D",
+          style: {
+            background: "var(--dsw-alias-bg-layer-1)",
+            border: "1px solid var(--dsw-alias-border-l2)",
+            borderRadius: 10,
+            padding: "18px 18px 14px",
+            width: 430,
+            maxWidth: "92vw",
+            color: "var(--dsw-alias-label-primary)",
+            fontSize: 13,
+            boxShadow: "0 18px 48px -24px rgba(0,0,0,.55)"
+          },
+          children: [
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("h2", { style: { margin: 0, fontSize: 15, fontWeight: 650 }, children: "\u5220\u9664\u4E66\u7C4D" }),
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("p", { style: { margin: "10px 0 0", lineHeight: 1.6 }, children: [
+              "\u5C06\u5220\u9664\u300A",
+              book.name,
+              "\u300B\u7684\u6574\u4E2A\u6587\u4EF6\u5939\uFF08",
+              formatNumber(book.chapters),
+              " \u7AE0 \xB7 ",
+              formatNumber(book.finals),
+              " \u7BC7\u5B9A\u7A3F \xB7 ",
+              formatWords(book.words),
+              " \xB7 ",
+              formatNumber(book.characters),
+              " \u5F20\u89D2\u8272\u5361\uFF09\uFF1A"
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("p", { style: { margin: "6px 0 0", fontFamily: "monospace", fontSize: 12, color: "var(--dsw-alias-label-secondary)", wordBreak: "break-all" }, children: root ? `${root}\\${book.name}` : book.path }),
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("p", { style: { margin: "10px 0 0", color: "var(--dsw-alias-state-danger, #e05252)", display: "flex", gap: 6, alignItems: "flex-start", lineHeight: 1.6 }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.IconWarningTriangleOutlineRegular, { size: 14 }),
+              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: "\u5220\u9664\u4E0D\u53EF\u6062\u590D\u3002\u4E66\u5DE5\u4F5C\u533A\u4F1A\u987A\u624B\u6CE8\u9500\uFF08\u4F1A\u8BDD\u8BB0\u5F55\u4FDD\u7559\uFF0C\u843D\u300C\u672A\u5206\u7EC4\u300D\uFF09\uFF1B\u6B63\u5728\u9605\u8BFB/\u7F16\u8F91\u6B64\u4E66\u7684\u4F1A\u8BDD\u4F1A\u5931\u53BB\u5DE5\u4F5C\u533A\u3002" })
+            ] }),
+            needName && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { marginTop: 12 }, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+              import_dsh_client_ui_primitives2.Input,
+              {
+                value: typed,
+                onChange: (event) => setTyped(event.target.value),
+                placeholder: `\u8F93\u5165\u4E66\u540D\u300C${book.name}\u300D\u4EE5\u786E\u8BA4`,
+                "aria-label": "\u8F93\u5165\u4E66\u540D\u786E\u8BA4\u5220\u9664",
+                onKeyDown: (event) => {
+                  if (event.key === "Enter") confirm();
+                }
+              }
+            ) }),
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { marginTop: 16, display: "flex", gap: 8, justifyContent: "flex-end" }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Button, { size: "sm", variant: "outline", onClick: onClose, disabled: busy, children: "\u53D6\u6D88" }),
+              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+                import_dsh_client_ui_primitives2.Button,
+                {
+                  size: "sm",
+                  variant: "primary",
+                  onClick: confirm,
+                  disabled: !ready || busy,
+                  style: ready && !busy ? { color: "var(--dsw-alias-state-danger, #e05252)" } : void 0,
+                  children: "\u5220\u9664\u4E66\u7C4D"
+                }
+              )
+            ] })
+          ]
+        }
+      )
+    }
+  );
+}
 function ShelfWorkspace({
   books,
   currentBook,
@@ -2134,6 +2225,7 @@ function ShelfWorkspace({
   onReload,
   onPickBook,
   onStartEditing,
+  onDeleteBook,
   onToggleHomePrivacy,
   onNavigate
 }) {
@@ -2179,7 +2271,18 @@ function ShelfWorkspace({
           /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Button, { size: "sm", variant: "primary", onClick: () => onStartEditing(currentBook), children: "\u5F00\u59CB\u7F16\u8F91" }),
           /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Button, { size: "sm", variant: "outline", onClick: () => onNavigate("illustrations"), children: "\u63D2\u56FE" }),
           /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Button, { size: "sm", variant: "outline", onClick: () => onNavigate("characters"), children: "\u89D2\u8272\u6863\u6848" }),
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Button, { size: "sm", variant: "outline", onClick: () => onNavigate("settings"), children: "\u6545\u4E8B\u8BBE\u5B9A" })
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Button, { size: "sm", variant: "outline", onClick: () => onNavigate("settings"), children: "\u6545\u4E8B\u8BBE\u5B9A" }),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+            import_dsh_client_ui_primitives2.Button,
+            {
+              size: "sm",
+              variant: "outline",
+              title: "\u5220\u9664\u6B64\u4E66\uFF08\u8FDE\u540C\u76D8\u4E0A\u6587\u4EF6\u5939\uFF0C\u4E0D\u53EF\u6062\u590D\uFF09",
+              style: { color: "var(--dsw-alias-state-danger, #e05252)" },
+              onClick: () => onDeleteBook(currentBook),
+              children: "\u5220\u9664"
+            }
+          )
         ] })
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-feature-stats", "aria-label": "\u5F53\u524D\u4F5C\u54C1\u7EDF\u8BA1", children: [
@@ -4740,6 +4843,8 @@ function WenxuePanel(props) {
   const [maskOnBlur, setMaskOnBlur] = (0, import_react2.useState)(() => loadPrivacyMaskOnBlur());
   const [homePrivacy, setHomePrivacy] = (0, import_react2.useState)(() => loadHomePrivacy());
   const [privacyOpen, setPrivacyOpen] = (0, import_react2.useState)(false);
+  const [deleteTarget, setDeleteTarget] = (0, import_react2.useState)(null);
+  const [deleteBusy, setDeleteBusy] = (0, import_react2.useState)(false);
   const autoBook = useCurrentBook(props?.sessionId, props?.useSessions);
   const loadBooks = (0, import_react2.useCallback)(async () => {
     setPhase("loading");
@@ -4804,6 +4909,48 @@ function WenxuePanel(props) {
   };
   const pickBook = (book) => {
     setBookOverride(book.name);
+  };
+  const deleteBook = async (book) => {
+    if (deleteBusy) return;
+    setDeleteBusy(true);
+    try {
+      await api("/book/delete", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: book.name })
+      });
+    } catch (reason) {
+      setDeleteBusy(false);
+      setDeleteTarget(null);
+      gateCtx?.notify?.({ kind: "error", title: "\u5220\u9664\u4E66\u7C4D\u5931\u8D25", description: messageOf2(reason) });
+      return;
+    }
+    setDeleteBusy(false);
+    setDeleteTarget(null);
+    setBookOverride((prev) => prev === book.name ? null : prev);
+    let wsLeft = false;
+    try {
+      const uw = gateCtx?.get?.("uiWorkspace");
+      const rm = gateCtx?.get?.("remote.workspace");
+      const items = uw?.workspaces?.list?.getSnapshot?.()?.items || [];
+      const clean = (value) => String(value || "").replace(/[\\/]+$/, "");
+      const suffix = "/" + book.name;
+      for (const row of items) {
+        if (clean(row.path) === clean(book.path) || clean(row.path).endsWith(suffix)) {
+          try {
+            await rm.delete(row.workspaceId);
+          } catch {
+            wsLeft = true;
+          }
+        }
+      }
+    } catch {
+      wsLeft = true;
+    }
+    refresh();
+    if (wsLeft) {
+      gateCtx?.notify?.({ kind: "error", title: "\u4E66\u5DF2\u5220\u9664", description: `\u300A${book.name}\u300B\u7684\u6587\u4EF6\u5939\u5DF2\u5220\u9664\uFF1B\u5B83\u7684\u5DE5\u4F5C\u533A\u8FD8\u6302\u7740\u4F1A\u8BDD\u6CA1\u6CE8\u9500\uFF0C\u5728\u4FA7\u680F\u5DE5\u4F5C\u533A\u6811\u91CC\u53F3\u952E\u5904\u7406` });
+    }
   };
   const startEditing = async (book) => {
     const uw = gateCtx?.get?.("uiWorkspace");
@@ -4965,6 +5112,7 @@ function WenxuePanel(props) {
           onReload: () => void loadBooks(),
           onPickBook: (book) => pickBook(book),
           onStartEditing: (book) => void startEditing(book),
+          onDeleteBook: (book) => setDeleteTarget(book),
           onToggleHomePrivacy: toggleHomePrivacy,
           onNavigate: setTab
         }
@@ -4975,7 +5123,19 @@ function WenxuePanel(props) {
       /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { hidden: tab !== "settings", style: { height: "100%" }, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(SettingsWorkspace, { book: currentBook, refreshKey }) }),
       /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { hidden: tab !== "logs", style: { height: "100%" }, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(LogsWorkspace, { refreshKey }) })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(PrivacyMask, { armed: maskOnBlur && currentBook?.adultLevel === ADULT_LEVEL_UNRESTRICTED })
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(PrivacyMask, { armed: maskOnBlur && currentBook?.adultLevel === ADULT_LEVEL_UNRESTRICTED }),
+    deleteTarget && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+      DeleteBookDialog,
+      {
+        book: deleteTarget,
+        root,
+        busy: deleteBusy,
+        onConfirm: () => void deleteBook(deleteTarget),
+        onClose: () => {
+          if (!deleteBusy) setDeleteTarget(null);
+        }
+      }
+    )
   ] });
 }
 var gateCtx = null;
@@ -5026,11 +5186,190 @@ function PanelIcon() {
     /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M16.5 8.5h1.2 M16.5 11h1.2" })
   ] });
 }
+var CONTRACT_TEXTAREA_STYLE = {
+  width: "100%",
+  boxSizing: "border-box",
+  minHeight: 168,
+  padding: "10px 12px",
+  borderRadius: 10,
+  border: "0.5px solid var(--dsw-alias-border-l2, rgba(128,128,128,.35))",
+  background: "var(--dsw-alias-bg-layer-2, transparent)",
+  color: "inherit",
+  fontFamily: "inherit",
+  fontSize: 13,
+  lineHeight: 1.7,
+  resize: "vertical"
+};
+function contractButtonStyle(primary) {
+  return {
+    height: 30,
+    padding: "0 14px",
+    borderRadius: 8,
+    cursor: "pointer",
+    fontSize: 12.5,
+    fontWeight: primary ? 600 : 500,
+    color: primary ? "var(--dsw-alias-bg-base, #fff)" : "inherit",
+    background: primary ? "var(--dsw-alias-brand-primary, #2b59ff)" : "transparent",
+    border: primary ? "0.5px solid transparent" : "0.5px solid var(--dsw-alias-border-l2, rgba(128,128,128,.35))"
+  };
+}
+function WenxueContractSettings() {
+  const [snapshot, setSnapshot] = (0, import_react2.useState)(null);
+  const [grading, setGrading] = (0, import_react2.useState)("");
+  const [contract, setContract] = (0, import_react2.useState)("");
+  const [busy, setBusy] = (0, import_react2.useState)(false);
+  const [error, setError] = (0, import_react2.useState)("");
+  const [notice, setNotice] = (0, import_react2.useState)("");
+  const loadSeq = (0, import_react2.useRef)(0);
+  const adopt = (0, import_react2.useCallback)((next) => {
+    setSnapshot(next);
+    setGrading(next.grading || "");
+    setContract(next.contract || "");
+  }, []);
+  (0, import_react2.useEffect)(() => {
+    const seq = ++loadSeq.current;
+    setError("");
+    void api("/contract").then(
+      (next) => {
+        if (loadSeq.current === seq) adopt(next);
+      },
+      (e) => {
+        if (loadSeq.current === seq) setError(messageOf2(e));
+      }
+    );
+  }, [adopt]);
+  const dirty = snapshot !== null && (grading !== snapshot.grading || contract !== snapshot.contract);
+  const run = (0, import_react2.useCallback)(async (body, method = "PUT") => {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const next = method === "DELETE" ? await api("/contract", { method: "DELETE" }) : await api("/contract", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body || {})
+      });
+      adopt(next);
+      setNotice(method === "DELETE" || body && body.reset !== void 0 ? "\u5DF2\u6062\u590D\u9ED8\u8BA4" : "\u5DF2\u4FDD\u5B58\uFF0C\u4E0B\u4E00\u6761\u6D88\u606F\u8D77\u751F\u6548");
+    } catch (e) {
+      setError(messageOf2(e));
+    } finally {
+      setBusy(false);
+    }
+  }, [adopt]);
+  const sectionTitleStyle = { margin: 0, fontSize: 13, fontWeight: 600, display: "flex", alignItems: "center", gap: 8 };
+  const hintStyle = { margin: "6px 0 0", fontSize: 12, color: "var(--dsw-alias-text-secondary, rgba(128,128,128,.95))", lineHeight: 1.6 };
+  const badgeStyle = { fontSize: 11, fontWeight: 500, padding: "1px 7px", borderRadius: 99, border: "0.5px solid var(--dsw-alias-border-l2, rgba(128,128,128,.35))", color: "inherit", opacity: 0.75 };
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("section", { className: "wxl-contract-settings", style: { maxWidth: 760, padding: "4px 2px 24px", display: "flex", flexDirection: "column", gap: 18 }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("h2", { style: { margin: 0, fontSize: 16, fontWeight: 650 }, children: "\u6587\u5B66\u5199\u4F5C\u5951\u7EA6" }),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("p", { style: hintStyle, children: "\u76F4\u63A5\u6539\u7CFB\u7EDF\u63D0\u793A\u91CC\u7684\u4E24\u6BB5\u6587\u5B57\u3002\u4FDD\u5B58\u540E\u843D\u5728\u672C\u673A\u6570\u636E\uFF08home/storages/gaea-wenxue/prompts.json\uFF09\uFF0C\u4E0D\u5199\u56DE\u8865\u4E01\u6587\u4EF6\uFF1B \u4E0B\u4E00\u6761\u6D88\u606F\u8D77\u6309\u65B0\u6587\u672C\u88C5\u914D\u63D0\u793A\uFF0C\u5DF2\u6709\u4F1A\u8BDD\u540C\u6837\u751F\u6548\u3002\u300C\u6062\u590D\u9ED8\u8BA4\u300D\u6E05\u6389\u8986\u76D6\u3001\u56DE\u5230\u51FA\u5382\u6587\u672C\u3002" })
+    ] }),
+    error !== "" && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { role: "alert", style: { fontSize: 12.5, color: "var(--dsw-static-red-500, #b42318)", lineHeight: 1.6 }, children: error }),
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: sectionTitleStyle, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: "\u5185\u5BB9\u5206\u7EA7\u4E0E\u6052\u5B88\u7EBF" }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: badgeStyle, children: snapshot === null ? "\u8BFB\u53D6\u4E2D" : grading !== snapshot.defaults.grading || snapshot.overridden.grading ? "\u5DF2\u81EA\u5B9A\u4E49" : "\u9ED8\u8BA4" })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("p", { style: hintStyle, children: "\u7CFB\u7EDF\u63D0\u793A \xB7 \u6587\u5B66\u9884\u8BBE\u4EBA\u8BBE\u6BB5\u843D\u3002\u6BB5\u9996\u6807\u9898\u3010\u5185\u5BB9\u5206\u7EA7\u4E0E\u6052\u5B88\u7EBF\u3011\u81EA\u52A8\u4FDD\u7559\uFF1B\u6BCF\u6B21\u63D0\u793A\u88C5\u914D\u6309\u672C\u6BB5\u6267\u884C\u3002" }),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+        "textarea",
+        {
+          "aria-label": "\u5185\u5BB9\u5206\u7EA7\u4E0E\u6052\u5B88\u7EBF",
+          value: grading,
+          onChange: (e) => {
+            setGrading(e.target.value);
+            setNotice("");
+          },
+          disabled: snapshot === null || busy,
+          spellCheck: false,
+          style: { ...CONTRACT_TEXTAREA_STYLE, marginTop: 8 }
+        }
+      ),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { marginTop: 6, display: "flex", justifyContent: "flex-end" }, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+        "button",
+        {
+          type: "button",
+          disabled: snapshot === null || busy || !snapshot.overridden.grading,
+          onClick: () => {
+            void run({ reset: "grading" });
+          },
+          style: contractButtonStyle(false),
+          children: "\u6062\u590D\u672C\u6BB5\u9ED8\u8BA4"
+        }
+      ) })
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: sectionTitleStyle, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: "\u6587\u5B66\u5199\u4F5C\u6267\u884C\u5951\u7EA6" }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: badgeStyle, children: snapshot === null ? "\u8BFB\u53D6\u4E2D" : contract !== snapshot.defaults.contract || snapshot.overridden.contract ? "\u5DF2\u81EA\u5B9A\u4E49" : "\u9ED8\u8BA4" })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("p", { style: hintStyle, children: "\u968F\u4F1A\u8BDD\u6CE8\u5165\uFF08wubi \u901A\u9053\uFF09\u3002\u53EA\u5728\u300C\u6DF1\u5EA6\u6210\u4EBA\uFF08\u65E0\u9650\u5236\uFF09\u300D\u6863\u4E66\u7C4D\u7684\u6587\u5B66\u4F1A\u8BDD\u91CC\u751F\u6548\uFF1B\u6B63\u6587\u6309\u672C\u6BB5\u6267\u884C\u3002" }),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+        "textarea",
+        {
+          "aria-label": "\u6587\u5B66\u5199\u4F5C\u6267\u884C\u5951\u7EA6",
+          value: contract,
+          onChange: (e) => {
+            setContract(e.target.value);
+            setNotice("");
+          },
+          disabled: snapshot === null || busy,
+          spellCheck: false,
+          style: { ...CONTRACT_TEXTAREA_STYLE, marginTop: 8 }
+        }
+      ),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { marginTop: 6, display: "flex", justifyContent: "flex-end" }, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+        "button",
+        {
+          type: "button",
+          disabled: snapshot === null || busy || !snapshot.overridden.contract,
+          onClick: () => {
+            void run({ reset: "contract" });
+          },
+          style: contractButtonStyle(false),
+          children: "\u6062\u590D\u672C\u6BB5\u9ED8\u8BA4"
+        }
+      ) })
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 12 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+        "button",
+        {
+          type: "button",
+          disabled: snapshot === null || busy || !dirty,
+          onClick: () => {
+            void run({ grading, contract });
+          },
+          style: contractButtonStyle(true),
+          children: busy ? "\u4FDD\u5B58\u4E2D\u2026" : "\u4FDD\u5B58"
+        }
+      ),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+        "button",
+        {
+          type: "button",
+          disabled: snapshot === null || busy || !snapshot.overridden.grading && !snapshot.overridden.contract,
+          onClick: () => {
+            void run(void 0, "DELETE");
+          },
+          style: contractButtonStyle(false),
+          children: "\u5168\u90E8\u6062\u590D\u9ED8\u8BA4"
+        }
+      ),
+      notice !== "" && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { fontSize: 12, opacity: 0.75 }, children: notice })
+    ] })
+  ] });
+}
 function apply(ctx) {
   ctx.slots.inject("main", () => ctx.slots.register({ name: "main", key: PANEL_ID }, WenxuePanel));
   ctx.slots.inject(
     "sidebar.panellist",
     () => ctx.slots.register({ name: "sidebar.panellist", id: PANEL_ID, order: 42, label: "\u6587\u5B66" }, PanelIcon)
+  );
+  ctx.slots.inject(
+    "settings.section",
+    () => ctx.slots.register({ name: "settings.section", id: "gaea-wenxue-contract", order: 26, label: () => "\u6587\u5B66\u5199\u4F5C\u5951\u7EA6" }, WenxueContractSettings)
   );
   gateCtx = ctx;
   window.__gaeaWenxuePrivacy = { hiddenList: () => loadPrivacyHidden() };

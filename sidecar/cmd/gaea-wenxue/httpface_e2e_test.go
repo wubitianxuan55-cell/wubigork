@@ -256,6 +256,71 @@ func TestFaceGuardAndBookCreate(t *testing.T) {
 	}
 }
 
+// TestFaceBookDelete — 删书端点（2026-12-26 用户令「书架增加书籍删除按钮，可以直接
+// 删除文件夹」）：真删盘上目录树；改数据请求必须 application/json；越界/不存在/非
+// 目录如实拒；删成后书架缓存即时失效（不等 15s TTL）。全部落临时书库根。
+func TestFaceBookDelete(t *testing.T) {
+	f := startFace(t)
+
+	// 建两本：一本带内容（章节+定稿），一本空骨架
+	if code, _ := f.do(t, "POST", "/api/book/create", "", "application/json", `{"name":"要删的书"}`); code != 200 {
+		t.Fatalf("建书失败: %d", code)
+	}
+	if code, _ := f.do(t, "POST", "/api/book/create", "", "application/json", `{"name":"留下的书"}`); code != 200 {
+		t.Fatalf("建书失败: %d", code)
+	}
+	putBookFile(t, filepath.Join(f.root, "要删的书", "章节", "001-第一章.md"))
+	putBookFile(t, filepath.Join(f.root, "要删的书", "定稿", "001-第一章.md"))
+	if _, err := os.Stat(filepath.Join(f.root, "要删的书")); err != nil {
+		t.Fatalf("建出的书目录应在盘上: %v", err)
+	}
+
+	// 改数据闸：非 JSON content-type 拒（415）
+	if code, _ := f.do(t, "POST", "/api/book/delete", "", "text/plain", `{"name":"要删的书"}`); code != 415 {
+		t.Fatalf("非 JSON 应 415: %d", code)
+	}
+
+	// 不存在的书 404；书名清洗后为空 400；越界写法被清洗中和成合法子目录名
+	// （`/`→`_`）后落 404——无论哪种都到不了书库根外
+	if code, _ := f.do(t, "POST", "/api/book/delete", "", "application/json", `{"name":"没有的书"}`); code != 404 {
+		t.Fatalf("不存在的书应 404: %d", code)
+	}
+	if code, _ := f.do(t, "POST", "/api/book/delete", "", "application/json", `{"name":".."}`); code != 400 {
+		t.Fatalf("点名为空应 400: %d", code)
+	}
+	if code, _ := f.do(t, "POST", "/api/book/delete", "", "application/json", `{"name":"../留下的书"}`); code != 404 {
+		t.Fatalf("越界写法应被清洗中和成 404: %d", code)
+	}
+	if _, err := os.Stat(filepath.Join(f.root, "留下的书")); err != nil {
+		t.Fatalf("旁边的书不该被越界写法碰到: %v", err)
+	}
+	if _, err := os.Stat(f.root); err != nil {
+		t.Fatalf("书库根本身不该被动过: %v", err)
+	}
+
+	// 删成：200 + 盘上目录消失 + 书架（带 TTL 缓存）立即不再列它
+	code, doc := f.do(t, "POST", "/api/book/delete", "", "application/json", `{"name":"要删的书"}`)
+	if code != 200 || doc["ok"] != true {
+		t.Fatalf("删除应 200: %d %v", code, doc)
+	}
+	if _, err := os.Stat(filepath.Join(f.root, "要删的书")); !os.IsNotExist(err) {
+		t.Fatalf("书目录应已删除: %v", err)
+	}
+	_, shelfDoc := f.do(t, "GET", "/api/shelf", "", "", "")
+	names := fmt.Sprint(shelfDoc["books"])
+	if strings.Contains(names, "要删的书") {
+		t.Fatalf("缓存应已失效、书架不应再列已删的书: %s", names)
+	}
+	if !strings.Contains(names, "留下的书") {
+		t.Fatalf("别的书不该被误伤: %s", names)
+	}
+
+	// 再删同一本：目录已没了，如实 404
+	if code, _ := f.do(t, "POST", "/api/book/delete", "", "application/json", `{"name":"要删的书"}`); code != 404 {
+		t.Fatalf("重复删应 404: %d", code)
+	}
+}
+
 func TestFacePortraitStaysInManagedDir(t *testing.T) {
 	f := startFace(t)
 	// 两个角色：一个立绘路径越出托管目录，一个正常

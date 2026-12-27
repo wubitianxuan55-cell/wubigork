@@ -2,6 +2,7 @@
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { fileURLToPath } from 'node:url'
 
 // 被检树的根 = 脚本所在仓库根（干净树验证在 worktree 里跑时读 worktree 自己的文件——
@@ -112,9 +113,24 @@ if (!wxPersona?.config?.complete) {
   console.error('FAIL: wenxue persona must be complete:true')
   process.exit(1)
 }
-for (const needle of ['mcp__wenxue__wenxue_chapter_write', '开放二十五个', 'wenxue_chapter_patch', 'wenxue_chapter_brief', 'wenxue_count', 'wenxue_final_write', 'wenxue_candidate_promote', 'wenxue_character_import', 'wenxue_timeline_append', 'wenxue_book_build', 'confirm=true', 'wenxue_quality_check', 'wenxue-workbench', 'novel-chapter-branches', '唯一恒守线：涉未成年角色的性内容一律禁止', '深度成人（无限制）', '建议一律给绝对路径']) {
+for (const needle of ['mcp__wenxue__wenxue_chapter_write', '开放二十五个', 'wenxue_chapter_patch', 'wenxue_chapter_brief', 'wenxue_count', 'wenxue_final_write', 'wenxue_candidate_promote', 'wenxue_character_import', 'wenxue_timeline_append', 'wenxue_book_build', 'confirm=true', 'wenxue_quality_check', 'wenxue-workbench', 'novel-chapter-branches', '深度成人（无限制）', '建议一律给绝对路径']) {
   if (!wxPersona?.config?.prefix?.includes(needle)) {
     console.error('FAIL: wenxue persona missing M4.2 note: ' + needle)
+    process.exit(1)
+  }
+}
+// 2026-12-26 用户令：系统提示「内容分级与恒守线」段改成提示变量 {{gaea_wenxue_grading}}
+//（设置面板「文学写作契约」可直接改；默认文在 plugins/gaea-wenxue/lib/prompt-defaults.js，
+// 每次提示汇编由 gaea-wenxue 宿主注册的变量取值）。补丁里只认变量引用，段首标题 / 恒守线
+// 锚句 / 四档口径都在默认常量里核对——别再从补丁里找它们。
+if (!String(wxPersona?.config?.prefix || '').includes('{{gaea_wenxue_grading}}')) {
+  console.error('FAIL: wenxue persona 缺 {{gaea_wenxue_grading}} 提示变量（内容分级与恒守线段）')
+  process.exit(1)
+}
+const { DEFAULT_GRADING } = await import(pathToFileURL(join(root, 'plugins/gaea-wenxue/lib/prompt-defaults.js')).href)
+for (const needle of ['【内容分级与恒守线】', '唯一恒守线：涉未成年角色的性内容一律禁止', '深度成人（无限制）', '成人等级']) {
+  if (!DEFAULT_GRADING.includes(needle)) {
+    console.error('FAIL: DEFAULT_GRADING（内容分级与恒守线默认文）缺锚句: ' + needle)
     process.exit(1)
   }
 }
@@ -787,7 +803,6 @@ if (opsExempt.length) {
 // 用宿主自己的兼容性判定对真实文件求值（2026-12-14）：无豁免时 dsh-ops 必须被判为
 // 「不豁免的不兼容」——这才是「插件页点了启用也生效不了」的依据。包未装（沙箱/精简树）
 // 时跳过；宿主判定模块缺失则如实失败，不静默放行。
-const { pathToFileURL } = await import('node:url')
 const boot = await import(pathToFileURL(join(scriptRoot, 'node_modules/@deepseek-ai/dsh-app-boot/lib/index.js')).href)
 // gaea-memory 正向核对：自建件的清单也必须无豁免过宿主兼容门。
 // 包不在（worktree 未带 plugins/）时跳过。

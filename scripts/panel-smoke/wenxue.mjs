@@ -14,8 +14,21 @@ const CHAR = { id: 'c1', name: '林晚', kind: 'custom', gender: '女', age: '27
 export default {
   id: 'gaea-wenxue',
   gate: { preset: 'wenxue', sessionId: 's-wx' , gateId: 'wenxue-db-gate' },
-  // MarkdownText 出成 <pre>：断言「阅读页不排 front-matter」要看得到交给它的正文
-  stubs: (React) => ({ MarkdownText: MARKDOWN_STUB(React) }),
+  // MarkdownText 出成 <pre>：断言「阅读页不排 front-matter」要看得到交给它的正文；
+  // Input 出真 <input>（删书确认要打书名，通用 stub 只渲染 div 吃不了 setValue）
+  stubs: (React) => ({
+    MarkdownText: MARKDOWN_STUB(React),
+    Input: React.forwardRef(function StubInput(props, ref) {
+      return React.createElement('input', {
+        ref,
+        value: props.value,
+        placeholder: props.placeholder,
+        'aria-label': props['aria-label'],
+        onChange: (event) => props.onChange && props.onChange({ target: { value: event.target.value } }),
+        onKeyDown: props.onKeyDown,
+      })
+    }),
+  }),
   respond(route, body, state, q) {
     if (!route.startsWith(API)) return
     const path = route.slice(API.length)
@@ -49,10 +62,16 @@ export default {
       if (body && typeof body === 'object' && body.lastPath !== undefined) { state.serverProgress = body; return ok({}) }
       return ok({ progress: state.serverProgress || null })
     }
+    if (path === '/book/delete') {
+      // 删书（2026-12-26）：记账（断言请求带真书名），deleteFail 模拟旁车 500
+      state.deletes = [...(state.deletes || []), body]
+      if (state.deleteFail) return { status: 500, body: { ok: false, error: '模拟删除失败' } }
+      return ok({ name: body && body.name })
+    }
     return
   },
   async steps(ctx) {
-    const { t, click, setSelect, qa, text, calls, state, window, act, sleep } = ctx
+    const { t, click, setValue, setSelect, qa, text, calls, state, window, act, sleep } = ctx
     const tab = (label) => qa('[role="tab"]').find((b) => (b.textContent || '').includes(label))
     const hit = (path) => calls.filter((c) => c.route === API + path).length
     const altArrow = async (key = 'ArrowRight') => {
@@ -284,5 +303,44 @@ export default {
       t('旧形状账（无 openedAt）能合并：回退比 updatedAt', mergedLegacy.lastPath === '定稿/第1章.md' && mergedLegacy.openedAt === 9000 && mergedLegacy.positions['定稿/第30章.md']?.updatedAt === 2000, JSON.stringify(mergedLegacy))
       t('sameProgress 认 openedAt', hooks.sameProgress(phone, { ...phone }) === true && hooks.sameProgress(phone, { ...phone, openedAt: 9999 }) === false, '')
     }
+
+    // ── 删书（2026-12-26 用户令「书架增加书籍删除按钮，可以直接删除文件夹」）──
+    // 详情区「删除」→ 确认弹框；带内容的书要逐字输书名，删除钮才亮；删成调
+    // /book/delete 带真书名、弹框收场。确认责任与安全门都在面板层。
+    // 前面「空数据」段把 state.empty 留成了 true、私密段留了 unrestricted=true（书架会
+    // 回 [夜航西, 长夜行]、特写书变夜航西）：删书段要确定的当前书（长夜行），两个都复位。
+    Object.assign(state, { empty: false, unrestricted: false })
+    await click(tab('书架'))
+    await wait(80)
+    const delBtn = qa('.wxl-feature-actions button').find((b) => b.textContent === '删除')
+    t('删书：详情区有「删除」按钮', !!delBtn, qa('.wxl-feature-actions button').map((b) => b.textContent).join('|'))
+    await click(delBtn)
+    await wait(60)
+    const delDlg = () => qa('[role="dialog"][aria-label="删除书籍"]')[0]
+    const delConfirm = () => { const d = delDlg(); return d ? [...d.querySelectorAll('button')].find((b) => b.textContent === '删除书籍') : null }
+    const delInput = () => { const d = delDlg(); return d ? d.querySelector('input') : null }
+    t('删书：长夜行带内容，弹框要输书名、删除钮先禁用', !!delDlg() && delInput() !== null && delConfirm().disabled === true, '')
+    t('删书：弹框展示盘上路径与统计', (delDlg().textContent || '').includes('C:\\AI\\tuwen\\长夜行') && (delDlg().textContent || '').includes('2 章'), delDlg().textContent.slice(0, 160))
+    await setValue(delInput(), '写错的名字')
+    await wait(30)
+    t('删书：输错名删除钮仍禁用', delConfirm().disabled === true, '')
+    await setValue(delInput(), '长夜行')
+    await wait(30)
+    t('删书：输对书名删除钮亮起', delConfirm().disabled === false, '')
+    await click(delConfirm())
+    await wait(150)
+    t('删书：删成调 /book/delete 带真书名、弹框收场', (state.deletes || []).some((d) => d && d.name === '长夜行') && !delDlg(), JSON.stringify(state.deletes))
+    // 失败如实报：模拟旁车 500，弹框收场（删除按钮的 error 通知在 jsdom 里是 no-op stub）
+    state.deleteFail = true
+    await wait(300) // 删成后的 refresh（书架重载）落定，详情区回来再点
+    t('删书：刷新后详情区还在（书架 stub 仍回这本书）', !!qa('.wxl-feature-actions button').find((b) => b.textContent === '删除'), 'actions=' + qa('.wxl-feature-actions button').map((b) => b.textContent).join('|'))
+    await click(qa('.wxl-feature-actions button').find((b) => b.textContent === '删除'))
+    await wait(60)
+    await setValue(delInput(), '长夜行')
+    await wait(30)
+    await click(delConfirm())
+    await wait(150)
+    t('删书：旁车报错时请求发出、弹框照样收场不卡死', (state.deletes || []).length === 2 && !delDlg(), JSON.stringify({ n: (state.deletes || []).length, dialog: !!delDlg() }))
+    state.deleteFail = false
   },
 }

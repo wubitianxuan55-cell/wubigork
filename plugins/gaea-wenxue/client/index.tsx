@@ -1735,6 +1735,81 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
     }
   }
 
+  // ── 删书确认（2026-12-26 用户令「书架增加书籍删除按钮，可以直接删除文件夹」）──
+  // 删书=删盘上真目录树（旁车 /api/book/delete），不可恢复。空骨架一次确认即删；
+  // 带内容的书（章/定稿/字/角色卡任一非零）必须逐字输入书名，删除按钮才亮——防
+  // 误删几十万字的书稿。私密匿名化刻意不生效：删除本身就是把名字摆上台面的操作，
+  // 打字也得按真名打。
+  function DeleteBookDialog({ book, root, busy, onConfirm, onClose }: {
+    book: Book
+    root: string
+    busy: boolean
+    onConfirm: () => void
+    onClose: () => void
+  }) {
+    const [typed, setTyped] = useState('')
+    const needName = book.chapters > 0 || book.finals > 0 || book.words > 0 || book.characters > 0
+    const ready = !needName || typed === book.name
+    const confirm = () => { if (ready && !busy) onConfirm() }
+    return (
+      <div
+        style={{
+          position: 'fixed', inset: 0, zIndex: 9999,
+          background: 'var(--dsw-alias-bg-mask-1, rgba(0,0,0,.45))',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+        }}
+        onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}
+      >
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="删除书籍"
+          style={{
+            background: 'var(--dsw-alias-bg-layer-1)',
+            border: '1px solid var(--dsw-alias-border-l2)',
+            borderRadius: 10, padding: '18px 18px 14px', width: 430, maxWidth: '92vw',
+            color: 'var(--dsw-alias-label-primary)', fontSize: 13, boxShadow: '0 18px 48px -24px rgba(0,0,0,.55)',
+          }}
+        >
+          <h2 style={{ margin: 0, fontSize: 15, fontWeight: 650 }}>删除书籍</h2>
+          <p style={{ margin: '10px 0 0', lineHeight: 1.6 }}>
+            将删除《{book.name}》的整个文件夹（{formatNumber(book.chapters)} 章 · {formatNumber(book.finals)} 篇定稿 · {formatWords(book.words)} · {formatNumber(book.characters)} 张角色卡）：
+          </p>
+          <p style={{ margin: '6px 0 0', fontFamily: 'monospace', fontSize: 12, color: 'var(--dsw-alias-label-secondary)', wordBreak: 'break-all' }}>
+            {root ? `${root}\\${book.name}` : book.path}
+          </p>
+          <p style={{ margin: '10px 0 0', color: 'var(--dsw-alias-state-danger, #e05252)', display: 'flex', gap: 6, alignItems: 'flex-start', lineHeight: 1.6 }}>
+            <IconWarningTriangleOutlineRegular size={14} />
+            <span>删除不可恢复。书工作区会顺手注销（会话记录保留，落「未分组」）；正在阅读/编辑此书的会话会失去工作区。</span>
+          </p>
+          {needName && (
+            <div style={{ marginTop: 12 }}>
+              <Input
+                value={typed}
+                onChange={(event) => setTyped(event.target.value)}
+                placeholder={`输入书名「${book.name}」以确认`}
+                aria-label="输入书名确认删除"
+                onKeyDown={(event) => { if (event.key === 'Enter') confirm() }}
+              />
+            </div>
+          )}
+          <div style={{ marginTop: 16, display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+            <Button size="sm" variant="outline" onClick={onClose} disabled={busy}>取消</Button>
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={confirm}
+              disabled={!ready || busy}
+              style={ready && !busy ? { color: 'var(--dsw-alias-state-danger, #e05252)' } : undefined}
+            >
+              删除书籍
+            </Button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   function ShelfWorkspace({
     books,
     currentBook,
@@ -1746,6 +1821,7 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
     onReload,
     onPickBook,
     onStartEditing,
+    onDeleteBook,
     onToggleHomePrivacy,
     onNavigate,
   }: {
@@ -1759,6 +1835,7 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
     onReload: () => void
     onPickBook: (book: Book) => void
     onStartEditing: (book: Book) => void
+    onDeleteBook: (book: Book) => void
     onToggleHomePrivacy: (on: boolean) => void
     onNavigate: (tab: TabKey) => void
   }) {
@@ -1812,6 +1889,16 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
                 <Button size="sm" variant="outline" onClick={() => onNavigate('illustrations')}>插图</Button>
                 <Button size="sm" variant="outline" onClick={() => onNavigate('characters')}>角色档案</Button>
                 <Button size="sm" variant="outline" onClick={() => onNavigate('settings')}>故事设定</Button>
+                {/* 删书=删盘上真目录树（2026-12-26 用户令）：确认弹框在面板层，有内容的书要输书名 */}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  title="删除此书（连同盘上文件夹，不可恢复）"
+                  style={{ color: 'var(--dsw-alias-state-danger, #e05252)' }}
+                  onClick={() => onDeleteBook(currentBook)}
+                >
+                  删除
+                </Button>
               </div>
             </div>
             <div className="wxl-feature-stats" aria-label="当前作品统计">
@@ -4554,6 +4641,9 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
     const [maskOnBlur, setMaskOnBlur] = useState<boolean>(() => loadPrivacyMaskOnBlur())
     const [homePrivacy, setHomePrivacy] = useState<boolean>(() => loadHomePrivacy())
     const [privacyOpen, setPrivacyOpen] = useState(false)
+    // 删书（2026-12-26 用户令「书架增加书籍删除按钮」）：确认弹框持书，busy 防重复提交
+    const [deleteTarget, setDeleteTarget] = useState<Book | null>(null)
+    const [deleteBusy, setDeleteBusy] = useState(false)
     const autoBook = useCurrentBook(props?.sessionId, props?.useSessions)
 
     const loadBooks = useCallback(async () => {
@@ -4629,6 +4719,45 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
 
     const pickBook = (book: Book) => {
     setBookOverride(book.name)
+  }
+  // 删书：旁车删盘上目录树（/api/book/delete，安全边界在旁车侧），成功后本地收尾——
+  // 选中让位（翻回首本可见书）、书工作区顺手注销（best-effort：工作区还挂着活动
+  // 会话时 DSH 会拒，如实提示去树里处理，不拦删书成功）、刷新书架。失败如实报。
+  const deleteBook = async (book: Book) => {
+    if (deleteBusy) return
+    setDeleteBusy(true)
+    try {
+      await api('/book/delete', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: book.name }),
+      })
+    } catch (reason) {
+      setDeleteBusy(false)
+      setDeleteTarget(null)
+      gateCtx?.notify?.({ kind: 'error', title: '删除书籍失败', description: messageOf(reason) })
+      return
+    }
+    setDeleteBusy(false)
+    setDeleteTarget(null)
+    setBookOverride((prev) => (prev === book.name ? null : prev))
+    let wsLeft = false
+    try {
+      const uw = gateCtx?.get?.('uiWorkspace')
+      const rm = gateCtx?.get?.('remote.workspace')
+      const items = uw?.workspaces?.list?.getSnapshot?.()?.items || []
+      const clean = (value: string) => String(value || '').replace(/[\\/]+$/, '')
+      const suffix = '/' + book.name
+      for (const row of items) {
+        if (clean(row.path) === clean(book.path) || clean(row.path).endsWith(suffix)) {
+          try { await rm.delete(row.workspaceId) } catch { wsLeft = true }
+        }
+      }
+    } catch { wsLeft = true }
+    refresh()
+    if (wsLeft) {
+      gateCtx?.notify?.({ kind: 'error', title: '书已删除', description: `《${book.name}》的文件夹已删除；它的工作区还挂着会话没注销，在侧栏工作区树里右键处理` })
+    }
   }
   // 开始编辑：在书籍对应的工作空间里新建文学会话并打开。工作空间按书目录名精确匹配
   // （标题或路径尾段）；书目录还没注册成工作区时用 remote.workspace 现建（书路径已
@@ -4779,6 +4908,7 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
             onReload={() => void loadBooks()}
             onPickBook={(book) => pickBook(book)}
             onStartEditing={(book) => void startEditing(book)}
+            onDeleteBook={(book) => setDeleteTarget(book)}
             onToggleHomePrivacy={toggleHomePrivacy}
             onNavigate={setTab}
           />
@@ -4800,6 +4930,15 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
         </div>
       </main>
       <PrivacyMask armed={maskOnBlur && currentBook?.adultLevel === ADULT_LEVEL_UNRESTRICTED} />
+      {deleteTarget && (
+        <DeleteBookDialog
+          book={deleteTarget}
+          root={root}
+          busy={deleteBusy}
+          onConfirm={() => void deleteBook(deleteTarget)}
+          onClose={() => { if (!deleteBusy) setDeleteTarget(null) }}
+        />
+      )}
     </div>
   )
 }
@@ -4873,10 +5012,187 @@ function PanelIcon() {
   )
 }
 
+// ── 设置面板「文学写作契约」节（2026-12-26 用户令：系统提示「内容分级与恒守线」段 /
+// 文学写作执行契约要能在设置面板直接改）──────────────────────────────────────
+// 数据走 /gaea/wapi/contract（gaea-wenxue 宿主半边就地接住，落
+// $DSH_HOME/storages/gaea-wenxue/prompts.json）。分级段是 wenxue persona 前缀里的提示
+// 变量 {{gaea_wenxue_grading}}，契约由 dsh-wubi 注入时读同档 contract——保存后下一条消息
+// 的提示装配即换新（已有会话同效）。「恢复默认」清掉覆盖，回出厂文本。
+type WenxueContractSnapshot = {
+  grading: string
+  contract: string
+  defaults: { grading: string; contract: string }
+  overridden: { grading: boolean; contract: boolean }
+}
+
+const CONTRACT_TEXTAREA_STYLE: CSSProperties = {
+  width: '100%',
+  boxSizing: 'border-box',
+  minHeight: 168,
+  padding: '10px 12px',
+  borderRadius: 10,
+  border: '0.5px solid var(--dsw-alias-border-l2, rgba(128,128,128,.35))',
+  background: 'var(--dsw-alias-bg-layer-2, transparent)',
+  color: 'inherit',
+  fontFamily: 'inherit',
+  fontSize: 13,
+  lineHeight: 1.7,
+  resize: 'vertical',
+}
+
+function contractButtonStyle(primary: boolean): CSSProperties {
+  return {
+    height: 30,
+    padding: '0 14px',
+    borderRadius: 8,
+    cursor: 'pointer',
+    fontSize: 12.5,
+    fontWeight: primary ? 600 : 500,
+    color: primary ? 'var(--dsw-alias-bg-base, #fff)' : 'inherit',
+    background: primary ? 'var(--dsw-alias-brand-primary, #2b59ff)' : 'transparent',
+    border: primary ? '0.5px solid transparent' : '0.5px solid var(--dsw-alias-border-l2, rgba(128,128,128,.35))',
+  }
+}
+
+function WenxueContractSettings() {
+  const [snapshot, setSnapshot] = useState<WenxueContractSnapshot | null>(null)
+  const [grading, setGrading] = useState('')
+  const [contract, setContract] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const loadSeq = useRef(0)
+
+  const adopt = useCallback((next: WenxueContractSnapshot) => {
+    setSnapshot(next)
+    setGrading(next.grading || '')
+    setContract(next.contract || '')
+  }, [])
+
+  useEffect(() => {
+    const seq = ++loadSeq.current
+    setError('')
+    void api<WenxueContractSnapshot>('/contract').then(
+      (next) => { if (loadSeq.current === seq) adopt(next) },
+      (e) => { if (loadSeq.current === seq) setError(messageOf(e)) },
+    )
+  }, [adopt])
+
+  const dirty = snapshot !== null && (grading !== snapshot.grading || contract !== snapshot.contract)
+
+  const run = useCallback(async (body?: Record<string, unknown>, method = 'PUT') => {
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const next = method === 'DELETE'
+        ? await api<WenxueContractSnapshot>('/contract', { method: 'DELETE' })
+        : await api<WenxueContractSnapshot>('/contract', {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body || {}),
+        })
+      adopt(next)
+      setNotice(method === 'DELETE' || (body && body.reset !== undefined) ? '已恢复默认' : '已保存，下一条消息起生效')
+    } catch (e) {
+      setError(messageOf(e))
+    } finally {
+      setBusy(false)
+    }
+  }, [adopt])
+
+  const sectionTitleStyle: CSSProperties = { margin: 0, fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8 }
+  const hintStyle: CSSProperties = { margin: '6px 0 0', fontSize: 12, color: 'var(--dsw-alias-text-secondary, rgba(128,128,128,.95))', lineHeight: 1.6 }
+  const badgeStyle: CSSProperties = { fontSize: 11, fontWeight: 500, padding: '1px 7px', borderRadius: 99, border: '0.5px solid var(--dsw-alias-border-l2, rgba(128,128,128,.35))', color: 'inherit', opacity: 0.75 }
+
+  return (
+    <section className="wxl-contract-settings" style={{ maxWidth: 760, padding: '4px 2px 24px', display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <div>
+        <h2 style={{ margin: 0, fontSize: 16, fontWeight: 650 }}>文学写作契约</h2>
+        <p style={hintStyle}>
+          直接改系统提示里的两段文字。保存后落在本机数据（home/storages/gaea-wenxue/prompts.json），不写回补丁文件；
+          下一条消息起按新文本装配提示，已有会话同样生效。「恢复默认」清掉覆盖、回到出厂文本。
+        </p>
+      </div>
+      {error !== '' && (
+        <div role="alert" style={{ fontSize: 12.5, color: 'var(--dsw-static-red-500, #b42318)', lineHeight: 1.6 }}>{error}</div>
+      )}
+      <div>
+        <div style={sectionTitleStyle}>
+          <span>内容分级与恒守线</span>
+          <span style={badgeStyle}>{snapshot === null ? '读取中' : (grading !== snapshot.defaults.grading || snapshot.overridden.grading ? '已自定义' : '默认')}</span>
+        </div>
+        <p style={hintStyle}>
+          系统提示 · 文学预设人设段落。段首标题【内容分级与恒守线】自动保留；每次提示装配按本段执行。
+        </p>
+        <textarea
+          aria-label="内容分级与恒守线"
+          value={grading}
+          onChange={(e) => { setGrading(e.target.value); setNotice('') }}
+          disabled={snapshot === null || busy}
+          spellCheck={false}
+          style={{ ...CONTRACT_TEXTAREA_STYLE, marginTop: 8 }}
+        />
+        <div style={{ marginTop: 6, display: 'flex', justifyContent: 'flex-end' }}>
+          <button
+            type="button"
+            disabled={snapshot === null || busy || !snapshot.overridden.grading}
+            onClick={() => { void run({ reset: 'grading' }) }}
+            style={contractButtonStyle(false)}
+          >恢复本段默认</button>
+        </div>
+      </div>
+      <div>
+        <div style={sectionTitleStyle}>
+          <span>文学写作执行契约</span>
+          <span style={badgeStyle}>{snapshot === null ? '读取中' : (contract !== snapshot.defaults.contract || snapshot.overridden.contract ? '已自定义' : '默认')}</span>
+        </div>
+        <p style={hintStyle}>
+          随会话注入（wubi 通道）。只在「深度成人（无限制）」档书籍的文学会话里生效；正文按本段执行。
+        </p>
+        <textarea
+          aria-label="文学写作执行契约"
+          value={contract}
+          onChange={(e) => { setContract(e.target.value); setNotice('') }}
+          disabled={snapshot === null || busy}
+          spellCheck={false}
+          style={{ ...CONTRACT_TEXTAREA_STYLE, marginTop: 8 }}
+        />
+        <div style={{ marginTop: 6, display: 'flex', justifyContent: 'flex-end' }}>
+          <button
+            type="button"
+            disabled={snapshot === null || busy || !snapshot.overridden.contract}
+            onClick={() => { void run({ reset: 'contract' }) }}
+            style={contractButtonStyle(false)}
+          >恢复本段默认</button>
+        </div>
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <button
+          type="button"
+          disabled={snapshot === null || busy || !dirty}
+          onClick={() => { void run({ grading, contract }) }}
+          style={contractButtonStyle(true)}
+        >{busy ? '保存中…' : '保存'}</button>
+        <button
+          type="button"
+          disabled={snapshot === null || busy || (!snapshot.overridden.grading && !snapshot.overridden.contract)}
+          onClick={() => { void run(undefined, 'DELETE') }}
+          style={contractButtonStyle(false)}
+        >全部恢复默认</button>
+        {notice !== '' && <span style={{ fontSize: 12, opacity: 0.75 }}>{notice}</span>}
+      </div>
+    </section>
+  )
+}
+
 function apply(ctx: any) {
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID }, WenxuePanel))
   ctx.slots.inject('sidebar.panellist', () =>
     ctx.slots.register({ name: 'sidebar.panellist', id: PANEL_ID, order: 42, label: '文学' }, PanelIcon),
+  )
+  ctx.slots.inject('settings.section', () =>
+    ctx.slots.register({ name: 'settings.section', id: 'gaea-wenxue-contract', order: 26, label: () => '文学写作契约' }, WenxueContractSettings),
   )
   gateCtx = ctx
   ;(window as any).__gaeaWenxuePrivacy = { hiddenList: () => loadPrivacyHidden() }

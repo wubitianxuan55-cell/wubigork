@@ -41,6 +41,21 @@ func TestShelfCacheMergesBursts(t *testing.T) {
 		t.Fatalf("重扫应拿到新书（2 本），拿到 %d 本", len(c2))
 	}
 
+	// invalidate 写路径即时失效（2026-12-26 删书端点）：TTL 内的缓存被打掉后
+	// 下一请求必须重扫，拿到的是新事实不是旧缓存。
+	c3 := c.get("root")
+	if calls != 2 {
+		t.Fatalf("TTL 内不应重扫，扫了 %d 次", calls)
+	}
+	c.invalidate()
+	_ = c.get("root")
+	if calls != 3 {
+		t.Fatalf("invalidate 后应重扫，扫了 %d 次", calls)
+	}
+	if len(c3) != 2 {
+		t.Fatalf("invalidate 前最后一份缓存应仍是旧数据（2 本），拿到 %d 本", len(c3))
+	}
+
 	emptyCalls := 0
 	empty := newShelfCache(func(root string) []bookEntry {
 		emptyCalls++

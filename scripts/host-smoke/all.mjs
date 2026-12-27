@@ -42,6 +42,7 @@ const PLAN = [
   ['embed-proc.test.mjs', 'plugins/gaea-modelcenter/lib'],
   ['workspace-scaffold.test.mjs', 'plugins/gaea-workspace/lib'],
   ['wenxue-progress.test.mjs', 'plugins/gaea-wenxue/lib'], // 2026-12-26 审计：/gaea/wapi/progress 全链此前零自动化测试
+  ['wenxue-prompts.test.mjs', 'plugins/gaea-wenxue/lib'], // 2026-12-26：文学写作契约设置面（/gaea/wapi/contract + 提示变量 + wubi 覆盖读取器）
 ]
 let failed = 0
 const summaries = []
