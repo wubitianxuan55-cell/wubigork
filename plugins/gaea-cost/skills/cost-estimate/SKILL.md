@@ -3,7 +3,7 @@ name: cost-estimate
 description: "造价成本测算（六表工料法）的口径与填法：生成、填写或读懂测算工作簿，把测算簿导回造价库，或用户要做成本测算、组价测算、报价测算时必读——综合单价三级树表（清单→定额→工料机，导入的唯一硬契约）、换算系数、其余表参考样表自由发挥、综合单价只含人材机、取费链、import_project 回导规矩与实测易错点。"
 ---
 
-> 【工具面·DSH 会话侧】（2026-12-27 校准）文件工具走旁车 read_file / write_file（2026-12-27 切换：上游 read/write 已屏蔽）；format_convert **已开通**（docx/xlsx/pptx/pdf 转 Markdown；to=xlsx/to=docx 走本机 WPS）；office_edit 属 **COM 实时档七件**（office_open/read/edit/render/save/close/selection——本机装 Office/WPS 时在工具列，在用户开着的窗口里改、改动即时上屏、保存走 office_save；没装时不存在）；**move_file 已开通**——正名交付用 write_file 按绝对路径写最终文件名（临时名转正用 move_file，覆盖旧交付件自动留 .gaea/versions 快照）；文件被用户开着锁住时走 COM 实时档，或另名交付并在交付说明里点明最新文件名。xlsx_apply / xlsx_recalc / xlsx_audit 已接入会话工具面（全名 mcp__gaea-cost__xlsx_recalc 等）——第 1 道门照常：xlsx_apply 填表（保存后自动公式重算）→ xlsx_recalc 重算 → import_project 对账。**版式与格式类改动一律走 xlsx_apply 原语，严禁 openpyxl 整簿 load→save 刷样式**（2026-12-23 批）：折叠/展开 set_row_outline、按原型行整段刷样式/行高/大纲 copy_row_style、行高 set_row_height、打印区 set_print_area（range="auto" 按实际内容范围）、筛选 set_auto_filter、数据校验 set_data_validation、折叠方向 set_sheet_props（summaryBelow=false）——模板扩行后打印区/筛选/校验停在旧行数、三色规范要刷回，都是这些 op 的事。xlsx_audit 交付前查公式面之外还查**三级树结构体检**（序号连续性 / 大纲级别×行型 / 三色规范原型比对）与**版面深检**（打印区/筛选/校验覆盖、合并格压数据、wrap 行高、数字格式吞小数）。doc_render 的 pages 支持多段一次调用（"1-3,10,46"）。检索口径：字面匹配 + 别名展开（砼↔混凝土）+语义召回（同义说法也找得到；向量引擎未就绪时回执会注明本回只有字面），仍无匹配再换叫法搜。
+> 【工具面·DSH 会话侧】（2026-12-27 校准）文件工具走旁车 read_file / write_file（2026-12-27 切换：上游 read/write 已屏蔽）；format_convert **已开通**（docx/xlsx/pptx/pdf 转 Markdown；to=xlsx/to=docx 走本机 WPS）；office_edit 属 **COM 实时档七件**（office_open/read/edit/render/save/close/selection——本机装 Office/WPS 时在工具列，在用户开着的窗口里改、改动即时上屏、保存走 office_save；没装时不存在）；**move_file 已开通**——正名交付用 write_file 按绝对路径写最终文件名（临时名转正用 move_file，覆盖旧交付件自动留 .gaea/versions 快照）；文件被用户开着锁住时走 COM 实时档，或另名交付并在交付说明里点明最新文件名。xlsx_apply / xlsx_recalc / xlsx_audit 已接入会话工具面（全名 mcp__gaea-cost__xlsx_recalc 等）——第 1 道门照常：xlsx_apply 填表（2026-12-27 起默认不重算——改了内容时回执提示缓存值待刷新，只改版式不用重算；条数多给 ops_file，单次最多 200 条）→ xlsx_recalc 重算 → import_project 对账。**版式与格式类改动一律走 xlsx_apply 原语，严禁 openpyxl 整簿 load→save 刷样式**（2026-12-23 批）：折叠/展开 set_row_outline、按原型行整段刷样式/行高/大纲 copy_row_style、行高 set_row_height、打印区 set_print_area（range="auto" 按实际内容范围）、筛选 set_auto_filter、数据校验 set_data_validation、折叠方向 set_sheet_props（summaryBelow=false）——模板扩行后打印区/筛选/校验停在旧行数、三色规范要刷回，都是这些 op 的事。xlsx_audit 交付前查公式面之外还查**三级树结构体检**（序号连续性 / 大纲级别×行型 / 三色规范原型比对）与**版面深检**（打印区/筛选/校验覆盖、合并格压数据、wrap 行高、数字格式吞小数）。doc_render 的 pages 支持多段一次调用（"1-3,10,46"）。检索口径：字面匹配 + 别名展开（砼↔混凝土）+语义召回（同义说法也找得到；向量引擎未就绪时回执会注明本回只有字面），仍无匹配再换叫法搜。
 
 
 你正在用测算工作簿做工程成本测算（生成、填写、读懂，或把它导回造价库）。本技能是测算口径、样表用法与导入契约的出处。
@@ -205,8 +205,8 @@ description: "造价成本测算（六表工料法）的口径与填法：生成
 
 1. xlsx_recalc：LibreOffice 重算并写回缓存值。回执自带审计（错误值 / 自引用 / 未重算清单）并写明结论——回执写「零错误，达到交付门」才算过；没过就按回执点名的问题修了再重算。重算之后又改了文件，才需要再调 xlsx_audit 复核。**复核时看三段**：公式审计段、**结构体检段**（三级树样表的序号 / 大纲 / 三色规范——要零 ⚠）与**版面深检段**（打印区 / 筛选 / 校验覆盖、合并格压数据、wrap 行高、数字格式吞小数）。
 2. cost_library import_project dry_run=true：回执核对项目名、规模、口径、跳过行、将被拒收的行——**「工作簿内对账」要打勾、「疑似明细行溢出」要为 0、「缺价红牌」要为 0、「换算系数×单位族」红牌要为 0**（程序拿工作簿自己的缓存值按金额链逐级复算：定额行 = Σ明细、清单行 = Σ(定额 × 系数)、三费拆分、清单表引用、直接费合计，外加系数×单位族机检；0 价拆在独立红牌段按受影响金额排榜，全部补实才能过门）。长回执要逐类全量核对时加 export_receipt=true，全量清单落 .json。
-3. **交用户检查，同意后入库（红线）**：把工作簿交给用户——可点击路径 + 直接费 / 含税合计 + 过门结论 + 已知遗留——**等用户明确说可以入库**，才去掉 dry_run 正式导入（会弹确认卡）。演练通过不等于可以入库；半成品草稿入库会污染造价库，事后修改很麻烦。
-4. **交付用固定正名**：用 write 按绝对路径覆盖同一个文件名，不要每轮换一个文件名堆在 exports 里。文件被用户开着锁住时：走 COM 实时档（office_open → office_edit → office_save）在用户窗口里改，或另名交付并在交付说明里点明哪份是最新。
+3. **交用户检查，同意后入库（红线）**：把工作簿交给用户——可点击路径 + 直接费 / 含税合计 + 过门结论 + 已知遗留——**等用户明确说可以入库**，才去掉 dry_run、带 `"confirm":true` 正式导入（V5 没有确认卡弹窗：不带 confirm 一律按演练执行；dry_run 与 confirm 同时给时仍是演练）。演练通过不等于可以入库；半成品草稿入库会污染造价库，事后修改很麻烦。
+4. **交付用固定正名**：用 write 按绝对路径覆盖同一个文件名，不要每轮换一个文件名堆在 exports 里。文件被用户开着锁住时：走 COM 实时档（office_open → office_edit → office_save）在用户窗口里改，或另名交付并在交付说明里点明哪份是最新。COM 七件的路径口径：**office_open 给被锁文件的绝对路径**（旁车拿不到会话工作目录——相对路径、或不带 path 新建交互稿时须带 `workspace=<会话工作目录绝对路径>`，推不出即拒、不再落启动根；2026-12-27）。
 
 ## 导回造价库（import_project）
 
@@ -216,13 +216,13 @@ description: "造价成本测算（六表工料法）的口径与填法：生成
 - **身份与地区**（工料机按地区分行）：身份 = 类别 + 名称 + 规格 + 单位 + 地区。同一种工料机在别的地区已有规范行时，导入**按地区分行新建**、原行不动，回执的「按地区分行新建」会点名；只有本次没给地区（继承原行地区）、或原行地区为空 / 不是字典值（规范成导入地区）时才并入原行。编码被别的资源占用会消歧成「码-N」，正式导入回执带「编码消歧」映射（工作簿码 → 库内码 (id=N)）——后续 dedupe / classify 引用这份映射，数字 id 从 cost_project action=resources 的「id=」列取。
 - 回执有哪些段以实际回执为准：编码映射、地区并入 / 分行明细只在**正式导入**回执里出，演练不出；演练先看规模、口径、跳过行与「将被拒收」。
 - 项目地区不在字典：新增省级行政区即可——「dict_add」kind=region、name=山西省（地区只到省，不下分市）。
-- 先 dry_run=true：回执会点名「将被拒收的工料机行」与跳过行（带表名+行号+原文摘要），改完再去掉 dry_run。
+- 先 dry_run=true：回执会点名「将被拒收的工料机行」与跳过行（带表名+行号+原文摘要），改完交用户过目，同意后去掉 dry_run、带 `"confirm":true` 正式导入。
 
 资料不是测算簿（报价单、手算表、别的软件导出的表）：不走 import_project，走模型读表导入 cost_library 的 import_open → import_add → import_check → import_commit（定额行有换算系数的，清单行带 quota_factors）。行多时让脚本从资料直接生成行 JSON，import_add 带 resources_file / quotas_file / bills_file=路径（单文件 ≤2000 行）——数字不经你转录；import_status（可加 export=路径 导出 JSON）回读暂存区自校验。
 
 ## 易错点（都是实测踩过的）
 
-- **openpyxl `load→save` 后必须立即 `xlsx_recalc`**（红线，025 实测 ≥5 轮栽在这里）：openpyxl 保存会剥离全部公式缓存值——没重算前 `data_only=True` 读到 None、用户打开看到空白、下游脚本读到旧值。保存过的脚本注明 `# OPENPYXL-SAVED: NEED RECALC`，下一动作就是 recalc；未 recalc 的文件读数不可信。xlsx_apply 路没这个坑（保存后自动重算）。
+- **openpyxl `load→save` 后必须立即 `xlsx_recalc`**（红线，025 实测 ≥5 轮栽在这里）：openpyxl 保存会剥离全部公式缓存值——没重算前 `data_only=True` 读到 None、用户打开看到空白、下游脚本读到旧值。保存过的脚本注明 `# OPENPYXL-SAVED: NEED RECALC`，下一动作就是 recalc；未 recalc 的文件读数不可信。xlsx_apply 路以前保存后自动重算，2026-12-27 起默认不重算——改值后同样先 xlsx_recalc 再读数（回执会提醒）。
 - **费率格的显示格式骗人眼，不骗程序**（2026-12-23 丰宁批更正）：导入解析读的是存储值不是显示值——0.05 存着就按 0.05 取费，`#,##0` 把它显示成 0 只影响人看。首次演练报「企管/增值税不计取」，多半是费率格是公式且**没重算**（无缓存值）——先 xlsx_recalc 再演练，不是改显示格式。反过来，交付簿里费率显示成 0 会吓到用户：xlsx_audit 版面深检会点名「数字格式吞小数」，把费率列改成 `0.00%` 一类带小数的格式。
 - doc_render 的 pages 支持多段一次调用（`"1-3,10,46"`）；渲染前只清本请求区间的旧页，并行取页不再互相清掉（丰宁实测 page-09/46 not found 的根因已修）。
 - 没填的组、没填的定额块：导回时自动跳过，不影响导入；但交付的工作簿别留空骨架——按「组与块怎么增减」先把末尾未用的组删掉。
