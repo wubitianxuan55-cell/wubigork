@@ -31,7 +31,7 @@
 - 左侧一级导航为 `gaea-sidebar`：56px 图标轨加官方 `SidebarRoot`。**桌面端与网页端左列一个样子**（2026-12-27 用户定案「退回网页版」）：一级导轨常驻左侧不隐藏（桌面壳的标题栏覆盖条模式下上游把收起的侧栏做成 0 宽，fork 把布局框第一列改回 56px；壳最小窗口宽度 1024 = 上游抽屉断点，再窄整个侧栏连导轨进抽屉），插件 / 插件市场 / 自动化任务 / 上下文洞察在官方面板清单里（工作区树上方），Gaea 自己的面板与首页不钉、入口在导轨。**不做桌面壳专属的左列**——官方 `SidebarRoot` 直出、壳自带原生导轨两种都试过被用户否。
 - **预设行改动（加/换工具组）必须重启 3094**（2026-12-15 实证：delegation 组进 patch 后热重载不重组预设工具面，新会话照旧缺工具；`profile patch 文件变化`的热重载只换已加载插件代码与部分配置，**不重算预设组合**）。改完 `cordis.patch.yml` 的预设行先重启再验新会话；诊断用「问模型列工具名」。
 - 工作空间功能必须使用官方 `ui-workspace`，不自绘工作空间树、搜索、创建、会话行或行操作。
-- 板块归属以官方 `workspaceId` 映射，不以路径识别。映射键：浏览器 `localStorage['gaea.board-workspaces.v1']`（点分；`scripts\fork-sidebar.mjs` 的 `__GAEA_ASSIGNMENTS_KEY` 与三个面板门卫同读此键）。
+- 板块归属以官方 `workspaceId` 映射，不以路径识别。映射键：浏览器 `localStorage['gaea.board-workspaces.v1']`（点分；`scripts\fork-sidebar.mjs` 的 `__GAEA_ASSIGNMENTS_KEY` 与三个面板门卫同读此键）。**这个键有三处写入**（fork 侧栏、gaea-desktop 的工作区归属面板 `client/workspaceAssign.tsx`、gaea-pantheon 的 `assignPantheonWorkspaces`），每处都必须带上 `settled`（哪些工作区的归属已定过，启动时的自动归入不碰）——漏一处，用户取消的归属重启就被扫回当前板块（2026-12-27）；守门 `check-desktop-shell` 的 `workspace-assign-settled` 钉着。**管理类功能做成主区面板**（照工具箱：main 槽 + `sidebar.panellist`，导轨 / 首页 / 手机 / 壳跳转列表四处清单同步），不做弹窗。
 - 聊天固定 `default-workspace`；编程、造价、方案、文学各自拥有独立、可累积的工作空间集合。
 - 绘梦、模型中心、首页不创建工作空间。
 
