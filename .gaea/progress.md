@@ -1,4 +1,24 @@
 
+## 2026-12-28 凌晨：桌面壳第四批——点板块不建会话 + 板块首页 + 归属各端共用（壳 0.2.2 不变、gaea-desktop 1.7.0、gaea-sidebar 1.6.0、gaea-cost / gaea-proposal 1.5.0、gaea-pantheon 1.4.4、gaea-toolbox 1.2.1；3094 未重启、宿主半边经主补丁重载标记生效；提交 6f7ab5c + 文档一笔，未推送）
+
+- **令**：「点击板块不再新建会话，切到各自板块的首页，同时工作空间列不用折叠。归属要各端共用」。
+- **修前的事实**：点一次工作区型板块 = `openWorkspace` 起一个默认档空白会话 + `startSession` 起一个板块预设档空白会话，再把左列收起；造价 / 方案还各有一张启动器面板（`CostLaunch` / `ProposalLaunch`，一挂出来又按板块预设起一个、带 12s 看门狗）。上游 `layout.selectPanel` 自己从不动侧栏——收起 / 展开全是 fork 调的 `toggleSidebar`。
+- **点板块 = 切板块 + 开首页**：fork 的 `openBoard` 只剩「记板块状态 + `selectPanel`」。会话型四个板块（聊天 / 编程 / 造价 / 方案）进板块首页 `plugins\gaea-desktop\client\boardHome.tsx`（main 槽 `gaea-board-home`，不进官方面板清单——入口就是导轨上的板块）：板块标题与一句话说明、「新会话」、三个快捷开始（经上游 `startSession(workspaceId, { agentPreset, prompt, whenDraftExists: 'replace' })` 预填输入框、不自动发，不再戳 DOM）、「继续「最近的一个会话」」、名下工作区（与左列同一口径；聊天在谁都没归属时退回 `default-workspace`）各带「新会话」与最近 4 个会话（空白 / 子代理 / 归档会话不列）；名下没有工作区时是空态——「去归属」（切到工作区归属面板）与「新建「板块」工作区」（经 fork 挂的 `window.__gaeaBoardCreateWorkspace`：建目录 + 注册 + 归入本板块，建完直接起会话）。文学（书架）与众神殿自带的主区面板就是它们的首页。板块默认工作区的首建挪到列头「新会话」与首页按钮上（`createBoardWorkspace` = 原 `switchBoard` 的建目录部分，不再顺带开会话）。
+- **启动器撤下**：`CostLaunch` / `ProposalLaunch` 连同官方面板清单里的「造价」「方案」两项删除；顺带删掉方案包里从没被挂过的死组件 `ProposalHome`（撤了启动器后它成了 `startProposalConversation` 的最后一处引用，守门抓到）。两张库页签（造价数据库 / 方案库）不受影响。
+- **左列不折叠**：点板块、点导轨上的「Gaea 首页」都不再动侧栏。保留的唯一自动动作：众神殿在收起态把列展开。
+- **归属各端共用**：
+  - 宿主半边：`GET /api/gaea-board-assignments` 回整表；`POST { assign?: { 工作区id: 板块名[] }（按键整替，空表 = 移出所有板块）, settle?: [id], import?: { assignments, settled } }` 回合并后的整表；整单在一个串行段里读-改-写（两端同时改不同的键互不覆盖）；落 `home/storages/gaea-desktop/board-assignments.json`（tmp+rename；坏文件挪 `.corrupt-<时间>` 后从空表重来；缺 `DSH_HOME` 503）；越界（id 不合法、形态不对、请求体不是 JSON）400 整单不写；`import` 只补宿主为空的键（先到的那一端定底）。
+  - 共享客户端模块 `plugins\_shared\client\boardAssignments.ts`（照 `illustrations.tsx` 的做法，一个源被各插件的 esbuild 各打一份；实例挂 `window.__gaeaBoardAssignments`，全页面一份缓存、一条写队列）：读同步（首屏用 `localStorage` 旧键当缓存）、写按键送宿主并以回的整表为准（先乐观更新）、页面回前台 / 每 15 秒拉一次、宿主路由不在（旧宿主半边 / 回包不是归属表）时退回 `localStorage` 口径。
+  - **迁移顺序的坑**（复核时抓到）：路由可能晚于页面起来（先发客户端包、宿主半边后热重载）。页面起来那一刻把本地旧数据 capture 进内存，之后每次拉取 / 写入先并旧数据再以宿主为准——反过来，先到的那次拉取会拿宿主（可能还是空的）那一份把本地缓存盖掉。回归 `board-home.mjs --variant=late-host`。另：写队列里不许再入队（自锁），迁移任务在入队任务里内联跑。
+  - 读写方三处全部改经共享模块（fork 走全局桥 `window.__gaeaBoardAssignments`、没有就退回本地；归属面板；众神殿 `assignPantheonWorkspaces`）；造价 / 方案不再直接读这个键。`localStorage` 的 `gaea.board-workspaces.v1` 仍写（首屏缓存 + 旧数据来源），另加 `gaea.board-workspaces.host-migrated.v1` 记「本配置已并进宿主」。
+- **顺带修的工具箱缺陷**：宿主配置重载会把工具箱宿主半边重新 apply，那一刻重组还在进行、`ctx.get` 回空——抓到的空服务句柄留到下次重启，能力面恒 null、面板「原生 0」。现在 `buildFace` 每次经本插件 ctx 现取（`refreshServices`）。
+- **活体**：`home/profiles/web/cordis.patch.yml` 00:13 被运行中的宿主（插件市场）回写 → 宿主自己重载了宿主半边，新路由那时就活了；工具箱修复经 `home\cordis.patch.yml` 一行重载标记随后生效（重载前核过引擎都没在跑）。重载后：归属路由 200，工具箱能力面 11 个预设的原生 / MCP 工具数齐全（造价 31、方案 37 + sculta 4、文学 25、编程 sculta 4）。客户端包已写盘、页面重载即加载；**正式壳要 Ctrl+R 才拿新包**。
+- **验证**（探针壳，对运行中的 3094）：导轨 11 项各点一遍跑两轮，`session-log-scan --roots-only` 根会话数前后一致（50）；展开态、收起态各点一轮，列宽全程不变（众神殿收起态自动展开照旧）；四块首页内容与截图、「新会话」（起 code 预设档）、快捷开始（会话建立 + 输入框预填、不自动发）、「继续」都核过；探针配置与内置浏览器配置对宿主各拉一次同一张表，假工作区 id 一端写、另一端读到、再移除。守门 36 条 + 负向自测、`check-phone-entries`、`check-patch-yaml`、面板冒烟 31 场景（新增板块首页四变体 + 归属面板一场，启动器三场撤掉）、宿主冒烟 27 份（新增 `board-assignments.test.mjs` 15 项）、`verify-all` 35 步全绿（207s）。verify-all 重建了三枚旁车 exe（Go 源自 12-27 17:54 后没变，运行中的旁车不动），`.exe~` 备份已清。
+- **量具**：`scripts/host-raw.mjs`（对 `/api/` 路由发原始 HTTP，配对同 `host-call.mjs`；`host-call.mjs` 只会 `{endpoint,payload}` 信封，裸 JSON 路由调不了）。Git Bash 把 `/api/…` 改写成 Windows 路径——写成不带前导斜杠的 `api/…` 或加 `MSYS_NO_PATHCONV=1`。
+- **共享表被测试配置带脏（已纠正）**：路由 00:13 就活，而探针壳（隔离配置，`localStorage` 里是此前各轮测试扫出来的测试归属）00:16 重载时把自己那份旧数据并了进去——正式壳的页面还在跑旧包、没并，于是共享表先被测试归属定了底（31 个键里 24 个被改）。处置：`desktop-shell-ls-peek.mjs` 读正式壳 localStorage 的最新值（20 个工作区、12 个已定），经路由按键整表覆盖回去，逐键对账「宿主 == 正式壳」。**纪律**：① 归属改成各端共用之后，任何跑着新包的页面都往同一张表里写——测试配置在宿主半边起来之前先把本地的 `gaea.board-workspaces.v1` 清掉再重载；② 让正式壳先并入；③ 验证共享表只用读 + 完整可逆的写（`assign` 空表），`settle` 不可逆、别拿它当探针（当晚留下了 `probe-sync-test` / `smoke-settle-probe` 两枚测试键，路由没有「取消已定」，只能直接改文件摘掉）。
+- **测试留下的（没动，待用户）**：第一轮点击时旧启动器面板起的 2 个空白会话；验「新会话」在 `C:\AI\tuwen\孺子帝` 起的 1 个 code 预设会话；探针带着测试归属的那一阵里，`C:\AI\tuwen\文学` 被按编程档播种（`[gaea-workspace] 已播种（编程）… -> AGENTS.md`）并留了一个 standard 档会话。此前各批留的空白会话清不清仍待用户。
+- **第三批留下的两问作废**：点板块堆空白会话、「点板块复用已有空白会话」改不改——点板块不再建会话。
+
 ## 2026-12-27 深夜追加：工作区归属面板 + 归属重启被改回的修复（壳 0.2.2、gaea-sidebar 1.5.0、gaea-desktop 1.6.0、gaea-pantheon 1.4.3；3094 未重启、未改宿主半边）
 
 - **令**（四道连着）：「为什么工作空间没有按照板块显示」→「把工作空间归属放在导轨，方便打开操作」→ 我先做了「导轨按钮 + 贴着按钮的浮层」，被骂「你他妈就不能像工具箱这种一样，把工作空间归属做成一个面板，一定要弹窗显示才行嘛」→ 改成主区面板 →「为什么工作区归属设置好了不保存？下次重启又变回去了？」。
