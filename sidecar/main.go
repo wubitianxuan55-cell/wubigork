@@ -2,7 +2,8 @@
 //
 // MCP stdio 服务：把 V4 的 workcost 工料机数据面挂进 DSH 会话，读写 V5 自有
 // 造价库（serverName=gaea-cost → 工具 mcp__gaea-cost__cost_project 等造价域 8 件；另挂
-//   办公文档族、文件工具族七件与 COM 实时档——2026-12-27 起 COM 可用时共 31 件）。
+//
+//	办公文档族、文件工具族七件与 COM 实时档——2026-12-27 起 COM 可用时共 31 件）。
 //
 // 口径：
 //   - 库读写打开（V5 自有数据，2026-12-12 用户拍板）；不跑迁移，schema 版本
@@ -35,12 +36,12 @@ import (
 	_ "modernc.org/sqlite"
 
 	"gaea-sidecar/internal/costlib"
+	"gaea-sidecar/internal/costtools"
+	"gaea-sidecar/internal/db"
 	"gaea-sidecar/internal/evidence"
 	"gaea-sidecar/internal/filetools"
 	"gaea-sidecar/internal/memcap"
 	"gaea-sidecar/internal/officetools"
-	"gaea-sidecar/internal/costtools"
-	"gaea-sidecar/internal/db"
 	"gaea-sidecar/internal/vecindex"
 	"gaea-sidecar/internal/workcost"
 	"gaea-sidecar/internal/xlog"
@@ -179,7 +180,7 @@ func main() {
 				if callErr != nil {
 					return nil, callErr
 				}
-				return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: out}}}, nil
+				return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: xlog.WithElapsed(out, time.Since(start))}}}, nil
 			})
 	}
 	reg(readTool.Name(), readTool.Description(), json.RawMessage(readTool.Schema()), true, readTool.Execute)

@@ -187,14 +187,17 @@ func xlsxLayoutNotes(path string) ([]string, error) {
 		if perr != nil {
 			continue
 		}
-		cols, cerr := f.GetCols(sheet)
-		if cerr != nil {
+		// 2026-12-27 自测批 B5：已用列数从行数据里数出来，这份行数据深检照用——此前
+		// GetCols 自己把整张表解析一遍，同一张表这里一共解析三遍（GetCols / GetRows /
+		// GetRows 原始值），1 万公式格的簿版式段 4.4 秒，一大半花在 GetCols 上。
+		rows, rerr := f.GetRows(sheet)
+		if rerr != nil {
 			continue
 		}
 		used := 0
-		for _, col := range cols {
-			if len(col) > 0 {
-				used++
+		for _, r := range rows {
+			if len(r) > used {
+				used = len(r)
 			}
 		}
 		orientation := ""
@@ -215,7 +218,7 @@ func xlsxLayoutNotes(path string) ([]string, error) {
 			warned++
 		}
 		out = append(out, fmt.Sprintf("  - %s：%d 列，%s，FitToWidth=%d%s\n", sheet, used, display, fit, note))
-		out = append(out, xlsxLayoutDeepChecks(f, sheet)...)
+		out = append(out, xlsxLayoutDeepChecksRows(f, sheet, rows)...)
 	}
 	if warned > 0 {
 		out = append(out, fmt.Sprintf("  版面告警 %d 张表（⚠ 项修打印设置后重查；视觉模型看不出整体压扁，以此为准）\n", warned))
@@ -233,9 +236,18 @@ const layoutDeepCellCap = 6000
 // 合并格压数据区、wrap 长文本行高不足、数字格式把小数显示成 0。全部确定性，
 // 读取失败按无发现处理（体检不硬拦）。
 func xlsxLayoutDeepChecks(f *excelize.File, sheet string) []string {
-	var out []string
 	rows, err := f.GetRows(sheet)
 	if err != nil || len(rows) < 1 {
+		return nil
+	}
+	return xlsxLayoutDeepChecksRows(f, sheet, rows)
+}
+
+// xlsxLayoutDeepChecksRows 深检正文；格式化值的行数据由调用方给（调用方手里已有
+// 一份时省掉一次整表解析——2026-12-27 自测批 B5）。
+func xlsxLayoutDeepChecksRows(f *excelize.File, sheet string, rows [][]string) []string {
+	var out []string
+	if len(rows) < 1 {
 		return nil
 	}
 	// 吞小数与合并格两检要**存储值**：GetRows 默认回格式化值——存 0.05、格式
@@ -284,7 +296,9 @@ func xlsxLayoutDeepChecks(f *excelize.File, sheet string) []string {
 	// 取值走 rawRows（逐格存储值）：GetCellValue 对合并格内的格会映射回锚点格
 	//（excelize「All cells' values will be the same in a merged range」）——
 	// 锚点有值时整段合并格全被当「藏了内容」误报，A1 修复接线时一并换掉。
-	if merges, err := f.GetMergeCells(sheet); err == nil && rawRows != nil {
+	// 合并范围取一次（不要值，两处都只用引用）给 ② 与下面的 wrap 行高检共用。
+	merges, merr := f.GetMergeCells(sheet, true)
+	if merr == nil && rawRows != nil {
 		hidden := 0
 		for i, mc := range merges {
 			if i >= 60 {
@@ -318,6 +332,16 @@ func xlsxLayoutDeepChecks(f *excelize.File, sheet string) []string {
 		}
 		if hidden > 3 {
 			out = append(out, fmt.Sprintf("    ⚠ 合并格压数据共 %d 处（只列前 3）\n", hidden))
+		}
+	}
+	// 合并格索引（锚点 → 范围），wrap 行高检按整段合并范围量可用宽 / 高。
+	mergedAt := map[[2]int]mergedSpan{}
+	for _, mc := range merges {
+		if mc == nil {
+			continue
+		}
+		if r1, c1, r2, c2, ok := axisDims(mc.GetStartAxis(), mc.GetEndAxis()); ok {
+			mergedAt[[2]int{r1, c1}] = mergedSpan{c1: c1, c2: c2, r1: r1, r2: r2}
 		}
 	}
 	// ③④ 单遍扫格：numFmt 把 (0,1) 小数显示成 0；wrap 长文本行高不足。
@@ -372,20 +396,15 @@ func xlsxLayoutDeepChecks(f *excelize.File, sheet string) []string {
 						runes++
 					}
 				}
-				if runes <= 24 {
+				scale, fontSize := wrapFontScale(f, st)
+				cw := wrapCellWidth(f, sheet, j+1, mergedAt[[2]int{i + 1, j + 1}]) * scale
+				capUnits := maxInt(int(cw), 1)
+				if runes <= capUnits {
 					continue
 				}
-				colName, _ := excelize.ColumnNumberToName(j + 1)
-				cw, err := f.GetColWidth(sheet, colName)
-				if err != nil || cw <= 0 {
-					cw = 8.43
-				}
-				lines := (runes + int(cw) - 1) / maxInt(int(cw), 1)
-				if lines < 2 {
-					continue
-				}
-				need := float64(lines) * 14.5
-				if rh, err := f.GetRowHeight(sheet, i+1); err == nil && rh > 0 && need > rh+1.2 && wrapBad < 4 {
+				lines := (runes + capUnits - 1) / capUnits
+				need := float64(lines) * fontSize * wrapLineHeightFactor
+				if rh := wrapCellHeight(f, sheet, i+1, mergedAt[[2]int{i + 1, j + 1}]); rh > 0 && need > rh+1.2 && wrapBad < 4 {
 					wrapBad++
 					out = append(out, fmt.Sprintf("    ⚠ %s wrap 文本约 %d 行需行高 ≈%.0f，现行高 %.1f——打印叠字（xlsx_apply op=set_row_height 修）\n", axis, lines, need, rh))
 				}
@@ -396,6 +415,79 @@ func xlsxLayoutDeepChecks(f *excelize.File, sheet string) []string {
 		out = append(out, fmt.Sprintf("    ⚠ 数字格式吞小数共 %d 格（只列前 3）\n", zeroShown))
 	}
 	return out
+}
+
+// mergedSpan 是一个合并范围（1 基行列号）；零值 = 该格不在合并范围里。
+type mergedSpan struct{ c1, c2, r1, r2 int }
+
+// wrap 行高检对合并范围的量法上限：整行 / 整列合并（A:XFD 一类）没有「可用宽」的
+// 实际意义，超出上限按锚点单格量。
+const (
+	wrapMergeColCap = 64
+	wrapMergeRowCap = 256
+)
+
+// wrapCellWidth 给出 wrap 格的可用宽（字符位）：合并格 = 各合并列宽之和，否则 = 所在
+// 列宽；读不到或非正一律按 8.43（Excel 缺省列宽）。
+// 2026-12-27 造价场工具自测 fbmy5fdqal-0：此前只拿锚点所在列量——封面说明行是 B:J
+// 横向合并、B 列宽 11.5，83 个显示位被算成 8 行「需行高 ≈116」，内置样表原样过审
+// 就带 4 条告警（行高 24.8 放一行 9 号字绰绰有余）。
+func wrapCellWidth(f *excelize.File, sheet string, col int, m mergedSpan) float64 {
+	c1, c2 := col, col
+	if m.c2 > m.c1 && m.c2-m.c1 <= wrapMergeColCap {
+		c1, c2 = m.c1, m.c2
+	}
+	total := 0.0
+	for c := c1; c <= c2; c++ {
+		cw := 0.0
+		if name, err := excelize.ColumnNumberToName(c); err == nil {
+			cw, err = f.GetColWidth(sheet, name)
+			if err != nil {
+				cw = 0
+			}
+		}
+		if cw <= 0 {
+			cw = 8.43
+		}
+		total += cw
+	}
+	return total
+}
+
+// wrapCellHeight 给出 wrap 格的可用高（点）：纵向合并 = 各行高之和，否则 = 所在行高；
+// 没有显式行高时回 0——与此前一致，未设行高的行不判。
+func wrapCellHeight(f *excelize.File, sheet string, row int, m mergedSpan) float64 {
+	r1, r2 := row, row
+	if m.r2 > m.r1 && m.r2-m.r1 <= wrapMergeRowCap {
+		r1, r2 = m.r1, m.r2
+	}
+	total := 0.0
+	for r := r1; r <= r2; r++ {
+		if rh, err := f.GetRowHeight(sheet, r); err == nil && rh > 0 {
+			total += rh
+		}
+	}
+	return total
+}
+
+// wrapLineHeightFactor：一行的高 ≈ 字号 × 1.318——Excel 缺省 11 号字的行高 14.5 磅；
+// 8 号字 ≈ 10.5、9 号字 ≈ 12、14 号字 ≈ 18.5，与 Excel 各档缺省行高对得上。
+const wrapLineHeightFactor = 14.5 / 11
+
+// wrapFontScale 给出 wrap 格的字号口径：(缺省字号 / 格内字号, 格内字号)。列宽的单位是
+// 工作簿缺省字体的「0」字宽，格内字号比缺省小时同一段文字占的宽与高都按比例小——
+// 只按缺省字号量，封面 8 号字的说明行会被算成 2 行「需行高 ≈29」（内置样表 B41–B44
+// 就是这么误报的）。字号缺省（样式没写、缺省字体也没写）按 Excel 的 11 号。
+func wrapFontScale(f *excelize.File, st *excelize.Style) (float64, float64) {
+	def := 11.0
+	if st0, err := f.GetStyle(0); err == nil && st0 != nil && st0.Font != nil && st0.Font.Size > 0 {
+		def = st0.Font.Size // 样式 0 = Normal，其字体即列宽的单位基准
+	}
+	size := def
+	if st != nil && st.Font != nil && st.Font.Size > 0 {
+		size = st.Font.Size
+	}
+	return def / size, size
 }
 
 // shownAsZero 「存了 (0,1) 小数却按整数样式显示」的类型与格式闸（③ 吞小数用）：

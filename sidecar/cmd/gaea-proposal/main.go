@@ -35,11 +35,11 @@ import (
 	"gaea-sidecar/internal/db"
 	"gaea-sidecar/internal/diagtools"
 	"gaea-sidecar/internal/evidence"
-	"gaea-sidecar/internal/longdocs"
-	"gaea-sidecar/internal/memcap"
 	"gaea-sidecar/internal/filetools"
-	"gaea-sidecar/internal/officetools"
+	"gaea-sidecar/internal/longdocs"
 	"gaea-sidecar/internal/mcconfig"
+	"gaea-sidecar/internal/memcap"
+	"gaea-sidecar/internal/officetools"
 	"gaea-sidecar/internal/proposal"
 	"gaea-sidecar/internal/proposaltools"
 	"gaea-sidecar/internal/retrieval"
@@ -165,7 +165,7 @@ func main() {
 				if callErr != nil {
 					return nil, callErr
 				}
-				return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: out}}}, nil
+				return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: xlog.WithElapsed(out, time.Since(start))}}}, nil
 			})
 	}
 	saveTool := proposaltools.NewSaveTool(store, workRoot)

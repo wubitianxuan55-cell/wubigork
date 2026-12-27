@@ -137,7 +137,7 @@ func main() {
 				if err != nil {
 					return nil, err
 				}
-				return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: out}}}, nil
+				return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: xlog.WithElapsed(out, time.Since(start))}}}, nil
 			})
 	}
 	// md_validate（2026-12-14，V4 对齐·文档工具族）：多代理并行编章的撞号/跳号/
@@ -158,7 +158,7 @@ func main() {
 			if err != nil {
 				return nil, err
 			}
-			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: out}}}, nil
+			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: xlog.WithElapsed(out, time.Since(start))}}}, nil
 		})
 	slog.Info("gaea-wenxue-sidecar ready", "workRoot", workRoot, "charlib", charlibPath, "tools", len(tools))
 	if err := srv.Run(context.Background(), &mcp.StdioTransport{}); err != nil {
