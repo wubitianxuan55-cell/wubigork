@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -66,12 +67,22 @@ func ConvertPreservingImagesReport(path, pages string, maxPages int) (md string,
 	}
 }
 
+// ImageRef 一处图片引用的外置结果（fbmy4gi7eu-0 页码溯源 sidecar 的原料）：
+// File=落盘文件名（哈希名）；Context=引用处在 md 里的邻近文本（去 markdown
+// 语法后的纯文本窗口，供溯源匹配）；Offset=引用在 md 里的字符偏移。
+type ImageRef struct {
+	File    string
+	Context string
+	Offset  int
+}
+
 // ExternalizeDataImages writes embedded image data URIs under assetDir and
-// rewrites them to paths relative to markdownDir.
-func ExternalizeDataImages(markdown, markdownDir, assetDir string) (string, int, error) {
+// rewrites them to paths relative to markdownDir. 返回的 refs 按文档顺序给出
+// 每处外置结果（fbmy4gi7eu-0：format_convert 用它落页码溯源 sidecar）。
+func ExternalizeDataImages(markdown, markdownDir, assetDir string) (string, int, []ImageRef, error) {
 	refs := findImageTargets(markdown)
 	if len(refs) == 0 {
-		return markdown, 0, nil
+		return markdown, 0, nil, nil
 	}
 	hasData := false
 	for _, ref := range refs {
@@ -81,14 +92,15 @@ func ExternalizeDataImages(markdown, markdownDir, assetDir string) (string, int,
 		}
 	}
 	if !hasData {
-		return markdown, 0, nil
+		return markdown, 0, nil, nil
 	}
 	if err := os.MkdirAll(assetDir, 0o755); err != nil {
-		return "", 0, fmt.Errorf("创建图片 sidecar 目录: %w", err)
+		return "", 0, nil, fmt.Errorf("创建图片 sidecar 目录: %w", err)
 	}
 	out := markdown
 	written := make(map[string]string)
 	count := 0
+	var outRefs []ImageRef
 	for i := len(refs) - 1; i >= 0; i-- {
 		ref := refs[i]
 		if !strings.HasPrefix(strings.ToLower(ref.target), "data:image/") {
@@ -96,11 +108,11 @@ func ExternalizeDataImages(markdown, markdownDir, assetDir string) (string, int,
 		}
 		raw, err := decodeBase64DataURI(ref.target)
 		if err != nil {
-			return "", 0, err
+			return "", 0, nil, err
 		}
 		mime := detectedConvertedImageMime(raw)
 		if mime == "" {
-			return "", 0, fmt.Errorf("不支持的文档图片格式（仅 PNG/JPEG/GIF/WebP）")
+			return "", 0, nil, fmt.Errorf("不支持的文档图片格式（仅 PNG/JPEG/GIF/WebP）")
 		}
 		sum := sha256.Sum256(raw)
 		hash := hex.EncodeToString(sum[:])
@@ -108,19 +120,71 @@ func ExternalizeDataImages(markdown, markdownDir, assetDir string) (string, int,
 		if rel == "" {
 			abs := filepath.Join(assetDir, hash+convertedImageExt(mime))
 			if err := writeBytesAtomic(abs, raw); err != nil {
-				return "", 0, fmt.Errorf("写入文档图片: %w", err)
+				return "", 0, nil, fmt.Errorf("写入文档图片: %w", err)
 			}
 			rel, err = filepath.Rel(markdownDir, abs)
 			if err != nil {
-				return "", 0, fmt.Errorf("计算图片相对路径: %w", err)
+				return "", 0, nil, fmt.Errorf("计算图片相对路径: %w", err)
 			}
 			rel = filepath.ToSlash(rel)
 			written[hash] = rel
 			count++
 		}
 		out = out[:ref.targetStart] + rel + out[ref.targetEnd:]
+		outRefs = append(outRefs, ImageRef{
+			File:    filepath.Base(rel),
+			Context: mdContextText(out, ref.targetStart),
+			Offset:  ref.targetStart,
+		})
 	}
-	return out, count, nil
+	// outRefs 是倒序处理的，反转回文档顺序。
+	for i, j := 0, len(outRefs)-1; i < j; i, j = i+1, j-1 {
+		outRefs[i], outRefs[j] = outRefs[j], outRefs[i]
+	}
+	return out, count, outRefs, nil
+}
+
+// mdContextText 取 markdown 里 offset 处前后的纯文本窗口（剥图片语法与常见
+// markdown 标记，压空白）——溯源清单的邻近文本摘要。
+func mdContextText(markdown string, offset int) string {
+	start := offset - 400
+	if start < 0 {
+		start = 0
+	}
+	end := offset + 400
+	if end > len(markdown) {
+		end = len(markdown)
+	}
+	window := markdown[start:end]
+	window = strings.ReplaceAll(window, "\r\n", "\n")
+	window = mdStripImageSyntax(window)
+	window = strings.Join(strings.Fields(window), " ")
+	if len([]rune(window)) > 200 {
+		window = string([]rune(window)[:200])
+	}
+	return strings.TrimSpace(window)
+}
+
+// mdStripImageSyntax 剥 md 图片语法（![alt](target) 与 data URI），窗口里
+// 不该再有图语法噪声。
+func mdStripImageSyntax(s string) string {
+	var b strings.Builder
+	for offset := 0; offset < len(s); {
+		start := strings.Index(s[offset:], "![")
+		if start < 0 {
+			b.WriteString(s[offset:])
+			return b.String()
+		}
+		start += offset
+		closeRel := strings.IndexByte(s[start:], ')')
+		if closeRel < 0 {
+			b.WriteString(s[offset:])
+			return b.String()
+		}
+		b.WriteString(s[offset:start])
+		offset = start + closeRel + 1
+	}
+	return b.String()
 }
 
 type imageTarget struct {
@@ -308,3 +372,59 @@ func hasOfficeMedia(path string) bool {
 	}
 	return false
 }
+
+// MatchPageByContext 页码溯源匹配（fbmy4gi7eu-0）：拿图片引用的邻近文本，在源
+// PDF 的逐页文字层里找最佳匹配页（0 起算）。best-effort——WPS pdf2word 与
+// pdftotext 两套提取器的文本有空格/换行差异，逐页归一空白后用「最长公共上下文
+// 片段」判；匹配不上如实返回 false，页码留空由人工确认，不编页码。
+func MatchPageByContext(pages []string, context string) (int, bool) {
+	fragments := contextFragments(context)
+	if len(fragments) == 0 {
+		return 0, false
+	}
+	norm := make([]string, len(pages))
+	for i, p := range pages {
+		norm[i] = normalizePageText(p)
+	}
+	best, bestScore := 0, 0
+	for i, pn := range norm {
+		score := 0
+		for _, f := range fragments {
+			if strings.Contains(pn, f) {
+				score += len([]rune(f))
+			}
+		}
+		if score > bestScore {
+			best, bestScore = i, score
+		}
+	}
+	if bestScore < minMatchScore {
+		return 0, false
+	}
+	return best, true
+}
+
+// contextFragments 从邻近文本抽判别片段：≥8 字的非空白连续串，取最长的前 3 条
+//（短碎片太常见，什么都匹配得上就失去判别力）。
+func contextFragments(context string) []string {
+	fields := strings.Fields(context)
+	var cands []string
+	for _, f := range fields {
+		f = strings.Trim(f, "。、》；：“”‘’（）[]【】|/-—+.0123456789")
+		rn := []rune(f)
+		if len(rn) >= 8 {
+			cands = append(cands, f)
+		}
+	}
+	sort.Slice(cands, func(i, j int) bool { return len([]rune(cands[i])) > len([]rune(cands[j])) })
+	if len(cands) > 3 {
+		cands = cands[:3]
+	}
+	return cands
+}
+
+func normalizePageText(s string) string {
+	return strings.Join(strings.Fields(s), "")
+}
+
+const minMatchScore = 24 // ≥3 片段×8 字

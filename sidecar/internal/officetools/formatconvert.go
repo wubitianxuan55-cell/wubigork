@@ -277,10 +277,12 @@ func (t *FormatConvertTool) Execute(ctx context.Context, args json.RawMessage) (
 			}
 		}
 		assetDir := ""
+		var imgRefs []docmd.ImageRef
+		var sourcesNote string
 		if p.PreserveImages {
 			assetDir = formatConvertAssetDir(p.Output)
 			var externalized int
-			md, externalized, err = docmd.ExternalizeDataImages(md, filepath.Dir(p.Output), assetDir)
+			md, externalized, imgRefs, err = docmd.ExternalizeDataImages(md, filepath.Dir(p.Output), assetDir)
 			if err != nil {
 				return "", fmt.Errorf("保存文档图片失败: %v", err)
 			}
@@ -295,6 +297,38 @@ func (t *FormatConvertTool) Execute(ctx context.Context, args json.RawMessage) (
 		if err := os.WriteFile(p.Output, []byte(md), 0o644); err != nil {
 			return "", fmt.Errorf("写入输出文件失败: %v", err)
 		}
+		// 页码溯源 sidecar（fbmy4gi7eu-0）：PDF 源 + preserve_images 时，把每张
+		// 外置图（哈希名）与其在源 PDF 里的页码/邻近文本对上，落 -assets/sources
+		// .json——图件台账与题注溯源不再逐张人工反查。页码=邻近文本与源 PDF 逐页
+		// 文字层的最佳匹配（best-effort：两套提取器的文本有差异，匹配不上如实
+		// 留 null），非 PDF 源不出此单。
+		if p.PreserveImages && len(imgRefs) > 0 && strings.EqualFold(filepath.Ext(p.Path), ".pdf") {
+			if srcText, _, tlErr := docmd.PdfTextLayer(p.Path, 0); tlErr == nil {
+				pages := strings.Split(srcText, "\f")
+				type srcRow struct {
+					File    string `json:"file"`
+					Page    *int   `json:"page"`
+					Context string `json:"context"`
+				}
+				matched := 0
+				rows := make([]srcRow, 0, len(imgRefs))
+				for _, r := range imgRefs {
+					row := srcRow{File: r.File, Context: r.Context}
+					if pg, ok := docmd.MatchPageByContext(pages, r.Context); ok {
+						p := pg + 1
+						row.Page = &p
+						matched++
+					}
+					rows = append(rows, row)
+				}
+				if mf, merr := json.MarshalIndent(rows, "", "  "); merr == nil {
+					mPath := filepath.Join(assetDir, "sources.json")
+					if werr := os.WriteFile(mPath, mf, 0o644); werr == nil {
+						sourcesNote = fmt.Sprintf("；溯源清单 %s（页码匹配 %d/%d）", filepath.Base(mPath), matched, len(rows))
+					}
+				}
+			}
+		}
 		// 回执带结构计数：调用方一眼判断产物可用（乱码/空转换的特征是三项全 0）。
 		st := docmd.CountStructure(md)
 		detail := fmt.Sprintf("已转换并保存为 %s（%d 字）", p.Output, utf8.RuneCountInString(md))
@@ -308,6 +342,12 @@ func (t *FormatConvertTool) Execute(ctx context.Context, args json.RawMessage) (
 		}
 		if rep != nil {
 			detail += "；" + docxStructReport(rep)
+		}
+		if sourcesNote != "" {
+			detail += sourcesNote
+		}
+		if sourcesNote != "" {
+			detail += sourcesNote
 		}
 		switch {
 		case images > 0 && p.PreserveImages:

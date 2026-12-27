@@ -204,6 +204,10 @@ func main() {
 	listFilesTool := filetools.NewListFilesTool(workRoot)
 	reg(listFilesTool.Name(), listFilesTool.Description(), json.RawMessage(listFilesTool.Schema()), true, listFilesTool.Execute)
 	bashTool := filetools.NewBashTool(workRoot)
+	fileSearchTool := filetools.NewFileSearchTool(workRoot)
+	reg(fileSearchTool.Name(), fileSearchTool.Description(), json.RawMessage(fileSearchTool.Schema()), true, fileSearchTool.Execute)
+	moveFileTool := filetools.NewMoveFileTool(workRoot)
+	reg(moveFileTool.Name(), moveFileTool.Description(), json.RawMessage(moveFileTool.Schema()), false, moveFileTool.Execute)
 	reg(bashTool.Name(), bashTool.Description(), json.RawMessage(bashTool.Schema()), false, bashTool.Execute)
 
 	// 办公文档族（2026-12-14，V4 对齐·文档工具族整族迁入；与方案旁车同族，
