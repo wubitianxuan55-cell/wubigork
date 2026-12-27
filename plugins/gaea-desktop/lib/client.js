@@ -1717,7 +1717,7 @@ function GaeaHomePanel() {
   const phone = usePhoneMode();
   const activeBoard = useActiveBoard();
   const [previewBoardId, setPreviewBoardId] = (0, import_react2.useState)(null);
-  const openBoard = (label) => {
+  const openBoard2 = (label) => {
     window.dispatchEvent(new CustomEvent("gaea-open-board", { detail: { label } }));
   };
   const workspaceBoards = LAUNCHER_BOARDS.filter((board) => board.group === "core").sort((a, b) => LAUNCHER_GROUP_ORDER[a.group] - LAUNCHER_GROUP_ORDER[b.group]);
@@ -1731,7 +1731,7 @@ function GaeaHomePanel() {
         boards: workspaceBoards,
         utilities: utilityBoards,
         markUrl: MARK_DATA_URL,
-        onOpen: openBoard
+        onOpen: openBoard2
       }
     );
   }
@@ -1795,7 +1795,7 @@ function GaeaHomePanel() {
             ] }),
             /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("p", { className: "gah-preview-title", children: previewBoard.title }),
             /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("p", { className: "gah-preview-copy", children: previewBoard.copy }),
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("button", { type: "button", className: "gah-enter", onClick: () => openBoard(previewBoard.label), children: [
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("button", { type: "button", className: "gah-enter", onClick: () => openBoard2(previewBoard.label), children: [
               /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { children: previewIsCurrent ? `\u7EE7\u7EED${previewBoard.label}` : `\u8FDB\u5165${previewBoard.label}` }),
               /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "gah-enter-arrow", children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(BoardGlyph, { path: ARROW_GLYPH, size: 15 }) })
             ] })
@@ -1829,7 +1829,7 @@ function GaeaHomePanel() {
                   style: { "--gah-index": index },
                   onMouseEnter: () => setPreviewBoardId(board.id),
                   onFocus: () => setPreviewBoardId(board.id),
-                  onClick: () => openBoard(board.label),
+                  onClick: () => openBoard2(board.label),
                   children: [
                     /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "gah-row-number", "aria-hidden": "true", children: String(index + 1).padStart(2, "0") }),
                     /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "gah-row-glyph", children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(BoardGlyph, { path: board.icon, size: 20 }) }),
@@ -1864,7 +1864,7 @@ function GaeaHomePanel() {
                 "data-board": board.id,
                 "data-group": board.group,
                 style: { "--gah-index": index },
-                onClick: () => openBoard(board.label),
+                onClick: () => openBoard2(board.label),
                 children: [
                   /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "gah-tool-glyph", children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(BoardGlyph, { path: board.icon, size: 18 }) }),
                   /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "gah-tool-copy", children: [
@@ -3192,7 +3192,7 @@ function PhoneBar(props) {
     const panelBoard = Object.keys(PANEL_OF_BOARD).find((label) => PANEL_OF_BOARD[label] === activePanel);
     return panelBoard || board;
   })();
-  const openBoard = (0, import_react3.useCallback)((label) => {
+  const openBoard2 = (0, import_react3.useCallback)((label) => {
     dismissSheet();
     window.dispatchEvent(new CustomEvent("gaea-open-board", { detail: { label } }));
     ensureDrawerClosed();
@@ -3257,7 +3257,7 @@ function PhoneBar(props) {
         icon: meta ? meta.icon : "",
         active: activeKey === label,
         // 再点一下当前工作区板块 = 看它的会话列表；入口面板型板块再点不动
-        onClick: activeKey === label && !panelBoard ? openDrawer : () => openBoard(label)
+        onClick: activeKey === label && !panelBoard ? openDrawer : () => openBoard2(label)
       };
     })
   ];
@@ -3331,7 +3331,7 @@ function PhoneBar(props) {
                 className: "gph-board",
                 "data-gaea-phone-board": item.label,
                 "aria-current": activeKey === item.label ? "page" : void 0,
-                onClick: () => openBoard(item.label),
+                onClick: () => openBoard2(item.label),
                 children: [
                   /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "gph-board-ico", children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(BoardGlyph, { path: item.icon, size: 22 }) }),
                   /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "gph-board-copy", children: [
@@ -3362,7 +3362,7 @@ function PhoneBar(props) {
               type: "button",
               className: "gph-tool",
               "data-gaea-phone-board": item.label,
-              onClick: () => openBoard(item.label),
+              onClick: () => openBoard2(item.label),
               children: [
                 /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(BoardGlyph, { path: item.icon, size: 19 }),
                 /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { children: item.label })
@@ -3508,11 +3508,21 @@ function watchPending(pending, list) {
     if (typeof stop === "function") stop();
   };
 }
+function openBoard(id) {
+  const board = LAUNCHER_BOARDS.find((item) => item.id === id);
+  if (!board) return;
+  window.dispatchEvent(new CustomEvent("gaea-open-board", { detail: { label: board.label } }));
+}
 function installReceiver(openSession) {
   const previous = window.__gaeaShell;
   window.__gaeaShell = {
     emit(message) {
-      if (message && message.t === "open" && typeof message.sessionId === "string" && message.sessionId !== "") {
+      if (!message) return;
+      if (message.t === "board") {
+        openBoard(message.id);
+        return;
+      }
+      if (message.t === "open" && typeof message.sessionId === "string" && message.sessionId !== "") {
         openSession(message.sessionId);
       }
     }

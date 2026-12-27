@@ -13,10 +13,15 @@
 //   { t: 'busy', n }               在跑的会话数（子代理归并到根会话）
 //   { t: 'done', id, title, ms }   一轮答完；ms = 这一轮跑了多久，-1 = 页面打开前就在跑
 //   { t: 'ask', id, title }        开始等审批 / 提问
-// 壳 → 页面：window.__gaeaShell.emit({ t: 'open', sessionId })，页面打开那个会话。
+// 壳 → 页面：
+//   { t: 'open', sessionId }       打开那个会话（点提醒回来；手机壳与桌面壳同一条）
+//   { t: 'board', id }             进入某个板块（只有桌面壳发：任务栏跳转列表 / 托盘「进入板块」/ gaea://board/<id>）
+// 进板块走首页那条 gaea-open-board 事件——与在首页点卡片同一条路（fork-sidebar 监听并执行）。
 // 只在壳里装（认 UA 里的壳标记）：手机壳（鸿蒙 / 安卓）带 GaeaShell，Windows 桌面壳带
 // GaeaDesktop（2026-12-27，tools\gaea-desktop-shell）——手机浏览器 / 桌面窄窗 / 普通浏览器没有
 // 对面的壳。随包字体仍只认 GaeaShell（桌面壳不供给字体），所以桌面壳的标记不能复用 GaeaShell。
+import { LAUNCHER_BOARDS } from '../boardHomes.tsx'
+
 const SHELL_PREFIX = 'GaeaShell:b:'
 const UA_MARKS = ['GaeaShell', 'GaeaDesktop']
 // 服务可能比本插件晚几拍就位：200 毫秒一探，最多等 30 秒
@@ -157,12 +162,23 @@ function watchPending(pending: any, list: any): () => void {
   }
 }
 
-// 壳 → 页面：目前只有「打开这个会话」（点通知回来）
+// 壳 → 页面：{ t: 'open' } 回到那个会话；{ t: 'board', id } 进入某个板块（id 只认首页目录里的，别的忽略）
+function openBoard(id: unknown): void {
+  const board = LAUNCHER_BOARDS.find((item) => item.id === id)
+  if (!board) return
+  window.dispatchEvent(new CustomEvent('gaea-open-board', { detail: { label: board.label } }))
+}
+
 function installReceiver(openSession: (sessionId: string) => void): () => void {
   const previous = (window as any).__gaeaShell
   ;(window as any).__gaeaShell = {
-    emit(message: { t?: string; sessionId?: string } | null | undefined): void {
-      if (message && message.t === 'open' && typeof message.sessionId === 'string' && message.sessionId !== '') {
+    emit(message: { t?: string; sessionId?: string; id?: string } | null | undefined): void {
+      if (!message) return
+      if (message.t === 'board') {
+        openBoard(message.id)
+        return
+      }
+      if (message.t === 'open' && typeof message.sessionId === 'string' && message.sessionId !== '') {
         openSession(message.sessionId)
       }
     },
