@@ -1,19 +1,22 @@
-# Gaea 桌面壳手册（2026-12-27 建；壳 0.1.0）
+# Gaea 桌面壳手册（2026-12-27 建；壳 0.2.0）
 
-调研、方案定案与蒸馏清单见 `docs/gaea-desktop-app-research-2026-12-27.md`。本文只管操作：构建、接线、行为、工具箱、守门、验收与排障。
+调研、方案定案与蒸馏清单见 `docs/gaea-desktop-app-research-2026-12-27.md`。本文只管操作：构建、入口、行为、工具箱、守门、验收与排障。
 
 壳是 **Electron 44 薄壳**（`tools\gaea-desktop-shell\`）：只给 Gaea 自己的 Web 界面一个归 Gaea 的原生窗口。页面就是 3094 上的那一份，服务照旧由 `scripts\start-v5-app.ps1` 保障；手机壳的局域网 / 直连 / 隧道入口不受影响。**壳不重新打包 dsh、不做第二个宿主、退出不停服务。**
+
+第二批（0.2.0，同日晚）把官方 Windows 桌面的几处逐条对齐：无原生标题栏 + 覆盖条、系统通知、拖入文件 `@` 路径引用、快捷键登记方式；另补了页内查找、`gaea://` 与任务栏跳转列表、开机自启、壳版本检测、快捷方式与 exe 图标。
 
 ## 前置（一次性）
 
 ```powershell
 cd C:\AI\Gaea\tools\gaea-desktop-shell
-npm install            # 锁 Electron 44.11.5 并写 package-lock.json
+npm install            # 锁 Electron 44.11.5 与 rcedit，写 package-lock.json
 ```
 
 - Node 在仓库根已有；不需要 Rust / Go / .NET。
-- **Electron 包不带 postinstall**：二进制（约 330 MB）是它第一次被调用时按需下载的（走 `.npmrc` 里的 npmmirror，`@electron/get` 有缓存）。`npm install` / `npm ci` 之后 `node_modules\electron\dist` 还不存在是正常的——`build.mjs` 会先核、缺了就调它自己的 `install.js`。干净树验证走的就是这条路（实测 `npm ci` → `build.mjs` 一气呵成）。
-- 品牌图标来自 `runtime\gaea.ico` 与 `runtime\gaea-icon.png`（`scripts\make-gaea-ico.mjs` 从 gaea-desktop 内嵌 PNG 提取；构建时缺会自动生成）。
+- **Electron 包不带 postinstall**：二进制（约 330 MB）是它第一次被调用时按需下载的（走 `.npmrc` 里的 npmmirror，`@electron/get` 有缓存）。`npm install` / `npm ci` 之后 `node_modules\electron\dist` 还不存在是正常的——`build.mjs` 会先核、缺了就调它自己的 `install.js`。干净树验证走的就是这条路。
+- `rcedit`（出包依赖）自带可执行件，不联网、不装服务；上游仓库已归档不再维护，钉 `^5.0.2`。
+- 品牌图标 `runtime\gaea.ico`（9 档：16 / 20 / 24 / 32 / 40 / 48 为 DIB，64 / 128 / 256 为 PNG）与 `runtime\gaea-icon.png`（256）由 `scripts\make-gaea-ico.mjs` 生成（底图 `plugins\gaea-desktop\assets\gaea-icon-512.png`；缩放借用 Electron 的 `nativeImage`，逐级对半缩，小工具 `tools\gaea-desktop-shell\icon-resize.cjs`）。构建时缺会自动生成；`--self-test` 验 ICO 拼装与回读。
 
 ## 构建
 
@@ -21,90 +24,124 @@ npm install            # 锁 Electron 44.11.5 并写 package-lock.json
 node tools\gaea-desktop-shell\build.mjs
 ```
 
-产物 `runtime\desktop-shell\`（不入库，368 MB）：`Gaea.exe`（electron.exe 改名）、`resources\app\`（壳源码）、`resources\gaea.ico` / `gaea-icon.png`、`version.json`。壳在运行时重建不停进程：被占用的文件改名 `<名>~` 让路，下次构建自动清。
+产物 `runtime\desktop-shell\`（不入库，368 MB）：`Gaea.exe`、`resources\app\`（壳源码）、`resources\gaea.ico` / `gaea-icon.png`、`version.json`。
 
-`runtime\desktop-shell\Gaea.exe` 就是启动器的开关——**在位时启动器开壳，不在位时照旧开浏览器**。
+- `Gaea.exe` 是 electron.exe 改名后经 **rcedit** 换上品牌图标与版本信息（产品名 Gaea、描述「Gaea 桌面端」、文件版本 0.2.0.0）——资源管理器里的文件图标、属性页、开始菜单搜索结果看的就是它。代价：Electron 原厂的代码签名随之作废，状态是干净的「未签名」（本机自建件本来也不签名）；`LegalCopyright` 不动，随包的 LICENSE 照旧满足 MIT 署名。
+- 壳在运行时重建不停进程：被占用的文件改名 `<名>~` 让路，下次构建与下次壳启动自动清。
+- 托盘菜单「重建桌面壳」在壳里一键做这件事，完了重启自己（只保留 `--autostart`，调试口与交接地址不带过去）。
 
-## 启动器接线（桌面快捷方式不动）
+`runtime\desktop-shell\Gaea.exe` 也是启动器的开关——**在位时启动器开壳，不在位时照旧开浏览器**。
 
-`Gaea.lnk` 仍指向 `scripts\start-v5-app.ps1`。启动器最后一行改成了三选一：
+## 入口与快捷方式
 
-| 情形 | 行为 |
-|---|---|
-| 壳在位、没带旗标 | `Start-Process Gaea.exe "<带 token 的 URL>"`；壳已在跑则只是找回窗口 |
-| 壳不在位（没构建）或带 `-Browser` | 默认浏览器直开（和以前一样） |
-| 带 `-NoOpen` | 不开窗口，打印一行 `GAEA_URL=<url>` 就返回（壳自己的启动保障读它） |
+| 入口 | 指向 | 谁维护 |
+|---|---|---|
+| 桌面 `Gaea.lnk` | `runtime\desktop-shell\Gaea.exe` | 壳自己（见下） |
+| 开始菜单 `Programs\Gaea.lnk` | 同上 | 同上 |
+| `scripts\start-v5-app.ps1`（不带旗标） | 服务保障 → 壳在位开壳，否则浏览器 | 启动器自己 |
 
-想要回浏览器入口：给快捷方式加 `-Browser`，或删掉 `runtime\desktop-shell\`。
+- 两条快捷方式都直接指向壳、都带应用身份标记 `com.gaea.desktop`：**开始菜单那条是 Windows 系统通知的归属依据**（名字、图标、点了算谁），桌面那条就是双击的入口。壳自己会连服务，所以不用再经过 PowerShell 启动器。
+- 壳在**打包态、正式用户数据**下每次启动核一遍：缺就建、挪了位置就按新位置重写。手动：`powershell -File scripts\install-gaea-shortcut.ps1`（调 `Gaea.exe --install-shortcuts`，`-Force` 强制重写；不开窗口、不走单实例）或托盘菜单「创建桌面与开始菜单快捷方式」。
+- 2026-12-27 之前桌面上指向 PowerShell 启动器的 `gaea.lnk`（网页端入口）已由壳自动识别并删除——判定条件写死为「目标含 powershell 且参数里有 start-v5-app.ps1」，别的快捷方式不碰。
+- 想回浏览器入口：启动器带 `-Browser`，或删掉 `runtime\desktop-shell\`（启动器三选一的细节不变：`-NoOpen` 只打印一行 `GAEA_URL=`）。
 
-## 壳的行为（第一批）
+## 壳的行为
 
-- **连接**：先走毫秒级快路径（探 `/gaea-desktop/icon-256.png` → 读 `home\run\web-url.txt` → 带它发的 cookie 再请求根路径，200 才算凭据活着），不成就交给启动器 `-NoOpen`。启动器跑的时候窗口停在本地「正在启动 Gaea…」页，好了自动进界面；启动器失败停在「连不上 Gaea」页，带原因与「重试 / 在浏览器中打开」。
-- **页面报 401/403 或连不上**（宿主重启过、旧 cookie 失效）：自动重新交接一次，两分钟内至多三次，再多次停在失败页等人点。
-- **窗口**：默认 1440×900 居中、最小 900×600；位置 / 大小 / 最大化状态记在 `%APPDATA%\gaea-desktop-shell\window-state.json`，位置落到所有屏之外时回默认。
+### 第二批新增（0.2.0）
+
+- **标题栏照官方 Windows 桌面**：不要原生标题栏（`titleBarStyle: 'hidden'`），系统的最小化 / 最大化 / 关闭以覆盖条压在右上角（高 40 = 官方 `WINDOWS_TITLEBAR_HEIGHT`）。网页侧靠 preload 打的 `html[data-windows-titlebar]` 与 `--dsh-windows-titlebar-height` 让位——上游 AppFrame 自己会留出拖拽条、内容区圆角、侧栏切「标题栏模式」，一行网页代码没改。覆盖条的底色与符号色由 preload 读页面主题上报、随深浅色切换；全屏时同步 `data-fullscreen`，让位取消。连接页自带拖拽条。**不打 `data-platform`**：那个标记会让上游快捷键系统切到桌面运行时、等薄壳没有的原生键盘契约。
+- **在浏览器中打开**：标题栏条右侧的按钮（紧贴系统按钮左侧）、托盘菜单、失败页都有。浏览器没有壳的 cookie，壳给它一条带凭据的交接地址——现成的直接给，宿主不在位也照走启动器（那条路本来就是为浏览器准备的）。
+- **拖入文件 → `@` 路径引用**（官方 preload 同一份契约 `__DSH_HOST_PATHS__.pathFor`）：拖 / 选进输入框的文件给出宿主机上的真实路径，网页把它写成 `@C:\…` 引用而不是上传；**拖文件夹从此可用**（网页里是「仅桌面端支持」）。页面自己用字节构造的 File 拿到空串、照旧上传；只有 Gaea 自己的页面暴露这座桥。
+- **页内查找**：Ctrl+F 开查找条，Enter / Shift+Enter 下一个 / 上一个，F3 / Shift+F3 同义，Esc 关；大小写开关；计数「当前 / 总数」。查找条画在 preload 的隔离世界里（closed shadow root，主题跟页面底色）。**快捷键登记在不可见的菜单项上**（官方 Windows 菜单的做法）——加速键只在页面自己没处理这个键时触发：上游侧栏的源码预览里 Ctrl+F 归编辑器的「文件内查找」，其余地方归壳。Alt 叫不出菜单栏。
+- **`gaea://` 协议**：`gaea://open` 找回窗口，`gaea://board/<板块id>` 找回窗口并进入那个板块（与首页卡片同一条 `gaea-open-board` 事件）。壳在跑时经单实例转交；壳没跑时先起壳、连上后再进。协议只在打包态登记，每次启动重登记（壳挪了位置也跟着对）。
+- **任务栏跳转列表**：右键任务栏图标——「板块」（聊天 / 编程 / 造价 / 方案 / 文学 / 绘梦 / 众神殿）、「工具」（模型中心 / 工具箱）、「系统」（记忆库 / 插件 / 插件市场 / 自动化任务 / 上下文洞察）。托盘菜单「进入板块」同一份目录。目录在 `src\boards.js`，守门对账网页首页的 `LAUNCHER_BOARDS`（id / 名称 / 分组逐项一致）。
+- **开机自启**：托盘菜单勾「登录 Windows 后自动启动 Gaea」（`HKCU\…\Run`，值名 Gaea）。自启的壳带 `--autostart`：窗口不出，服务在后台起好，通知报一声就绪；点托盘 / 再启动一次 / 深链才出窗口。连接失败一定出失败页。
+- **任务提醒**：改用系统通知（`Notification`，官方 `update-attention.ts` 同款写法：先问 `isSupported`、挂 `click` / `failed`，发不出去退回托盘气泡）。答完了 / 在等你确认时窗口藏着或没焦点就发，点通知回到那个会话，等确认时任务栏闪烁。托盘菜单有「任务提醒」开关（只管通不通告，托盘的在跑计数照旧）。在场不吵、一轮不足 10 秒不吵、同会话两分钟内不重复。
+- **壳版本检测**：仓库里 `tools\gaea-desktop-shell\` 的源码（`src\` 全部 + `build.mjs` + `package.json`）比运行中的 `version.json` 新 → 启动时通知一声，托盘菜单那项标成「重建桌面壳（源码有更新）」。
+
+### 第一批起就有
+
+- **连接**：先走毫秒级快路径（探 `/gaea-desktop/icon-256.png` → 读 `home\run\web-url.txt` → 带它发的 cookie 再请求根路径，200 才算凭据活着），不成就交给启动器 `-NoOpen`。启动器跑的时候窗口停在本地「正在启动 Gaea…」页，好了自动进界面；失败停在「连不上 Gaea」页，带原因与「重试 / 在浏览器中打开」。页面报 401/403 或连不上时自动重新交接，两分钟内至多三次。
+- **窗口**：默认 1440×900、最小 900×600；位置 / 大小 / 最大化记在 `%APPDATA%\gaea-desktop-shell\window-state.json`。
 - **单实例**：再点一次图标只是找回窗口（Electron 的单实例锁按用户数据目录算）。
-- **关窗**：默认先问「隐藏到托盘 / 退出 Gaea / 取消」，可勾「记住我的选择」；托盘菜单有「关闭窗口时直接退出」开关。两种选择都**不停服务**。
-- **托盘**：全程常驻，单击找回窗口；菜单「打开 Gaea / 重新连接 / 关闭窗口时直接退出 / 退出 Gaea」；悬停提示带「N 个会话在跑 / 在等你确认」。
-- **任务提醒**（复用手机壳那条桥）：窗口藏着或没焦点时，一轮答完 / 开始等确认 → 托盘气泡 + 等确认时任务栏闪烁；点气泡回到那个会话。窗口在前台、一轮不足 10 秒、同会话两分钟内重复都不吵。
-- **外链**：`window.open` 与页内跳转的外部 http(s) 一律交系统浏览器，其余协议拒绝；只有登录流程的 `about:blank` 弹窗放行成子窗口（同样加固）。侧栏内嵌浏览器（`<webview>`）不开。
-- **权限按源放行**：麦克风、剪贴板读写、通知、全屏、指针锁只给 `http://127.0.0.1:<port>` 的页面，其余一律拒。
+- **关窗**：默认先问「隐藏到托盘 / 退出 Gaea / 取消」，可记住；托盘菜单有「关闭窗口时直接退出」。两种选择都**不停服务**。
+- **托盘**：常驻，单击找回窗口；悬停提示带「N 个会话在跑 / 在等你确认」。
+- **外链**：外部 http(s) 交系统浏览器，其余协议拒绝；登录流程的 `about:blank` 弹窗放行成子窗口（同样加固）。拖文件到页面没接的地方，Chromium 默认想「打开这个文件」，壳一律拒。侧栏内嵌浏览器（`<webview>`）不开。
+- **权限按源放行**：麦克风、剪贴板读写、通知、全屏、指针锁只给 `http://127.0.0.1:<port>` 的页面。
 - **下载**：与浏览器同款弹保存对话框。
 - **快捷键**：F12 / Ctrl+Shift+I 开发者工具、Ctrl+R 重载（Ctrl+Shift+R 忽略缓存）、Ctrl+0 / +/- 缩放、F11 全屏。
-- **窗口进托盘后页面照常跑**（不节流）：流式回答、桥的状态上报不断。
+- **窗口进托盘后页面照常跑**（不节流）。
 
-## 真机工具箱（`scripts\desktop-shell-probe.mjs`）
-
-调试口都是选配的，正常从快捷方式启动的壳一个都不开。
+## 真机工具箱
 
 ```powershell
 node scripts\desktop-shell-probe.mjs launch [--cold <假启动器.ps1>] [--no-url]   # 带调试口起壳（隔离用户数据）
-node scripts\desktop-shell-probe.mjs status          # 窗口与壳状态（主进程）
-node scripts\desktop-shell-probe.mjs eval '<js>'     # 主进程表达式；有 globalThis.__gaeaShellDebug（windows / close / show / quit / closeOthers）
-node scripts\desktop-shell-probe.mjs page '<js>'     # 页面表达式（CDP）
-node scripts\desktop-shell-probe.mjs shot <out.png>  # 页面截图
-node scripts\desktop-shell-probe.mjs quit            # 退出并核实进程已清
+node scripts\desktop-shell-probe.mjs status            # 窗口与壳状态（主进程）
+node scripts\desktop-shell-probe.mjs eval '<js>'       # 主进程表达式；globalThis.__gaeaShellDebug：windows / close / show / hide / quit / openGaea / openBrowser / find / deepLink / autostart / stale / shortcuts / toast / relaunch
+node scripts\desktop-shell-probe.mjs page '<js>'       # 页面表达式（CDP）
+node scripts\desktop-shell-probe.mjs shot <out.png>    # 页面截图（拍不到原生覆盖条上的系统按钮）
+node scripts\desktop-shell-probe.mjs key <ctrl+shift+f3>   # 合成按键（认 a f r i f3 f11 f12 escape enter tab）
+node scripts\desktop-shell-probe.mjs click <x> <y>     # 页面坐标点击
+node scripts\desktop-shell-probe.mjs type <text>       # 往焦点元素输入文字
+node scripts\desktop-shell-probe.mjs drag <x> <y> <文件…>   # 把本机文件拖到页面上（先在页面挂 dragover 的 preventDefault）
+node scripts\desktop-shell-probe.mjs quit              # 退出并核实进程已清
 ```
 
-- 调试口：`GAEA_SHELL_CDP_PORT`（默认 9333，页面）与 `--inspect=<端口>`（默认 9229，主进程）。探针的 `launch` 两个都带上。
-- `--cold` 用 `GAEA_SHELL_LAUNCHER` 换掉启动器脚本——**验冷启动 / 失败 / 重试路径不用碰真实宿主**。仓库里带了一个假启动器 `scripts\desktop-shell-fake-launcher.ps1`（等 5 秒后交出真实交接地址；`FAKE_LAUNCHER_FAIL_ONCE=1` 时第一次失败）。冷启动这样验：先把 `GAEA_ROOT` 指到一个空目录（快路径找不到交接文件才会落到启动器），再 `launch --no-url --cold scripts\desktop-shell-fake-launcher.ps1`。
-- 验「启动器把地址交给已在跑的壳」要让两边用同一个用户数据目录：`GAEA_SHELL_USER_DATA=%APPDATA%\gaea-desktop-shell`。
-- 桌面锁屏或远程隐私屏时**截屏只有壁纸**（连别的窗口都拍不到），UI 自动化也够不着窗口；要看原生窗口用 `scripts\desktop-shell-windows.ps1 -List`（`EnumWindows` 列出壳的全部顶层窗口），要按关窗确认框的默认项用 `-List -DialogEnter`（给 `#32770` 对话框投回车），`-DialogClose` 是取消。
+- 调试口：`GAEA_SHELL_CDP_PORT`（默认 9333，页面）与 `--inspect=<端口>`（默认 9229，主进程）。
+- `--cold` 用 `GAEA_SHELL_LAUNCHER` 换掉启动器脚本，**验冷启动 / 失败 / 重试不碰真实宿主**（假启动器 `scripts\desktop-shell-fake-launcher.ps1`；`GAEA_ROOT` 指到空目录才会落到启动器）。
+- 验「启动器把地址交给已在跑的壳」要两边同一个用户数据目录：`GAEA_SHELL_USER_DATA=%APPDATA%\gaea-desktop-shell`。
+- **合成按键触发不了菜单加速键**（实测 Ctrl+F / F11 / Ctrl+Shift+I 经 CDP 都不触发菜单）；验加速键用 `scripts\desktop-shell-windows.ps1 -PostKey <vk>`（向窗口投递 WM_KEYDOWN，122 = F11、123 = F12、114 = F3；投递带不了 Ctrl / Shift）。Ctrl+F 这类组合键验三段：实键验裸键能触发菜单、页面世界挂监听看 `defaultPrevented` 是 false、调试口 `find()` 验加速键触发后查找条能开。
+- 页面起来后先等开机动画放完（或 `click` 一下跳过）再读主题色——动画覆盖层期间读到的是它的颜色。
+- 查找条的输入框在 closed shadow root 里，页面世界够不着：`find()` 只管开和聚焦；页内搜索每跑一次都会把焦点丢回正文（已在 preload 里接回来），若中途直接调过 `findInPage`，焦点会被选择区抢走，要 `click` 进输入框再 `type`。
+- **通知的实证**：锁屏下看不到 toast，读 Windows 通知平台库——`%LOCALAPPDATA%\Microsoft\Windows\Notifications\wpndatabase.db`（要连 `-wal` / `-shm` 一起拷出来读，最新记录在 WAL 里），`NotificationHandler.PrimaryId` 应为 `com.gaea.desktop`。
+- 桌面锁屏或远程隐私屏时截屏只有壁纸、UI 自动化够不着窗口；要看原生窗口用 `scripts\desktop-shell-windows.ps1 -List`，`-DialogEnter` / `-DialogClose` 操作关窗确认框。
+- 验深链**别让页面真的切板块**：切板块会在真实工作区里预备空白会话。先在页面上把 `window.__gaeaShell.emit` 包一层记录器（不往下调），再发深链。
 
 ## 守门与测试（都在 verify-all 里）
 
-- `node scripts\check-desktop-shell.mjs`：16 条静态钉子——启动器接线（`-NoOpen` / 壳在位才开壳 / 浏览器兜底不删 / 不引旧裸壳）、安全面（渲染进程零 Node / 只认回环源 / 外链三处外送 / 权限按源 / 不开本地路由）、宿主边界（不杀进程、不直接起 dsh web、拉起服务只经启动器 `-NoOpen`、凭据不落日志）、标记契约（壳 UA `GaeaDesktop`、桥同时认两个标记、字体只认 `GaeaShell`）、出包清单（`src\` 全部文件都在 `build.mjs` 的 `SOURCE_FILES` 里）。`--self-test` 逐条改坏，确认钉子有牙。
-- `node --test "tools/gaea-desktop-shell/test/*.test.mjs"`：38 项纯逻辑单测（地址策略 / 宿主保障 / 提醒判据 / 窗口状态 / 设置 / 路径），不依赖 Electron。
-- 面板冒烟 `shell-bridge-desktop.mjs`（桌面 UA 装桥）与 `shell-bridge-none.mjs`（无标记不装，负向对照）。
-- 干净树验证：`npm ci` 装锁定的 Electron → `build.mjs` 出包 → 守门 + 自测 + 单测。
+- `node scripts\check-desktop-shell.mjs`：29 条静态钉子——启动器接线、安全面（渲染进程零 Node / 只认回环源 / 外链外送 / 权限按源 / 不开本地路由 / preload 只暴露 `__DSH_HOST_PATHS__` 且只对自己人 / 每条 IPC 都验发送方）、宿主边界（不杀进程、不直接起 dsh web、重建只跑 build.mjs、凭据不落日志）、标记契约（UA、桥、字体、进板块走 `gaea-open-board`、两端板块目录一致）、官方对齐（标题栏、不打 `data-platform`、加速键只登记在不可见菜单项、通知写法）、Windows 集成只在打包态（含快捷方式带身份标记、旧入口只认启动器那一种）、出包清单（`src\` 全部在 `SOURCE_FILES` 里、rcedit 在用）。`--self-test` 逐条改坏。
+- `node --test "tools/gaea-desktop-shell/test/*.test.mjs"`：63 项纯逻辑单测（地址策略 / 宿主保障 / 提醒判据 / 窗口状态 / 设置 / 路径 / 板块与深链 / 版本检测 / 查找查询 / 标题栏颜色 / 快捷方式），不依赖 Electron；其中一条对账官方 `WINDOWS_TITLEBAR_HEIGHT`。
+- 面板冒烟 `shell-bridge-desktop.mjs`（桌面 UA 装桥 + 进板块事件）与 `shell-bridge-none.mjs`（无标记不装）。
+- `scripts\make-gaea-ico.mjs --self-test`。
+- 干净树验证：`npm ci` → `build.mjs`（含 rcedit）→ 守门 + 自测 + 单测。
 
-## 真机验收记录（2026-12-27，壳 0.1.0 / Electron 44.11.5，对运行中的 3094）
+## 真机验收记录
+
+**第二批（2026-12-27 夜，壳 0.2.0，对运行中的 3094，宿主没动）**
 
 | 项 | 结果 |
 |---|---|
-| 启动器交接地址 → 页面 | 启动到已连接 1.3 秒；窗口标题 Gaea、页面 `http://127.0.0.1:3094/` |
-| 页面事实 | UA 末尾 `GaeaDesktop/1`；`Gaea/0.1.0 Chrome/152 Electron/44.11.5`；无手机界面标记；随包字体请求 0 次；左侧导轨与品牌标正常（截图核过） |
-| 首次关窗 | 弹「关闭窗口后 Gaea 怎么办？」（`#32770`，居中于主窗口）；按默认项 → 窗口隐藏、进程与页面都在、托盘在位 |
-| 单实例 | 再启动一次 → 窗口找回并聚焦，仍是一个壳 |
-| 重载 | `location.reload()` 后仍在应用页（30 天 cookie 持久在用户数据目录） |
-| 通知桥 | 页面报 `ask` 且窗口隐藏 → 壳记提醒（托盘气泡 + 任务栏闪烁）；窗口在前台 / 同会话重复 / 3 秒短轮 → 不提醒 |
-| 登录弹窗 | `window.open('about:blank')` 放行成子窗口，主窗口不被顶掉 |
-| 冷启动路径（假启动器） | 快路径落空 → 「正在启动」页 → 5 秒后自动进界面 |
-| 失败与重试（假启动器） | 启动器退出码 1 → 失败页带原因 → 点「重试」第二次接上 |
-| 真实启动器 `-NoOpen` | 末行 `GAEA_URL=<地址>`，前面照常打印通道状态 |
-| 真实启动器 → 已在跑的壳 | 日志「又一次启动：找回窗口（带地址 …）」，窗口可见，仍是一个壳 |
-| 内存（首页闲态约 2 分钟） | 五个进程合计约 1.0 GB：渲染 371 MB（DSH 网页本身，浏览器标签同量级）、GPU 359 MB、主进程 150 MB、音频 81 MB、网络 54 MB |
+| 标题栏条 | `data-windows-titlebar` 在、`--dsh-windows-titlebar-height: 40px`、AppFrame `padding-top` 40px、无 `data-platform`；系统按钮覆盖区 137px，「在浏览器中打开」按钮右缘与其间隙 0；截图核过版式（与官方 Windows 桌面同款） |
+| 覆盖条颜色 | 页面报 `#eaecef` / `#19232a`（浅色主题）；开机动画期间是覆盖层的颜色，动画结束后随主题更新 |
+| exe 身份 | 产品名 Gaea、描述「Gaea 桌面端」、版本 0.2.0.0；签名状态「未签名」；关联图标是 G（不是 Electron） |
+| 多尺寸 ICO | Windows 图标加载器按 16 / 20 / 24 / 32 / 40 / 48 / 64 / 128 逐档取到原图；48px 预览边缘干净 |
+| 菜单加速键 | 投递 F11 → 全屏开、再投递 → 关（不可见项的加速键生效）；页面不拦 Ctrl+F / F3（`defaultPrevented: false`） |
+| 页内查找 | 逐字输入「工作场」焦点全程在输入框、计数随之更新（9 → 3）；Enter / Shift+Enter 在 3 处匹配间移动；Esc 关闭；浅色页面画浅色条 |
+| 路径桥 | 页面自造 File → `''`；CDP 拖入真实文件 → `C:\AI\Gaea\…\drag-probe.txt` |
+| 拖到页面没接的地方 | Chromium 想「打开文件」，壳拒绝开窗（日志有记录） |
+| 深链 | `gaea://board/cost` → 页面收到「造价」，`write` → 「文学」，无效链接不发事件 |
+| 快捷方式 | 桌面与开始菜单各一条 → `Gaea.exe`，图标 `resources\gaea.ico`，AUMID `com.gaea.desktop`；旧 `gaea.lnk` 已删 |
+| 通知 | `wpndatabase.db` 里有记录，归属 `com.gaea.desktop`、类型 toast |
+| 在浏览器中打开 | 日志「已在浏览器中打开（token）」，走快路径 |
+| 版本检测 / 自启 | 出包后读数 `stale: false`；自启未开（没替用户勾） |
 
-**没验、留给手测**：托盘气泡出现与点它回会话、任务栏闪烁的实际观感、下载保存对话框、麦克风权限放行后的语音输入、真实关窗确认框里的三个按钮文字、exe 在资源管理器里的图标（仍是 Electron 的）。
+**第一批（2026-12-27 晚，壳 0.1.0）**：启动到已连接 1.3 秒；UA 末尾 `GaeaDesktop/1`、无手机界面、随包字体请求 0 次；首次关窗弹确认、默认项隐藏到托盘；单实例找回窗口；重载保会话；通知桥「藏着才提醒」；登录弹窗放行成子窗口；冷启动 / 失败重试用假启动器验过；首页闲态约 1.0 GB（渲染 371 MB、GPU 359 MB）。
+
+**没验、留给手测**：托盘气泡与系统通知的实际观感、点通知回会话、任务栏闪烁、下载保存对话框、麦克风放行后的语音输入、把文件夹拖进输入框变成 `@` 引用、右键任务栏看到的三行跳转列表、Alt-Tab 图标、开机自启勾上后的登录体验。另：深链实测时真切过板块，在真实工作区里留下了 3 个 0 轮的空白会话（见 `.gaea\progress.md` 同日节）。
 
 ## 排障
 
-- **点快捷方式开的还是浏览器**：`runtime\desktop-shell\Gaea.exe` 不在——先 `node tools\gaea-desktop-shell\build.mjs`；或快捷方式带了 `-Browser`。
-- **窗口停在「连不上 Gaea」**：看原因框；`home\logs\desktop-shell.log` 有同一时间的错误码（`LAUNCHER_TIMEOUT` / `LAUNCHER_FAILED` / `LAUNCHER_NO_URL`）。服务侧的日志是 `home\logs\v5-app-launch-*.log`。
-- **停在「正在启动」很久**：冷启动实测 72–90 秒；壳给启动器的预算是 300 秒，超时只结束启动器自己，服务照跑。
-- **页面白屏或行为古怪**：F12 看控制台；Ctrl+Shift+R 硬重载。壳只加载回环页面，问题多半在网页侧——同一地址在浏览器里对照一下。
-- **找不到窗口**：托盘单击；位置落在屏外时下次启动会自动回默认。
-- **要回到纯浏览器入口**：见「启动器接线」。
+- **点桌面图标开的还是浏览器 / 没反应**：快捷方式指向的 `runtime\desktop-shell\Gaea.exe` 不在——先 `node tools\gaea-desktop-shell\build.mjs`；快捷方式丢了用托盘菜单或 `scripts\install-gaea-shortcut.ps1` 补。
+- **通知不出现或挂着别的名字**：看开始菜单 `Programs\Gaea.lnk` 在不在、指向是不是当前的 `Gaea.exe`——它是通知的归属依据。读 `wpndatabase.db`（连同 WAL）核 `PrimaryId`。
+- **Ctrl+F 没反应**：焦点在侧栏的源码预览编辑器里时 Ctrl+F 归编辑器；点一下别处再按。
+- **查找条输入到一半字丢了**：2026-12-27 之前的构建有这个缺陷（页内搜索把焦点丢回正文），重建即可。
+- **快捷方式没写成**：Electron 的 `writeShortcutLink` 的 `update` / `replace` 要求文件已在（`replace` 不是「有则换无则建」）；壳按「新建 create / 走样 update」选操作。日志在 `home\logs\desktop-shell.log`。
+- **窗口停在「连不上 Gaea」**：看原因框；日志里有错误码（`LAUNCHER_TIMEOUT` / `LAUNCHER_FAILED` / `LAUNCHER_NO_URL`）。冷启动实测 72–90 秒，壳给启动器的预算 300 秒。
+- **页面白屏或行为古怪**：F12 看控制台；Ctrl+Shift+R 硬重载。壳只加载回环页面，问题多半在网页侧——同一地址在浏览器里对照。
+- **找不到窗口**：托盘单击；自启的壳本来就不出窗口。
+- **要回到纯浏览器入口**：见「入口与快捷方式」。
 
 ## 没做的 / 下一批候选
 
-`gaea://` 协议唤起、开机自启开关、跳转列表（按板块新会话）、深色标题栏随主题、壳随包字体（阅读室楷 / 宋两档）、壳版本检测（宿主匿名路由，同手机壳契约）、页内查找条（Electron 没有浏览器自带的 Ctrl+F）、`dshDesktop` 桥契约（解锁原生目录选择与 `@` 路径引用）、exe 内嵌图标（`rcedit`）、退出时可选「并停止服务」。
+- **桌面端左侧回官方侧栏**（用户 2026-12-27 夜提出：一级导轨改到桌面 / 首页，板块功能不丢）——下一批。
+- 壳随包字体（阅读室楷 / 宋两档；Windows 自带楷体宋体，价值低）、退出时可选「并停止服务」（要有一个身份校验的停服脚本才做）、通知带按钮、`dshDesktop` 其余契约（拖出、保存对话框）。原生目录选择不做：宿主按「是否允许远程访问方」选后端，Gaea 开着手机入口，走宿主自己的目录浏览面，客户端这座桥挂了也不会被选中。
