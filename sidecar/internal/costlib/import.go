@@ -376,7 +376,7 @@ func clImportCheckReceipt(s *workcost.Store, imp *workcost.ImportSession) (strin
 	case rep.UnverifiedRows > 0:
 		fmt.Fprintf(&out, "**结论**: 已核对的部分全部对上；还有 %d 行没带来源位置，这些行的数字没有第二道把关——建议补上 src 重发，或向用户说明后再提交。\n", rep.UnverifiedRows)
 	default:
-		out.WriteString("**结论**: 全部对上，可以提交（action=import_commit，去掉 dry_run 正式提交会弹确认）。\n")
+		out.WriteString("**结论**: 全部对上，可以提交（action=import_commit，去掉 dry_run、带 \"confirm\":true 正式提交）。\n")
 	}
 	return out.String(), nil
 }

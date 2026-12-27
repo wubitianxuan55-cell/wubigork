@@ -55,7 +55,7 @@ func (LibraryTool) KeepSchemaDescriptions() bool { return true }
 // 「造价库维护」段）与 cost-estimate / cost-estimation-playbook 技能是出处；行
 // 字段契约随回执发放（office_cost_library_schema.go）。
 func (LibraryTool) Description() string {
-	return "维护工料机造价库（清单 → 定额 → 工料机三级数据）。【新做测算：在测算样表上编】template 取测算样表与《使用说明书》（先读）——综合单价表是唯一导入硬契约，其余表参考、可改版式；样表的「2 块 × 4 明细」只是示例槽位，数量没有上限；填完 xlsx_recalc → import_project dry_run=true（回执看工作簿内对账、疑似明细行溢出）→ 用户检查同意后才正式入库（草稿不入库）。【录入资料】非测算簿资料：import_open 开导入（回执带 import_add 的行字段契约）→ import_add 分批提交工料机/定额/清单行（行多时 resources_file/quotas_file/bills_file 给脚本生成的 JSON，不经你转录）→ import_check 勾稽 → 用户确认后 import_commit 写库。【整理归类】dims 盘点现有叫法（回执带 classify 契约）→ classify 分批给方案（条目多时 classify_file）；本专业没有的定额用 borrow_quota 以外专业定额为底生成。【维护】save_quota/delete_quota 管定额；save_resource/delete_resource/set_price/bulk_price 管工料机与价格；delete_items/delete_project；flywheel/dedupe/health；字典 dict（查看）/dict_add/dict_update/dict_delete。【规矩】专业、地区、分类必须是字典值，期数 YYYY-MM；批量与删除先 dry_run=true 演练；被引用的默认不删（force=true 才解除引用）；每次正式写入都要用户确认。字段拿不准用 action=help 取契约；口径细则见 cost-estimate 技能。造价数据库板块能做：单条「编辑」、新建 / 复制另存、勾选批量改维度、就地加字典值、定额地区回填；批量导入与解析归类一律经本工具或 cost_project_apply，不要直连数据库。"
+	return "维护工料机造价库（清单 → 定额 → 工料机三级数据）。【新做测算：在测算样表上编】template 取测算样表与《使用说明书》（先读）——综合单价表是唯一导入硬契约，其余表参考、可改版式；样表的「2 块 × 4 明细」只是示例槽位，数量没有上限；填完 xlsx_recalc → import_project dry_run=true（回执看工作簿内对账、疑似明细行溢出）→ 用户检查同意后才正式入库（草稿不入库）。【录入资料】非测算簿资料：import_open 开导入（回执带 import_add 的行字段契约）→ import_add 分批提交工料机/定额/清单行（行多时 resources_file/quotas_file/bills_file 给脚本生成的 JSON，不经你转录）→ import_check 勾稽 → 用户确认后 import_commit 写库。【整理归类】dims 盘点现有叫法（回执带 classify 契约）→ classify 分批给方案（条目多时 classify_file）；本专业没有的定额用 borrow_quota 以外专业定额为底生成。【维护】save_quota/delete_quota 管定额；save_resource/delete_resource/set_price/bulk_price 管工料机与价格；delete_items/delete_project；flywheel/dedupe/health；字典 dict（查看）/dict_add/dict_update/dict_delete。【规矩】专业、地区、分类必须是字典值，期数 YYYY-MM；批量与删除先 dry_run=true 演练；被引用的默认不删（force=true 才解除引用）；每次正式写入都要用户确认——演练通过、用户同意后去掉 dry_run、带 confirm:true 重发（V5 没有确认卡弹窗：不带 confirm 的写动作一律按演练执行）。回滚：xlsx_apply / xlsx_recalc / 写库回执末尾给证据卡 id，action=rollback 带 record_id + confirm:true 回滚。字段拿不准用 action=help 取契约；口径细则见 cost-estimate 技能。造价数据库板块能做：单条「编辑」、新建 / 复制另存、勾选批量改维度、就地加字典值、定额地区回填；批量导入与解析归类一律经本工具或 cost_project_apply，不要直连数据库。"
 }
 
 // clActionSkeletons 各动作的正确参数骨架：UsageHint（loop guard：给刚失败的调用
@@ -63,17 +63,17 @@ func (LibraryTool) Description() string {
 func clActionSkeletons() map[string]string {
 	return map[string]string{
 		"dict":        `{"action":"dict","kind":"region"}`,
-		"dict_add":    `{"action":"dict_add","kind":"region","name":"铜陵"}`,
-		"dict_update": `{"action":"dict_update","kind":"region","name":"铜陵","rename":"铜陵市"}`,
-		"dict_delete": `{"action":"dict_delete","kind":"region","name":"铜陵"}`,
+		"dict_add":    `{"action":"dict_add","kind":"region","name":"安徽省"}`,
+		"dict_update": `{"action":"dict_update","kind":"specialty","name":"市政","rename":"市政工程"}`,
+		"dict_delete": `{"action":"dict_delete","kind":"region","name":"安徽省"}`,
 		// 骨架给成批首选的规则形态（按编码前缀选条目）；逐条清单与文件的写法见 dims 回执 / help 的契约。
 		"classify":       `{"action":"classify","rules":{"quotas":[{"code_prefix":"TR-SL","chapter":"水处理与降水"}]},"dry_run":true}`,
 		"save_quota":     `{"action":"save_quota","quota":{"code":"TR0001","title":"…","unit":"m3","specialty":"土壤修复","items":[{"resource_code":"R…","quantity":1.2}]}}`,
-		"save_resource":  `{"action":"save_resource","resource":{"kind":"材料","title":"…","unit":"t","current_price":300,"region":"铜陵","price_date":"2026-06"}}`,
+		"save_resource":  `{"action":"save_resource","resource":{"kind":"材料","title":"…","unit":"t","current_price":300,"region":"安徽省","price_date":"2026-06"}}`,
 		"set_price":      `{"action":"set_price","resource_code":"R…","price":320,"period":"2026-06"}`,
-		"import_open":    `{"action":"import_open","source":"资料/报价单.xlsx","project":{"name":"…","specialty":"土壤修复","region":"铜陵","price_period":"2026-06"},"controls":{"resources":120,"quotas":40,"bills":18}}`,
+		"import_open":    `{"action":"import_open","source":"资料/报价单.xlsx","project":{"name":"…","specialty":"土壤修复","region":"安徽省","price_period":"2026-06"},"controls":{"resources":120,"quotas":40,"bills":18}}`,
 		"import_add":     `{"action":"import_add","import_id":"…","resources":[…],"quotas":[…],"bills":[…]}`,
-		"import_project": `{"action":"import_project","path":".gaea/exports/….xlsx","specialty":"土壤修复","region":"铜陵","period":"2026-06","dry_run":true}`,
+		"import_project": `{"action":"import_project","path":".gaea/exports/….xlsx","specialty":"土壤修复","region":"安徽省","period":"2026-06","dry_run":true}`,
 		"compare_bills":  `{"action":"compare_bills","path":".gaea/work/测算簿.xlsx","baseline":".gaea/work/投标清单.csv"}`,
 		"bill_template":  `{"action":"bill_template","name":"施工围挡","specialty":"土壤修复"}`,
 		"quota_history":  `{"action":"quota_history","code":"TR-SL01"}`,
@@ -88,6 +88,20 @@ func clActionSkeletons() map[string]string {
 		"dedupe":          `{"action":"dedupe","keep_id":1,"merge_ids":[2],"dry_run":true}`,
 		"merge_quota":     `{"action":"merge_quota","from_code":"D-01","codes":["D-02","D-03"],"dry_run":true}`,
 		"delete_project":  `{"action":"delete_project","project_id":10,"dry_run":true}`,
+		// 2026-12-27 造价场自测（fbmy5fbdaz-0）：help 的骨架表缺 quota_dump /
+		// rollback / import_* 等一批动作，只能在「其余动作」行里指回常驻说明——
+		// 现在动作全集每个都有骨架，TestCostLibraryActionSetAligned 钉住。
+		"quota_dump":     `{"action":"quota_dump","specialty":"土壤修复"}`,
+		"bulk_price":     `{"action":"bulk_price","rows":[{"title":"…","spec":"…","unit":"t","price":320,"period":"2026-06"}],"dry_run":true}`,
+		"flywheel":       `{"action":"flywheel","dry_run":true}（看过候选后：{"action":"flywheel","stems":["origCode…"],"confirm":true}）`,
+		"template":       `{"action":"template"}`,
+		"dims":           `{"action":"dims"}`,
+		"health":         `{"action":"health"}`,
+		"import_status":  `{"action":"import_status","import_id":"…"}`,
+		"import_check":   `{"action":"import_check","import_id":"…"}`,
+		"import_commit":  `{"action":"import_commit","import_id":"…","dry_run":true}`,
+		"import_discard": `{"action":"import_discard","import_id":"…"}`,
+		"rollback":       `{"action":"rollback"}（不带 record_id=列出可回滚记录）；执行：{"action":"rollback","record_id":"ev-…","confirm":true}`,
 	}
 }
 
@@ -286,7 +300,39 @@ var costLibraryActionLabel = map[string]string{
 	"classify": "整理归类", "borrow_quota": "借鉴生成定额", "dims": "维度盘点", "dict": "字典",
 	"import_open": "开导入", "import_add": "暂存导入行", "import_status": "暂存区回读", "import_check": "导入勾稽", "import_commit": "提交导入", "import_discard": "丢弃导入", "rollback": "回滚写入",
 	"dict_add": "新增字典项", "dict_update": "修改字典项", "dict_delete": "删除字典项",
-	"help": "参数契约",
+	"quota_dump": "定额全量导出",
+	"help":       "参数契约",
+}
+
+// costLibraryActionOrder 动作全集的唯一一份清单（help 在内）——「未知 action」报错
+// 里列的可用动作从它生成。2026-12-27 造价场自测（fbmy5fbdaz-0）：quota_dump 在
+// 分发表里、在报错自己列的清单里，却不在上面这张判定表里，于是分发前就被判
+// 「未知 action」——「工具面说明写明的主路走不通」。判定表 / schema 枚举 / 分发
+// 三处由 TestCostLibraryActionSetAligned 钉成一张表。
+var costLibraryActionOrder = []string{
+	"import_open", "import_add", "import_status", "import_check", "import_commit", "import_discard",
+	"import_project", "compare_bills", "quota_dump", "quota_history", "bill_template", "template",
+	"measure", "measure_add", "save_quota", "delete_quota", "merge_quota", "borrow_quota",
+	"save_resource", "delete_resource", "set_price", "bulk_price",
+	"delete_items", "delete_project", "flywheel", "dedupe", "classify", "dims", "health",
+	"dict", "dict_add", "dict_update", "dict_delete", "rollback", "help",
+}
+
+// costLibraryForceDryRun 有原生演练形态的写动作：未 confirm 时一律走演练（回执
+// 尾部附正式执行指引），不拒写。2026-12-27 造价场自测（fbmy5fbdbc-0）：
+// measure_add / dict_add / dict_update / dict_delete / import_commit 的实现里
+// 本来就有演练分支，却被归进「无演练形态、未 confirm 直接拒」那一组——
+// schema 承诺的「演练：校验、匹配、统计照做，但不写库」对它们不成立。
+var costLibraryForceDryRun = map[string]bool{
+	"delete_quota": true, "delete_resource": true, "delete_items": true, "delete_project": true,
+	"dedupe": true, "merge_quota": true, "bulk_price": true, "classify": true, "borrow_quota": true,
+	"flywheel": true, "import_project": true, "save_quota": true, "save_resource": true, "set_price": true,
+	"measure_add": true, "dict_add": true, "dict_update": true, "dict_delete": true, "import_commit": true,
+}
+
+// clUnknownActionError 「未知 action」报错：可用动作从 costLibraryActionOrder 生成。
+func clUnknownActionError(action string) error {
+	return fmt.Errorf("未知 action %q（可用：%s；参数契约 action=help）", action, strings.Join(costLibraryActionOrder, "/"))
 }
 
 func (t LibraryTool) Execute(_ context.Context, args json.RawMessage) (string, error) {
@@ -294,8 +340,8 @@ func (t LibraryTool) Execute(_ context.Context, args json.RawMessage) (string, e
 	if err := json.Unmarshal(args, &p); err != nil {
 		return "", fmt.Errorf("cost_library 参数解析失败: %w", err)
 	}
-	if _, ok := costLibraryActionLabel[p.Action]; !ok && p.Action != "help" {
-		return "", fmt.Errorf("未知 action %q（录入资料 import_open/import_add/import_check/import_commit；import_project/compare_bills/save_quota/delete_quota/save_resource/delete_resource/set_price/bulk_price/delete_items/delete_project/flywheel/dedupe/merge_quota/health/classify/borrow_quota/dims/dict/dict_add/dict_update/dict_delete/template/bill_template/measure/measure_add/quota_history/quota_dump；参数契约 action=help）", p.Action)
+	if _, ok := costLibraryActionLabel[p.Action]; !ok {
+		return "", clUnknownActionError(p.Action)
 	}
 	// help 只读不碰库：不必等 store 就绪。
 	if p.Action == "help" {
@@ -305,35 +351,28 @@ func (t LibraryTool) Execute(_ context.Context, args json.RawMessage) (string, e
 	// DSH 当前权限预设对 MCP 工具自动放行，宿主闸不兜底）：
 	//   - forceDryRun 动作（原生 dry_run）：未 confirm 时强制演练，回执尾部附
 	//     正式执行指引；
-	//   - requireConfirm 动作（无原生演练形态的单写）：未 confirm 直接拒，请
-	//     模型把本次提交内容给用户核对后原样重发并带 confirm:true。
-	forcedDryRun := false
+	//   - rollback：带 record_id 的回滚没有演练形态，未 confirm 直接拒；
+	//   - 其余（只读动作、import_open/add/status/check/discard 暂存区操作）照常。
 	if p.Action == "rollback" && strings.TrimSpace(p.RecordID) != "" && !p.confirmed() {
 		return "", fmt.Errorf("回滚是正式写入：不带 record_id 的 rollback 列出可回滚记录；确认后带 record_id + \"confirm\":true 执行")
 	}
+	forcedDryRun := false
 	if !p.confirmed() {
 		// 嵌套写法与扁平动作同闸：action=dict 且 dict.op 是写操作（add/update/
 		// delete）等同 dict_add/update/delete——此前闸只认扁平动作名，嵌套写法
 		// 不经确认、不落证据卡就改了字典。
+		nestedDictWrite := false
 		if p.Action == "dict" && p.Dict != nil {
 			switch strings.TrimSpace(p.Dict.Op) {
 			case "add", "update", "delete":
-				return "", fmt.Errorf("「dict op=%s」是正式写入（每次正式写入都需要用户确认）：先把本次提交的内容给用户核对，用户同意后原样重发并带 \"confirm\":true。参数契约见 action=help", strings.TrimSpace(p.Dict.Op))
+				nestedDictWrite = true
 			}
 		}
-		switch p.Action {
-		case "delete_quota", "delete_resource", "delete_items", "delete_project",
-			"dedupe", "merge_quota", "bulk_price", "classify", "borrow_quota",
-			"flywheel", "import_project", "save_quota", "save_resource", "set_price":
-			// P3-①（自检报告）：这批有原生 dry_run 演练形态（save_quota/save_resource/
-			// set_price 也各有演练分支）——未 confirm 时一律强制演练，不再拒写。
+		if nestedDictWrite || costLibraryForceDryRun[p.Action] {
 			if !p.DryRun {
 				p.DryRun = true
 				forcedDryRun = true
 			}
-		case "dict_add", "dict_update", "dict_delete", "measure_add", "import_commit":
-			// 无原生演练形态的单写：拒到 confirm（模型先把内容给用户核对）。
-			return "", fmt.Errorf("「%s」是正式写入（每次正式写入都需要用户确认）：先把本次提交的内容给用户核对，用户同意后原样重发并带 \"confirm\":true。参数契约见 action=help", p.Action)
 		}
 	}
 	p.RecvKeys = clReceivedKeys(args)
@@ -350,7 +389,7 @@ func (t LibraryTool) Execute(_ context.Context, args json.RawMessage) (string, e
 		return "", err
 	}
 	if forcedDryRun {
-		out += "\n（V5 预演：以上为 dry_run 演练结果。与用户确认后，原样重发并带 \"confirm\":true 正式执行。）"
+		out += "\n（V5 预演：以上为 dry_run 演练结果。与用户确认后，原样重发并去掉 dry_run、带 \"confirm\":true 正式执行。）"
 	}
 	return out, nil
 }
@@ -1333,7 +1372,7 @@ func (t LibraryTool) importProject(s *workcost.Store, p costLibraryArgs) (string
 			}
 		}
 		out.WriteString("\n落库口径：工料机按身份与地区 UPSERT（编码被占则消歧成「码-N」，含量行跟着落规范编码）；定额按专业内统一编码，**库内已有同工序同规格的（同专业、名称与单位归一后相同）自动挂到那一条、含量以库内为准**（回执「同名归并」逐条列出），没有才用簿里的码新建；综合单价表的定额块逐块落成工序定额，一个清单挂多条定额时按 1:N 落挂接（定额行的系数进该定额的工程量）；清单行没有定额块的照落、不挂定额、点名「清单未走定额」（清单只能挂定额，没有纯手填行）；有价的工料机各记一条价格事实（期 + 地区）。\n")
-		out.WriteString("**下一步（入库红线）**：把工作簿交用户检查——给可点击路径、直接费与含税合计、过门结论、已知遗留；**用户明确同意后才去掉 dry_run 正式导入**。演练通过不等于可以入库，半成品草稿不入库。\n")
+		out.WriteString("**下一步（入库红线）**：把工作簿交用户检查——给可点击路径、直接费与含税合计、过门结论、已知遗留；**用户明确同意后才去掉 dry_run、带 \"confirm\":true 正式导入**。演练通过不等于可以入库，半成品草稿不入库。\n")
 		// 演练回执全量落盘（V5 修订 2026-12-23 丰宁 2632 反馈 B1）：终端逐段 12 条
 		// 截断是演练回执的老毛病——export_receipt=true 把全量清单写 JSON，排查不再
 		// 靠另写脚本复算。
@@ -1637,7 +1676,7 @@ func (t LibraryTool) template(_ *workcost.Store, p costLibraryArgs) (string, err
 	buf.WriteString("- 公式链照样表复制（VLOOKUP 取价、ROUND 金额链、SUMIF 三费、系数乘定额金额），不许用手算数值覆盖公式；三层 ROUND 都要在——明细行 H=ROUND(F×G,2)、定额行 H=ROUND(SUM(明细 H),2)、清单行 H=ROUND(Σ(定额 H×系数),2)、清单表综合单价=ROUND(综合单价!H<组清单行>,2)。\n")
 	buf.WriteString("- 其余表（参考）：清单表给清单项补工程量 / 分部，列名保留 编码 / 名称 / 单位 / 工程量 即可（「单项工程」列可顶替「分部」），没有这一行时工程量取综合单价「清单工程量」列（先 xlsx_recalc 才有值）；工料机价格表按 编码 / 类别 / 名称 / 单位 / 不含税单价 逐行填；封面 B2 写真实项目名（导回库即项目名）；费用汇总费率在 D17–D21（0 = 该段不计取）。\n")
 	buf.WriteString("交付两道门：① xlsx_recalc 重算（LibreOffice 无头重算并写回缓存值，回执附审计——公式 0 错误值才过门）；② import_project 工作簿内对账。不要手填金额覆盖公式，对账不平就回表修。本机没装 LibreOffice 时 xlsx_recalc 会如实报错，此时才降级为「在 Excel/WPS 里重算保存（刷新缓存值）+ import_project 对账」。\n")
-	buf.WriteString("**入库红线**：测算表必须经用户检查同意后才能导入造价库——两道门过了，先把工作簿交用户（可点击路径 + 直接费 / 含税合计 + 过门结论 + 已知遗留），用户明确同意后才去掉 dry_run 正式导入；半成品草稿不入库。\n")
+	buf.WriteString("**入库红线**：测算表必须经用户检查同意后才能导入造价库——两道门过了，先把工作簿交用户（可点击路径 + 直接费 / 含税合计 + 过门结论 + 已知遗留），用户明确同意后才去掉 dry_run、带 \"confirm\":true 正式导入；半成品草稿不入库。\n")
 	fmt.Fprintf(&buf, "**下一步**: 用 xlsx_apply 按说明书改内容（封面概况、清单、综合单价、费用汇总费率、工程量；动表前先读说明书）→ xlsx_recalc 重算 → import_project（path=%s，先 dry_run=true，specialty/region 给本项目口径）工作簿内对账 → 交用户检查。口径细则见 cost-estimate 技能。", written)
 	return buf.String(), nil
 }
@@ -1768,7 +1807,7 @@ func (t LibraryTool) saveQuota(s *workcost.Store, p costLibraryArgs) (string, er
 		fmt.Fprintf(&out, "**将改动**（旧版会存修订快照，之后用 cost_library action=quota_history code=%s 查）：%s\n", code, diff)
 	}
 	if p.DryRun {
-		out.WriteString("\n演练通过。去掉 dry_run 正式保存。")
+		out.WriteString("\n演练通过。去掉 dry_run、带 \"confirm\":true 正式保存。")
 		return out.String(), nil
 	}
 	_, rev, err := s.SaveQuotaWithRevision(q, nil, "save_quota")
@@ -1844,7 +1883,7 @@ func (t LibraryTool) deleteQuota(s *workcost.Store, p costLibraryArgs) (string, 
 	}
 	out.WriteString("\n")
 	if p.DryRun {
-		out.WriteString("\n删除不可恢复；确认后去掉 dry_run 正式删除。")
+		out.WriteString("\n删除不可恢复；确认后去掉 dry_run、带 \"confirm\":true 正式删除。")
 		return out.String(), nil
 	}
 	for i, v := range victims {
@@ -1971,7 +2010,7 @@ func (t LibraryTool) saveResource(s *workcost.Store, p costLibraryArgs) (string,
 		} else if target == nil {
 			out.WriteString("**编码**: 未给，落库时自动分配（以正式回执为准）\n")
 		}
-		out.WriteString("\n演练通过。去掉 dry_run 正式保存。")
+		out.WriteString("\n演练通过。去掉 dry_run、带 \"confirm\":true 正式保存。")
 		return out.String(), nil
 	}
 	saved, err := s.SaveResource(r)
@@ -2076,7 +2115,7 @@ func (t LibraryTool) deleteResource(s *workcost.Store, p costLibraryArgs) (strin
 	}
 	out.WriteString("\n")
 	if p.DryRun {
-		out.WriteString("\n删除不可恢复；确认后去掉 dry_run 正式删除。")
+		out.WriteString("\n删除不可恢复；确认后去掉 dry_run、带 \"confirm\":true 正式删除。")
 		return out.String(), nil
 	}
 	for i, v := range deletable {
@@ -2123,7 +2162,7 @@ func (t LibraryTool) setPrice(s *workcost.Store, p costLibraryArgs) (string, err
 	fmt.Fprintf(&out, "｜%s\n", strings.Join(meta, "｜"))
 	fmt.Fprintf(&out, "**影响面**: %d 条定额含量行引用它，综合单价下次读取按新价重算\n", len(refs))
 	if p.DryRun {
-		out.WriteString("\n演练通过。去掉 dry_run 正式调价（写一条调价历史并推进现行价）。")
+		out.WriteString("\n演练通过。去掉 dry_run、带 \"confirm\":true 正式调价（写一条调价历史并推进现行价）。")
 		return out.String(), nil
 	}
 	saved, err := s.UpdateResourcePrice(r.ID, *p.Price, period, strings.TrimSpace(p.Region), priceType, "造价模式调价", strings.TrimSpace(p.Note))
@@ -2187,7 +2226,7 @@ func (t LibraryTool) bulkPrice(s *workcost.Store, p costLibraryArgs) (string, er
 		}
 	}
 	if p.DryRun {
-		out.WriteString("\n演练通过。去掉 dry_run 正式调价（整批一个事务，写调价历史并推进现行价）。")
+		out.WriteString("\n演练通过。去掉 dry_run、带 \"confirm\":true 正式调价（整批一个事务，写调价历史并推进现行价）。")
 		return out.String(), nil
 	}
 	res, err := s.ApplyBulkPrices(rows)
@@ -2243,7 +2282,7 @@ func (t LibraryTool) deleteItems(s *workcost.Store, p costLibraryArgs) (string, 
 	}
 	out.WriteString("\n")
 	if p.DryRun {
-		out.WriteString("\n删除不可恢复；确认后去掉 dry_run 正式删除。")
+		out.WriteString("\n删除不可恢复；确认后去掉 dry_run、带 \"confirm\":true 正式删除。")
 		return out.String(), nil
 	}
 	for i, it := range targets {
@@ -2298,7 +2337,7 @@ func (t LibraryTool) deleteProject(s *workcost.Store, p costLibraryArgs) (string
 		map[bool]string{true: "将删除", false: "已删除"}[p.DryRun], proj.ID, proj.Name, len(items), exclusive)
 	out.WriteString("\n")
 	if p.DryRun {
-		out.WriteString("\n删除不可恢复；确认后去掉 dry_run 正式删除。需要重新录入时用 import_project 导入原工作簿。")
+		out.WriteString("\n删除不可恢复；确认后去掉 dry_run、带 \"confirm\":true 正式删除。需要重新录入时用 import_project 导入原工作簿。")
 		return out.String(), nil
 	}
 	if _, err := s.DeleteBillProject(p.ProjectID); err != nil {
@@ -2335,7 +2374,7 @@ func (t LibraryTool) flywheel(s *workcost.Store, p costLibraryArgs) (string, err
 				fmt.Fprintf(&out, "- %s「%s」：%s\n", sk.Key, sk.Title, sk.Reason)
 			}
 		}
-		out.WriteString("\n挑出要生成的簇，用 stems=[origCode…] 去掉 dry_run 正式生成（ENT-* 企业定额，含量=各变体中位数）；同一词干在多个专业下各有一个候选时，带 specialty 指明专业。")
+		out.WriteString("\n挑出要生成的簇，用 stems=[origCode…] 去掉 dry_run、带 \"confirm\":true 正式生成（ENT-* 企业定额，含量=各变体中位数）；同一词干在多个专业下各有一个候选时，带 specialty 指明专业。")
 		return out.String(), nil
 	}
 	res, err := s.QuotaFlywheelApply(stems, strings.TrimSpace(p.Specialty))
@@ -2408,7 +2447,7 @@ func (t LibraryTool) dedupe(s *workcost.Store, p costLibraryArgs) (string, error
 	}
 	fmt.Fprintf(&out, "\n**重定向**: 定额含量引用 %d 行改指 %s｜调价历史并入 %d 条\n", redirectItems, keep.Code, redirectPrices)
 	if p.DryRun {
-		out.WriteString("\n演练通过。合并不可恢复；确认后去掉 dry_run 正式合并。")
+		out.WriteString("\n演练通过。合并不可恢复；确认后去掉 dry_run、带 \"confirm\":true 正式合并。")
 		return out.String(), nil
 	}
 	res, err := s.DedupeResources(keep.ID, mergeIDs)
@@ -2677,7 +2716,7 @@ func (t LibraryTool) classify(s *workcost.Store, p costLibraryArgs) (string, err
 		}
 	}
 	if p.DryRun {
-		out.WriteString("\n演练未写库。核对方案与冲突后去掉 dry_run 正式执行（弹确认）。")
+		out.WriteString("\n演练未写库。核对方案与冲突后去掉 dry_run、带 \"confirm\":true 正式执行。")
 	}
 	return out.String(), nil
 }
@@ -2737,7 +2776,7 @@ func (t LibraryTool) borrowQuota(s *workcost.Store, p costLibraryArgs) (string, 
 		}
 	}
 	if p.DryRun {
-		out.WriteString("\n演练未写库。含量行照搬自源定额——按本项目特征核对；去掉 dry_run 正式生成并改挂（弹确认），要调含量再用 save_quota。")
+		out.WriteString("\n演练未写库。含量行照搬自源定额——按本项目特征核对；去掉 dry_run、带 \"confirm\":true 正式生成并改挂，要调含量再用 save_quota。")
 	}
 	return out.String(), nil
 }
@@ -2832,10 +2871,10 @@ func (t LibraryTool) dict(s *workcost.Store, p costLibraryArgs) (string, error) 
 		return out.String(), nil
 	case "add":
 		if !workcost.ValidDictKind(in.Kind) {
-			return "", fmt.Errorf("字典新增需要 kind=specialty/region/category（收到 %q）。骨架：{\"action\":\"dict_add\",\"kind\":\"region\",\"name\":\"铜陵\"}", in.Kind)
+			return "", fmt.Errorf("字典新增需要 kind=specialty/region/category（收到 %q）。骨架：{\"action\":\"dict_add\",\"kind\":\"region\",\"name\":\"安徽省\"}", in.Kind)
 		}
 		if in.Name == "" {
-			return "", fmt.Errorf("新增%s需要 name。骨架：{\"action\":\"dict_add\",\"kind\":\"%s\",\"name\":\"铜陵\"}", workcost.DictKindLabel[in.Kind], in.Kind)
+			return "", fmt.Errorf("新增%s需要 name。骨架：{\"action\":\"dict_add\",\"kind\":\"%s\",\"name\":\"安徽省\"}", workcost.DictKindLabel[in.Kind], in.Kind)
 		}
 		if in.Kind == workcost.DictCategory {
 			// 分类是路径：每一段都得是字典项（库定规矩），上级不在就先加上级。
@@ -2856,6 +2895,13 @@ func (t LibraryTool) dict(s *workcost.Store, p costLibraryArgs) (string, error) 
 				return "", fmt.Errorf("上级地区「%s」不在字典里——先用 dict_add 把上级加进去", in.Parent)
 			}
 		}
+		// 写前校验与正式写入同一份（地区只到省、别名上级、专业代码）：演练与正式
+		// 同口径——此前演练说「将新增」、confirm 后才被 DictAdd 拒（2026-12-27 A3）。
+		item := workcost.DictItem{Kind: in.Kind, Name: in.Name, Code: in.Code, Parent: in.Parent, Level: in.Level, Note: clDeref(in.Note)}
+		if err := workcost.ValidateDictItem(&item); err != nil {
+			return "", err
+		}
+		in.Name, in.Parent = item.Name, item.Parent
 		exists, err := s.DictHas(in.Kind, in.Name)
 		if err != nil {
 			return "", err
@@ -2878,11 +2924,10 @@ func (t LibraryTool) dict(s *workcost.Store, p costLibraryArgs) (string, error) 
 		}
 		out.WriteString("\n")
 		if p.DryRun {
-			out.WriteString("\n演练未写库。去掉 dry_run 正式新增（弹确认）。新增只是把值收进字典；已有数据要用它还得 classify。")
+			out.WriteString("\n演练未写库。去掉 dry_run、带 \"confirm\":true 正式新增。新增只是把值收进字典；已有数据要用它还得 classify。")
 			return out.String(), nil
 		}
-		if err := s.DictAdd(workcost.DictItem{Kind: in.Kind, Name: in.Name, Code: in.Code, Parent: in.Parent,
-			Level: in.Level, Sort: 0, Note: clDeref(in.Note)}); err != nil {
+		if err := s.DictAdd(item); err != nil {
 			return "", err
 		}
 		out.WriteString("已新增。接下来用 classify 把数据归到它下面。")
@@ -2934,7 +2979,7 @@ func (t LibraryTool) dict(s *workcost.Store, p costLibraryArgs) (string, error) 
 		fmt.Fprintf(&out, "｜代码 %s｜上级 %s", clDim(code, "—"), clDim(parent, "—"))
 		out.WriteString("\n")
 		if p.DryRun {
-			out.WriteString("\n演练未写库。去掉 dry_run 正式修改（弹确认）。")
+			out.WriteString("\n演练未写库。去掉 dry_run、带 \"confirm\":true 正式修改。")
 			return out.String(), nil
 		}
 		cascaded, err := s.DictUpdate(in.Kind, in.Name, in.Rename, parent, code, sort, note)
@@ -2964,7 +3009,7 @@ func (t LibraryTool) dict(s *workcost.Store, p costLibraryArgs) (string, error) 
 		}
 		out.WriteString("\n")
 		if p.DryRun {
-			out.WriteString("\n演练未写库。去掉 dry_run 正式删除（弹确认）。")
+			out.WriteString("\n演练未写库。去掉 dry_run、带 \"confirm\":true 正式删除。")
 			return out.String(), nil
 		}
 		if err := s.DictDelete(in.Kind, in.Name); err != nil {

@@ -163,10 +163,10 @@ var (
 // clActionFlow 定义动作在 help 里的呈现顺序（录入 → 定额工料机价格 → 删除 → 归类
 // → 字典），不在表里的动作排在后面。
 var clActionFlow = []string{
-	"import_open", "import_add", "import_project", "compare_bills",
-	"save_quota", "save_resource", "set_price", "borrow_quota",
+	"import_open", "import_add", "import_check", "import_commit", "import_project", "compare_bills",
+	"quota_dump", "save_quota", "save_resource", "set_price", "bulk_price", "borrow_quota",
 	"delete_quota", "delete_resource", "delete_items", "delete_project", "dedupe",
-	"classify", "dict", "dict_add", "dict_update", "dict_delete",
+	"classify", "dict", "dict_add", "dict_update", "dict_delete", "rollback", "help",
 }
 
 // clHelpReceipt action=help：各动作参数骨架 + 两段不常驻的字段契约。
@@ -188,11 +188,25 @@ func (t LibraryTool) clHelpReceipt() string {
 		return names[a] < names[b]
 	})
 	var b strings.Builder
-	b.WriteString("## cost_library 参数契约（只读，不写库）\n\n**各动作参数骨架**（照抄改值；批量与删除先 dry_run=true 演练）:\n")
+	b.WriteString("## cost_library 参数契约（只读，不写库）\n\n")
+	b.WriteString("**正式执行怎么发**：写动作先 dry_run=true 演练（不带 confirm 的写动作一律按演练执行）；演练通过、用户同意后，**去掉 dry_run、带 \"confirm\":true 重发**才真写库（V5 没有确认卡弹窗；dry_run 与 confirm 同时给仍是演练）。\n\n")
+	b.WriteString("**各动作参数骨架**（照抄改值）:\n")
 	for _, name := range names {
 		fmt.Fprintf(&b, "- %s: %s\n", name, skel[name])
 	}
-	b.WriteString("- 其余动作（import_check / import_commit / import_discard / health / seed / template）参数见常驻说明。\n\n")
+	// 没有骨架的动作从动作全集里算出来，不手写清单（此前手写的清单里有一个
+	// 根本不存在的 seed）。
+	var rest []string
+	for _, a := range costLibraryActionOrder {
+		if _, ok := skel[a]; ok || a == "help" {
+			continue
+		}
+		rest = append(rest, a)
+	}
+	if len(rest) > 0 {
+		fmt.Fprintf(&b, "- 其余动作（%s）参数见常驻说明。\n", strings.Join(rest, " / "))
+	}
+	b.WriteString("\n")
 	b.WriteString(clImportRowsContract + "\n\n" + clClassifyContract)
 	return b.String()
 }

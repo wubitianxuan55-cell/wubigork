@@ -142,6 +142,11 @@ func (t *Tool) Execute(ctx context.Context, args json.RawMessage) (string, error
 			return "", err
 		}
 		if len(items) == 0 {
+			// 与 summary / cost_audit 同口径：项目不存在先报不存在，别让「id 写错」
+			// 看着像「项目是空的」（2026-12-27 造价场自测 fbmy5gvyhi-0）。
+			if ok, err2 := t.projectExists(p.ProjectID); err2 == nil && !ok {
+				return "", fmt.Errorf("项目 #%d 不存在（cost_project action=projects 可查）", p.ProjectID)
+			}
 			return "该项目暂无清单行。用 cost_project_apply action=save_items 编制清单。", nil
 		}
 		var b strings.Builder
@@ -512,6 +517,21 @@ func clProjectScope(specialty, region, period string) string {
 		return ""
 	}
 	return fmt.Sprintf("｜专业 %s｜地区 %s｜计价期 %s", clDim(specialty, "未标注"), clDim(region, "未标注"), clDim(period, "未标注"))
+}
+
+// projectExists 项目 id 在不在库——各读面对「空项目」下结论前先问它，报「项目
+// 不存在」的口径只有一份。
+func (t *Tool) projectExists(id int64) (bool, error) {
+	projects, err := t.store.BillProjects()
+	if err != nil {
+		return false, err
+	}
+	for i := range projects {
+		if projects[i].ID == id {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // runSummary 现算汇总口（2026-11-21 造价门实测 4.1：金额是造价的核心产出，

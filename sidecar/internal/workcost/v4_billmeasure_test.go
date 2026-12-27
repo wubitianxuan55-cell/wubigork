@@ -86,8 +86,11 @@ func TestBillMeasureMismatchRequiresExplicitBorrow(t *testing.T) {
 	pid, _ := s.UpsertBillProject("项目", "p.xlsx", "", "", "", "", nil, false, 0)
 
 	row := BillItem{ProjectID: pid, Code: "A01", MeasureCode: "010101001", Title: "场地平整", Unit: "m³", Quantity: 1}
-	if _, err := s.SaveBillItem(row); err == nil || !strings.Contains(err.Error(), "不一致") {
-		t.Fatalf("名称/单位对不上且未标借用应拒收，得到 %v", err)
+	// V5 断言差（2026-12-27 A3，造价场自测 fbmy5fbdbs-0）：报错由笼统的「不一致」改成
+	// 名称 / 单位分别点名——这里单位相同、只有名称不同，不该提单位。
+	if _, err := s.SaveBillItem(row); err == nil || !strings.Contains(err.Error(), "对不上") ||
+		!strings.Contains(err.Error(), "名称不同") || strings.Contains(err.Error(), "单位不同") {
+		t.Fatalf("名称/单位对不上且未标借用应拒收并点名名称，得到 %v", err)
 	}
 	row.MeasureBorrowed = true
 	if _, err := s.SaveBillItem(row); err != nil {

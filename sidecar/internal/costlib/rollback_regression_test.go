@@ -132,9 +132,25 @@ func TestAuditRegression(t *testing.T) {
 		return v
 	}
 
-	// A. 嵌套 dict 写法必须过闸
-	r.wantErr("A dict nested add w/o confirm", `{"action":"dict","dict":{"op":"add","kind":"specialty","name":"审计专业"}}`, "正式写入")
-	r.wantErr("A dict nested delete w/o confirm", `{"action":"dict","dict":{"op":"delete","kind":"specialty","name":"x"}}`, "正式写入")
+	// A. 嵌套 dict 写法必须过闸：未 confirm 一律演练——不写库、回执带 V5 预演尾注。
+	//    2026-12-27 起扁平 dict_add/update/delete 未 confirm 也是演练而非拒写
+	//    （造价场自测 fbmy5fbdbc-0：实现里本就有演练分支），嵌套写法与它同闸。
+	for _, step := range []struct{ what, args, want string }{
+		{"add", `{"action":"dict","dict":{"op":"add","kind":"specialty","name":"审计专业"}}`, "将新增"},
+		{"delete", `{"action":"dict","dict":{"op":"delete","kind":"specialty","name":"x"}}`, "将删除"},
+	} {
+		out, err := r.call(r.lib, step.args)
+		if err != nil || !strings.Contains(out, step.want) || !strings.Contains(out, "演练未写库") || !strings.Contains(out, "V5 预演") {
+			r.failNs++
+			r.t.Errorf("FAIL A dict nested %s w/o confirm should dry-run: err=%v out=%.160s", step.what, err, strings.ReplaceAll(out, "\n", " "))
+		} else {
+			r.t.Logf("pass A %s", step.what)
+		}
+	}
+	if ok, _ := store.DictHas(workcost.DictSpecialty, "审计专业"); ok {
+		r.failNs++
+		r.t.Errorf("FAIL A nested add wrote without confirm")
+	}
 
 	// B. 新建项目的卡：空项目可回滚（删除）
 	out, err := r.call(r.apply, `{"action":"create_project","confirm":true,"name":"审计项目"}`)

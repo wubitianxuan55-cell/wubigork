@@ -85,12 +85,18 @@ func (t *CadAskTool) Execute(_ context.Context, args json.RawMessage) (string, e
 		}
 		abs = rel
 	}
+	// 扩展名先判：cad.ValidateInput 对不认识的扩展名说「仅支持 .dwg/.dxf/.pdf」，
+	// 而本工具 PDF 暂不支持——两条报错自相矛盾，会引人去转 PDF（2026-12-27 造价场
+	// 自测 fbmy5gvyim-0）。
+	if cad.Sniff(abs) == "" {
+		return "", fmt.Errorf("图纸校验失败: 仅支持 .dwg / .dxf 图纸文件（收到 %s）；PDF 图纸暂不支持——PDF 里的图先用 doc_render 渲染成图片再看，或转成 DWG/DXF 后读", strings.ToLower(filepath.Ext(abs)))
+	}
 	kind, _, err := cad.ValidateInput(abs)
 	if err != nil {
 		return "", fmt.Errorf("图纸校验失败: %w", err)
 	}
 	if kind == cad.KindPDF {
-		return "", fmt.Errorf("PDF 暂不支持（轻形态只读 DWG/DXF；PDF 随办公栈后续开通）")
+		return "", fmt.Errorf("PDF 暂不支持（轻形态只读 DWG/DXF）——PDF 里的图先用 doc_render 渲染成图片再看，或转成 DWG/DXF 后读")
 	}
 	d, err := cad.OpenContext(context.Background(), abs)
 	if err != nil {
@@ -157,9 +163,17 @@ func (t *CadAskTool) Execute(_ context.Context, args json.RawMessage) (string, e
 
 	// 渲染：全部或指定图框 → .gaea/work/cad/<图名>-<时间戳>/（每次调用独立子目录，
 	// 防多图/多次调用同名覆盖——复检报告 §三-2）。
+	// width 越界钳制（2026-12-27 工具自测反馈）：schema 写「上限 6000」，此前
+	// 实现既不拒也不钳（cad 内部另有 8000 的兜底钳制，工具层回执写的却是传入
+	// 原值——回执字段不是生效值）。现在钳到上限并在回执明示 from→to；≤0 走
+	// 缺省不算钳制、不提示。
 	width := p.Width
+	widthClampNote := ""
 	if width <= 0 {
 		width = 3000
+	} else if width > cadAskWidthMax {
+		widthClampNote = fmt.Sprintf("\n⚠ 参数已钳制：width %d→%d\n", width, cadAskWidthMax)
+		width = cadAskWidthMax
 	}
 	outDir := filepath.Join(t.workRoot, ".gaea", "work", "cad",
 		fmt.Sprintf("%s-%d", strings.TrimSuffix(filepath.Base(abs), filepath.Ext(abs)), time.Now().UnixNano()))
@@ -183,6 +197,9 @@ func (t *CadAskTool) Execute(_ context.Context, args json.RawMessage) (string, e
 		}
 	}
 	fmt.Fprintf(&b, "\n〔渲染〕高清 PNG %d 张（%dpx 宽）：\n", len(outs), width)
+	if widthClampNote != "" {
+		b.WriteString(widthClampNote)
+	}
 	base := 1
 	if p.Sheet > 0 {
 		base = p.Sheet
@@ -226,6 +243,10 @@ func (t *CadAskTool) Execute(_ context.Context, args json.RawMessage) (string, e
 
 // cadAskVisionWidth 视觉问答腿的高清重渲宽度（V4 cadAskWidth 同款）。
 const cadAskVisionWidth = 6000
+
+// cadAskWidthMax 渲染像素宽上限（schema「默认 3000，上限 6000」的实现面；
+// 越界钳到上限并在回执明示——2026-12-27 工具自测反馈）。
+const cadAskWidthMax = 6000
 
 // pickSheetByPassRate 选文字达标率最高的图框（V4 图框选优同款；未渲出
 // passRate 时取第一张有图的）。

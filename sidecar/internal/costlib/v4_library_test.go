@@ -275,7 +275,7 @@ func TestCostLibraryImportProjectDryRunRecon(t *testing.T) {
 	fixture := v4YanjiangFixture(t)
 	out := clMust(t, tl, map[string]any{"action": "import_project", "dry_run": true, "path": fixture,
 		"specialty": "土壤修复", "region": "四川省"}, "✅ **工作簿内对账**")
-	for _, want := range []string{"金额链逐级复算一致", "入库红线", "用户明确同意后才去掉 dry_run 正式导入"} {
+	for _, want := range []string{"金额链逐级复算一致", "入库红线", `用户明确同意后才去掉 dry_run、带 "confirm":true 正式导入`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("演练回执应含 %q：%s", want, out)
 		}

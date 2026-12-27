@@ -57,7 +57,7 @@ func (t LibraryTool) mergeQuota(s *workcost.Store, p costLibraryArgs) (string, e
 	fmt.Fprintf(&out, "**影响面**: 清单挂接改指 %d 条｜同一清单行已挂保留项、删重复挂接 %d 条｜清单主定额列同步 %d 行｜涉及 %d 个项目\n",
 		prev.Relinked, prev.Dropped, prev.Primary, prev.Projects)
 	if p.DryRun {
-		out.WriteString("演练通过。确认后去掉 dry_run 正式执行（会弹确认卡）：被并的定额连同含量行删除，不可撤销——先确认库有备份。拿不准保留哪一条（含量差异大）就先不并，把差异报给用户定。\n")
+		out.WriteString("演练通过。确认后去掉 dry_run、带 \"confirm\":true 正式执行：被并的定额连同含量行删除，不可撤销——先确认库有备份。拿不准保留哪一条（含量差异大）就先不并，把差异报给用户定。\n")
 		return out.String(), nil
 	}
 	res, err := s.MergeQuotas(keep, codes)

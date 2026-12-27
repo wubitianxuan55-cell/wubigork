@@ -108,7 +108,9 @@ func clNameScore(name, nq string) (int, bool) {
 func (t LibraryTool) measure(s *workcost.Store, p costLibraryArgs) (string, error) {
 	q := strings.TrimSpace(p.Name)
 	if q == "" {
-		return "", fmt.Errorf("measure 需要 name=项目名称或叫法（如 name=地坪、name=围挡）")
+		// 报错自带骨架：V5 旁车里没有 V4 那个消费 UsageHint 的 loop guard，失败时
+		// 模型能看到的只有这句（2026-12-27 造价场自测 fbmy5fdq9y-0）。
+		return "", fmt.Errorf("measure 需要 name=项目名称或叫法（如 地坪 / 围挡）。骨架：%s", clActionSkeletons()["measure"])
 	}
 	syncMeasureLibrary(s)
 	items, err := s.MeasureItems("", "", 0)
@@ -268,7 +270,7 @@ func (t LibraryTool) measureAdd(s *workcost.Store, p costLibraryArgs) (string, e
 	}
 	if len(items) > 1 {
 		if p.DryRun {
-			fmt.Fprintf(&out, "批量共 %d 条待新增；正式执行原样重发并带 \"confirm\":true，一次落库。\n", len(items))
+			fmt.Fprintf(&out, "批量共 %d 条待新增；正式执行去掉 dry_run、带 \"confirm\":true 重发，一次落库。\n", len(items))
 		} else {
 			fmt.Fprintf(&out, "批量完成：%d/%d 条已新增。\n", n, len(items))
 		}

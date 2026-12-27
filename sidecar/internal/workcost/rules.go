@@ -285,12 +285,11 @@ func checkSpecialtyCode(name, code string) error {
 	return nil
 }
 
-// DictAdd 新增一条字典项（已存在=幂等返回）。name 必须非空，kind 必须受支持。
-// 地区只收省级行政区（不能下分）：门口归一成省级全称再入库。
-func (s *Store) DictAdd(item DictItem) error {
-	if err := s.requireDB(); err != nil {
-		return err
-	}
+// ValidateDictItem 字典项的写前校验（纯规则，不碰库）：DictAdd 与 cost_library
+// dict_add 的演练共用这一份——演练说「将新增」、正式写入却被下面的规则拒掉，演练
+// 就白做了（2026-12-27 A3 契约批实测：非省名的地区演练通过、confirm 后才报
+// 「地区只到省」）。通过的顺手归一（地区→省级全称、别名上级去空白）。
+func ValidateDictItem(item *DictItem) error {
 	item.Kind = strings.TrimSpace(item.Kind)
 	item.Name = strings.TrimSpace(item.Name)
 	if !ValidDictKind(item.Kind) {
@@ -319,6 +318,18 @@ func (s *Store) DictAdd(item DictItem) error {
 		if err := checkSpecialtyCode(item.Name, item.Code); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// DictAdd 新增一条字典项（已存在=幂等返回）。name 必须非空，kind 必须受支持。
+// 地区只收省级行政区（不能下分）：门口归一成省级全称再入库。
+func (s *Store) DictAdd(item DictItem) error {
+	if err := s.requireDB(); err != nil {
+		return err
+	}
+	if err := ValidateDictItem(&item); err != nil {
+		return err
 	}
 	if item.Level <= 0 {
 		item.Level = 1

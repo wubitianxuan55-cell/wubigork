@@ -78,6 +78,24 @@ func sameMeasureIdentity(title, unit string, t billMeasureTarget) bool {
 	return BillStdIdentity(title, unit) == BillStdIdentity(t.Title, t.Unit)
 }
 
+// measureMismatchParts 身份不一致时名称与单位分别比对、分别点名（2026-12-27 造价场
+// 自测 fbmy5fbdbs-0：此前不分青红皂白报「单位 样 与计量标准…单位 样 不一致」——
+// 单位明明相同、不同的只是名称，会误导人去改单位）。比对口径与 sameMeasureIdentity
+// 同一份归一函数。
+func measureMismatchParts(title, unit string, t billMeasureTarget) string {
+	var parts []string
+	if intakeNorm(title) != intakeNorm(t.Title) {
+		parts = append(parts, fmt.Sprintf("名称不同（清单「%s」≠ 标准「%s」）", title, t.Title))
+	}
+	if normBillUnit(unit) != normBillUnit(t.Unit) {
+		parts = append(parts, fmt.Sprintf("单位不同（清单 %s ≠ 标准 %s）", unit, t.Unit))
+	}
+	if len(parts) == 0 {
+		return "身份不一致"
+	}
+	return strings.Join(parts, "；")
+}
+
 // uniqueMeasureByIdentity 保守补链：只有名称与单位唯一命中一个计量项目时才返回。
 // 名称近似、多个候选、空名称都不猜。
 func (s *Store) uniqueMeasureByIdentity(title, unit string) (billMeasureTarget, error) {
@@ -185,7 +203,8 @@ func (s *Store) resolveBillMeasureForSave(item *BillItem, existing *BillItem, ex
 
 	if !sameMeasureIdentity(item.Title, item.Unit, target) {
 		if !item.MeasureBorrowed {
-			return fmt.Errorf("清单项「%s」单位 %s 与计量标准 %s「%s」单位 %s 不一致；改用正确项目或显式设 measure_borrowed=true 标记借用", item.Title, item.Unit, target.Code, target.Title, target.Unit)
+			return fmt.Errorf("清单项「%s」与计量标准 %s「%s」对不上——%s；改用正确项目，或确属借用口径时显式设 measure_borrowed=true 标记借用",
+				item.Title, target.Code, target.Title, measureMismatchParts(item.Title, item.Unit, target))
 		}
 	} else {
 		// 唯一/国标身份一致时不允许残留旧借用标记。
