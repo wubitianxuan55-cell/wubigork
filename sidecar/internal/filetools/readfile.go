@@ -46,6 +46,7 @@ const (
 	readFileBinaryPeek      = 8 * 1024  // bytes scanned for a NUL to flag binary
 	readFileDetectSample    = 256 << 10 // bytes sampled for encoding detection
 	readFileSectionMaxBytes = 64 << 20  // section 模式整载上限（防巨文件整读）
+	readFileOutCap          = 96 << 10  // 单次输出上限（行分页三条路径共用）
 )
 
 // reMDHeading Markdown 标题行（ATX 形态 `#..###### 标题文本`）。
@@ -178,8 +179,8 @@ func (ReadFileTool) Schema() json.RawMessage {
 "type":"object",
 "properties":{
   "path":{"type":"string","description":"File path"},
-  "offset":{"type":"integer","description":"0-based forward line offset (default 0). Negative values start that many lines before EOF, e.g. -30 reads the final 30-line window."},
-  "limit":{"type":"integer","description":"Maximum lines to return (default 2000)","minimum":1},
+  "offset":{"type":"integer","description":"0-based forward line offset (default 0). Negative values start that many lines before EOF, e.g. -30 reads the final 30-line window (magnitude ≤ 10000)."},
+  "limit":{"type":"integer","description":"Maximum lines to return (default 2000, max 10000; ≤0 = default). Single output is capped at 96KB — the trailer gives the offset to continue."},
   "line_numbers":{"type":"boolean","description":"Prefix each line with its 1-based line number (default true). Set false for raw text."},
   "section":{"type":"string","description":"Markdown heading selector: substring (case-insensitive) matched against heading text, e.g. \"3.2\" or \"风险评估\". Returns the whole section (heading line through just before the next same-or-higher level heading) with exact line numbers — for precise number-checking reads of long documents. Non-negative offset pages within the section. Non-Markdown or oversized files fall back with a clear error."},
   "byte_offset":{"type":"integer","description":"Byte-window start (0-based, in decoded text). Use with max_bytes to page through a very long single line (e.g. one-line JSON) — strict byte paging, no sampling. Exclusive with offset/section."},
@@ -207,7 +208,11 @@ func (r ReadFileTool) Execute(ctx context.Context, args json.RawMessage) (string
 	if p.Path == "" {
 		return "", fmt.Errorf("path is required")
 	}
-	p.Path = resolveIn(r.workDir, p.Path)
+	resolved, err := resolvePath(r.workDir, p.Path)
+	if err != nil {
+		return "", err
+	}
+	p.Path = resolved
 	byteMode := p.ByteOffset != 0 || p.MaxBytes > 0
 	if byteMode && (p.Section != "" || p.Offset != 0) {
 		return "", fmt.Errorf("byte_offset / max_bytes（字节窗口）与 offset / section（行分页）互斥：单行超长内容用字节窗口，多行文件用行分页")
@@ -232,7 +237,7 @@ func (r ReadFileTool) Execute(ctx context.Context, args json.RawMessage) (string
 	// an actionable message (and avoid the doubled "read X: read X:" the scanner's
 	// error would otherwise produce) so the model switches to the ls tool.
 	if info, err := os.Stat(p.Path); err == nil && info.IsDir() {
-		return "", fmt.Errorf("%s is a directory, not a file — use the ls tool to list it, or read a specific file inside it", p.Path)
+		return "", fmt.Errorf("%s is a directory, not a file — use the list_files tool to list it, or read a specific file inside it", p.Path)
 	}
 
 	// B1 凭据围栏（dsh-ops 蒸馏）：凭据形态路径结构化拒绝（错误即值+自愈指引）。
@@ -316,15 +321,21 @@ func (r ReadFileTool) Execute(ctx context.Context, args json.RawMessage) (string
 		// Detect 级联随之误落 GB18030（宽松接受几乎任意字节）→ 整档按 GBK
 		// 流式解码成系统性乱码（2026-11-20 实测：315KB 严格 UTF-8 中文文件
 		// 256KB 边界切中汉字 → 「对象」变「瀵硅薄」，解码还「成功」——静默
-		// 乱码比报错危险）。把采样尾回退到 rune 边界再判（最多 3 字节，只为
-		// 判型，检测后的数据流始终从完整 head 起读，不受裁剪影响）。
+		// 乱码比报错危险）。把采样尾回退到 rune 边界再判（只为判型，检测后的
+		// 数据流始终从完整 head 起读，不受裁剪影响）。
+		//
+		// 2026-12-27 审计：旧回退只认「样本以续字节结尾」的形态；边界恰好落在
+		// 汉字**首字节之后**时样本以悬空首字节结尾，旧循环不裁、utf8.Valid 仍
+		// 判非、整档照样误落 GB18030（3 字节 ASCII 前缀 + 中文正文到 256KB 即
+		// 复现，旧回归用前缀 "ab" 只钉住了续字节那一档）。改为直接按
+		// utf8.Valid 判、至多回退 3 字节找边界：两种截断位置同一套逻辑。
 		sample := head
-		for i := 1; i <= 3 && i <= len(sample); i++ {
-			if utf8.RuneStart(sample[len(sample)-i]) {
-				if i > 1 {
+		if !utf8.Valid(sample) {
+			for i := 1; i <= utf8.UTFMax-1 && i < len(sample); i++ {
+				if utf8.Valid(sample[:len(sample)-i]) {
 					sample = sample[:len(sample)-i]
+					break
 				}
-				break
 			}
 		}
 		enc, _ := Detect(sample)
@@ -436,21 +447,33 @@ func (r ReadFileTool) Execute(ctx context.Context, args json.RawMessage) (string
 	} else {
 		// Scan up to offset+limit+1 lines (the extra tells us whether another
 		// line remains without draining large files).
+		//
+		// 2026-12-27 审计修 off-by-one：旧实现读满一页后 break，再额外 Scan 一次
+		// 判续读——文件恰好只多 1 行时，那行已被上一次 Scan 读走却没收，这一次
+		// Scan 直接 EOF，hasMore=false：第 offset+limit+1 行既不显示也没有续读
+		// 提示（11 行文件 limit=10 实测丢第 11 行）。读到窗外那一行就是「还有」。
 		upTo := p.Offset + p.Limit + 1
 		lineNo := 0
+		reachedUpTo := false
 		for scanner.Scan() {
 			lineNo++
 			if lineNo > p.Offset && len(collected) < p.Limit {
 				collected = append(collected, scanner.Text())
 			}
 			if lineNo >= upTo {
+				reachedUpTo = true
 				break
 			}
 		}
 		scanErr := scanner.Err()
 		if scanErr == nil {
+			// 再探一行：窗没读满（EOF 收尾）时判有没有下一行；窗读满时这一探只为
+			// 发现紧邻窗后的超长行（提示用），续读提示由 reachedUpTo 保证。
 			hasMore = scanner.Scan()
 			scanErr = scanner.Err()
+		}
+		if reachedUpTo {
+			hasMore = true
 		}
 		if scanErr != nil {
 			if !errors.Is(scanErr, bufio.ErrTooLong) {
@@ -475,35 +498,95 @@ func (r ReadFileTool) Execute(ctx context.Context, args json.RawMessage) (string
 
 	var b strings.Builder
 
+	maxShown := startLine + len(collected) - 1
+	w := len(fmt.Sprint(maxShown))
+	lineCost := func(line string) int { return len(line) + 1 }
+	if showLineNumbers {
+		lineCost = func(line string) int { return w + 1 + len(line) + 1 }
+	}
+	// 单次输出上限（2026-12-27 审计）：V4 输出层有 32KiB 压缩线与行采样，旁车的
+	// MCP 结果原样透传——2000 行 × 长行能把一条工具结果顶到几百 KB。超限截到
+	// 行边界、给出准确的续读 offset；负 offset 尾窗保留**尾部**（最新的行）。
+	keepFrom, keepTo := 0, len(collected)
+	tailCut := false
+	if len(collected) > 0 {
+		fitsForward := func(from, to int) (int, bool) {
+			used, cnt := 0, 0
+			for i := from; i < to; i++ {
+				c := lineCost(collected[i])
+				if used+c > readFileOutCap {
+					break
+				}
+				used += c
+				cnt++
+			}
+			return cnt, cnt == to-from
+		}
+		tailMode := p.Section == "" && p.Offset < 0
+		if cnt, ok := fitsForward(0, len(collected)); !ok {
+			if tailMode {
+				used := 0
+				keepFrom = len(collected)
+				for i := len(collected) - 1; i >= 0; i-- {
+					c := lineCost(collected[i])
+					if used+c > readFileOutCap && i < len(collected)-1 {
+						break
+					}
+					used += c
+					keepFrom = i
+				}
+				tailCut = keepFrom > 0
+			} else {
+				keepTo = cnt
+			}
+			if keepTo-keepFrom == 0 {
+				keepTo = 1 // 单行就超限：留这一行，行内再截
+			}
+			hasMore = true
+		}
+	}
+	kept := collected[keepFrom:keepTo]
 	if showLineNumbers {
 		// Right-align line numbers to the largest one we'll print, so the arrow
 		// "→" column lines up.
-		maxShown := startLine + len(collected) - 1
-		w := len(fmt.Sprint(maxShown))
-		for i, line := range collected {
-			fmt.Fprintf(&b, "%*d→%s\n", w, startLine+i, line)
+		for i, line := range kept {
+			if lineCost(line) > readFileOutCap {
+				line = cutRuneBoundary(line, readFileOutCap-200) + " …[该行超长，已截断——用 byte_offset/max_bytes 字节窗口读]"
+			}
+			fmt.Fprintf(&b, "%*d→%s\n", w, startLine+keepFrom+i, line)
 		}
 	} else {
 		// V10.5: raw text mode — no line numbers, useful for copying to edit_file
-		for _, line := range collected {
+		for _, line := range kept {
+			if lineCost(line) > readFileOutCap {
+				line = cutRuneBoundary(line, readFileOutCap-200) + " …[该行超长，已截断——用 byte_offset/max_bytes 字节窗口读]"
+			}
 			b.WriteString(line)
 			b.WriteByte('\n')
 		}
 	}
 
-	if hasMore {
+	if tailCut {
+		fmt.Fprintf(&b, "\n[输出达 %dKB 上限，只显示第 %d–%d 行（保留了最新的行）；更早的行用 offset=%d limit=%d 读]\n",
+			readFileOutCap>>10, startLine+keepFrom, startLine+keepTo-1, startLine-1, keepFrom)
+	} else if hasMore {
 		if sectionMode {
 			// section 模式的 offset 是节内相对量，与普通模式的绝对行号提示
 			// 语义不同，分开说以免误导翻页。
 			fmt.Fprintf(&b, "\n[more lines in section %q; pass offset=%d (relative to section start) to continue]\n",
-				p.Section, p.Offset+len(collected))
+				p.Section, p.Offset+keepTo)
 		} else {
-			fmt.Fprintf(&b, "\n[more lines available; pass offset=%d to continue]\n",
-				startLine-1+len(collected))
+			next := startLine - 1 + keepTo
+			if keepTo < len(collected) {
+				fmt.Fprintf(&b, "\n[输出达 %dKB 上限，显示到第 %d 行；pass offset=%d to continue]\n",
+					readFileOutCap>>10, startLine+keepTo-1, next)
+			} else {
+				fmt.Fprintf(&b, "\n[more lines available; pass offset=%d to continue]\n", next)
+			}
 		}
 	}
 	if longLineAt > 0 {
-		fmt.Fprintf(&b, "\n[第 %d 行单行超过 1MB 未读取（多半是内嵌的 base64 图片）；要看该行用 byte_offset/max_bytes 字节窗口，或重新 format_convert（默认已不带图片）]\n", longLineAt)
+		fmt.Fprintf(&b, "\n[第 %d 行单行超过 1MB 未读取（多半是内嵌的 base64 图片）；要看该行用 byte_offset/max_bytes 字节窗口，或重新 format_convert（默认已不带图片；需要图片用 preserve_images=true）]\n", longLineAt)
 	}
 	// A3 revision 尾标（dsh-ops 蒸馏）：模型经此取 expected_revision 做 CAS 写。
 	// marker 恒最后追加（hasMore 提示行之前的内容在两种截断形态下都可存活）；
@@ -519,9 +602,22 @@ func (r ReadFileTool) Execute(ctx context.Context, args json.RawMessage) (string
 // token too long，模型只能自己写脚本剥图。
 func readScanErr(path string, err error) error {
 	if errors.Is(err, bufio.ErrTooLong) {
-		return fmt.Errorf("read %s: 有单行超过 1MB 读取上限（多半是内嵌的 base64 图片）——按字节窗口读（byte_offset + max_bytes），或重新 format_convert（默认已不带图片）: %w", path, err)
+		return fmt.Errorf("read %s: 有单行超过 1MB 读取上限（多半是内嵌的 base64 图片）——按字节窗口读（byte_offset + max_bytes），或重新 format_convert（默认已不带图片；需要图片用 preserve_images=true）: %w", path, err)
 	}
 	return fmt.Errorf("read %s: %w", path, err)
+}
+
+// cutRuneBoundary 按字节上限截断并回退到 UTF-8 rune 边界（输出上限里的单行超长
+// 截断用）。
+func cutRuneBoundary(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	cut := max
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut]
 }
 
 // ── markitdown 集成（V5.9）────────────────────────────────────────────

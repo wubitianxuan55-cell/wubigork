@@ -28,8 +28,40 @@ import (
 // credentialDirSegments 目录段围栏（路径任一段命中即拦）。
 var credentialDirSegments = map[string]bool{
 	".ssh": true, ".aws": true, ".kube": true, ".gnupg": true,
-	".docker":        true, // config.json 含 registry 凭据
-	".config/gcloud": true, ".azure": true,
+	".docker": true, // config.json 含 registry 凭据
+	".azure":  true,
+}
+
+// credentialDirSeqs 目录段序列围栏（连续段窗口命中）：复合路径凭据目录——键含
+// 斜杠，单段规则永远够不着（2026-12-27 修复，V4 同病：~/.config/gcloud/ 下的
+// 真实凭据此前不在围栏内）。Windows 的 gcloud SDK 凭据在 %APPDATA%\gcloud\。
+var credentialDirSeqs = []struct {
+	segs []string
+	name string
+}{
+	{[]string{".config", "gcloud"}, ".config/gcloud/"},
+	{[]string{"appdata", "roaming", "gcloud"}, "AppData/Roaming/gcloud/"},
+}
+
+// containsSegSeq 报告 segs 里是否存在一段连续窗口与 want 逐段相等（调用方保证
+// segs 已小写归一）。
+func containsSegSeq(segs, want []string) bool {
+	if len(want) == 0 || len(want) > len(segs) {
+		return false
+	}
+	for i := 0; i+len(want) <= len(segs); i++ {
+		ok := true
+		for j := range want {
+			if segs[i+j] != want[j] {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			return true
+		}
+	}
+	return false
 }
 
 // credentialNameRules 名字围栏（base 名小写精确或后缀）。
@@ -57,6 +89,12 @@ func credentialFenceRule(p string) (string, bool) {
 		// .env 家族（.env / .env.local / .env.production）
 		if seg == ".env" || strings.HasPrefix(seg, ".env.") {
 			return "名字 " + seg, true
+		}
+	}
+	// 段序列规则（连续段）：复合凭据目录（.config/gcloud、AppData/Roaming/gcloud）。
+	for _, r := range credentialDirSeqs {
+		if containsSegSeq(segs, r.segs) {
+			return "目录段 " + r.name, true
 		}
 	}
 	base := segs[len(segs)-1]

@@ -32,7 +32,7 @@ func NewEditFileTool(workDir string) *EditFileTool { return &EditFileTool{workDi
 func (EditFileTool) Name() string { return "edit_file" }
 
 func (EditFileTool) Description() string {
-	return "Replace an exact old_string with new_string in a file through JSON arguments, with no shell involved. Use this instead of bash heredocs/python -c when the replacement contains nested quotes, backslashes, literal \\n or \\t: those bytes arrive verbatim because the shell never interprets them. new_string may be empty to delete. Fails when old_string is missing or matches more than once (pass replace_all:true for all occurrences). Encoding (GB18030/UTF-16) and file permissions are preserved."
+	return "Replace an exact old_string with new_string in a file through JSON arguments, with no shell involved. Use this instead of bash heredocs/python -c when the replacement contains nested quotes, backslashes, literal \\n or \\t: those bytes arrive verbatim because the shell never interprets them. new_string may be empty to delete. Fails when old_string is missing or matches more than once (pass replace_all:true for all occurrences); when old_string is not found verbatim the error names the closest candidate lines. mode=insert_before/insert_after inserts new_string at a unique anchor (anchor kept); mode=append_end appends to the end of the file. Encoding (GB18030/UTF-16) and file permissions are preserved; inserted text takes the file's line-ending style. Binary files are refused."
 }
 
 func (EditFileTool) Schema() json.RawMessage {
@@ -81,7 +81,11 @@ func (e EditFileTool) Execute(ctx context.Context, args json.RawMessage) (string
 	} else if p.OldString == "" {
 		return "", fmt.Errorf("old_string is required and must be non-empty (pass new_string:\"\" to delete text, or use write_file to create a file)")
 	}
-	p.Path = resolveIn(e.workDir, p.Path)
+	resolved, err := resolvePath(e.workDir, p.Path)
+	if err != nil {
+		return "", err
+	}
+	p.Path = resolved
 	// 会话件围栏写侧对称面（V4 在 confine 内；confine 不迁，围栏保留）：
 	// .gaea/sessions/ 是引擎内部事件流，写族一律不得落盘/改写。
 	if SessionDirFenceRule(p.Path) {
@@ -91,7 +95,7 @@ func (e EditFileTool) Execute(ctx context.Context, args json.RawMessage) (string
 	// CAS 防陈旧读（opt-in），锁防跨进程「CAS 通过→rename 前」TOCTOU；publish
 	// 前 bind 重核 inode 身份。
 	var (
-		n        int
+		applied  editReceipt
 		seekNote string
 	)
 	if err := WithFileLock(p.Path, func() error {
@@ -99,26 +103,35 @@ func (e EditFileTool) Execute(ctx context.Context, args json.RawMessage) (string
 		if berr != nil {
 			return fmt.Errorf("stat %s: %w", p.Path, berr)
 		}
-		content, enc, rerr := readFileEncoded(p.Path)
+		// 一次读原始字节：CAS 比「原始字节」哈希（与 read_file 尾标、write_file
+		// 同源——2026-12-27 审计：此前比的是解码后内容，GB18030 / UTF-16 / 带 BOM
+		// 的文件照 schema 用法传尾标必 REVISION_CONFLICT，重读再传照样被拒）。
+		raw, rerr := os.ReadFile(p.Path)
 		if rerr != nil {
 			return fmt.Errorf("read %s: %w", p.Path, rerr)
 		}
 		// A3 revision CAS（dsh-ops 蒸馏）：内容在手即刻比对（""=零行为变化）。
 		if p.ExpectedRevision != "" {
-			if err := checkExpectedRevision(p.Path, []byte(content), true, p.ExpectedRevision); err != nil {
+			if err := checkExpectedRevision(p.Path, raw, true, p.ExpectedRevision); err != nil {
 				return err
 			}
 		}
 		if verr := bind.verify(p.Path); verr != nil {
 			return verr
 		}
-		// V4 v4.1b 此处有 evidence.StageBaseline 写前整文件基线快照；V5 旁车
-		// evidence 接口不同，基线快照未接。
-		newContent, cnt, note, nerr := applyEdit(content, mode, p.OldString, p.NewString, p.ReplaceAll)
+		enc, _ := Detect(raw)
+		content := string(Decode(raw, enc))
+		// 二进制拒绝（read_file 同款 NUL 探测，先解码再探）：x/text 的 GB18030
+		// 解码器对乱字节几乎不报错，二进制件会被「成功」解码再编码——命中 needle
+		// 时整个文件被静默改写（审计实测：needle 之外的字节也变了）。
+		if nul := strings.IndexByte(content, 0); nul >= 0 && nul < 8192 {
+			return fmt.Errorf("binary file %s (NUL byte detected) — edit_file 只改文本文件；Office/表格件改走 xlsx_apply / docx_apply / office_edit", p.Path)
+		}
+		newContent, appliedNow, note, nerr := applyEdit(content, mode, p.OldString, p.NewString, p.ReplaceAll)
 		if nerr != nil {
 			return fmt.Errorf("edit %s: %w", p.Path, nerr)
 		}
-		n = cnt
+		applied = appliedNow
 		seekNote = note
 		if werr := atomicWriteEncoded(p.Path, newContent, enc); werr != nil {
 			return fmt.Errorf("write %s: %w", p.Path, werr)
@@ -129,8 +142,7 @@ func (e EditFileTool) Execute(ctx context.Context, args json.RawMessage) (string
 	}
 	// V4 v4.1 此处有 evidence.RecordChange 变更记录；V5 旁车 evidence 接口不同，
 	// 基线快照未接。
-	msg := fmt.Sprintf("edited %s: %d occurrence(s) replaced (+%d/-%d bytes)",
-		p.Path, n, n*len(p.NewString), n*len(p.OldString))
+	msg := applied.receipt(p.Path, p.NewString, p.OldString)
 	if seekNote != "" {
 		// 三档兜底命中：告诉模型「没逐字节对上也找到了」，下次可继续给上下文块。
 		msg += "\n" + seekNote
@@ -138,37 +150,72 @@ func (e EditFileTool) Execute(ctx context.Context, args json.RawMessage) (string
 	return msg, nil
 }
 
+// editReceipt 按模式给回执（2026-12-27 审计：append_end 曾把字节数当次数、
+// insert 把锚点当被替换文本，两个数全错）。
+type editReceipt struct {
+	mode  string
+	n     int // replace：替换处数；insert：恒 1；append：恒 1
+	added int // 新写入的字节数（已按文件行尾换算）
+}
+
+func (r editReceipt) receipt(path, newString, oldString string) string {
+	switch r.mode {
+	case "append_end":
+		return fmt.Sprintf("appended %d bytes to end of %s", r.added, path)
+	case "insert_before", "insert_after":
+		return fmt.Sprintf("edited %s: %s anchor, %d bytes inserted", path, r.mode, r.added)
+	}
+	return fmt.Sprintf("edited %s: %d occurrence(s) replaced (+%d/-%d bytes)",
+		path, r.n, r.n*len(newString), r.n*len(oldString))
+}
+
+// fileEOL 文件行尾风格：探测到 CRLF 即 CRLF，否则 LF。
+func fileEOL(content string) string {
+	if strings.Contains(content, "\r\n") {
+		return "\r\n"
+	}
+	return "\n"
+}
+
 // applyEdit 按 mode 分派：replace 走 V4 替换内核；insert_before/insert_after 以
-// old_string 为唯一锚点整段插入（锚点保留，复用 replaceInContent 的唯一性校验/
-// 三档兜底/候选提示——锚点没对上照样给最接近候选行号）；append_end 追加到文件
-// 末尾（前置补换行，块尾不加多余换行）。
-func applyEdit(content, mode, old, insert string, replaceAll bool) (string, int, string, error) {
+// old_string 为唯一锚点整段插入（锚点保留；锚点没逐字对上时复用 replaceInContent
+// 的行尾换算与三档兜底/候选提示）；append_end 追加到文件末尾（前置补换行，块尾
+// 不加多余换行）。insert/append 的新内容按文件行尾换算——它们的典型用法（锚点行
+// 前后整段插入、以 \n 开头）第一跳就是精确命中，replace 那套「精确命中不换算」
+// 的取舍在这里不适用，否则 CRLF 文件里混进裸 LF（审计实测）。
+func applyEdit(content, mode, old, insert string, replaceAll bool) (string, editReceipt, string, error) {
+	eol := fileEOL(content)
 	if mode == "append_end" {
 		base := content
+		added := ""
 		if base != "" && !strings.HasSuffix(base, "\n") {
-			eol := "\n"
-			if strings.Contains(content, "\r\n") {
-				eol = "\r\n"
-			}
 			base += eol
+			added = eol
 		}
-		return base + insert, len(insert), "", nil
+		block := eolTo(insert, eol)
+		return base + block, editReceipt{mode: mode, n: 1, added: len(block) + len(added)}, "", nil
 	}
 	if mode == "insert_before" || mode == "insert_after" {
-		rep := insert + old
+		if n := strings.Count(content, old); n > 1 {
+			return "", editReceipt{}, "", fmt.Errorf(
+				"insert 锚点在文件里出现 %d 处，须唯一——多带上下文把锚点扩成唯一的一段（insert 不支持 replace_all）", n)
+		}
+		block := eolTo(insert, eol)
+		rep := block + old
 		if mode == "insert_after" {
-			rep = old + insert
+			rep = old + block
 		}
-		out, n, note, err := replaceInContent(content, old, rep, false)
+		out, _, note, err := replaceInContent(content, old, rep, false)
 		if err != nil {
-			return "", 0, "", err
+			return "", editReceipt{}, "", err
 		}
-		if n == 0 {
-			return "", 0, "", fmt.Errorf("锚点未命中（insert 需要唯一锚点）")
-		}
-		return out, n, note, nil
+		return out, editReceipt{mode: mode, n: 1, added: len(block)}, note, nil
 	}
-	return replaceInContent(content, old, insert, replaceAll)
+	out, n, note, err := replaceInContent(content, old, insert, replaceAll)
+	if err != nil {
+		return "", editReceipt{}, "", err
+	}
+	return out, editReceipt{mode: mode, n: n}, note, nil
 }
 
 // ── shared replacement / write kernel (V4 edit_file 内核，逐字移植) ──

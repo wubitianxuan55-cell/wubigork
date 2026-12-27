@@ -18,6 +18,7 @@ import (
 	"runtime"
 	"strings"
 	"syscall"
+	"unicode/utf8"
 )
 
 type MoveFileTool struct{ workDir string }
@@ -61,8 +62,23 @@ func (m MoveFileTool) Execute(ctx context.Context, args json.RawMessage) (string
 	if p.Destination == "" {
 		return "", fmt.Errorf("destination is required")
 	}
-	src := resolveIn(m.workDir, p.Source)
-	dst := resolveIn(m.workDir, p.Destination)
+	src, err := resolvePath(m.workDir, p.Source)
+	if err != nil {
+		return "", fmt.Errorf("move: source: %w", err)
+	}
+	dst, err := resolvePath(m.workDir, p.Destination)
+	if err != nil {
+		return "", fmt.Errorf("move: destination: %w", err)
+	}
+	// 会话件围栏写侧对称面（V4 经 confine 对写族三件统一拦；V5 write_file /
+	// edit_file 都在，move 漏了——2026-12-27 审计补齐：源与目标两头都拦，
+	// 否则会话历史可以被搬走或被垃圾覆盖）。
+	if SessionDirFenceRule(src) {
+		return "", SessionDirDeniedWrite("move_file", src)
+	}
+	if SessionDirFenceRule(dst) {
+		return "", SessionDirDeniedWrite("move_file", dst)
+	}
 	// 源在系统临时目录时不按越界处理（V4 铜陵反馈 #2：办公技能的合规落盘指引
 	// 就是「脚本先落系统临时目录 → move_file 移入正式名」——向工作区内 move 是
 	// 「发布」不是越界写；V5 旁车无写域 confine，方向性靠调用方自觉）。
@@ -155,6 +171,12 @@ func snapshotDurable(dst string, fi os.FileInfo) (string, error) {
 	if err != nil || strings.HasPrefix(rel, "..") {
 		return "", nil
 	}
+	// 过程件不留版本（V4 PublishExempt：.gaea/work/ 过程目录、_draft/_probe 段、
+	// 名字带草稿/临时/test/tmp 等字样）——2026-12-27 审计：V5 漏了这条，
+	// 覆盖 .gaea/work/draft.xlsx 会在 .gaea/versions/.gaea/work/ 下镜像出快照。
+	if moveSnapshotExempt(rel) {
+		return "", nil
+	}
 	vdir := filepath.Join(marker, ".gaea", "versions", strings.TrimSuffix(rel, ext))
 	if err := os.MkdirAll(vdir, 0o755); err != nil {
 		return "", err
@@ -172,6 +194,63 @@ func snapshotDurable(dst string, fi os.FileInfo) (string, error) {
 	}
 	_ = os.Chtimes(snap, fi.ModTime(), fi.ModTime())
 	return snap, nil
+}
+
+// moveSnapshotExempt 过程件豁免面（V4 publishguard.go PublishExempt 的判定
+// 内核，逐字口径：路径段 _draft/_probe、.gaea/work/、文件名含草稿/临时/probe/
+// test/tmp/draft 字样）。
+var moveExemptNameTokens = []string{"probe", "test", "tmp", "draft", "草稿", "临时"}
+
+func moveSnapshotExempt(relPath string) bool {
+	rel := strings.ToLower(filepath.ToSlash(relPath))
+	segs := strings.Split(rel, "/")
+	for i, seg := range segs {
+		switch seg {
+		case "_draft", "_probe":
+			return true
+		case ".gaea":
+			if i+1 < len(segs) && segs[i+1] == "work" {
+				return true
+			}
+		}
+	}
+	base := rel
+	if i := strings.LastIndex(rel, "/"); i >= 0 {
+		base = rel[i+1:]
+	}
+	for _, tok := range moveExemptNameTokens {
+		if moveNameHasToken(base, tok) {
+			return true
+		}
+	}
+	return false
+}
+
+// moveNameHasToken 小写文件名 base 是否含特征词 tok。ASCII 特征词要求左侧是词
+// 边界（开头或非字母）：直接子串匹配会把 latest.xlsx、contest.docx 里的 test
+// 当成探针件放过（V4 2026-11-26 对码发现）。中文特征词没有分隔符，仍按子串算。
+func moveNameHasToken(base, tok string) bool {
+	if tok == "" || !strings.Contains(base, tok) {
+		return false
+	}
+	if tok[0] >= utf8.RuneSelf {
+		return true
+	}
+	for i := 0; ; {
+		j := strings.Index(base[i:], tok)
+		if j < 0 {
+			return false
+		}
+		at := i + j
+		if at == 0 || !moveASCIILetter(base[at-1]) {
+			return true
+		}
+		i = at + 1
+	}
+}
+
+func moveASCIILetter(c byte) bool {
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
 }
 
 // occupiedHint 是 Windows 共享/锁冲突（文件正被别的进程打开）时附在错误后的

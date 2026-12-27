@@ -19,8 +19,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
-	"strings"
 )
 
 // WriteFileTool writes a file. workDir, when non-empty, is the directory a
@@ -33,12 +31,11 @@ func NewWriteFileTool(workDir string) *WriteFileTool { return &WriteFileTool{wor
 func (WriteFileTool) Name() string { return "write_file" }
 
 func (WriteFileTool) Description() string {
-	return "Write content to a file at the given path (overwriting existing content). Creates parent directories as needed. " +
-		"Pass \"overwrite\": true when intentionally rewriting a file you already wrote this turn — it skips the same-turn stale guard (no re-read needed); external modifications across turns are still detected."
+	return "Write content to a file at the given path (overwriting existing content). Creates parent directories as needed. Pass expected_revision (the sha256 from a read_file trailer, or \"absent\" for create-only) to refuse the write when the file changed since it was read; when overwriting an existing file its encoding (GB18030/UTF-16) is preserved. Repeated-line degenerate output is refused unless allow_repeats:true (lyrics/refrains)."
 }
 
 func (WriteFileTool) Schema() json.RawMessage {
-	return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","description":"File path"},"content":{"type":"string","description":"Full content to write"},"expected_revision":{"type":"string","description":"Optional CAS guard: sha256 from read_file trailer, or \"absent\" to require the file does not exist (create-only). Mismatch = REVISION_CONFLICT."},"overwrite":{"type":"boolean","description":"Declare intent to rewrite a file modified earlier this turn: skips the same-turn stale guard. Still fails on external cross-turn modifications."},"allow_repeats":{"type":"boolean","description":"内容确有相邻重复行（歌词/台词复沓等）时声明：跳过退化内容硬拦"}},"required":["path","content"]}`)
+	return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","description":"File path"},"content":{"type":"string","description":"Full content to write"},"expected_revision":{"type":"string","description":"Optional CAS guard: sha256 from read_file trailer, or \"absent\" to require the file does not exist (create-only). Mismatch = REVISION_CONFLICT."},"allow_repeats":{"type":"boolean","description":"内容确有相邻重复行（歌词/台词复沓等）时声明：跳过退化内容硬拦"}},"required":["path","content"]}`)
 }
 
 func (WriteFileTool) ReadOnly() bool { return false }
@@ -61,11 +58,13 @@ func (w WriteFileTool) Execute(ctx context.Context, args json.RawMessage) (strin
 	// 语义——并行批量生产里两个代理各自「清自己的 /tmp」时互删草稿。治理：
 	// ①根锚定 POSIX 路径直接拒绝（Windows 没有这个根，fail loud）；
 	// ②路径被归一/改写时回执显式 requested→wrote。
-	if runtime.GOOS == "windows" && strings.HasPrefix(p.Path, "/") && msysDrivePath(p.Path) == "" {
-		return "", fmt.Errorf("%s 是 POSIX 根锚定路径，Windows 宿主没有这个根（此前会被静默写进工作区，已出过并发互删事故）；传盘符绝对路径（D:/... 或 D:\\...）或工作区相对路径", p.Path)
-	}
+	// 2026-12-27 审计：闸口收进 resolvePath，文件工具族全入口同款。
 	requested := p.Path
-	p.Path = resolveIn(w.workDir, p.Path)
+	resolved, err := resolvePath(w.workDir, p.Path)
+	if err != nil {
+		return "", err
+	}
+	p.Path = resolved
 	rewriteNote := ""
 	if filepath.ToSlash(filepath.Clean(requested)) != filepath.ToSlash(filepath.Clean(p.Path)) {
 		rewriteNote = fmt.Sprintf("\nrequested %s → wrote（路径被归一/改写，落点以 wrote 为准）", requested)

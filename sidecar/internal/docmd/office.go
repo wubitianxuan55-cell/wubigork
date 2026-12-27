@@ -16,6 +16,12 @@ import (
 	"strings"
 )
 
+// DocxText 以纯 Go（zip + XML，不起任何子进程）抽取 docx 正文为 Markdown——
+// 全文检索等只读消费方的快路径。ConvertLimit 的 docx 智能路由会起 markitdown
+// （秒级），逐文件检索等不起（2026-12-27 审计：file_search 宣称「.docx 自动转
+// md」却没有转换路径）。
+func DocxText(path string) (string, error) { return docxToMarkdown(path) }
+
 // docxToMarkdown 提取 docx 为 Markdown（含标题和表格）
 func docxToMarkdown(path string) (string, error) {
 	data, err := os.ReadFile(path)

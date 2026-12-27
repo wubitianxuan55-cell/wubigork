@@ -41,6 +41,23 @@ func resolveIn(workDir, p string) string {
 	return filepath.Join(workDir, p)
 }
 
+// resolvePath 文件工具族统一的路径入口：POSIX 根锚定路径闸 + resolveIn。
+//
+// Windows 宿主上 /tmp/... 这类 POSIX 根锚定路径此前只有 write_file 拒（V4
+// fb-稚龙-1211 P0#1：被 resolveIn 静默 join 进工作区，并行生产里两个代理各自
+// 「清自己的 /tmp」互删草稿），read_file / edit_file / move_file / bash cwd 照样
+// 静默解析成「旁车启动根\tmp\…」——2026-12-27 审计实测：edit_file 传
+// /tmp/x/g.txt 会改到镜像树里的文件并回报成功。旁车拿不到会话工作区，启动根
+// = 宿主仓库根，这种落点尤其危险；闸口收到全族（fail loud，指引给盘符写法）。
+// //server/share 形态的 UNC（正斜杠）与 MSYS 盘符挂载（/d/foo）不算 POSIX 根。
+func resolvePath(workDir, p string) (string, error) {
+	if runtime.GOOS == "windows" && strings.HasPrefix(p, "/") &&
+		!strings.HasPrefix(p, "//") && msysDrivePath(p) == "" {
+		return "", fmt.Errorf("%s 是 POSIX 根锚定路径，Windows 宿主没有这个根（此前会被静默解析到旁车启动根下，已出过并发互删事故）；传盘符绝对路径（D:/... 或 D:\\...）或工作区相对路径", p)
+	}
+	return resolveIn(workDir, p), nil
+}
+
 // msysDrivePath 识别 MSYS 盘符挂载形态（/d/foo → D:\foo），非该形态返回空串。
 func msysDrivePath(p string) string {
 	if len(p) < 3 || p[0] != '/' || p[2] != '/' {
