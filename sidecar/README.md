@@ -341,7 +341,8 @@ V4 源码树与 V4 库。
 V4 文档工具族 15 件进 V5：**无头 OOXML 八件**挂方案+造价两旁车（md_validate 另挂文学旁车——它的 V4 用例正是多代理并行编章撞号机检），**COM 实时档七件**挂方案+造价（`officeComAvailable()` 探测过才注册，本机无 Office/WPS 整族缺席）。
 
 - **无头八件**：docx_apply（修订制替换/accept）、pptx_apply（run 级 rPr 继承）、office_generate（壳，内核=longdocs.ExportDeliverable 同一条导出链）、format_convert/doc_render/md_validate（V4 builtin 三件整文件迁，`codedError` U1 错误码层剥掉、文案逐字保留；resolveIn 锚 workRoot）、ocr（V4 四腿编排逐字——腿序 GAEA_OCR_LEG_ORDER fail-closed；引擎缝=模型中心 engines.json 的 herdsman 行 + GAEA_OCR_ENGINE/GAEA_OCR_MODEL env；uocr2 本地腿=docmd 既有）、office_batch（**V5 唯一行为偏离**：V4 走持久任务中心异步提交；旁车无任务中心，改同步批转，单批上限 200→50——旁车 MCP 行 toolCallTimeoutMs 600s 预算内）。
-- **COM 七件**：office_com_tools.go（1609 行）+ settle + selection 整文件迁；缝四处——①gaeaCwd/ga.cfg → `SetOfficeComWorkRoot` + `GAEA_OFFICE_COM` env JSON（suite/silent/follow/typing/render_width，缺省=上游 DEFAULTS）；②ContextualTool 的 SessionID 维度不迁（旁车每会话一进程，told 记账用常量键=同语义）；③TurnDone 收尾 → 常驻惰性 ticker（首次写面活动起 60s 一拍，守卫不过零 helper 命令，语义同「绝不 ping helper」）；④office_save/settle 证据卡 → V5 evidence.Recorder（`SetOfficeComEvidence` 注入，Record 形状可回滚对账）。前端 gaea-event 事件不迁（旁车无前端通道）。
+- **COM 七件**：office_com_tools.go + settle + selection 整文件迁；缝四处——①gaeaCwd/ga.cfg → `GAEA_OFFICE_COM` env JSON（suite/silent/follow/typing/render_width，缺省=上游 DEFAULTS）+ **工作区锚走每次调用**（2026-12-27 A2：V4 的 gaeaCwd 是每会话进程的工作目录，V5 旁车是常驻单例拿不到它——此前拿启动根 `SetOfficeComWorkRoot`〔=宿主仓库根〕当围栏根，任何会话的文档都「在工作区外」、交互稿落进 Gaea 安装目录；现在七件的 path/doc 解析一律 `officeComResolvePath(args, raw)`：显式 `workspace` > 同调用绝对路径推出〔InferWorkspace〕，相对路径与「交互文件」默认落点无锚即拒，不回落启动根；七件 schema 声明可选 `workspace`，透传 helper 前摘掉；渲染产物与证据卡 target 按文档所在工作区走，`officeComWorkRoot` 只剩散件的渲染兜底落位）；②ContextualTool 的 SessionID 维度不迁（旁车是常驻单例、同时服务多个会话——told 记账用常量键、currentDoc 是进程级状态，会话级隔离在 V5 没有前提）；③TurnDone 收尾 → 常驻惰性 ticker（首次写面活动起 60s 一拍，守卫不过零 helper 命令，语义同「绝不 ping helper」）；④office_save/settle 证据卡 → V5 evidence.Recorder（`SetOfficeComEvidence` 注入，Record 形状可回滚对账）。前端 gaea-event 事件不迁（旁车无前端通道）。
+- **内嵌 Office 构建脚本**（2026-12-27 A1）：V5 移植时只带了 `create_docx.py`，`office_generate format=pptx` 在任何工作区都报「未找到 create_pptx.py」（方案 / 造价两场自测各撞一次）——V4 原件 `bundled/pptx/create_pptx.py` 逐字节拷进 `internal/longdocs/bundled/`、登记 `bundledSkillScripts`，与 docx 同一套查找序（工作区播种副本 → 内嵌物化 → `~/.gaea/skills`）；V4 的 `TestBundledSkillScriptsInSync` / `TestFindSkillScriptBundledBeatsForeignMirror` pptx 断言移植回来，新增 pptx 端到端冒烟。
 - **验证**（2026-12-14）：go test 全绿（内核测试随迁 docxedit/ooxml/pptxedit + 工具层新写 docfamily_test.go——往返/校验/归一/settle 解析/选区排版/settings env/BUSY 透传/save 证据卡/md_validate 机检/batch 桩）；comhelper 全新缓存真编译 493ms 实弹（csc+10039 行 C#）；三 exe 重建后 stdio 冒烟工具面 27/23/22（方案/造价/文学）全在、COM 七件 probe 注册实登；沙箱写链真跑——office_generate docx（python 链 37KB）→ docx_apply 修订写入→accept 清除 → md_validate 真 docx 机检 → doc_render 真 LibreOffice 渲染（page_index 首行已是替换后文本，整链闭环）→ 负向两件如实拒绝。
 - persona 口径三处随开（造价/方案/文学「未开通」清单收缩 + 工具面计数），`check-patch-yaml.mjs` 钉条+负向守卫同步（已开通族不得再列进「未开通」）。
 
@@ -385,6 +386,26 @@ proposal_read / proposal_update / proposal_delete / proposal_export。
   需本机 LibreOffice+poppler（缺则如实报错）；证据卡落会话工作区 journal。
 - 图件三件（M3.3）：diagram_gen / chart_gen / site_plan（matplotlib，本机 python
   在机即用；部署机缺则如实报错），只落工作区文件不闸；site_plan 底图硬闸保留。
+
+## 四板块工具自测批 A / B（2026-12-27，九笔代码提交 b15e713…16f63f1，17:43 冷重启生效）
+
+计划与逐条事实：`docs/gaea-next-stage-optimization-plan-2026-12-27.md`；反馈池处置：`home/storages/gaea-feedback/reports/2026-12-27-day.md`。
+**行为变化（模型与技能要跟的口径）**：
+
+- **`xlsx_apply` 默认不再隐式重算**（B1，`officetools/notes.go` + `xlsxedit`）：此前每次调用后跑一遍 LibreOffice 重算——1.1 MB 簿写 20 格 23 秒的主因。要重算显式 `recalc:true`；默认回执提示「依赖公式的缓存值待刷新，读值 / 对账 / 交付前跑 xlsx_recalc」。op 上限 20 → 200；新增 `ops_file`（JSON 文件，条数多或脚本生成时用）；各 op 字段表进描述。`xlsx_recalc` 对非 .xlsx/.xlsm 打开即毫秒级拒（`xlsxedit.CheckWorkbook`；此前空转 60 秒还报「被占用」）。
+- **COM 七件走每次调用的工作区锚**（A2，`office_com_tools.go`）：工作区根 = 显式 `workspace` > 同调用绝对路径 `InferWorkspace` > 推不出即拒；围栏、默认落点（`交互文件/`）、渲染落点同锚。`SetOfficeComWorkRoot` 只剩测试在用——旁车是宿主开机拉起的常驻单例，启动根不是任何会话的工作区。
+- **`office_batch` 单次 soffice 多文件**（B2，`docmd/soffice.go` `ConvertToPdfBatch`）：同基名分轮、坏文件单独归因、进程级出错二分定位；回执写「收到 N 个路径」，超 50 明确报错不再静默截断。
+- **`format_convert` PDF→md 第二读法**（B4，`docmd/pdftext.go` `pdfTextLayerPoppler`）：自写提取只认 `(…)Tj` / `[…]TJ`——Word / LibreOffice / WPS 导出的文字型 PDF 是十六进制字形串 + ToUnicode，整本读空后被当扫描件送 WPS 在线 OCR（按页计费）。读空 / 乱码时先让 pdftotext 读（生产经 codex-runtimes 三级查找），干净就接着走 WPS 优先（2026-11-26 拍板不变，表格是真表格），**WPS 没成直接用这层文字，不再落在线 / 本地 OCR**；只接受 pdftotext 自己读干净的结果（泰文这类 legitimately soft 的件行为不变）。真实 427 页 12.5 MB：整本 1.93 秒、58 万字。`pages` 超 500 页上限真拦；无 output 的大结果自动落盘只回路径与预览。
+- **OCR 快速失败**（A4，`docmd/ocr_uocr2.go`）：uocr2 引擎输出流陷入循环是「大图 94 秒后报引擎不可用」的根因——流上检测到重复尾巴即中止、报真实原因。
+- **`file_search` 提速**（B3，`filetools/filesearch.go`）：全工作区 168.5 秒 → 12 毫秒。「无文字层」判定按（路径、大小、mtime）缓存；多文件并行；默认跳过 `.gaea/renders` 与 `.gaea/versions`（要搜就把路径显式写进 paths）；回执写「已检索 N 个文件、候选共 M 个、达 max_hits 早停」。
+- **回执契约**（A4 / B6）：越界参数钳制时加「⚠ 参数已钳制 X→Y」（read_file limit / max_bytes、chart_gen、map_figure、proposal_search、doc_render、cad_ask）；三旁车分发层给 ≥100 毫秒的回执带耗时（`internal/xlog.WithElapsed`：JSON 回执插 `elapsed_ms`，其它回执末尾「（耗时 …）」）；同类硬伤聚合 + 明细落文件（longdoc_verify layout 空白页、md_validate images）。chart_gen waterfall 负值标签放柱底下方。
+- **`xlsx_audit`**（B5）：版面深检并入同一遍 GetRows（不再全量加载两遍）；**wrap 行高检改按合并范围与字号量**（`audit_wrap_merged_test.go`）——此前只按锚点单列量宽、按 11 号字估行高，内置样表封面（B:J 横向合并的 8 / 9 号字说明行）原样过审就带 8 条误报。可用宽 = 各合并列宽之和、纵向合并可用高 = 各行高之和、可用宽按「缺省字号 / 格内字号」折算、行高 ≈ 字号 × 1.318；短标签在窄列里折行照检（此前「≤24 显示位不检」）。
+- **`md_validate` headings 机检重写**（A7，`md_validate_headings_test.go`）：起始层级偏移（H1 无编号标题 + H2 起一级编号）、「1.」尾句点算一段、题注行的行内引用不再判未引用、点分章嵌套硬伤、中文序号体系（「一、」「第X章」「（一）」「（1）」）跳号 / 重号只出提示。
+- **`cost_library` 契约**（A3，`costlib/v5_action_contract_test.go`）：枚举 / 实现 / 回执三方对齐；`measure_add` / `dict_*` / `import_commit` 认 `dry_run`；`save_items` 报真正不一致的字段；缺 `name` 走参数校验。
+- **文学旁车一组**（A5，`wenxues/wenxue_toolfix_20261227_test.go`）：孤儿卡去括号备注取主名、入口验书目录、`briefing timelineTail=0` 不附、越界即拒、`baseline` → `baselineDelta`、charlib 不可用时人话短因。
+- **内嵌 `create_pptx.py`**（A1，`longdocs/bundled/pptx/`）：V5 移植漏件，`office_generate format=pptx` 此前在任何工作区都报缺脚本。
+
+**验证口径**：关键逻辑做变异检查（改坏一处 → 对应测试必须变红 → 还原；本批可数的 25 个变异体全杀：md_validate 标题 11 / 文学旁车 4 / PDF 第二读法 4 / 瀑布图标签 1 / 审计 wrap 5）；活体走「临时旁车 + MCP stdio」——与宿主拉起的是同一份 exe，但要照宿主的真实口径给 `DSH_HOME`，且验 `format_convert` 时关 WPS 通道（`GAEA_WPS_PDF=0`）免得验证去花用户的在线额度。`xlsx_audit` 的误报判定用 LibreOffice 把样表封面真渲染出来看过。
 
 ## 配置
 
