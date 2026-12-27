@@ -1,4 +1,13 @@
 
+## 2026-12-27 午后 文件工具切换收尾：glob/grep 漏网补屏蔽（活体钉）+ persona 真话化 + 重载甩 MCP 行事故一则（提交 ba777f4）
+
+- **漏网定位（勘正一处旧说法）**：第一次活体 dump（session-769aae21，95 件名）显示 glob 仍在造价/方案会话面上——**glob/grep 不在 tool-fs，在 `tool-fs-search`**（一个插件注册两件、config 无按件开关，屏 glob 必须整行禁）；昨天顶节「tool-fs=上游文件四件（read/edit/write/glob）」与补丁注释同错，已一并勘正。grep 由旁车 file_search（结构化行号+多文件汇总）与 bash grep 顶替。cost/proposal 两预设 `tool-fs-search` 行 `disabled: true`（带注释）。
+- **活体验证（route-probe 三轮）**：量具=`node scripts/route-probe.mjs deepseek-account deepseek-flash --preset proposal --json`（云路+探针自带的默认模型还原 dance），读 records.json 的 request/header.tools。结果：read/edit/write/glob/grep/pwsh/apply_patch **全部离面——bundle 行 disabled 热重载即生效，不用冷重启**（「预设行要冷重启」适用面=加/换工具组，停用既有 bundle 不在其列）。量具三条坑（自写 _mask-verify2.cjs 已删、归 route-probe）：page 里找 header 需要真出话（默认模型 qwenox 停着→ECONNREFUSED→零 header，先选云路）；MCP 工具是 mcp__ 前缀名、裸名对不上；records.json 信封是 {event:{type,data}}。
+- **重载甩 MCP 行事故（冷重启待用户口令）**：几分钟内 6+2 次补丁写入（多轮重载）后，**三旁车（cost/proposal/wenxue）的 mcp__ 行从会话面整体消失**（native 76 件完好、sidecar 进程全健康、不报任何错）；单发干净重载扳机不回接、等约 2 分钟也不回。对应记忆「多次重载卡死 MCP 客户端」的第二种形态（旧形态=会话创建报 initial connection failed）。**冷重启才回**；重启顺带收口：MCP 行回接 + cost exe 重建解锁（先杀旁车→重建→再启动）+ 顶节「深夜批」的全部预设/exe 生效项。
+- **persona 真话化（随开通状态走）**：两预设 persona「旁车五件」→**七件**（补 move_file/file_search 描述）、「仍未开通：move_file」句删除（已开通）、proposal「开放二十九个」→三十（fig_inventory 上一批已注册没进 persona，补进清单）、format_convert 补 sources.json 页码溯源一句、cost 补 md_validate 新检查一句。
+- **check-patch-yaml 新钉**：persona 必含七件口径+file_search/move_file 句、必不含「move_file 未开通」「旁车五件」旧口径；tool-pwsh/tool-fs/tool-fs-search 三行必须 `disabled: true`（cost+proposal 各三行）；「开放三十个」「fig_inventory（图件台账」「sources.json 页码溯源」进 proposal 必含清单。patch check OK、负向 18 过。
+- 清尾：8 个验证遗留探针会话已归档（11:40–11:42 批）。
+
 ## 2026-12-27 深夜 造价/方案文件工具切换 V4 同类工具族（用户令「有缺陷的这些工具切换到我们V4的同类工具上，上游工具屏蔽，包括pwsh改成我们的bash更加适配Windows」；范围钉死=只动造价/方案两预设）
 
 - **背景**：自我进化第二夜池爆量 39 条后剩 13 条 blocked（上游件×8+真设计件×5），用户先令「等我确定」、随后对 A 组上游 8 条给出路线=不改上游，**切换 V4 同类工具+屏蔽上游**（含 pwsh→bash）。
