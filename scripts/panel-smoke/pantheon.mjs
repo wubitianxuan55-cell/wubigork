@@ -195,6 +195,9 @@ export default {
       let cur = id === 'pan_int' && state.resumed ? { ...s, status: 'running', error: '' } : s
       // 用户豁免共识门后，宿主在场次配置上落 untilConsensusWaived
       if (state.waivedIds && state.waivedIds.includes(id)) cur = { ...cur, config: { ...cur.config, untilConsensusWaived: true, untilConsensusWaivedBy: '用户豁免' } }
+      // 同室续议冒烟（pantheon-v5 的 continued 变体）：宿主给已收口的父场写 continuedBy，续议场次带 parentId
+      if (state.continued && id === 'pan_done') cur = { ...cur, continuedBy: 'pan_cont' }
+      if (state.continued && id === 'pan_cont') cur = { ...SESSIONS.pan_done, id: 'pan_cont', title: '下一步优化迭代方向', parentId: 'pan_done', status: 'running' }
       return ok({ session: { ...cur }, ...(REPLY_EXTRA[id] || { suggestedNextRound: 1, stop: null, chairReceipts: [] }) })
     }
     if (ep === 'start') {

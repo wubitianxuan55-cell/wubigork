@@ -98,6 +98,28 @@ export default {
         t('重新连接后议题画布出来', qa('[data-testid="gp5-issue"]').length === 1 && !text().includes('正在载入议题…'), text().slice(0, 200))
       },
     },
+    continued: {
+      // 同室续议（2026-12-27 用户报「收口后想在本场结论上接着议下一个问题，无法继续」）：
+      // 宿主给已收口的父场写 continuedBy、续议场次带 parentId；场次头部给两个方向的跳转
+      async steps(ctx) {
+        const { t, click, qa, text, state, calls } = ctx
+        state.continued = true
+        await settle(ctx, 70)
+        await click(qa('[data-testid="gp5-recent-issue"]')[0])
+        await settle(ctx)
+        t('同室续议：收口后已续议的场次，头部出现「查看续议场次」', qa('[data-testid="gp5-open-continued"]').length === 1 && qa('[data-testid="gp5-open-parent"]').length === 0, text().slice(0, 160))
+        await click(qa('[data-testid="gp5-open-continued"]')[0])
+        await settle(ctx, 200)
+        t('点「查看续议场次」切到续议场次：读的是新场次的档案，头部给「承接的上一场」',
+          calls.some((c) => c.body?.endpoint === 'get' && c.body.payload?.id === 'pan_cont') && qa('[data-testid="gp5-issue"]').length === 1
+            && qa('[data-testid="gp5-open-parent"]').length === 1 && qa('[data-testid="gp5-open-continued"]').length === 0
+            && (qa('.gp5-issue-heading h1')[0]?.textContent || '') === '下一步优化迭代方向',
+          JSON.stringify({ gets: calls.filter((c) => c.body?.endpoint === 'get').map((c) => c.body.payload?.id), title: qa('.gp5-issue-heading h1')[0]?.textContent || '' }))
+        await click(qa('[data-testid="gp5-open-parent"]')[0])
+        await settle(ctx, 200)
+        t('从续议场次回到「承接的上一场」', qa('[data-testid="gp5-open-continued"]').length === 1 && qa('[data-testid="gp5-open-parent"]').length === 0, text().slice(0, 160))
+      },
+    },
   },
   async steps(ctx) {
     const { t, click, setValue, qa, byText, calls, state, window } = ctx
@@ -120,6 +142,7 @@ export default {
     t('议题页继续不渲染自建议题栏，导航由原生工作空间栏保持', qa('[data-testid="gp5-issue-rail"]').length === 0 && qa('[data-testid="gp5-home"]').length === 0)
     t('固定视口工作台：页面不滚动、输入框不在阅读页签遮挡内容', pantheonBundle.includes('gp5-workspace-nav') && pantheonBundle.includes('data-conversation-region') && pantheonBundle.includes('gp5-argument-workspace') && pantheonBundle.includes('overflow:hidden'))
     t('已收口场次默认直达论证阅读，不用先滚过长页', qa('[data-testid="gp5-issues"]').length === 1 && qa('[data-testid="gp5-arguments"]').length === 1 && qa('[data-testid="gp5-flow"]').length === 0 && (qa('[data-testid="gp5-workspace-nav"],.gp5-workspace-nav')[0]?.textContent || '').includes('论证阅读'))
+    t('没有续议关系的收口场次不出现续议跳转钮', qa('[data-testid="gp5-open-continued"],[data-testid="gp5-open-parent"]').length === 0)
     await click(byText('button', '会场态势'))
     await settle(ctx)
     t('会场态势是独立视图：切入后直接看到完整动态拓扑', qa('[data-testid="gp5-issue"]').length === 1 && qa('[data-testid="gp5-flow"]').length === 1 && qa('[data-testid="gp5-source-node"]').length === 1 && qa('[data-testid="gp5-result-node"]').length === 1 && qa('[data-testid="gp5-agent-node"]').length === 4 && qa('[data-testid="gp5-arguments"]').length === 0)

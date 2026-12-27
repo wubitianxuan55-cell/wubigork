@@ -212,6 +212,67 @@ public journal [fromPublicSeq, toPublicSeq)
 让子席完成后自动触发主席模型。主席何时继续由主席身上的上游 Goal 决定（见 §7），
 Host 不向主席投递任何消息。
 
+### 6.1 席位运行时现状图（2026-12-27 补记）
+
+上表是设计口径；本节是实现现状——每一项用的是哪个上游接口、哪几处是手搓的、为什么。
+**动席位层（`plugins/gaea-pantheon/lib/index.js` 的 `runDshSeat` 一带）或拿众神殿对比上游
+subagent / Team 之前，先读本节，再读源码。** 行号是 2026-12-27 的，以函数名为准。
+
+| 需求 | 现状 | 位置（`lib/index.js`） | 备注 |
+|---|---|---|---|
+| 建席 | 原生 `subagents.startActivation({ provider: 'spawn', name, parent: root, agentPreset, agentOptions?, prompt, delivery: 'caller' })` | `ensureSeatSessionUnlocked`（约 2643–2722） | Gaea 席经 `agentOptions` 钉模型中心给该预设的绑定；返回的 activation 只留 `childId` / `name` 入 `room.seats`，`result` 与 `dispose()` 没用 |
+| 席名去重 | 原生 `subagents.listDescendants(root.id)` | 同上（约 2684） | 重名时加 `-2`、`-3` 后缀 |
+| 派任务书 | 原生 `subagents.sendMessage(root, targetId, blocks, { signal })` | `runDshSeat`（约 3180） | 席位日志里是 `agent-message/relay from lead`（2026-12-27 08:55 场四席各 3 回合实证） |
+| 等就位轮 | 原生 `agent.whenIdle()` + 超时与中止包装 | 导出函数 `waitForAgentIdle`（约 202） | 超时是 2026-12-19 审计补的 |
+| 等本轮收声 | **手搓**：按 `sentMessageId → user/message → turn/start → targetTurn → turn/end` 做事件关联，监听 `session/event` 与 `agent/assistant-stream` | `runDshSeat` 的 `consumeTargetEvent` / `bindTargetTurn` / `findSentMessageSeq`（约 2996–3207） | 约 200 行；为什么手搓见下 |
+| 掐席 | 原生 `subagents.interrupt(targetId, { kind: 'ancestor', agent: root })`；掐主席根用 `root.cancel({ kind: 'user' })` | `cancelTarget`（约 3137）、看门狗 `watchChairRoots`（约 1668） | |
+| 主席挡结算通知 | **手搓滤网**：在主席根的 `agent/pre-step` 上摘掉 `source.kind = subagent-settled`；摘完没有真实输入的回合直接空转结束 | `installChairSettlementFilter`（约 2492） | 2026-12-18 根因：冷恢复子席的结算通知挤进主席回合 |
+| 主席续跑 | 上游 Goal（`goals.create / edit / resume / pause / complete / block`） | `armChairGoal` 等，见 §7 | 主席主驱线宿主不给主席发消息；只有宿主自驱 / 应急线用 `root.followup` |
+
+「等本轮收声」手搓的原因（2026-12-27 对照 rc.4 源码核实，三处都没有可用的宿主侧接口）：
+
+- `sendMessage` 只返回收件箱 `messageId`，不返回、也不等回复；
+- `SubagentActivation.result` 是「该次驻留期结束后」的结果，句柄只对应首次激活——之后的冷恢复
+  是新的 Activation，不归宿主（`packages/subagent/subagent/src/types.ts` 的 `SubagentActivation`）；
+- 模型侧 `wait_agent` 等的是调用者的任意下一条收件箱输入，只回 `{timedOut}`，而且是给模型用的
+  工具、不是宿主接口（`packages/subagent/tool-subagent-control/src/wait-agent.ts`）。
+
+众神殿要的是「点名工具同步返回该席陈词」，所以只能自己按消息绑回合。这是上游缺口；提 issue / PR
+属于对外动作，待用户同意。
+
+### 6.2 刻意不用的原生件
+
+| 原生件 | 不用的原因 |
+|---|---|
+| `subagent_fork` | 继承父的已完成历史，与席位隔离相反（见 §6 上文） |
+| 模型侧 `send_message` / `list_agents` / `wait_agent` / `interrupt_agent` | 2026-12-19 用户令：主席编排唯一通道是 `pantheon_chair_dispatch`，通用子代理族会绕过圆桌栏杆与分歧台账。`pantheon` 与四个席位预设的清单里都没有这些行 |
+| `subagents.selectModel` | 建席时已用 `agentOptions` 钉模型，没有事后改的需求 |
+| Team 任务板（`ctx.agentTeams`、`team_task_*`、`team:policy`、`agentTeam` 投影） | 见 6.3 |
+
+### 6.3 与原生 Team 的关系（2026-12-27 评估）
+
+rc.4 的 `@deepseek-ai/dsh-agent-team` 只剩共享任务板（`team_task_create / list / get / update`
++ `team:policy` 提示段 + `agentTeam` 投影 + `ui-agent-team`「共享任务」分栏）。`spawn_teammate`
+与 Team 专属的消息、列举、中断在 rc.2 已删，创建 / 通信 / 等待都是 §6.1 用的标准 subagent 件。
+
+**众神殿不接 Team 任务板**，四条原因：
+
+1. `pantheon` 预设是摊平清单，不含 `agent-team` / `tool-agent-team` 两行——接入等于改预设；
+2. Team 模式按整棵树生效，一开主席与 Gaea 席同时拿到四个 `team_task_*`，这是绕过
+   `pantheon_chair_dispatch` 栏杆的第二个写入口，撞 2026-12-19 的令与「所有落档只通过专属工具」；
+3. `team:policy` 是写给并行写文件的执行队（要求拆分写入范围），与圆桌相反；
+4. 台账的分歧 / 证据引用 / 少数意见装不进 `pending / in_progress / completed`。
+
+席位间直聊也开不了：三家 ACP 席在 DSH 侧零工具（见 §8.3），Gaea 席禁 subagent 族；而且宿主只给
+自己派发的回合落档，直聊不进公共档案，互盲轮守不住。
+
+唯一真实的衔接点在下游：收口终局的行动项可以落到一个执行会话的 Team 任务板（`createTask` 的
+caller 必须是该树的活成员，宿主要有执行根的 Agent）。这是新功能，待有「会议结论派工」的需求再立项。
+
+**未结一问**：vendored ACP 网关的 `gateway-feed.ts` 只把 `source.kind === 'user'` 当人类输入，
+而席位任务书在日志里是 `agent-message` 却被三家 ACP 席照常处理——两者对不上，没查清它走的是哪条
+路径。动 ACP 席投递之前先查这个，别拿任何一边当依据。
+
 ## 7. 主席自主主持与宿主栏杆（2026-12-18 晚改版：上游 Goal 驱动，无轮次上限）
 
 会议钟在主席身上，宿主只做秘书与安全网：
@@ -256,6 +317,53 @@ Host 不向主席投递任何消息。
 - blind：同样冻结输入并在轮次屏障后提交；是否在后续揭盲由配置决定；
 - 中途失败：保留失败记录，不把半截文本当贡献；按配置重试、跳过或停车；
 - 人工收口：终止在途轮，固定当前公共台账作为终局输入，再生成 Verdict。
+
+### 7.2 收口后续议：同室续议（2026-12-27）
+
+来由：用户报「结论出来以后想在此基础上续议论下一个问题，结果无法继续」。真机（`pan_my54zodgalgh`，
+09:08 收口）：用户在主对话说「各席论证后你在回答」，主席把它当第 3 轮点名，被宿主以「本场已结束，
+不能再点名」拒绝，只好让用户去面板另开一场并手粘承接说明——而面板根本没有承接入口
+（`parentId` 只剩一个类型声明）。
+
+口径：**一个会场（主席根 + 四席的席位会话）可以连续开多场。** 场次收口即封档（不能再点名），
+续议 = 在本会场开一场**承接场次**：
+
+- 主席根与四席的席位会话都不变（各席此前的发言与取证仍在各自的会话里）；
+- 新场次 `parentId` = 父场，父场写 `continuedBy` = 新场次（一场只续一次，链式续议顺着走）；
+- 父场终局（摘要 ≤800 字、保留分歧、风险）与未闭合 / 保留异议进新场简报，另加一句「同室续议」
+  说明；轮次从第 1 轮重新起算；议事设置不传就沿用父场；
+- 之后照常由主席主持到收口，收口后主席在主对话里把结论答给用户。
+
+入口两个：
+
+1. **主对话（主路径）**：主席工具 `pantheon_session_continue`（技能 pantheon-chair §六 / §七）。
+   用户在收口后的主对话里提出新问题并要各席论证 → 主席调它开续议场次 → 结束本次回复 →
+   主持目标自动续跑。用户只是问结论、或要主席个人解答 → 直接回答，不开续议。
+2. **`start`**：带主席根（`rootSessionId`）而根上那场已收口 → 自动同室续议（返回
+   `continued: true`）；根上那场没结束 → 照旧拒绝「已经绑定议题」。
+
+实现要点（`plugins/gaea-pantheon/lib/index.js`）：
+
+- `continueSession(parent, payload)`：校验（父场已收口、有会场、没续议过、会场里没有别的场在
+  进行）→ `store.create` → `dshRoom` 沿用父场的根与席位并记 `continuedFrom` →
+  `carryParentContext`（与 `start` 共用）→ 父场写 `continuedBy` → 主席根索引改指新场次（在途的
+  主席回合一并迁过去）→ `openMeeting`（与 `start` 共用：探针名册 → running → 点火；席位全部
+  不可用时停在 briefing）。
+- 一个根对应多场之后必须守的三条（回归里带负向对照：撤掉任何一条，续议进行中一收掉父场，
+  续议场次就被误停）：
+  1. `chairGoalOf`：根上现在的目标不是这一场的（场次记了 `chairGoalId`）就不认领——否则父场的
+     收尾会把续议场次的目标完成掉；
+  2. `stopChair`：根不属于这一场时，不掐根的回合、不摘根的索引（删父场档案不能伤续议场次）；
+  3. `onChairGoalChanged`：先按目标 id 认场次、再按根索引——父场旧目标的迟到事件不会把续议
+     场次转成 interrupted。
+- `roomByRoot`：一个根的现行场次 = 没结束的优先，都结束了取最新。
+- `resume`：已续议的父场不能回到它续跑；会场里有别的场在用时不能续跑。
+- 面板：场次头部「查看续议场次」/「承接的上一场」两个跳转。
+
+回归：`scripts/host-smoke/pantheon-chair.test.mjs` 的 M1–M13；
+`scripts/panel-smoke/pantheon-v5.mjs` 的 `continued` 变体。
+
+生效边界：宿主半边与新工具随宿主重载；主席人设里补的工具名要冷重启才进既有会话。
 
 ## 8. 真实 Session 的引擎预设
 
@@ -548,6 +656,7 @@ Pantheon 记录冒充真实会话的文案与测试。旧 V4 样式/`V5Composer`
   不冒充用户向主席发消息，也不自写续跑循环——续跑用上游 `dsh-goal` + `goal-round-driver`
   （2026-12-18 用户纠正后的口径；此前的「宿主投唤醒任务书」是造轮子，已删）；
 - 不把其它板块插件直接塞进众神殿会场（需要时按 preset/能力显式授权）；
+- 不接入原生 Team 任务板（2026-12-27 评估，原因见 §6.3）；
 - 不复制所有用户普通会话进众神殿；
 - 不把“共享上下文”实现为所有 Session 共用一个日志或自动共享私人消息；
 - 不要求所有外部引擎拥有同一套工具；能力差异要如实展示；

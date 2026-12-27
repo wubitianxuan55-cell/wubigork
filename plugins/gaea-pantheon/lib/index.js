@@ -714,7 +714,7 @@ export function createService({ home, inject = {} }) {
       if (resumeId) historyMode = 'delta'
       else if (seatId === 'zcode') historyMode = 'full'
     }
-    if (['completed', 'cancelled'].includes(session.status)) throw new Error('本场已结束（' + session.status + '），不能再点名')
+    if (['completed', 'cancelled'].includes(session.status)) throw new Error('本场已结束（' + session.status + '），不能再点名' + closedHintOf(session))
     if (session.status === 'paused') throw new Error('本场在轮间停车（决策门待放行）：请用户在面板点「放行下一轮」或说「继续」，由用户经 note kind=gate 放行后再点名')
     session.status = 'running'
     delete session.pendingQuestion
@@ -1105,29 +1105,34 @@ export function createService({ home, inject = {} }) {
       store.save(s0)
     }
     if (driver === 'chairman') {
-      if (chairArming.has(sessionId)) return // 正在建立或恢复目标：点火幂等
+      if (chairArming.has(sessionId)) return undefined // 正在建立或恢复目标：点火幂等
       chairArming.add(sessionId)
-      void (async () => {
-        try {
-          if (await armChairGoal(sessionId, wake) === 'fallback') startLoop(sessionId)
-        } catch (e) {
-          // 目标建不起来不能静默停在场外：如实落 failed
-          try {
-            const cur = store.get(sessionId)
-            if (cur && cur.status === 'running') {
-              cur.status = 'failed'
-              cur.error = '主席目标未能建立或恢复：' + errorChainText(e)
-              cur.warnings = [...(cur.warnings || []), cur.error].slice(-40)
-              store.save(cur)
-            }
-          } catch { /* 档案已删 */ }
-        } finally {
-          chairArming.delete(sessionId)
-        }
-      })()
-      return
+      // 调用方多数不等它（fire-and-forget）；同室续议要等目标真建起来再回话
+      return armLoop(sessionId, wake)
     }
     startLoop(sessionId)
+    return undefined
+  }
+
+  /** 主席主驱点火的主体：建立或恢复目标（调不到宿主工具 / 没有 Goal 服务则转宿主循环），
+   *  失败如实落 failed。结束后才让出 chairArming。 */
+  async function armLoop(sessionId, wake) {
+    try {
+      if (await armChairGoal(sessionId, wake) === 'fallback') startLoop(sessionId)
+    } catch (e) {
+      // 目标建不起来不能静默停在场外：如实落 failed
+      try {
+        const cur = store.get(sessionId)
+        if (cur && cur.status === 'running') {
+          cur.status = 'failed'
+          cur.error = '主席目标未能建立或恢复：' + errorChainText(e)
+          cur.warnings = [...(cur.warnings || []), cur.error].slice(-40)
+          store.save(cur)
+        }
+      } catch { /* 档案已删 */ }
+    } finally {
+      chairArming.delete(sessionId)
+    }
   }
 
   /** 宿主循环点火（点名单 / 宿主自驱线）：一轮一轮推进到停车或终态。 */
@@ -1502,6 +1507,7 @@ export function createService({ home, inject = {} }) {
       budget: '墙钟预算已到：不要再点名。本轮若缺小结先用 pantheon_chair_summary 补上，再用 pantheon_chair_verdict 收口。',
     }[wake]
     if (reason) parts.push(reason)
+    if (s.parentId) parts.push('本场是续议（承接父场 ' + s.parentId + '，已收口）：父场结论直接承接，不要重新论证；用户是在同一个主对话里接着上一个问题问的——收口后把本场结论在主对话里答给用户。')
     for (const n of (s.notes || []).slice(-2)) {
       parts.push((n.kind === 'answer' ? '用户回答：' : n.kind === 'note' ? '用户插话：' : '') + String(n.text || '').slice(0, 200))
     }
@@ -1525,6 +1531,9 @@ export function createService({ home, inject = {} }) {
       const root = rootId ? dshService('agents')?.get?.(rootId) : null
       if (!root || !goals || typeof goals.get !== 'function') return null
       const view = goals.get(root)
+      // 同室续议后一个主席根先后挂过多个目标：根上现在的目标不是这一场的（父场已收口、
+      // 根已交给续议场次）就不认领——否则父场的收尾动作会误停续议场次的目标
+      if (view && s?.chairGoalId && view.id !== s.chairGoalId) return { s, root, goals, view: null }
       if (view) chairGoalIds.set(view.id, sessionId)
       return { s, root, goals, view }
     } catch {
@@ -1564,6 +1573,7 @@ export function createService({ home, inject = {} }) {
       chairGoalIds.set(view.id, sessionId)
       console.log('[gaea-pantheon] 主席目标已建立：' + sessionId + ' → goal ' + view.id + ' (session ' + root.id + ')')
     } else {
+      chairGoalIds.set(view.id, sessionId)
       if (view.objective !== objective) view = goals.edit(root, { id: view.id, revision: view.revision }, { objective })
       if (view.roundsStarted >= view.maxGoalRounds) {
         view = goals.edit(root, { id: view.id, revision: view.revision }, { maxGoalRounds: view.roundsStarted + CHAIR_GOAL_MAX_ROUNDS })
@@ -1571,6 +1581,12 @@ export function createService({ home, inject = {} }) {
       if (view.phase !== 'active' || view.activation !== 'armed') {
         view = goals.resume(root, { id: view.id, revision: view.revision })
       }
+    }
+    // 场次记下自己的目标 id：同室续议后一个根先后挂多个目标，收尾 / 删档只动属于自己的那个
+    const rec = store.get(sessionId)
+    if (rec && rec.chairGoalId !== view.id) {
+      rec.chairGoalId = view.id
+      store.save(rec)
     }
     // 事由只给主席读一次：目标回合一开跑就把目标文本抹回常态，免得「继续主持下一轮」之类的
     // 旧事由在之后的每个回合里反复出现。
@@ -1632,6 +1648,10 @@ export function createService({ home, inject = {} }) {
     chairStalls.delete(sessionId)
     chairWakePending.delete(sessionId)
     if (!info) return
+    // 根上现在的目标属于别的场次（本场收口后已同室续议）：不掐根的回合、不摘根的索引
+    const current = info.goals && typeof info.goals.get === 'function' ? info.goals.get(info.root) : undefined
+    const ownsRoot = !current || !info.s?.chairGoalId || current.id === info.s.chairGoalId
+    if (!ownsRoot) return
     try {
       if (final && info.view && info.view.phase !== 'complete') {
         chairIntent.add(sessionId)
@@ -1796,7 +1816,11 @@ export function createService({ home, inject = {} }) {
   function onChairGoalChanged(payload) {
     const change = payload?.change
     if (!change) return
-    const sessionId = (payload?.agent && chairRootIndex.get(payload.agent.id)) || chairGoalIds.get(change.ref?.id)
+    // 同室续议后一个主席根先后挂过多个目标：先按目标 id 认场次（父场旧目标的迟到事件
+    // 不会落到续议场次头上），认不到再按根索引
+    const sessionId = (change.ref?.id && chairGoalIds.get(change.ref.id))
+      || (payload?.agent && chairRootIndex.get(payload.agent.id))
+      || chairGoalIds.get(change.ref?.id)
     if (!sessionId) return
     if (change.operation === 'resume') {
       const s = store.get(sessionId)
@@ -2028,7 +2052,7 @@ export function createService({ home, inject = {} }) {
     const due = nextWorkRoundOf(cur)
     const round = Number(o.round) > 0 ? Math.max(1, Math.round(Number(o.round))) : due
     const spokeIn = (s, r, id) => (s.contributions || []).some((c) => c.round === r && c.seatId === id && c.phase !== 'moderation')
-    if (['completed', 'cancelled'].includes(cur.status)) return { ok: false, error: '本场已结束（' + cur.status + '），不能再点名' }
+    if (['completed', 'cancelled'].includes(cur.status)) return { ok: false, error: '本场已结束（' + cur.status + '），不能再点名' + closedHintOf(cur) }
     if (cur.status === 'paused') return { ok: false, error: '本场停在决策门：等用户在议事面板放行（放行后你的主持目标会恢复）。现在向用户说明现状并结束本次回复，不要继续点名', gateReason: cur.gateReason || '' }
     if (cur.status === 'waiting_input') return { ok: false, error: '会议在等用户回答问题，暂不能点名：请先向用户转述问题并结束本次回复', question: cur.pendingQuestion?.question || '' }
     // 圆桌规则：小结之后才进下一轮
@@ -2543,6 +2567,7 @@ export function createService({ home, inject = {} }) {
       seats: room.seats && typeof room.seats === 'object' ? room.seats : {},
       createdAt: Number(room.createdAt) || 0,
       titleSynced: room.titleSynced === true,
+      continuedFrom: typeof room.continuedFrom === 'string' ? room.continuedFrom : '',
     }
   }
 
@@ -2721,13 +2746,173 @@ export function createService({ home, inject = {} }) {
     }
   }
 
+  const roomActive = (s) => !['completed', 'cancelled'].includes(s?.status)
+
+  /** 已结束场次被点名时的下一步指引：收口场 → 同室续议；已被续议接替 → 去续议场次主持。 */
+  const closedHintOf = (s) => {
+    if (s?.status !== 'completed') return ''
+    if (s.continuedBy && store.get(s.continuedBy)) {
+      return '。本场已续议为场次 ' + s.continuedBy + '：要主持那一场，请用它的场次 ID 调工具'
+    }
+    return '。用户要在本场结论上接着议下一个问题时，用 pantheon_session_continue 在本会场开续议场次（主席根与四席会话不变，父场结论自动承接）；用户只是问本场结论或要你个人解答，直接回答，不要点名'
+  }
+
+  /** 一个主席根对应的「现行场次」：同室续议后一个根对应多场（父场已收口、续议场次接着用
+   *  同一个根），没结束的那场优先，都结束了取最新的。 */
   async function roomByRoot(rootSessionId) {
     const rows = await store.list()
+    let newest = null
     for (const row of rows) {
       const full = store.get(row.id)
-      if (full?.dshRoom?.rootSessionId === rootSessionId) return full
+      if (full?.dshRoom?.rootSessionId !== rootSessionId) continue
+      if (!newest || (roomActive(full) && !roomActive(newest))
+        || (roomActive(full) === roomActive(newest) && full.createdAt > newest.createdAt)) newest = full
     }
-    return null
+    return newest
+  }
+
+  /** 续议承接（V4 ParentSessionID 语义）：父场终局与未闭合分歧注入本场简报，口径照 V4——
+   *  承接以摘要为准，不冒充继承全文。同室续议（dshRoom.continuedFrom）再说明一句：四席沿用
+   *  父场的席位会话，各自的发言与取证都还在，本场轮次从第 1 轮重新起算。 */
+  function carryParentContext(session, parent) {
+    if (!session.parentId) return
+    if (!parent) {
+      session.brief.context = '【续议承接】父场 ' + session.parentId + ' 不存在或已损坏，按全新议题处理。\n\n' + String(session.brief.context || '')
+      store.save(session)
+      return
+    }
+    const parts = []
+    if (parent.verdict) {
+      parts.push('【续议承接 · 父场 ' + parent.id + ' 的终局小结】')
+      parts.push('核心结论：' + String(parent.verdict.summary || '').slice(0, 800))
+      if (Array.isArray(parent.verdict.disagreements) && parent.verdict.disagreements.length) parts.push('保留分歧：' + parent.verdict.disagreements.slice(0, 5).join('；'))
+      if (Array.isArray(parent.verdict.risks) && parent.verdict.risks.length) parts.push('风险：' + parent.verdict.risks.slice(0, 5).join('；'))
+      parts.push('本场议题以上方【议题】为准，不要把父场议题误当成本场议题——父场已闭合的结论直接承接，只有点名异议时才重新论证。')
+    }
+    // 父场收口时 open 条目会转成合法终态 dissent；续议必须同时承接
+    // 未闭合与保留异议，不能让“保留异议”在续场悄悄消失。
+    const carried = (parent.issues || []).filter((i) => i.status === 'open' || i.status === 'dissent')
+    if (carried.length) parts.push('【父场未闭合/保留分歧（本场优先复核）】\n' + carried.slice(0, 6).map((i) => '- ' + i.summary + (i.status === 'dissent' ? '（保留异议）' : '') + (i.flipCondition ? '（翻转条件：' + i.flipCondition + '）' : '')).join('\n'))
+    if (session.dshRoom?.continuedFrom === parent.id) {
+      parts.push('【同室续议】本场与父场 ' + parent.id + ' 在同一个会场：主席根与四席的席位会话都不变，你此前的发言与取证仍在你的会话里，可直接引用；本轮次编号从第 1 轮重新起算。')
+    }
+    if (parts.length) session.brief.context = parts.join('\n\n') + '\n\n' + String(session.brief.context || '')
+    store.save(session)
+  }
+
+  /** 开跑（start 建档与同室续议共用）：探针名册 → 有可用席位才开跑；全部不可用停在
+   *  briefing 如实警示（不伪造开跑）。awaitArm=true 时等主席目标真建起来才返回。 */
+  async function openMeeting(session, seats, { awaitArm = false } = {}) {
+    const probeRows = await probeAllSeatsImpl()
+    const availById = new Map(probeRows.map((r) => [r.id, Boolean(r.available)]))
+    const missing = seats.filter((id) => !availById.get(id))
+    if (missing.length) {
+      session.warnings = [...(session.warnings || []), '开场名册缺度：' + missing.map((id) => (seatDef(id) ? seatDef(id).name : id) + ' 不可用').join('、') + '——开跑后按缺席处理'].slice(-40)
+    }
+    if (!seats.some((id) => availById.get(id))) {
+      session.status = 'briefing'
+      session.warnings = [...(session.warnings || []), '名册席位全部不可用，未开跑——请核对席位探针后在详情页点「开场」重试'].slice(-40)
+      store.save(session)
+      return { opened: false, armed: false }
+    }
+    session.status = 'running'
+    store.save(session)
+    const arming = triggerLoop(session.id, 'open')
+    if (awaitArm && arming) await arming
+    return { opened: true, armed: !chairArming.has(session.id) }
+  }
+
+  /** 同室续议：父场收口后，在同一个会场开一场承接父场结论的新场次——主席根与四席的席位
+   *  会话都不变（各席攒下的发言与取证都还在），父场终局与未闭合分歧进本场简报，轮次从
+   *  第 1 轮重新起算，之后照常由主席主持到收口。入口：主席工具 pantheon_session_continue
+   *  （用户在主对话里接着问下一个问题）与 start（根上那场已收口时自动走这里）。 */
+  async function continueSession(parent, payload = {}) {
+    const rootSessionId = String(parent?.dshRoom?.rootSessionId || '')
+    if (!parent) throw new Error('父场不存在')
+    if (!rootSessionId) {
+      throw new Error('父场 ' + parent.id + ' 没有可续的会场（旧档案没有主席根会话）：请新开一场，并在议题背景里写明承接父场 ' + parent.id + ' 的结论')
+    }
+    if (parent.status !== 'completed') {
+      throw new Error(parent.status === 'cancelled'
+        ? '父场 ' + parent.id + ' 已终止、没有可承接的结论，不能续议；有新问题请新开一场'
+        : '父场 ' + parent.id + ' 还没有收口（' + parent.status + '），续议只能在收口后进行')
+    }
+    if (parent.continuedBy && store.get(parent.continuedBy)) {
+      throw new Error('父场 ' + parent.id + ' 已经续议过了：续议场次是 ' + parent.continuedBy + '。要在那一场的基础上再续，就对它调用续议')
+    }
+    const title = String(payload.title || '').trim()
+    if (!title) throw new Error('续议议题不能为空')
+    // 一个会场同时只能有一场：同根的其它场次必须都已收口 / 终止
+    for (const row of await store.list()) {
+      const other = store.get(row.id)
+      if (other && other.id !== parent.id && other.dshRoom?.rootSessionId === rootSessionId && roomActive(other)) {
+        throw new Error('本会场还有一场没有结束（「' + other.title + '」' + other.status + '），先收口或终止它再续议')
+      }
+    }
+    const requestedSeats = Array.isArray(payload.seats) && payload.seats.length
+      ? payload.seats.map((s) => String(s)).filter((s) => seatDef(s))
+      : [...(parent.config.seats || [])]
+    const seats = [...new Set(requestedSeats)]
+    if (!seats.length) throw new Error('续议名册不能为空')
+    // 议事设置不传就沿用父场
+    const pick = (key, fallback) => (payload[key] === undefined || payload[key] === null || payload[key] === '' ? fallback : payload[key])
+    const session = store.create({
+      title,
+      context: payload.context,
+      successCriteria: payload.successCriteria,
+      materials: Array.isArray(payload.materials) ? payload.materials.map((m) => ({ name: String(m?.name || '材料'), content: String(m?.content || '') })).filter((m) => m.content.trim()) : [],
+      rounds: pick('rounds', parent.config.rounds),
+      seats,
+      chairman: pick('chairman', parent.config.chairman),
+      workspaceId: parent.config.workspaceId,
+      workspaceTitle: parent.config.workspaceTitle,
+      mode: pick('mode', parent.config.mode),
+      path: pick('path', parent.config.path),
+      budgetMinutes: pick('budgetMinutes', parent.config.budgetMinutes),
+      pauseEachRound: pick('pauseEachRound', parent.config.pauseEachRound),
+      parentId: parent.id,
+      untilConsensus: pick('untilConsensus', parent.config.untilConsensus),
+    })
+    session.dshRoom = {
+      rootSessionId,
+      rootPreset: parent.dshRoom.rootPreset || 'pantheon',
+      seats: { ...(parent.dshRoom.seats || {}) },
+      createdAt: Number(parent.dshRoom.createdAt) || Date.now(),
+      titleSynced: false,
+      continuedFrom: parent.id,
+    }
+    session.rootSessionId = rootSessionId
+    session.seatSessions = { ...(parent.seatSessions || {}) }
+    // 续议=用户重新点火：编排回到主席主驱（env 强制除外）
+    if (!String(process.env.GAEA_PANTHEON_CHAIR || '').trim()) {
+      session.orchestration = { ...(session.orchestration || {}), driver: 'chairman', reason: '同室续议：主席主驱', updatedAt: Date.now() }
+    }
+    store.save(session)
+    carryParentContext(session, parent)
+    parent.continuedBy = session.id
+    store.save(parent)
+    // 主席根的索引改指新场次；父场在途的主席回合（用户在主对话里发起续议的那一回合）
+    // 一并迁过来，回合结束时按新场次收尾。父场的失败 / 失联计数不带过来。
+    const inflight = chairTurns.get(parent.id)
+    if (inflight) {
+      chairTurns.delete(parent.id)
+      chairTurns.set(session.id, inflight)
+    }
+    chairStalls.delete(parent.id)
+    chairStalled.delete(parent.id)
+    clearChairLive(parent.id)
+    const root = dshService('agents')?.get?.(rootSessionId)
+    if (root) indexChairRoot(session, root)
+    const controller = dshService('sessionController')
+    if (controller && typeof controller.rename === 'function') {
+      try {
+        await controller.rename({ sessionId: rootSessionId, title: session.title })
+        session.dshRoom = { ...(session.dshRoom || {}), titleSynced: true }
+        store.save(session)
+      } catch { /* 标题只是导航便利；syncWorkspaceRooms 会再补 */ }
+    }
+    await openMeeting(session, seats, { awaitArm: true })
+    return store.get(session.id)
   }
 
   async function syncWorkspaceRooms() {
@@ -2746,7 +2931,8 @@ export function createService({ home, inject = {} }) {
       try {
         const members = Array.isArray(workspace.sessionIds) ? workspace.sessionIds : []
         if (!members.includes(rootSessionId)) await workspace.attachSession(rootSessionId)
-        if (controller && typeof controller.rename === 'function' && full.title && full.dshRoom?.titleSynced !== true) {
+        // 已被同室续议接替的父场不再改根标题：根现在属于续议场次
+        if (controller && typeof controller.rename === 'function' && full.title && !full.continuedBy && full.dshRoom?.titleSynced !== true) {
           try {
             await controller.rename({ sessionId: rootSessionId, title: full.title })
             full.dshRoom = { ...(full.dshRoom || {}), titleSynced: true }
@@ -2828,7 +3014,7 @@ export function createService({ home, inject = {} }) {
 
   async function runDshSeat(session, o) {
     const seatId = String(o.seatId || o.seat || '').trim()
-    if (['completed', 'cancelled'].includes(session.status)) throw new Error('本场已结束（' + session.status + '），不能再点名')
+    if (['completed', 'cancelled'].includes(session.status)) throw new Error('本场已结束（' + session.status + '），不能再点名' + closedHintOf(session))
     if (session.status === 'paused') throw new Error('本场在轮间停车（决策门待放行）')
     const round = Math.max(1, Math.round(Number(o.round) || 1))
     const phase = ['opening', 'discussion', 'moderation'].includes(o.phase) ? o.phase : 'discussion'
@@ -3344,7 +3530,17 @@ export function createService({ home, inject = {} }) {
         // 未答问题与未处理门不是中断，是「在等人」：resume 不替人解开。
         const s = need(store.get(String(payload.id || '')))
         if (s.status === 'running') throw new Error('讨论已在进行中')
-        if (s.status === 'completed') throw new Error('讨论已完成；续议请开新场并带 parentId')
+        if (s.status === 'completed') {
+          throw new Error(s.continuedBy
+            ? '本场已收口并续议为场次 ' + s.continuedBy + '，不能回到这一场续跑；要接着议请对续议场次操作'
+            : '讨论已完成，不能续跑。要在本场结论上接着议下一个问题：让主席在主对话里用 pantheon_session_continue，或带 parentId 与本场的 rootSessionId 调 start（同室续议）')
+        }
+        // 同室续议后会场归续议场次用：被接替的旧场次（已终止后想续跑）不能回去抢同一个主席根
+        const roomId = String(s.dshRoom?.rootSessionId || '')
+        const roomNow = roomId ? await roomByRoot(roomId) : null
+        if (roomNow && roomNow.id !== s.id && roomActive(roomNow)) {
+          throw new Error('本会场现在是场次「' + roomNow.title + '」（' + roomNow.id + '）在用，这一场不能续跑')
+        }
         const resumeFrom = s.status
         // 已取消场可能来自旧版本：它可能残留未答问题/未放行门，但 cancel 后
         // “先回答/先放行”的入口已不可达。续跑视为用户放弃旧停车点，清标记重入。
@@ -3397,11 +3593,14 @@ export function createService({ home, inject = {} }) {
         if (!title) throw new Error('议题不能为空')
         const rootSessionId = String(payload.rootSessionId || '').trim()
         if (rootSessionId) {
-          for (const row of await store.list()) {
-            const bound = store.get(row.id)
-            if (bound?.dshRoom?.rootSessionId === rootSessionId) {
-              throw new Error('该 DSH 会话已经绑定议题「' + (bound.title || bound.id) + '」，不能重复建场')
+          const boundRoom = await roomByRoot(rootSessionId)
+          if (boundRoom) {
+            // 同室续议：根上那一场已经收口 → 不另建主席根，在本会场开承接场次（四席沿用）
+            if (boundRoom.status === 'completed') {
+              const continued = await continueSession(boundRoom, { ...payload, parentId: String(payload.parentId || '').trim() || boundRoom.id })
+              return { session: continued, continued: true }
             }
+            throw new Error('该 DSH 会话已经绑定议题「' + (boundRoom.title || boundRoom.id) + '」，不能重复建场')
           }
           const controller = dshService('sessionController')
           if (controller && typeof controller.resolveAgent === 'function') {
@@ -3468,47 +3667,11 @@ export function createService({ home, inject = {} }) {
             indexChairRoot(store.get(session.id), rootAgent)
           } catch { /* 钉不上不挡开议：引擎按现模型选驱动 */ }
         }
-        // 续议承接（V4 ParentSessionID 语义）：父场 Verdict 与未闭合分歧注入本场简报，
-        // 口径照 V4——承接以摘要为准，不冒充继承全文。
-        if (session.parentId) {
-          const parent = parentSnapshot
-          if (parent) {
-            const parts = []
-            if (parent.verdict) {
-              parts.push('【续议承接 · 父场 ' + parent.id + ' 的终局小结】')
-              parts.push('核心结论：' + String(parent.verdict.summary || '').slice(0, 800))
-              if (Array.isArray(parent.verdict.disagreements) && parent.verdict.disagreements.length) parts.push('保留分歧：' + parent.verdict.disagreements.slice(0, 5).join('；'))
-              if (Array.isArray(parent.verdict.risks) && parent.verdict.risks.length) parts.push('风险：' + parent.verdict.risks.slice(0, 5).join('；'))
-              parts.push('本场议题以上方【议题】为准，不要把父场议题误当成本场议题——父场已闭合的结论直接承接，只有点名异议时才重新论证。')
-            }
-            // 父场收口时 open 条目会转成合法终态 dissent；续议必须同时承接
-            // 未闭合与保留异议，不能让“保留异议”在续场悄悄消失。
-            const carried = (parent.issues || []).filter((i) => i.status === 'open' || i.status === 'dissent')
-            if (carried.length) parts.push('【父场未闭合/保留分歧（本场优先复核）】\n' + carried.slice(0, 6).map((i) => '- ' + i.summary + (i.status === 'dissent' ? '（保留异议）' : '') + (i.flipCondition ? '（翻转条件：' + i.flipCondition + '）' : '')).join('\n'))
-            if (parts.length) session.brief.context = parts.join('\n\n') + '\n\n' + String(session.brief.context || '')
-            store.save(session)
-          } else {
-            session.brief.context = '【续议承接】父场 ' + session.parentId + ' 不存在或已损坏，按全新议题处理。\n\n' + String(session.brief.context || '')
-            store.save(session)
-          }
-        }
+        // 续议承接（V4 ParentSessionID 语义）：父场 Verdict 与未闭合分歧注入本场简报
+        carryParentContext(session, parentSnapshot)
         // 后端自驱编排（2026-12-18 拍板）：建档即开场（V4 Start 对应物）。名册有
         // 可用席位 → 给主席建立主持目标、自主开跑；全部不可用 → 停 briefing 如实警示（不伪造开跑）。
-        const probeRows = await probeAllSeatsImpl()
-        const availById = new Map(probeRows.map((r) => [r.id, Boolean(r.available)]))
-        const missing = seats.filter((id) => !availById.get(id))
-        if (missing.length) {
-          session.warnings = [...(session.warnings || []), '开场名册缺度：' + missing.map((id) => (seatDef(id) ? seatDef(id).name : id) + ' 不可用').join('、') + '——开跑后按缺席处理'].slice(-40)
-        }
-        if (!seats.some((id) => availById.get(id))) {
-          session.status = 'briefing'
-          session.warnings = [...(session.warnings || []), '名册席位全部不可用，未开跑——请核对席位探针后在详情页点「开场」重试'].slice(-40)
-          store.save(session)
-          return { session }
-        }
-        session.status = 'running'
-        store.save(session)
-        triggerLoop(session.id, 'open')
+        await openMeeting(session, seats)
         return { session }
       }
       case 'cancel': {
@@ -3588,6 +3751,9 @@ export function createService({ home, inject = {} }) {
     unspokenSeatsOf, // 圆桌规则：本轮还没发言的在席席位
     stopChair, // 终止 / 删档：完结主席目标并掐掉在途回合
     armChairGoal, // 主席主驱点火：建立或恢复主席目标
+    continueSession, // 同室续议（pantheon_session_continue / start 的宿主实现）
+    closedHintOf, // 已结束场次被点名时的下一步指引
+    roomByRoot, // 一个主席根的现行场次
     briefOf: (session, o) => assembleSeatPrompt(o),
   }
 }
@@ -3644,8 +3810,17 @@ function registerTools(ctx) {
     execute: async (args) => {
       const s = need(sessionOf(args.id))
       const round = Math.max(0, ...(s.contributions || []).map((c) => c.round || 0))
-      const due = svc.nextWorkRoundOf(s)
-      return { text: j({ ...s, suggestedNextRound: due, dueSeats: svc.dueSeatsOf(s, due), unspokenSeats: svc.unspokenSeatsOf(s, due), stop: svc.stopSignalOf(s), chairReceipts: chairAssignmentReceipts(s, seatDisplayNameOf).filter((r) => r.round >= round - 1).map((r) => ({ ...r, statusLabel: receiptStatusLabel(r.status) })) }) }
+      const closed = ['completed', 'cancelled'].includes(s.status)
+      const due = closed ? null : svc.nextWorkRoundOf(s)
+      return { text: j({
+        ...s,
+        suggestedNextRound: due,
+        dueSeats: closed ? [] : svc.dueSeatsOf(s, due),
+        unspokenSeats: closed ? [] : svc.unspokenSeatsOf(s, due),
+        stop: svc.stopSignalOf(s),
+        chairReceipts: chairAssignmentReceipts(s, seatDisplayNameOf).filter((r) => r.round >= round - 1).map((r) => ({ ...r, statusLabel: receiptStatusLabel(r.status) })),
+        ...(closed ? { closedHint: svc.closedHintOf(s) } : {}),
+      }) }
     },
   }))
 
@@ -3792,6 +3967,31 @@ function registerTools(ctx) {
     parameters: {},
     output: TEXT_OUTPUT,
     execute: async () => ({ text: j(await svc.probeAllSeats()) }),
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'pantheon_session_continue',
+    description: '同室续议：某一场已收口后，用户要在本场结论的基础上接着议论下一个问题时使用。在本会场开一场承接本场的新场次——主席根与四席的席位会话都不变（各席此前的发言与取证都还在，可直接引用），父场的终局结论与未闭合分歧自动带进新场，轮次从第 1 轮重新起算，之后照常用 pantheon_session_get / pantheon_chair_dispatch / pantheon_chair_summary / pantheon_chair_verdict 主持到收口。只在用户明确要各席接着论证新问题时调用；用户只是询问本场结论、或要你个人解答时直接回答，不要开续议。',
+    parameters: {
+      id: { type: 'string', description: '要承接的已收口场次 ID（pan_…）。' },
+      title: { type: 'string', description: '新议题，一句话（本场新议题的标题）。' },
+      context: { type: 'string', description: '新议题的背景：用户的原话（尽量照录）与必要的限定。' },
+      successCriteria: { type: 'string', description: '可选：新议题的成功标准（讨论到什么程度算有结论）。' },
+    },
+    output: TEXT_OUTPUT,
+    execute: async (args) => {
+      const parent = sessionOf(args.id)
+      const session = await svc.continueSession(parent, args)
+      const current = svc.store.get(session.id) || session
+      return { text: j({
+        ok: true, id: current.id, parentId: parent.id, title: current.title, status: current.status,
+        seats: current.config.seats, continuedFrom: parent.id,
+        warnings: current.warnings || [],
+        hint: current.status === 'running'
+          ? '续议场次已开场。现在就结束本次回复，向用户说一句「已开续议，四席开始论证」即可；之后由你的主持目标自动续跑——每个目标回合读档案（本场 ID ' + current.id + '）、点名、小结，收口后把结论在主对话里答给用户。不要在本次回复里接着点名。'
+          : '续议场次已建档但没有开跑（见 warnings）：把原因如实告诉用户，席位可用后在议事面板点「开始」。',
+      }) }
+    },
   }))
 
   return svc

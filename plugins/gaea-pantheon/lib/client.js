@@ -22,7 +22,7 @@ var __copyProps = (to, from, except, desc) => {
 };
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-// plugins/gaea-pantheon/client/index.tsx
+// client/index.tsx
 var index_exports = {};
 __export(index_exports, {
   apply: () => apply,
@@ -984,7 +984,8 @@ function V5IssueCanvas({
   agentSeat,
   onAgentSeat,
   onBack,
-  onRefresh
+  onRefresh,
+  onOpenIssue
 }) {
   const [busy, setBusy] = (0, import_react.useState)(false);
   const [error, setError] = (0, import_react.useState)("");
@@ -1145,6 +1146,30 @@ function V5IssueCanvas({
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-issue-actions", children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gp5-btn is-quiet", onClick: exportMd, disabled: busy, children: "\u5BFC\u51FA\u7EAA\u8981" }),
+        session.parentId && onOpenIssue ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          "button",
+          {
+            type: "button",
+            className: "gp5-btn is-quiet",
+            "data-testid": "gp5-open-parent",
+            disabled: busy,
+            title: "\u672C\u573A\u662F\u7EED\u8BAE\uFF1A\u627F\u63A5\u81EA\u7236\u573A\u7684\u7ED3\u8BBA",
+            onClick: () => onOpenIssue(session.parentId),
+            children: "\u627F\u63A5\u7684\u4E0A\u4E00\u573A"
+          }
+        ) : null,
+        session.continuedBy && onOpenIssue ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          "button",
+          {
+            type: "button",
+            className: "gp5-btn is-quiet",
+            "data-testid": "gp5-open-continued",
+            disabled: busy,
+            title: "\u672C\u573A\u6536\u53E3\u540E\u5DF2\u5728\u540C\u4E00\u4F1A\u573A\u7EED\u8BAE\uFF1A\u4E3B\u5E2D\u6839\u4E0E\u56DB\u5E2D\u4F1A\u8BDD\u4E0D\u53D8",
+            onClick: () => onOpenIssue(session.continuedBy),
+            children: "\u67E5\u770B\u7EED\u8BAE\u573A\u6B21"
+          }
+        ) : null,
         resumable ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gp5-btn is-primary", onClick: () => void resume(), disabled: busy, children: session.status === "briefing" ? "\u5F00\u59CB" : "\u7EE7\u7EED\u8FD0\u884C" }) : null,
         !doesNotNeedClose(session.status) ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gp5-btn", onClick: () => setClosing((v) => !v), disabled: busy, children: "\u624B\u52A8\u6536\u53E3" }) : null,
         session.config.untilConsensus && !session.config.untilConsensusWaived && session.status === "running" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
@@ -2331,7 +2356,7 @@ function PantheonV5Panel({ sessionId: roomRootId } = {}) {
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: "\u6B63\u5728\u8F7D\u5165\u4F17\u795E\u6BBF\u2026" }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u8BFB\u53D6\u8BAE\u9898\u3001\u4F1A\u8BDD\u548C Agent \u72B6\u6001\u3002" }),
       slow && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gp5-btn is-primary", onClick: refresh, children: "\u91CD\u65B0\u8FDE\u63A5" })
-    ] }) }) }) }) : view === "issue" && detail ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(V5IssueCanvas, { session: detail, seats, agentSeat, onAgentSeat: (id) => void openSeat(id), onBack: goHome, onRefresh: refresh }) : view === "issue" && selected ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-shell", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-empty", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+    ] }) }) }) }) : view === "issue" && detail ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(V5IssueCanvas, { session: detail, seats, agentSeat, onAgentSeat: (id) => void openSeat(id), onBack: goHome, onRefresh: refresh, onOpenIssue: open }) : view === "issue" && selected ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-shell", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-empty", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: "\u6B63\u5728\u8F7D\u5165\u8BAE\u9898\u2026" }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u8BFB\u53D6\u8BAE\u9898\u5185\u5BB9\u4E0E\u5E2D\u4F4D\u72B6\u6001\u3002" }),
       slow && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gp5-btn is-primary", onClick: refresh, children: "\u91CD\u65B0\u8FDE\u63A5" })

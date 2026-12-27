@@ -81,10 +81,14 @@ const check = (name, cond, extra = '') => { if (cond) { pass++; console.log('  o
     },
   }, { face: 'tool' })
   const toolNames = registeredTools.map((t) => t.name).sort()
-  check('独立主席专属工具面：9 件编排/汇总/裁决工具齐备', JSON.stringify(toolNames) === JSON.stringify([
+  check('独立主席专属工具面：10 件编排/汇总/裁决工具齐备（2026-12-27 增同室续议 pantheon_session_continue）', JSON.stringify(toolNames) === JSON.stringify([
     'pantheon_chair_brief', 'pantheon_chair_dispatch', 'pantheon_chair_summary', 'pantheon_chair_verdict',
-    'pantheon_ledger_set', 'pantheon_note_add', 'pantheon_seats', 'pantheon_session_get', 'pantheon_session_list',
+    'pantheon_ledger_set', 'pantheon_note_add', 'pantheon_seats', 'pantheon_session_continue', 'pantheon_session_get', 'pantheon_session_list',
   ]), JSON.stringify(toolNames))
+  check('续议工具：写明只在用户要各席接着论证新问题时用，只是问结论 / 要主席个人解答时直接回答；承接的是已收口场次',
+    /同室续议/.test(registeredTools.find((t) => t.name === 'pantheon_session_continue')?.description || '')
+    && /不要开续议/.test(registeredTools.find((t) => t.name === 'pantheon_session_continue')?.description || '')
+    && JSON.stringify(registeredTools.find((t) => t.name === 'pantheon_session_continue')?.parameters || {}).includes('已收口场次'))
   check('主席工具边界：dispatch/brief 不含 moderation，子席无法借主席工具代写汇总',
     !JSON.stringify(registeredTools.find((t) => t.name === 'pantheon_chair_dispatch')?.parameters || {}).includes('moderation')
     && /主席落轮间小结/.test(registeredTools.find((t) => t.name === 'pantheon_chair_summary')?.description || '')

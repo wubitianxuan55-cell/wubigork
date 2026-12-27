@@ -23,6 +23,7 @@ const PLAN = [
   ['shell-bridge.mjs', []], // 壳的任务提醒桥：在跑数 / 答完 / 等确认的报文序列与点通知回来的打开动作
   ['memory.mjs', []], ['memory.mjs', ['--variant=error']],
   ['pantheon-v5.mjs', []], ['pantheon-v5.mjs', ['--variant=live']], ['pantheon-v5.mjs', ['--variant=error']], ['pantheon-v5.mjs', ['--variant=slowIssue']],
+  ['pantheon-v5.mjs', ['--variant=continued']], // 2026-12-27：同室续议（父场 → 续议场次 → 回父场的跳转）
   ['pantheon-topology.mjs', []],
 ]
 let failed = 0

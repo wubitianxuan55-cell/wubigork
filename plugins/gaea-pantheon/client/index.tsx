@@ -201,6 +201,8 @@ interface SessionDetail {
   gatePending?: boolean
   gateReason?: string
   parentId?: string
+  /** 同室续议：本场收口后开的续议场次 id（宿主写入；一场只续一次，链式续议顺着走） */
+  continuedBy?: string
   createdAt: number
   updatedAt?: number
   error?: string
@@ -1246,7 +1248,7 @@ function V5Home({ sessions, seats, workspaces, onOpen, onStart, onRemove, onRefr
   )
 }
 function V5IssueCanvas({
-  session, seats, agentSeat, onAgentSeat, onBack, onRefresh,
+  session, seats, agentSeat, onAgentSeat, onBack, onRefresh, onOpenIssue,
 }: {
   session: SessionDetail
   seats: SeatRow[]
@@ -1254,6 +1256,8 @@ function V5IssueCanvas({
   onAgentSeat: (id: string) => void
   onBack: () => void
   onRefresh: () => void
+  /** 打开另一场（同室续议的父场 / 续议场次之间的跳转） */
+  onOpenIssue?: (id: string) => void
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -1401,6 +1405,16 @@ function V5IssueCanvas({
         </div>
         <div className="gp5-issue-actions">
           <button type="button" className="gp5-btn is-quiet" onClick={exportMd} disabled={busy}>导出纪要</button>
+          {session.parentId && onOpenIssue ? (
+            <button type="button" className="gp5-btn is-quiet" data-testid="gp5-open-parent" disabled={busy}
+              title="本场是续议：承接自父场的结论"
+              onClick={() => onOpenIssue(session.parentId as string)}>承接的上一场</button>
+          ) : null}
+          {session.continuedBy && onOpenIssue ? (
+            <button type="button" className="gp5-btn is-quiet" data-testid="gp5-open-continued" disabled={busy}
+              title="本场收口后已在同一会场续议：主席根与四席会话不变"
+              onClick={() => onOpenIssue(session.continuedBy as string)}>查看续议场次</button>
+          ) : null}
           {resumable ? <button type="button" className="gp5-btn is-primary" onClick={() => void resume()} disabled={busy}>{session.status === 'briefing' ? '开始' : '继续运行'}</button> : null}
           {!doesNotNeedClose(session.status) ? <button type="button" className="gp5-btn" onClick={() => setClosing((v) => !v)} disabled={busy}>手动收口</button> : null}
           {session.config.untilConsensus && !session.config.untilConsensusWaived && session.status === 'running' ? (
@@ -2410,7 +2424,7 @@ function PantheonV5Panel({ sessionId: roomRootId }: { sessionId?: string } = {})
         <div className="gp5-shell"><div className="gp5-home"><div className="gp5-empty" data-testid="gp5-error"><div><h3>众神殿数据面不可用</h3><p>{error}</p><button type="button" className="gp5-btn is-primary" onClick={refresh}>重新连接</button></div></div></div></div>
       ) : phase === 'loading' && view === 'home' ? (
         <div className="gp5-shell"><div className="gp5-home"><div className="gp5-empty"><div><h3>正在载入众神殿…</h3><p>读取议题、会话和 Agent 状态。</p>{slow && <button type="button" className="gp5-btn is-primary" onClick={refresh}>重新连接</button>}</div></div></div></div>
-      ) : view === 'issue' && detail ? <V5IssueCanvas session={detail} seats={seats} agentSeat={agentSeat} onAgentSeat={(id) => void openSeat(id)} onBack={goHome} onRefresh={refresh} />
+      ) : view === 'issue' && detail ? <V5IssueCanvas session={detail} seats={seats} agentSeat={agentSeat} onAgentSeat={(id) => void openSeat(id)} onBack={goHome} onRefresh={refresh} onOpenIssue={open} />
           : view === 'issue' && selected ? <div className="gp5-shell"><div className="gp5-empty"><div><h3>正在载入议题…</h3><p>读取议题内容与席位状态。</p>{slow && <button type="button" className="gp5-btn is-primary" onClick={refresh}>重新连接</button>}</div></div></div>
             : <V5Home sessions={sessions} seats={seats} workspaces={workspaces} onOpen={open} onStart={startFromLobby} onRemove={(row) => void remove(row)} onRefresh={refresh} />}
     </div>

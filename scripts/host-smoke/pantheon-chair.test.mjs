@@ -16,6 +16,8 @@
 //   J untilConsensus：verdict 被共识门拒 → 用户豁免 → 主席带缺口收口（Partial）
 //   K 目标回合数到顶自动扩容；/goal pause|resume|clear 的会议侧联动
 //   L ACP 写入器幽灵卡回归（失败工具调用不得在后续段折成幽灵卡；负向对照自证能抓到）
+//   M 同室续议：收口后在同一会场开承接场次（主席根与四席会话不变）；未收口 / 重复续议 / 会场占用 /
+//     父场收尾与旧目标迟到事件不伤续议场次 等护栏
 // 全程假 DSH runtime（假 sessionController/subagents/agents/loader + 假 goals 服务与假目标驱动，
 // 语义照上游 dsh-goal / dsh-goal-round-driver），不建真会话、不发模型请求。
 // 用法：node pantheon-chair.test.mjs <plugins/gaea-pantheon/lib 目录>
@@ -321,7 +323,7 @@ function makeRuntime(o = {}) {
       return () => listeners.get(event)?.delete(handler)
     },
   }
-  return { runtime, agents, goals, driver, prompts, log, starts, creates, rootId, ctxHandlers }
+  return { runtime, agents, goals, driver, prompts, log, starts, creates, rootId, ctxHandlers, emit }
 }
 
 /** 会用工具的主席：只认目标回合（<goal_round>）——读目标文本里的场次与事由，点名本轮待发言席、
@@ -945,6 +947,150 @@ const snap = (s) => ({ status: s?.status, error: s?.error || '', hasVerdict: Boo
     await mod.waitForAgentIdle(null, { timeoutMs: 50 }).then(() => { noAgent = true })
     check('就位轮：拿不到 agent（无 whenIdle 服务）→ 视为就绪', noAgent)
   }
+}
+
+// ── M. 同室续议（2026-12-27 用户报「收口后想在本场结论上接着议下一个问题，无法继续」）────
+// 收口后用户在同一个主对话里提出新问题并要各席论证：主席调续议 → 在本会场开承接场次——
+// 主席根与四席的席位会话都不变、父场终局进新场简报、轮次从第 1 轮重起、由主持目标续跑到收口。
+// 护栏：未收口不能续 / 一场只续一次 / 会场同时只有一场 / 被接替的父场不能 resume 回来抢根 /
+// 父场的收尾动作（删档式 stopChair）不掐续议场次的根回合、不摘根索引 / 父场旧目标的迟到事件不落错场次。
+{
+  const record = newRecord()
+  let svc
+  let parentId = ''
+  let chatOut = null
+  let chatError = ''
+  const rt = makeRuntime({
+    rootBehavior: goalChair(() => svc, record, {
+      rounds: 2,
+      // 用户回合里主席调续议工具（宿主实现就是 continueSession）
+      onChat: async (s, text) => {
+        try { chatOut = await s.continueSession(s.store.get(parentId), { title: '下一步往哪走', context: '用户原话：' + text }) }
+        catch (e) { chatError = String((e && e.message) || e) }
+        return { text: '已开续议，四席开始论证。' }
+      },
+    }),
+    seatReply: async (preset, text) => {
+      await sleep(100) // 把续议场次拖在 running，给护栏断言留窗口
+      const round = Number((/当前是第\s*(\d+)\s*轮/.exec(text) || [])[1] || 0)
+      return { text: '本轮陈词 MARK-' + preset + '-r' + round + '：证据一致。\n共识状态：仍有分歧\n剩余分歧：待核验\n置信度：高' }
+    },
+  })
+  svc = mod.createService({ home: join(home, 'chair-continue-room'), inject: { dsh: rt.runtime, probeAllSeats: allAvailable } })
+  const first = await svc.dispatch('start', { title: '第一场', seats: SEAT_IDS, path: 'independent' })
+  parentId = first.session.id
+  const fin1 = await settle(svc, parentId, 25000)
+  const root = rt.agents.get(rt.rootId)
+  const goal1 = rt.goals.get(root)
+  const seatsBefore = JSON.stringify(fin1.dshRoom.seats)
+  const startsBefore = rt.starts.length
+  const verdictBefore = JSON.stringify(fin1.verdict)
+  const seatPromptsBefore = rt.prompts.filter((p) => p.kind === 'seat' && !/请确认就位/.test(p.text)).length
+  // 用户在同一个主对话里接着问（2026-12-27 09:18 真机原话「各席论证后你在回答」）
+  root.followup({ id: 'user-continue-1', role: 'user', content: [{ type: 'text', text: '各席论证后你再回答：下一步往哪走' }], source: { kind: 'user' } })
+  await until(() => chatOut !== null || chatError, 6000)
+  const second = chatOut
+  check('M1 收口后用户在主对话里接着问 → 续议场次建档即开跑：承接父场、同一个主席根',
+    Boolean(second) && !chatError && second.parentId === parentId && second.status === 'running'
+      && second.dshRoom.rootSessionId === rt.rootId && fin1.dshRoom.rootSessionId === rt.rootId && second.dshRoom.continuedFrom === parentId
+      && svc.store.get(parentId).continuedBy === second?.id,
+    JSON.stringify({ chatError, second: second && { id: second.id, status: second.status, parentId: second.parentId, root: second.dshRoom?.rootSessionId } }))
+  check('M2 四席沿用父场的席位会话：不新建主席根、不新建子席',
+    Boolean(second) && JSON.stringify(second.dshRoom.seats) === seatsBefore && rt.starts.length === startsBefore && rt.creates.length === 1,
+    JSON.stringify({ seatsSame: second ? JSON.stringify(second.dshRoom.seats) === seatsBefore : null, starts: rt.starts.length, creates: rt.creates.length }))
+  check('M3 父场终局与「同室」说明进新场简报',
+    Boolean(second) && /【同室续议】/.test(second.brief.context) && second.brief.context.includes('核心结论：' + String(fin1.verdict.summary).slice(0, 800))
+      && second.brief.context.includes('【续议承接 · 父场 ' + parentId + ' 的终局小结】') && second.brief.context.includes('用户原话：'),
+    second ? second.brief.context.slice(0, 260) : chatError)
+  // 续议场次还在跑：父场的收尾动作与旧目标的迟到事件都不得伤到它
+  const goal2 = rt.goals.get(root)
+  svc.stopChair(parentId, { final: true })
+  rt.emit('goal/changed', { agent: root, change: { operation: 'complete', ref: { id: goal1.id, revision: 99 }, goal: { id: goal1.id, phase: 'complete' } } })
+  await sleep(60)
+  const mid = svc.store.get(second?.id)
+  check('M4 护栏：删档式收掉父场（stopChair final）+ 父场旧目标的迟到 complete 事件 → 续议场次照跑、根上的目标不被误停',
+    Boolean(second) && mid?.status === 'running' && goal2?.id !== goal1.id
+      && rt.goals.get(root)?.id === goal2?.id && rt.goals.get(root)?.phase === 'active' && rt.goals.get(root)?.activation === 'armed',
+    JSON.stringify({ status: mid?.status, error: mid?.error, goal: rt.goals.get(root) && { id: rt.goals.get(root).id, phase: rt.goals.get(root).phase, activation: rt.goals.get(root).activation }, goal1: goal1.id, goal2: goal2?.id }))
+  const eResume = await svc.dispatch('resume', { id: parentId }).then(() => '', (e) => e.message)
+  const eDouble = await svc.continueSession(svc.store.get(parentId), { title: '再续一次' }).then(() => '', (e) => e.message)
+  const eParentDispatch = await svc.chairDispatch(svc.store.get(parentId), { seat: 'codex' })
+  check('M5 护栏：被接替的父场不能 resume、不能再次续议、不能再点名——拒绝信息指向续议场次',
+    /续议为场次/.test(eResume) && eResume.includes(second.id) && /已经续议过了/.test(eDouble) && eDouble.includes(second.id)
+      && eParentDispatch.ok === false && /已续议为场次/.test(eParentDispatch.error) && eParentDispatch.error.includes(second.id),
+    JSON.stringify({ eResume, eDouble, eParentDispatch: eParentDispatch.error }))
+  const fin2 = await settle(svc, second.id, 30000)
+  const turns2 = record.turns.filter((t) => sessionIdOf(t.objective) === second.id)
+  check('M6 续议场次由主持目标续跑到收口：轮次从第 1 轮重起，主席直播照挂（根索引没被父场收尾摘掉），目标文本写明是续议',
+    fin2?.status === 'completed' && Boolean(fin2.verdict?.summary) && roundsOf(fin2).join() === '1,2' && turns2.length >= 2
+      && turns2.every((t) => t.chairLive === true && t.status === 'running') && turns2.every((t) => /本场是续议（承接父场 /.test(t.objective)),
+    JSON.stringify({ status: fin2?.status, error: fin2?.error, rounds: roundsOf(fin2 || {}), turns: turns2.map((t) => t.chairLive + ':' + t.status), objective: turns2[0]?.objective.slice(-80) }))
+  check('M7 父场原样封存：状态与终局不变；会场按主席根取到的是续议场次',
+    svc.store.get(parentId).status === 'completed' && JSON.stringify(svc.store.get(parentId).verdict) === verdictBefore
+      && (await svc.roomByRoot(rt.rootId))?.id === second.id && (await svc.dispatch('room', { rootSessionId: rt.rootId })).session.id === second.id,
+    JSON.stringify({ parent: snap(svc.store.get(parentId)), room: (await svc.roomByRoot(rt.rootId))?.id }))
+  const seatAfter = rt.prompts.filter((p) => p.kind === 'seat' && !/请确认就位/.test(p.text)).slice(seatPromptsBefore)
+  const byPreset = (preset) => [...new Set(rt.prompts.filter((p) => p.preset === preset && !/请确认就位/.test(p.text)).map((p) => p.id))]
+  check('M8 续议的任务书发进同一批席位会话，每份都带着父场结论与「同室」说明',
+    seatAfter.length === 8 && ['pantheon-gaea', 'pantheon-codex', 'pantheon-grok', 'pantheon-zcode'].every((p) => byPreset(p).length === 1)
+      && seatAfter.every((p) => /【同室续议】/.test(p.text) && /核心结论：主席主驱冒烟终局/.test(p.text)),
+    JSON.stringify({ prompts: seatAfter.length, perPreset: ['pantheon-gaea', 'pantheon-codex', 'pantheon-grok', 'pantheon-zcode'].map((p) => byPreset(p).length), withCarry: seatAfter.filter((p) => /【同室续议】/.test(p.text)).length }))
+  const eClosed = await svc.chairDispatch(svc.store.get(second.id), { seat: 'codex' })
+  check('M9 已收口、还没续议的场次被点名 → 拒绝并指引用 pantheon_session_continue（此前只回「不能再点名」，主席只能让用户去面板另开一场）',
+    eClosed.ok === false && /pantheon_session_continue/.test(eClosed.error) && /直接回答/.test(eClosed.error), eClosed.error)
+}
+
+// 带主席根的 start：根上那场已收口 → 同室续议；会场里还有场在跑 → 拒绝
+{
+  let svc
+  const rt = makeRuntime({
+    rootBehavior: goalChair(() => svc, newRecord(), { rounds: 1 }),
+    seatReply: async (preset, text) => {
+      await sleep(250) // 把续议场次拖在 running，给护栏断言留窗口
+      const round = Number((/当前是第\s*(\d+)\s*轮/.exec(text) || [])[1] || 0)
+      return { text: '本轮陈词 MARK-' + preset + '-r' + round + '：证据一致。\n共识状态：仍有分歧\n剩余分歧：待核验\n置信度：高' }
+    },
+  })
+  svc = mod.createService({ home: join(home, 'chair-continue-start'), inject: { dsh: rt.runtime, probeAllSeats: allAvailable } })
+  const a = await svc.dispatch('start', { title: 'A', seats: SEAT_IDS, path: 'independent' })
+  await settle(svc, a.session.id, 25000)
+  const cont = await svc.dispatch('start', { rootSessionId: rt.rootId, title: 'B', context: '接着 A 议' })
+  check('M10 根上那场已收口：带同一个根 start → 不另建主席根，同室续议（自动承接）',
+    cont.continued === true && cont.session.parentId === a.session.id && cont.session.dshRoom.rootSessionId === rt.rootId
+      && cont.session.dshRoom.continuedFrom === a.session.id && cont.session.status === 'running' && rt.creates.length === 1,
+    JSON.stringify({ cont: cont.continued, parent: cont.session?.parentId, root: cont.session?.dshRoom?.rootSessionId, status: cont.session?.status, creates: rt.creates.length }))
+  const eRunning = await svc.continueSession(svc.store.get(cont.session.id), { title: 'x' }).then(() => '', (e) => e.message)
+  const eStart = await svc.dispatch('start', { rootSessionId: rt.rootId, title: 'Y' }).then(() => '', (e) => e.message)
+  const eOld = await svc.dispatch('resume', { id: a.session.id }).then(() => '', (e) => e.message)
+  check('M11 护栏：没收口的场次不能续议；会场里有场在跑时同根不能再 start；父场不能 resume',
+    /还没有收口/.test(eRunning) && /已经绑定议题/.test(eStart) && /续议为场次/.test(eOld), JSON.stringify({ eRunning, eStart, eOld }))
+  const finB = await settle(svc, cont.session.id, 30000)
+  const cont2 = await svc.dispatch('start', { rootSessionId: rt.rootId, title: 'C' })
+  const finC = await settle(svc, cont2.session.id, 30000)
+  check('M12 续议场次收口后可以链式再续（承接最新一场），三场共用一个主席根与同一批席位',
+    cont2.continued === true && cont2.session.parentId === cont.session.id && finB?.status === 'completed' && finC?.status === 'completed'
+      && rt.creates.length === 1 && rt.starts.length === 4 && (await svc.roomByRoot(rt.rootId))?.id === cont2.session.id,
+    JSON.stringify({ parent: cont2.session?.parentId, finB: finB?.status, finC: finC?.status, creates: rt.creates.length, starts: rt.starts.length }))
+}
+
+// 续议时席位全不可用：建档但不开跑，如实警示（不伪造开跑）
+{
+  let svc
+  let avail = true
+  const rt = makeRuntime({ rootBehavior: goalChair(() => svc, newRecord(), { rounds: 1 }) })
+  svc = mod.createService({ home: join(home, 'chair-continue-noseats'), inject: {
+    dsh: rt.runtime,
+    probeAllSeats: async () => seatsMod.SEAT_DEFS.map((def) => ({ ...def, available: avail, ...(avail ? {} : { reason: 'smoke: 续议时席位全不可用' }) })),
+  } })
+  const a = await svc.dispatch('start', { title: 'A', seats: SEAT_IDS, path: 'independent' })
+  await settle(svc, a.session.id, 25000)
+  avail = false
+  const cont = await svc.dispatch('start', { rootSessionId: rt.rootId, title: 'B' })
+  const b = svc.store.get(cont.session.id)
+  check('M13 续议时名册席位全部不可用：续议场次停在 briefing 并说明原因，不给主席建目标',
+    cont.continued === true && b.status === 'briefing' && /名册席位全部不可用/.test((b.warnings || []).join())
+      && rt.goals.get(rt.agents.get(rt.rootId))?.phase === 'complete',
+    JSON.stringify({ status: b.status, warnings: (b.warnings || []).slice(-2), goal: rt.goals.get(rt.agents.get(rt.rootId))?.phase }))
 }
 
 console.log(`pantheon chair smoke: ${pass} passed, ${fail} failed`)
