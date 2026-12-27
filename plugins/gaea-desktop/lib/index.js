@@ -27,6 +27,9 @@
 // 前缀共享 handler 按 pathname 精确查表分发（dsh-client-connection API_PATH），挂在
 // 别的命名空间进不了分发器——webServer 直接回空 404（gaea-sidepanel 真机实证）。
 //
+// 工作区归属（2026-12-27 各端共用）：GET / POST /api/gaea-board-assignments，落
+// home/storages/gaea-desktop/board-assignments.json（tmp+rename），见下方「工作区归属」一节。
+//
 // 反馈落盘是用户数据口径：home/storages/gaea-feedback/feedback.jsonl（追加制 JSONL，
 // 删除/整写 tmp+rename 原子换）。不进 home/logs（那是运维日志）；不做任何外发——
 // 反馈与导出的 md 都留在本机。写盘串行化（审查批惯例）：并发提交/撤回排队执行。
@@ -385,6 +388,227 @@ function registerFeedbackRoutes(ctx) {
   })
 }
 
+// ── 工作区归属（各端共用，2026-12-27 用户令「归属要各端共用」）────────────────
+// 此前归属只存在各浏览器配置的 localStorage（桌面壳 / 浏览器 / 手机各一份）。现在真源在这里：
+// home/storages/gaea-desktop/board-assignments.json（tmp+rename 原子换），客户端经同源路由读写：
+//   GET  /api/gaea-board-assignments   { ok, assignments, settled, updatedAt }
+//   POST /api/gaea-board-assignments   { assign?: { 工作区id: 板块名[] }（按键整替，空表=移出所有板块）,
+//                                         settle?: [工作区id]（记成「归属已定过」）,
+//                                         import?: { assignments, settled } }（各端首次接入时把本地
+//                                         旧数据并进来：宿主这一键为空才采纳，不覆盖别的端写的现行值）
+// 回的是合并后的整表，客户端以它为准。settled 的含义见 scripts/fork-sidebar.mjs 的归属持久化注释。
+// 挂在宿主连接层的鉴权栅栏内（与反馈路由同一通道），同源请求，鉴权不在这里做。
+const ASSIGN_ROUTE = '/api/gaea-board-assignments'
+const ASSIGN_MAX_IDS = 2000
+const ASSIGN_MAX_BOARDS = 16
+const ASSIGN_ID_PATTERN = /^[A-Za-z0-9_.:-]{1,128}$/
+
+const assignJson = (store) =>
+  new Response(JSON.stringify({ ok: true, assignments: store.assignments, settled: store.settled, updatedAt: store.updatedAt }), {
+    status: 200,
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+  })
+
+class AssignError extends Error {}
+
+function assignStoreFile() {
+  const home = process.env.DSH_HOME
+  if (!home) return null
+  return join(home, 'storages', 'gaea-desktop', 'board-assignments.json')
+}
+
+// 板块名：去空白、去重、丢空串与超长串（归属键里历史上出现过单个字符串的旧形态，一并认）
+function cleanBoardList(value) {
+  const source = Array.isArray(value) ? value : typeof value === 'string' ? [value] : []
+  const out = []
+  for (const item of source) {
+    if (typeof item !== 'string') continue
+    const label = item.trim()
+    if (!label || label.length > 32 || out.includes(label)) continue
+    out.push(label)
+    if (out.length >= ASSIGN_MAX_BOARDS) break
+  }
+  return out
+}
+
+function sameBoardList(a, b) {
+  const left = Array.isArray(a) ? a : []
+  return left.length === b.length && left.every((label, index) => label === b[index])
+}
+
+function emptyAssignStore() {
+  return { version: 2, assignments: {}, settled: {}, updatedAt: 0 }
+}
+
+function normalizeAssignStore(raw) {
+  const out = emptyAssignStore()
+  if (!raw || typeof raw !== 'object') return out
+  const source = raw.assignments && typeof raw.assignments === 'object' ? raw.assignments : {}
+  for (const [id, value] of Object.entries(source)) {
+    const list = cleanBoardList(value)
+    if (list.length) out.assignments[id] = list
+  }
+  const flags = raw.settled && typeof raw.settled === 'object' ? raw.settled : {}
+  for (const [id, flag] of Object.entries(flags)) {
+    if (flag && typeof id === 'string' && id) out.settled[id] = true
+  }
+  out.updatedAt = Number.isFinite(raw.updatedAt) ? raw.updatedAt : 0
+  return out
+}
+
+async function readAssignStore(file) {
+  let raw
+  try {
+    raw = await readFile(file, 'utf8')
+  } catch (error) {
+    if (error && error.code === 'ENOENT') return emptyAssignStore() // 还没有任何归属：空表
+    throw error
+  }
+  try {
+    return normalizeAssignStore(JSON.parse(raw))
+  } catch {
+    // 坏文件不吞也不盖：挪到一旁留给人看，从空表重来（否则这一键永远读写双 500）
+    const aside = `${file}.corrupt-${Date.now()}`
+    try {
+      await rename(file, aside)
+    } catch {
+      // 挪不动就让它留着；下一次写入的 rename 会盖掉它（写盘前已把原文留在 aside 之外别无他法）
+    }
+    console.warn(`[gaea-desktop] 工作区归属文件损坏，已挪到 ${aside}，从空表重来`)
+    return emptyAssignStore()
+  }
+}
+
+async function writeAssignStore(file, store) {
+  await mkdir(dirname(file), { recursive: true })
+  const tmp = `${file}.${process.pid}.tmp`
+  await writeFile(tmp, JSON.stringify({ version: 2, assignments: store.assignments, settled: store.settled, updatedAt: store.updatedAt }) + '\n', 'utf8')
+  await rename(tmp, file)
+}
+
+// 请求体校验：形状不对整单拒（不做半截写入），错误信息原样回给客户端
+function parseAssignChange(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new AssignError('请求体必须是 JSON 对象')
+  const change = { assign: {}, settle: [], import: { assignments: {}, settled: [] } }
+  const takeIds = (source, label) => {
+    if (source === undefined) return null
+    if (!source || typeof source !== 'object' || Array.isArray(source)) throw new AssignError(`${label} 必须是对象`)
+    return source
+  }
+  const assign = takeIds(body.assign, 'assign')
+  if (assign) {
+    for (const [id, value] of Object.entries(assign)) {
+      if (!ASSIGN_ID_PATTERN.test(id)) throw new AssignError(`assign 里的工作区 id 不合法：${id.slice(0, 40)}`)
+      change.assign[id] = cleanBoardList(value)
+    }
+  }
+  if (body.settle !== undefined) {
+    if (!Array.isArray(body.settle)) throw new AssignError('settle 必须是数组')
+    for (const id of body.settle) {
+      if (typeof id !== 'string' || !ASSIGN_ID_PATTERN.test(id)) throw new AssignError('settle 里的工作区 id 不合法')
+      if (!change.settle.includes(id)) change.settle.push(id)
+    }
+  }
+  const imported = body.import === undefined ? null : body.import
+  if (imported !== null) {
+    if (!imported || typeof imported !== 'object' || Array.isArray(imported)) throw new AssignError('import 必须是对象')
+    const importAssign = takeIds(imported.assignments, 'import.assignments')
+    if (importAssign) {
+      for (const [id, value] of Object.entries(importAssign)) {
+        if (!ASSIGN_ID_PATTERN.test(id)) continue // 旧数据里的坏键：跳过不报错（导入是尽力面）
+        change.import.assignments[id] = cleanBoardList(value)
+      }
+    }
+    const importSettled = imported.settled
+    if (importSettled !== undefined && importSettled && typeof importSettled === 'object') {
+      for (const [id, flag] of Object.entries(importSettled)) {
+        if (flag && ASSIGN_ID_PATTERN.test(id) && !change.import.settled.includes(id)) change.import.settled.push(id)
+      }
+    }
+  }
+  const total = Object.keys(change.assign).length + change.settle.length
+    + Object.keys(change.import.assignments).length + change.import.settled.length
+  if (total > ASSIGN_MAX_IDS) throw new AssignError(`一次最多改 ${ASSIGN_MAX_IDS} 个工作区`)
+  return change
+}
+
+async function readBoardAssignments() {
+  const file = assignStoreFile()
+  if (!file) return feedbackFail(503, '宿主没有数据家（DSH_HOME 未设）')
+  return assignJson(await readAssignStore(file))
+}
+
+async function mutateBoardAssignments(request) {
+  let body
+  try {
+    body = JSON.parse(await request.text())
+  } catch {
+    return feedbackFail(400, '请求体必须是 JSON')
+  }
+  let change
+  try {
+    change = parseAssignChange(body)
+  } catch (error) {
+    if (error instanceof AssignError) return feedbackFail(400, error.message)
+    throw error
+  }
+  const file = assignStoreFile()
+  if (!file) return feedbackFail(503, '宿主没有数据家（DSH_HOME 未设）')
+  // 整单在一个串行段里读-改-写：两端同时改不同的键互不覆盖，同一个键后写的赢
+  const store = await serialized(async () => {
+    const current = await readAssignStore(file)
+    let changed = false
+    for (const [id, list] of Object.entries(change.assign)) {
+      if (sameBoardList(current.assignments[id], list)) continue
+      if (list.length) current.assignments[id] = list
+      else delete current.assignments[id]
+      changed = true
+    }
+    for (const id of change.settle) {
+      if (current.settled[id]) continue
+      current.settled[id] = true
+      changed = true
+    }
+    for (const [id, list] of Object.entries(change.import.assignments)) {
+      if (!list.length || (current.assignments[id] || []).length) continue
+      current.assignments[id] = list
+      changed = true
+    }
+    for (const id of change.import.settled) {
+      if (current.settled[id]) continue
+      current.settled[id] = true
+      changed = true
+    }
+    if (changed) {
+      current.updatedAt = Date.now()
+      await writeAssignStore(file, current)
+    }
+    return current
+  })
+  return assignJson(store)
+}
+
+async function handleBoardAssignments(request) {
+  try {
+    if (request.method === 'GET') return await readBoardAssignments()
+    if (request.method === 'POST') return await mutateBoardAssignments(request)
+    return feedbackFail(405, '只支持 GET / POST')
+  } catch (error) {
+    return feedbackFail(500, String((error && error.message) || error))
+  }
+}
+
+function registerAssignRoutes(ctx) {
+  const wire = (connection) => {
+    if (!connection || typeof connection.fetch?.register !== 'function') return
+    connection.fetch.register({ path: ASSIGN_ROUTE, methods: ['GET', 'POST'], requestBody: 'buffered', fetch: (request) => handleBoardAssignments(request) })
+  }
+  // connection 晚于本插件激活：ctx.inject 挂（gaea-dream/sidepanel 同款）。
+  ctx.inject(['connection'], (cctx) => {
+    wire(cctx.connection ?? cctx.get?.('connection'))
+  })
+}
+
 // 「开机素材防再冲」protectBootVideoUserAssets 已删（2026-12-19 审计）：它备份/还原的
 // dsh-boot-video 包 2026-12-18 起由 dsh-boot-suite@2.16.19 取代，check-patch-yaml 禁旧件回潮。
 
@@ -417,6 +641,7 @@ export function apply(ctx) {
   }), 'gaea-desktop: manifest route')
   ctx.effect(() => ctx.webServer.tapIndex((html) => rewriteHeadLinks(html, './manifest.webmanifest', ICON_HREF)), 'gaea-desktop: head brand rewrite')
   ctx.effect(() => registerFeedbackRoutes(ctx), 'gaea-desktop: feedback route')
+  ctx.effect(() => registerAssignRoutes(ctx), 'gaea-desktop: board assignments route')
   registerShellRoutes(ctx)
 }
 

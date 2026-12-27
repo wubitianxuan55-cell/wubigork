@@ -20,7 +20,10 @@
 //   壳的任务提醒桥（client/mobile/shellBridge.ts，只在鸿蒙壳里装）：把在跑的会话数、
 //     一轮答完 / 开始等确认报给壳，壳在后台发本地通知；点通知回来打开那个会话。
 //   工作区归属面板（client/workspaceAssign.tsx，2026-12-27）：主区面板 gaea-assign，整面管理
-//     工作区 ↔ 板块的归属，与左列工作区树同一份数据；入口在一级导轨（fork-sidebar）。
+//     工作区 ↔ 板块的归属；入口在一级导轨（fork-sidebar）。归属数据自 2026-12-28 起存在宿主、
+//     各端共用（_shared/client/boardAssignments.ts ↔ 宿主半边 /api/gaea-board-assignments）。
+//   板块首页（client/boardHome.tsx，2026-12-28）：聊天 / 编程 / 造价 / 方案点导轨上的板块不再
+//     新建会话，改开这一面（main 槽 gaea-board-home）——标题、快捷开始、名下的工作区与最近会话。
 //
 // 开机动画归独立上游件 dsh-boot-suite（2026-12-18 起；现 2.16.20，钉版以 check-patch-yaml
 // 为准），旧 dsh-boot-video 已退场
@@ -33,6 +36,8 @@ import { IconEditOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { MARK_DATA_URL } from './mark.ts'
 import { GaeaFrame as BoardConversationFrame, GaeaHomePanel as BoardLauncherHome } from './boardHomes.tsx'
 import { ASSIGN_PANEL_ID, AssignPanelIcon, WorkspaceAssignPanel } from './workspaceAssign.tsx'
+import { BOARD_HOME_PANEL_ID, BoardHomePanel, setBoardHomeCtx } from './boardHome.tsx'
+import { boardAssignments } from '../../_shared/client/boardAssignments.ts'
 import { phoneApply } from './mobile/PhoneShell.tsx'
 import { shellBridgeApply } from './mobile/shellBridge.ts'
 
@@ -171,6 +176,17 @@ function workspaceAssignApply(ctx: any): void {
       { name: 'sidebar.panellist', id: ASSIGN_PANEL_ID, order: 59, label: '工作区归属' },
       AssignPanelIcon,
     ),
+  )
+}
+
+// 板块首页（2026-12-28 用户令「点击板块不再新建会话，切到各自板块的首页」）：会话型的四个板块
+// （聊天 / 编程 / 造价 / 方案）点导轨上的板块不再新建会话，改开这一面（main 槽 gaea-board-home，
+// fork-sidebar 的 openBoard 负责切板块 + selectPanel）——标题、快捷开始、名下的工作区与最近会话。
+// 不进官方面板清单——入口是导轨上的板块本身，不是一个可钉的面板。
+function boardHomeApply(ctx: any): void {
+  setBoardHomeCtx(ctx)
+  ctx.slots.inject('main', () =>
+    ctx.slots.register({ name: 'main', key: BOARD_HOME_PANEL_ID }, BoardHomePanel),
   )
 }
 
@@ -514,8 +530,12 @@ function titlebarStart() {
 // ── 入口 ────────────────────────────────────────────────────────────
 
 export function apply(ctx: any): void {
+  // 归属缓存的全局实例先建起来（挂 window.__gaeaBoardAssignments）：fork-sidebar 与别的插件都从它
+  // 读写各端共用的那一份归属；这里顺便启动「把本配置的旧 localStorage 数据并进宿主」与定时同步。
+  boardAssignments()
   brandApply(ctx)
   workspaceAssignApply(ctx)
+  boardHomeApply(ctx)
   openHomeOnLaunch(ctx)
   feedbackApply(ctx)
   titlebarStart()

@@ -6,6 +6,8 @@ import { MobileConversationActions, MobileConversationHeading } from './mobile/C
 import { MobileHome } from './mobile/MobileHome.tsx'
 import { usePhoneMode } from './mobile/media.ts'
 
+export type { BoardName }
+
 type BoardName = '聊天' | '编程' | '造价' | '方案' | '文学'
 
 interface ConversationBoard {
@@ -27,7 +29,8 @@ interface LauncherBoard {
 
 const CURRENT_BOARD_KEY = 'gaea.board-current.v2'
 
-const CONVERSATION_BOARDS: Record<BoardName, ConversationBoard> = {
+// 各板块的快捷开始（空会话态的快捷按钮与板块首页 boardHome.tsx 共用这一份）
+export const CONVERSATION_BOARDS: Record<BoardName, ConversationBoard> = {
   聊天: {
     prompts: [
       {

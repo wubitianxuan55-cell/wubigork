@@ -37,7 +37,7 @@ if (!js.includes('__GAEA_UNPINNED_SEED__')) {
   if (!js.includes(anchor)) throw new Error('NO_PANELS anchor not found')
   js = js.replace(
     anchor,
-    'const NO_PANELS=[`gaea-home`,`gaea-cost`,`gaea-proposal`,`gaea-wenxue`,`gaea-dream`,`gaea-modelcenter`,`gaea-toolbox`,`gaea-memory`,`gaea-pantheon`,`gaea-assign`]/*__GAEA_UNPINNED_SEED__*/',
+    'const NO_PANELS=[`gaea-home`,`gaea-wenxue`,`gaea-dream`,`gaea-modelcenter`,`gaea-toolbox`,`gaea-memory`,`gaea-pantheon`,`gaea-assign`]/*__GAEA_UNPINNED_SEED__*/',
   )
   patchCount.push('unpinned seed')
 }
@@ -67,16 +67,17 @@ if (!js.includes('chatStart:')) {
   patchCount.push('chatStart')
 }
 
-// Fork-5a: board workspace switching (create per-board workspace under the
-// default workspace root on first use, then openWorkspace).
-if (!js.includes('switchBoard:')) {
+// Fork-5a: 板块默认工作区桥 createBoardWorkspace（板块名同名的目录不存在就在默认工作区根下建一个，
+// 返回 workspaceId）。只建工作区、不开会话——2026-12-28 用户令「点击板块不再新建会话」：点板块只切
+// 板块首页，板块首次使用时的工作区改在用户点「新会话」/ 板块首页「新建工作区」时才建。
+if (!js.includes('createBoardWorkspace:')) {
   const b2 = 'setPinned:panelPins.setPinned'
   if (!js.includes(b2)) throw new Error('injectProps anchor 2 not found')
   js = js.replace(
     b2,
-    'switchBoard:async b=>{try{const uw=workspaceNavigation;const list=()=>uw.workspaces.list.getSnapshot().items;const norm=p=>(p||"").replace(/[\\\\/]+$/,"");let ws=list().find(w=>norm(w.path).endsWith(b.board));if(!ws){let base;if(b.board==="文学"){base="C:\\\\AI\\\\tuwen"}else{const cur=norm((list()[0]||{}).path);if(!cur)return;base=cur.replace(/[\\\\/]+[^\\\\/]+$/,"")||cur}const rm=ctx.get(`remote.workspace`);if(!rm||!rm.create)throw new Error(`workspace remote unavailable`);const dp=ctx.get(`remote.directoryPicker`);if(dp&&dp.createDirectory){try{await dp.createDirectory(base,b.board)}catch(e){/* web 端无原生建目录能力，目录须预建 */}}const dir=base+"\\\\"+b.board;const made=await rm.create({path:dir});if(!made||made.ok===false)throw new Error(`workspace create failed: `+JSON.stringify(made&&made.error||made).slice(0,220));ws=made.value.workspace;await new Promise(r=>setTimeout(r,300))}__gaeaSetBoardState(b.label,norm(ws.path).split(/[\\\\/]/).pop(),ws.workspaceId);await uw.openWorkspace(ws.workspaceId)}catch(e){console.warn(`gaea-sidebar switchBoard failed`,e)}},openDefaultBoard:async()=>{try{const uw=workspaceNavigation;const items=uw.workspaces.list.getSnapshot().items;const ws=items.find(w=>/default-workspace/i.test(w.path||""))||items[0];if(ws){__gaeaSetBoardState(`聊天`,`default-workspace`,ws.workspaceId);await uw.openWorkspace(ws.workspaceId)}}catch(e){console.warn(`gaea-sidebar openDefaultBoard failed`,e)}},setPinned:panelPins.setPinned',
+    'createBoardWorkspace:async b=>{try{const uw=workspaceNavigation;const list=()=>uw.workspaces.list.getSnapshot().items;const norm=p=>(p||"").replace(/[\\\\/]+$/,"");let ws=list().find(w=>norm(w.path).endsWith(b.board));if(!ws){let base;if(b.board==="文学"){base="C:\\\\AI\\\\tuwen"}else{const cur=norm((list()[0]||{}).path);if(!cur)throw new Error(`workspace root unavailable`);base=cur.replace(/[\\\\/]+[^\\\\/]+$/,"")||cur}const rm=ctx.get(`remote.workspace`);if(!rm||!rm.create)throw new Error(`workspace remote unavailable`);const dp=ctx.get(`remote.directoryPicker`);if(dp&&dp.createDirectory){try{await dp.createDirectory(base,b.board)}catch(e){/* web 端无原生建目录能力，目录须预建 */}}const dir=base+"\\\\"+b.board;const made=await rm.create({path:dir});if(!made||made.ok===false)throw new Error(`workspace create failed: `+JSON.stringify(made&&made.error||made).slice(0,220));ws=made.value.workspace;await new Promise(r=>setTimeout(r,300))}return ws.workspaceId}catch(e){console.warn(`gaea-sidebar createBoardWorkspace failed`,e);ctx.notify?.({kind:`error`,title:`新建工作区失败`,description:String(e&&e.message||e)});throw e}},setPinned:panelPins.setPinned',
   )
-  patchCount.push('switchBoard/openDefaultBoard')
+  patchCount.push('createBoardWorkspace')
 }
 
 // Fork-6a: 板块工作区桥（openBoardWorkspace 供 GaeaRailWrap 打开板块工作空间）。
@@ -126,8 +127,8 @@ if (!js.includes('createPresetIn:')) {
 }
 
 
-// Fork-4d v5: wrap = [56px 图标轨 | 官方列(官方面板清单在工作区树上方，2026-12-27 起)]；全面板挂出（无新建/无更多）；
-// 板点击=switchBoard 切工作区+开板面板；工作区树由 5c 过滤为当前板（只见自己的工作空间）。
+// Fork-4d v5: wrap = [56px 图标轨 | 官方列(官方面板清单在工作区树上方，2026-12-27 起)]；
+// 板点击=切板块+开板块首页、不建会话、不动左列展开 / 收起（2026-12-28）；工作区树由 5c 过滤为当前板。
 // 收起态在桌面壳（标题栏覆盖条模式）下上游把这一列做成 0 宽、导轨会被夹没——组件尾部有
 // MutationObserver 把第一列改回 56px（只在 html[data-windows-titlebar] 下生效，浏览器不受影响）。
 if (!js.includes('function GaeaRailWrap(')) {
@@ -156,25 +157,33 @@ const __GAEA_RAIL_GLYPHS={
 };
 const __GAEA_BOARD_META={"聊天":{label:"聊天",mode:"workspace",workspace:"default-workspace",fixedWorkspace:true,preset:"chat",icon:__GAEA_RAIL_GLYPHS.chat},"编程":{label:"编程",mode:"workspace",workspace:"编程",preset:"code",icon:__GAEA_RAIL_GLYPHS.code},"造价":{label:"造价",mode:"workspace",workspace:"造价",preset:"cost",icon:__GAEA_RAIL_GLYPHS.cost},"方案":{label:"方案",mode:"workspace",workspace:"方案",preset:"proposal",icon:__GAEA_RAIL_GLYPHS.proposal},"文学":{label:"文学",mode:"workspace",workspace:"文学",preset:"wenxue",icon:__GAEA_RAIL_GLYPHS.wenxue},"绘梦":{label:"绘梦",mode:"panel",icon:__GAEA_RAIL_GLYPHS.dream},"模型中心":{label:"模型中心",mode:"panel",icon:__GAEA_RAIL_GLYPHS.modelcenter},"Gaea 首页":{label:"Gaea 首页",mode:"panel",icon:__GAEA_RAIL_GLYPHS.home},"工具箱":{label:"工具箱",mode:"panel",icon:__GAEA_RAIL_GLYPHS.toolbox},"记忆库":{label:"记忆库",mode:"panel",icon:__GAEA_RAIL_GLYPHS.memory},"众神殿":{label:"众神殿",mode:"workspace",workspace:"众神殿",preset:"pantheon",icon:__GAEA_RAIL_GLYPHS.pantheon},"工作区归属":{label:"工作区归属",mode:"panel",icon:__GAEA_RAIL_GLYPHS.assign}};
 const __GAEA_ASSIGNMENTS_KEY="gaea.board-workspaces.v1";
+// 点板块不再新建会话（2026-12-28 用户令「点击板块不再新建会话，切到各自板块的首页」）：会话型的
+// 四个板块（聊天 / 编程 / 造价 / 方案）开 gaea-board-home（gaea-desktop client/boardHome.tsx），
+// 文学（书架）与众神殿自带的面板就是它们的首页。
+const __GAEA_BOARD_HOME_IDS={chat:1,code:1,"gaea-cost":1,"gaea-proposal":1};
 const __GAEA_WORKSPACE_TITLE_MAP={"default-workspace":"聊天","编程":"编程","造价":"造价","方案":"方案","文学":"文学"};
-function __gaeaLoadAssignments(){try{const raw=JSON.parse(localStorage.getItem(__GAEA_ASSIGNMENTS_KEY)||"{}");const src=raw&&raw.assignments&&typeof raw.assignments==="object"?raw.assignments:{};const out={};for(const id of Object.keys(src)){const v=src[id];const list=Array.isArray(v)?v.filter(x=>typeof x==="string"):typeof v==="string"?[v]:[];if(list.length)out[id]=list}return out}catch{return{}}}
+// 归属真源在宿主（2026-12-28 用户令「归属要各端共用」）：gaea-desktop 起页面时把共享模块的实例挂在
+// window.__gaeaBoardAssignments（plugins/_shared/client/boardAssignments.ts，宿主半边
+// /api/gaea-board-assignments）。本包是字符串补丁包、不能 import，经这个全局实例读写；实例还没起 /
+// 宿主路由不在时退回 localStorage 的同一份缓存（共享模块每次变更都写这个键，口径与旧版逐字相同）。
+function __gaeaAssignApi(){const api=(window).__gaeaBoardAssignments;return api&&typeof api.read==="function"?api:null}
+function __gaeaLoadAssignments(){const api=__gaeaAssignApi();if(api){try{return api.read().assignments}catch{}}try{const raw=JSON.parse(localStorage.getItem(__GAEA_ASSIGNMENTS_KEY)||"{}");const src=raw&&raw.assignments&&typeof raw.assignments==="object"?raw.assignments:{};const out={};for(const id of Object.keys(src)){const v=src[id];const list=Array.isArray(v)?v.filter(x=>typeof x==="string"):typeof v==="string"?[v]:[];if(list.length)out[id]=list}return out}catch{return{}}}
 // 归属的持久化：{ version: 2, assignments: { 工作区id: 板块名[] }, settled: { 工作区id: true } }。
 // settled = 这个工作区的归属已经定过（用户设的，或此前自动归入过）。没有它的话，启动时的自动归入
 // 只认内存里「见过的工作区」（每次启动都是空的），列表又晚一拍才到——每次加载都会把所有没归属的
 // 工作区扫进当前板块，用户取消掉的归属重启就被改回去（2026-12-27 用户抓到，探针复现）。
-function __gaeaSaveAssignments(assignments,settled){try{const keep=settled===void 0?__gaeaLoadSettled():settled;const out={version:2,assignments:assignments};if(keep&&Object.keys(keep).length)out.settled=keep;localStorage.setItem(__GAEA_ASSIGNMENTS_KEY,JSON.stringify(out))}catch{}}
+function __gaeaSaveAssignments(assignments,settled){const keep=settled===void 0?__gaeaLoadSettled():settled;const api=__gaeaAssignApi();if(api&&typeof api.replace==="function"){try{Promise.resolve(api.replace({assignments:assignments,settled:keep||{}})).catch(()=>{});return}catch{}}try{const out={version:2,assignments:assignments};if(keep&&Object.keys(keep).length)out.settled=keep;localStorage.setItem(__GAEA_ASSIGNMENTS_KEY,JSON.stringify(out))}catch{}}
 // settled 读不出来（旧数据没有这一栏）→ null，由首次见到工作区列表时补齐
-function __gaeaLoadSettled(){try{const raw=JSON.parse(localStorage.getItem(__GAEA_ASSIGNMENTS_KEY)||"{}");const src=raw&&raw.settled&&typeof raw.settled==="object"?raw.settled:null;return src}catch{return null}}
+function __gaeaLoadSettled(){const api=__gaeaAssignApi();if(api){try{return api.read().settled}catch{}}try{const raw=JSON.parse(localStorage.getItem(__GAEA_ASSIGNMENTS_KEY)||"{}");const src=raw&&raw.settled&&typeof raw.settled==="object"?raw.settled:null;return src}catch{return null}}
 // 把若干工作区记成「已定」（归属本体不动）
-function __gaeaSettle(ids){try{const st=Object.assign({},__gaeaLoadSettled()||{});for(const id of ids||[])if(id)st[id]=true;__gaeaSaveAssignments(__gaeaLoadAssignments(),st)}catch{}}
+function __gaeaSettle(ids){const api=__gaeaAssignApi();if(api&&typeof api.settle==="function"){try{Promise.resolve(api.settle(ids||[])).catch(()=>{});return}catch{}}try{const st=Object.assign({},__gaeaLoadSettled()||{});for(const id of ids||[])if(id)st[id]=true;__gaeaSaveAssignments(__gaeaLoadAssignments(),st)}catch{}}
 function __gaeaPresetStart(uw){return workspaceId=>{try{const meta=__GAEA_BOARD_META[__gaeaBoard];if(meta&&meta.preset&&meta.mode==="workspace"){const items=uw.workspaces.list.getSnapshot().items||[];let ws=workspaceId;if(!ws){if(meta.fixedWorkspace){ws=(items.find(w=>w.title==="default-workspace"||/default-workspace/i.test(w.path||""))||items[0]||{}).workspaceId}else{const asg=__gaeaLoadAssignments();ws=(items.find(w=>(asg[w.workspaceId]||[]).includes(meta.label))||{}).workspaceId}}if(!ws&&meta.label==="众神殿"&&items.length){ws=items[0].workspaceId;const asg=__gaeaLoadAssignments();const cur=Array.isArray(asg[ws])?asg[ws]:[];if(!cur.includes(meta.label)){asg[ws]=cur.concat([meta.label]);__gaeaSaveAssignments(asg);__gaeaSettle([ws]);try{window.dispatchEvent(new CustomEvent("gaea-board-assignments-changed"))}catch{}}}if(ws){return Promise.resolve(uw.startSession(ws,{agentPreset:meta.preset}))}}}catch(e){console.warn("gaea-sidebar preset startSession failed",e)}return uw.startSession(workspaceId)}}
 function GaeaRailWrap(props){
   const collapsed=!!props.collapsed;
   const width=typeof props.width==="number"?props.width:336;
   const renderSlot=props.renderSlot||(()=>null);
   const selectPanel=props.selectPanel||(()=>{});
-  const switchBoard=props.switchBoard||(()=>{});
-  const openDefaultBoard=props.openDefaultBoard||(()=>{});
+  const createBoardWorkspace=props.createBoardWorkspace||(async()=>{throw new Error("createBoardWorkspace unavailable")});
   const startSession=props.startSession||(()=>{});
   const chatStart=props.chatStart||startSession;
   // 报错通道由 injectProps 提供（本函数在工厂作用域，没有 ctx）；兜底只落控制台。
@@ -272,6 +281,17 @@ function GaeaRailWrap(props){
     if((settledRef.current||{})[currentWorkspace.workspaceId])return;
     mergeAssignments({[currentWorkspace.workspaceId]:[board]},[currentWorkspace.workspaceId]);
   },[board,boardMode,currentWorkspace?.workspaceId]);
+  // 板块首页（gaea-desktop client/boardHome.tsx）空态里的「新建工作区」：建板块默认工作区并归入本板块。
+  // 本函数在工厂作用域没有 ctx，建目录 / 注册工作区只能走 injectProps 桥——挂个全局函数给面板用。
+  react.useEffect(()=>{(window).__gaeaBoardCreateWorkspace=async label=>{const wid=await createBoardWorkspace({board:label});if(wid)mergeAssignments({[wid]:[label]},[wid]);return wid};return()=>{delete (window).__gaeaBoardCreateWorkspace}},[]);
+  const newSession=()=>{
+    const items=workspaceSnapshot.items||[];
+    const hasWorkspace=!!boardMeta.fixedWorkspace||items.some(w=>(assignments[w.workspaceId]||[]).includes(board));
+    if(hasWorkspace||boardMode!=="workspace"){void Promise.resolve(startSession()).catch(()=>startSession());return}
+    // 这个板块还没有工作区（首次使用）：先建板块默认工作区并归入本板块，再按板块预设起会话——
+    // 只在用户点「新会话」时做；点板块本身什么都不建
+    void createBoardWorkspace({board:board}).then(wid=>{if(!wid)return;mergeAssignments({[wid]:[board]},[wid]);return Promise.resolve(createPresetIn(wid,boardMeta.preset))}).catch(()=>{void Promise.resolve(startSession()).catch(()=>startSession())})
+  };
   const icon=(spec,size=20,name)=>{
     const parts=String(spec||"").split("|");
     const line=parts[0]||"";
@@ -294,7 +314,12 @@ function GaeaRailWrap(props){
     // plugins/gaea-desktop/client/workspaceAssign.tsx（主区 main 槽 gaea-assign），这里只放入口。
     {id:"gaea-assign",label:"工作区归属",icon:__GAEA_RAIL_GLYPHS.assign}];
   const DSH=[{id:"plugins",label:"插件",group:"tools",icon:__GAEA_RAIL_GLYPHS.plugins},{id:"dsh-market",label:"插件市场",group:"tools",icon:__GAEA_RAIL_GLYPHS.market},{id:"schedules",label:"自动化任务",group:"tools",icon:__GAEA_RAIL_GLYPHS.schedules},{id:"dsh-context",label:"上下文洞察",group:"tools",icon:__GAEA_RAIL_GLYPHS.context}];
-  const openBoard=async b=>{try{const mode=(__GAEA_BOARD_META[b.label]||{}).mode||"panel";if(mode!=="workspace"){if(!collapsed)toggleSidebar();selectPanel(b.id);return}if(collapsed&&b.id!=="gaea-wenxue")toggleSidebar();if(b.id==="gaea-pantheon"){__gaeaSetBoardState(b.label,null,null);selectPanel(b.id);return}if(b.id==="chat"){__gaeaSetBoardState(b.label,"default-workspace",null);const items=workspaceSnapshot.items||[];const ws=items.find(w=>w.title==="default-workspace"||/default-workspace/i.test(w.path||""))||items[0];if(ws)await Promise.resolve(startSession(ws.workspaceId));else await openDefaultBoard();return}const next=(workspaceSnapshot.items||[]).find(w=>(assignments[w.workspaceId]||[]).includes(b.label));let targetWorkspaceId;if(next){__gaeaSetBoardState(b.label,String(next.path||"").replace(/[\\\\/]+$/,"").split(/[\\\\/]/).pop(),next.workspaceId);targetWorkspaceId=next.workspaceId;await openWorkspace(next.workspaceId)}else{__gaeaSetBoardState(b.label,null,null);await switchBoard(b);targetWorkspaceId=(window).__GAEA_BOARD_WS__;if(targetWorkspaceId)mergeAssignments({[targetWorkspaceId]:[b.label]},[targetWorkspaceId])}if(b.id==="code"&&targetWorkspaceId){await Promise.resolve(startSession(targetWorkspaceId))}else if(b.id==="gaea-wenxue"){selectPanel("gaea-wenxue");const t0=Date.now();const wxT=setInterval(()=>{if(collapsedRef.current){clearInterval(wxT);return}toggleSidebarRef.current();if(Date.now()-t0>5000)clearInterval(wxT)},300)}else if(b.id!=="code"){selectPanel(b.id)}return}catch(e){console.warn("gaea-sidebar open board failed",e)}};
+  // 点板块 = 切板块 + 开它的首页，仅此而已（2026-12-28 用户令）：不开工作区、不建会话、不动左列的
+  // 展开 / 收起（「工作空间列不用折叠」——左列照用户留下的样子，会话树直接可选）。此前点一次工作区型
+  // 板块会开两个 0 轮空白会话并把左列收起。入口面板型板块只开面板；会话型的 聊天 / 编程 / 造价 /
+  // 方案 开板块首页，文学 / 众神殿 自带的面板就是首页。板块状态里带的名下第一个工作区只是
+  // 给 gaea-wenxue 的「当前书」兜底用的（没有会话时才读它）。
+  const openBoard=async b=>{try{const mode=(__GAEA_BOARD_META[b.label]||{}).mode||"panel";if(mode!=="workspace"){selectPanel(b.id);return}const first=(workspaceSnapshot.items||[]).find(w=>(assignments[w.workspaceId]||[]).includes(b.label));__gaeaSetBoardState(b.label,first?String(first.path||"").replace(/[\\\\/]+$/,"").split(/[\\\\/]/).pop():null,first?first.workspaceId:null);selectPanel(__GAEA_BOARD_HOME_IDS[b.id]?"gaea-board-home":b.id)}catch(e){console.warn("gaea-sidebar open board failed",e)}};
   const openBoardRef=react.useRef(openBoard);openBoardRef.current=openBoard;
   // gaea-open-board 事件由 gaea-desktop boardHomes 派发（活）；gaea-start-board-session
   // 与 gaea-open-session 两个监听无任何派发方，删（2026-12-19 审计）。
@@ -514,7 +539,7 @@ function GaeaRailWrap(props){
   const brand=renderSlot("sidebar.brand.mark",{size:24},{fallback:(0,react_jsx_runtime.jsx)("span",{style:{fontSize:17,fontWeight:700},children:"G"})});
   const rail=(0,react_jsx_runtime.jsxs)("div",{"data-gaea-rail":true,style:{width:56,flexShrink:0,display:"flex",flexDirection:"column",alignItems:"center",padding:"9px 0 10px",gap:2,overflowY:"auto",borderRight:"1px solid var(--dsw-alias-border-l2)",height:"100%",boxSizing:"border-box"},children:[
     collapsed&&railButton("sidebar-expand","展开侧边栏",(0,react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.IconPanelLeftOutlineRegular,{size:19}),false,toggleSidebar),
-    (0,react_jsx_runtime.jsx)("button",{type:"button","data-gaea-rail-home":true,title:"Gaea 首页","aria-label":"Gaea 首页","aria-current":activePanelId==="gaea-home"?"page":void 0,"data-gaea-rail-active":activePanelId==="gaea-home"?"true":"false",onClick:()=>{selectPanel("gaea-home");if(!collapsed)toggleSidebar()},style:{width:42,height:42,margin:"0 auto 6px",display:"flex",alignItems:"center",justifyContent:"center",border:"none",borderRadius:14,background:activePanelId==="gaea-home"?"color-mix(in srgb,var(--dsw-alias-state-business-primary) 12%,var(--dsw-alias-bg-layer-1))":"color-mix(in srgb,var(--dsw-alias-bg-layer-1) 86%,transparent)",cursor:"pointer",color:"var(--dsw-alias-label-primary)",flexShrink:0,boxShadow:activePanelId==="gaea-home"?"inset 0 0 0 1px color-mix(in srgb,var(--dsw-alias-state-business-primary) 30%,var(--dsw-alias-border-l2)),0 12px 24px -20px color-mix(in srgb,var(--dsw-alias-state-business-primary) 72%,transparent)":"inset 0 0 0 1px var(--dsw-alias-border-l2),0 12px 24px -20px color-mix(in srgb,var(--dsw-alias-label-primary) 48%,transparent)"},children:brand}),
+    (0,react_jsx_runtime.jsx)("button",{type:"button","data-gaea-rail-home":true,title:"Gaea 首页","aria-label":"Gaea 首页","aria-current":activePanelId==="gaea-home"?"page":void 0,"data-gaea-rail-active":activePanelId==="gaea-home"?"true":"false",onClick:()=>{selectPanel("gaea-home")},style:{width:42,height:42,margin:"0 auto 6px",display:"flex",alignItems:"center",justifyContent:"center",border:"none",borderRadius:14,background:activePanelId==="gaea-home"?"color-mix(in srgb,var(--dsw-alias-state-business-primary) 12%,var(--dsw-alias-bg-layer-1))":"color-mix(in srgb,var(--dsw-alias-bg-layer-1) 86%,transparent)",cursor:"pointer",color:"var(--dsw-alias-label-primary)",flexShrink:0,boxShadow:activePanelId==="gaea-home"?"inset 0 0 0 1px color-mix(in srgb,var(--dsw-alias-state-business-primary) 30%,var(--dsw-alias-border-l2)),0 12px 24px -20px color-mix(in srgb,var(--dsw-alias-state-business-primary) 72%,transparent)":"inset 0 0 0 1px var(--dsw-alias-border-l2),0 12px 24px -20px color-mix(in srgb,var(--dsw-alias-label-primary) 48%,transparent)"},children:brand}),
     RAIL.map(b=>railButton(b.id,b.label,icon(b.icon,21,b.id),activePanelId===b.id||board===b.label,()=>{void openBoard(b)})),
     // DSH 面板（插件 / 插件市场 / 自动化任务 / 上下文洞察）2026-12-27 起回到左列里官方面板清单的
     // 原位（工作区列表上方，用户令）。只在收起态——列里看不到那份清单——还留在导轨上。
@@ -533,7 +558,7 @@ function GaeaRailWrap(props){
       ]}),
       (0,react_jsx_runtime.jsx)("button",{type:"button","data-gaea-board-header-button":true,title:"收起侧边栏","aria-label":"收起侧边栏",onClick:toggleSidebar,style:{width:28,height:28,border:"none",borderRadius:8,display:"flex",alignItems:"center",justifyContent:"center",flex:"none",background:"transparent",color:"var(--dsw-alias-label-secondary)",cursor:"pointer"},children:(0,react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.IconPanelLeftOutlineRegular,{size:15})})
     ]}),
-    boardMode!=="panel"&&(0,react_jsx_runtime.jsxs)("button",{type:"button","data-gaea-new-session":true,onClick:()=>{void Promise.resolve(startSession()).catch(()=>startSession())},style:{height:36,marginTop:10,border:"none",borderRadius:9,display:"flex",alignItems:"center",justifyContent:"center",gap:7,background:"var(--dsw-alias-bg-layer-2)",color:"var(--dsw-alias-label-primary)",fontSize:12.5,fontWeight:600,cursor:"pointer",boxShadow:"inset 0 0 0 .5px var(--dsw-alias-border-l2)"},children:[(0,react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.IconNewChatOutlineMedium,{size:15}),"新会话"]})
+    boardMode!=="panel"&&(0,react_jsx_runtime.jsxs)("button",{type:"button","data-gaea-new-session":true,onClick:newSession,style:{height:36,marginTop:10,border:"none",borderRadius:9,display:"flex",alignItems:"center",justifyContent:"center",gap:7,background:"var(--dsw-alias-bg-layer-2)",color:"var(--dsw-alias-label-primary)",fontSize:12.5,fontWeight:600,cursor:"pointer",boxShadow:"inset 0 0 0 .5px var(--dsw-alias-border-l2)"},children:[(0,react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.IconNewChatOutlineMedium,{size:15}),"新会话"]})
   ]});
   const panelSection=(0,react_jsx_runtime.jsxs)("section",{"data-gaea-panel-only":true,style:{flex:"1",minHeight:0,padding:"16px 14px",display:"flex",flexDirection:"column",gap:9,color:"var(--dsw-alias-label-secondary)"},children:[
     (0,react_jsx_runtime.jsx)("div",{style:{fontSize:12.5,fontWeight:650,color:"var(--dsw-alias-label-primary)"},children:"入口面板"}),

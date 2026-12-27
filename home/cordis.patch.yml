@@ -6,6 +6,8 @@
 
 # reload 2026-12-25 qwenox proc pipe-ignore
 
+# reload 2026-12-28 gaea-desktop board-assignments route + toolbox lazy services
+
 - id: gaea-modelcenter
   # gaea-modelcenter 面板写入：按预设绑模型（config 整对象覆盖 bundle/profile 层）
   config:

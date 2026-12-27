@@ -12,14 +12,16 @@ import { fileURLToPath } from 'node:url'
 const here = dirname(fileURLToPath(import.meta.url))
 const PLAN = [
   ['dream.mjs', []], ['dream.mjs', ['--variant=resume']], ['dream.mjs', ['--variant=resume-fail']],
-  // 2026-12-26 审计补的三个变体：造价 / 方案启动看门狗（慢成功不误报 + 重试重新武装）、
-  // 众神殿议题慢载入（占位 → 露「重新连接」→ 点后画布出）
+  // 众神殿议题慢载入（占位 → 露「重新连接」→ 点后画布出）；造价 / 方案的启动器变体
+  // （--variant=launch）随启动器面板于 2026-12-28 撤下，板块首页的三个变体在 board-home.mjs
   ['modelcenter.mjs', []], ['toolbox.mjs', []], ['toolbox.mjs', ['--variant=pending']],
-  ['cost.mjs', []], ['cost.mjs', ['--variant=launch']],
-  ['proposal.mjs', []], ['proposal.mjs', ['--variant=launch']],
+  ['cost.mjs', []],
+  ['proposal.mjs', []],
   ['wenxue.mjs', []], ['sidepanel.mjs', []],
   ['wenxue-contract.mjs', []], // 2026-12-26：设置面板「文学写作契约」节（读默认 → 保存 → 恢复本段默认）
   ['feedback.mjs', []],
+  ['board-home.mjs', []], ['board-home.mjs', ['--variant=empty']], ['board-home.mjs', ['--variant=offline']], ['board-home.mjs', ['--variant=late-host']], // 2026-12-28：点板块不再新建会话——板块首页的挂载 / 三个动作 / 空态 / 宿主路由不在时的本地口径 / 路由晚于页面起来时旧数据不被冲掉
+  ['assign-panel.mjs', []], // 2026-12-28：归属各端共用——归属面板经宿主路由读写、别的端改了跟着重画
   ['home-split.mjs', []], ['phone.mjs', []], ['phone-reader.mjs', []], // 手机模式：独立首页树、外壳层（底栏 / 沉浸申请）与文学阅读室手机形态
   ['shell-bridge.mjs', []], // 壳的任务提醒桥：在跑数 / 答完 / 等确认的报文序列与点通知回来的打开动作
   // 2026-12-27 桌面壳：同一座桥认 GaeaDesktop 标记；没有壳标记的普通浏览器不装（负向对照）

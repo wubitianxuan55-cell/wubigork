@@ -23,6 +23,7 @@
 //   · 主席信封派工 / 议题对齐 / 终局信号在时间线上可见。
 import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
+import { commitBoardAssignments, readBoardAssignments } from '../../_shared/client/boardAssignments.ts'
 import {
   Button,
   Checkbox,
@@ -392,45 +393,38 @@ const readPantheonWorkspaces = (): PantheonWorkspace[] => {
   try { return fn() } catch { return [] }
 }
 
-const pantheonBoardAssignmentsKey = 'gaea.board-workspaces.v1'
 const pantheonBoardLabel = '众神殿'
 
 /**
  * 把议题使用的工作空间归入「众神殿」板块，原生工作空间栏才会显示这些会话。
- * 同一个键里还有一栏 settled（哪些工作区的归属已定过——fork-sidebar 与 gaea-desktop 的工作区归属面板
- * 都靠它让启动时的自动归入不去改用户设的归属）：写回时必须原样带上，归入的这几个也记成已定。
+ * 归属存在宿主、各端共用（_shared/client/boardAssignments.ts）；settled（哪些工作区的归属已定过——
+ * fork-sidebar 与 gaea-desktop 的工作区归属面板都靠它让启动时的自动归入不去改用户设的归属）
+ * 必须跟着写入走：归入的这几个同时记成已定。
  */
 const assignPantheonWorkspaces = (workspaceIds: string[]): void => {
   const ids = [...new Set(workspaceIds.map((id) => String(id || '').trim()).filter(Boolean))]
   if (!ids.length) return
   try {
-    const raw = JSON.parse(window.localStorage.getItem(pantheonBoardAssignmentsKey) || '{}')
-    const source = raw && raw.assignments && typeof raw.assignments === 'object' ? raw.assignments : {}
-    const sourceSettled = raw && raw.settled && typeof raw.settled === 'object' ? raw.settled : {}
-    const assignments: Record<string, string[]> = {}
-    const settled: Record<string, true> = {}
-    for (const [id, value] of Object.entries(source)) {
-      const list = Array.isArray(value) ? value.map(String).filter(Boolean) : []
-      assignments[id] = list
-    }
-    for (const [id, flag] of Object.entries(sourceSettled)) {
-      if (flag) settled[id] = true
-    }
+    const store = readBoardAssignments()
+    const assign: Record<string, string[]> = {}
+    const settle: string[] = []
     let changed = false
     for (const id of ids) {
-      if (!settled[id]) {
-        settled[id] = true
+      const list = store.assignments[id] || []
+      if (!list.includes(pantheonBoardLabel)) {
+        assign[id] = [...list, pantheonBoardLabel]
         changed = true
       }
-      const list = assignments[id] || []
-      if (list.includes(pantheonBoardLabel)) continue
-      assignments[id] = [...list, pantheonBoardLabel]
-      changed = true
+      if (!store.settled[id]) {
+        settle.push(id)
+        changed = true
+      }
     }
     if (!changed) return
-    window.localStorage.setItem(pantheonBoardAssignmentsKey, JSON.stringify({ version: 2, assignments, settled }))
-    window.dispatchEvent(new CustomEvent('gaea-board-assignments-changed'))
-  } catch { /* 无 localStorage（隐私模式）时原生工作空间栏退化为未归属状态 */ }
+    // 写进宿主后由共享模块广播 gaea-board-assignments-changed；宿主路由不在时落本地（共享模块兜底）
+    void commitBoardAssignments({ assign, settle })
+      .catch(() => { /* 无 localStorage / 宿主拒单时原生工作空间栏退化为未归属状态 */ })
+  } catch { /* 读不出归属表就什么都不做 */ }
 }
 
 type ConversationPurpose = 'opening' | 'discussion' | 'moderation' | 'verdict'
@@ -2596,11 +2590,11 @@ function apply(ctx: unknown) {
       workspaces?: { list?: { getSnapshot?: () => { items?: { workspaceId: string; title?: string; path?: string }[] } } }
     }
   const uiWorkspaceOf = () => c.get?.('uiWorkspace') as UiWorkspace | undefined
+  // 归属读各端共用的那一份（_shared/client/boardAssignments.ts）
   const assignedFor = (label: string): Set<string> => {
     const out = new Set<string>()
     try {
-      const raw = JSON.parse(localStorage.getItem('gaea.board-workspaces.v1') || '{}')
-      const src = raw && raw.assignments && typeof raw.assignments === 'object' ? raw.assignments : {}
+      const src = readBoardAssignments().assignments
       for (const wid of Object.keys(src)) {
         const list = Array.isArray(src[wid]) ? src[wid] : []
         if (list.includes(label)) out.add(wid)

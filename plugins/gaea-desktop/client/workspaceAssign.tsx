@@ -1,66 +1,37 @@
 // 工作区归属面板（2026-12-27 用户令「像工具箱这种一样，把工作空间归属做成一个面板」）。
 //
 // 主区整面打开，管理工作区 ↔ 板块的归属：每个工作区一行，点板块标签勾选或取消（可多板块共用）。
-// 归属数据与左列工作区树是同一份——localStorage 的 gaea.board-workspaces.v1
-// （{ version: 2, assignments: { [workspaceId]: 板块名[] }, settled: { [workspaceId]: true } }），键名、
-// 事件名同 scripts/fork-sidebar.mjs 逐字一致（check-desktop-shell 对账）。写后广播 gaea-board-assignments-changed，
-// 左列过滤器即时重算。settled 栏记「归属已定过」，左列启动时的自动归入只碰没定过的——否则取消掉的归属
-// 重启就会被扫回当前板块。
+// 归属数据与左列工作区树是同一份，而且自 2026-12-28（用户令「归属要各端共用」）起存在宿主、
+// 桌面壳 / 浏览器 / 手机共用：读写都走 _shared/client/boardAssignments.ts（宿主半边
+// /api/gaea-board-assignments；localStorage 的 gaea.board-workspaces.v1 只是首屏缓存与旧数据来源）。
+// 写后照旧广播 gaea-board-assignments-changed，左列过滤器即时重算。settled 栏记「归属已定过」，
+// 左列启动时的自动归入只碰没定过的——否则取消掉的归属重启就会被扫回当前板块。
 // 入口在一级导轨（fork 的 RAIL / __GAEA_BOARD_META），这里只登记面板本体。
 //
-// 主槽的标准 props 里带 useWorkspaces（与左列同一个快照钩子），不需要宿主侧新路由。
-import { useEffect, useMemo, useState } from 'react'
+// 主槽的标准 props 里带 useWorkspaces（与左列同一个快照钩子）。
+import { useMemo, useState } from 'react'
 import { LAUNCHER_BOARDS, BoardGlyph } from './boardHomes.tsx'
+import {
+  ASSIGN_CHANGED_EVENT,
+  ASSIGN_STORAGE_KEY,
+  commitBoardAssignments,
+  useBoardAssignments,
+  type AssignStore,
+} from '../../_shared/client/boardAssignments.ts'
 
+export { ASSIGN_CHANGED_EVENT, ASSIGN_STORAGE_KEY }
 export const ASSIGN_PANEL_ID = 'gaea-assign'
-export const ASSIGN_STORAGE_KEY = 'gaea.board-workspaces.v1'
-export const ASSIGN_CHANGED_EVENT = 'gaea-board-assignments-changed'
 // 可归入的工作区型板块；聊天固定用 default-workspace，不在这里管
 export const ASSIGN_BOARD_LABELS = ['编程', '造价', '方案', '文学', '众神殿'] as const
 
 const LIBRARY_ROOT = 'c:/ai/tuwen'
 
 type WorkspaceItem = { workspaceId: string; title?: string; path?: string }
-type Assignments = Record<string, string[]>
-// settled：这个工作区的归属已经定过（用户设的，或此前自动归入过）。左列启动时的自动归入只碰没定过的——
-// 没有这一栏，取消掉的归属重启就会被扫回当前板块（2026-12-27 用户抓到）。面板里每一次勾选 / 取消都算定过。
-type Settled = Record<string, true>
-type Store = { assignments: Assignments; settled: Settled }
 
 function normalizePath(value: unknown): string {
   let p = String(value || '').replace(/\\/g, '/').toLowerCase()
   while (p.endsWith('/')) p = p.slice(0, -1)
   return p
-}
-
-// 与 fork 的 __gaeaLoadAssignments / __gaeaLoadSettled 同口径：坏数据当空
-export function loadStore(): Store {
-  const empty: Store = { assignments: {}, settled: {} }
-  try {
-    const raw = JSON.parse(localStorage.getItem(ASSIGN_STORAGE_KEY) || '{}')
-    const src = raw?.assignments && typeof raw.assignments === 'object' ? raw.assignments : {}
-    const assignments: Assignments = {}
-    for (const id of Object.keys(src)) {
-      const v = src[id]
-      const list = Array.isArray(v) ? v.filter((x) => typeof x === 'string') : typeof v === 'string' ? [v] : []
-      if (list.length) assignments[id] = list
-    }
-    const settled: Settled = {}
-    const st = raw?.settled && typeof raw.settled === 'object' ? raw.settled : {}
-    for (const id of Object.keys(st)) if (st[id]) settled[id] = true
-    return { assignments, settled }
-  } catch {
-    return empty
-  }
-}
-
-export function saveStore(next: Store): void {
-  try {
-    localStorage.setItem(ASSIGN_STORAGE_KEY, JSON.stringify({ version: 2, assignments: next.assignments, settled: next.settled }))
-    window.dispatchEvent(new CustomEvent(ASSIGN_CHANGED_EVENT))
-  } catch {
-    // 存不下（隐私模式 / 配额）：左列这一会儿照旧，下次打开面板会如实显示
-  }
 }
 
 // 文学树另纳入书库根下的工作区（fork 的路径规则）：它们不靠归属也列在「文学」下，标签画成固定
@@ -160,20 +131,10 @@ export function WorkspaceAssignPanel(props: { useWorkspaces?: (selector: (snapsh
   const items: WorkspaceItem[] = typeof props.useWorkspaces === 'function'
     ? ((props.useWorkspaces((s: any) => s?.items) as WorkspaceItem[]) || []).filter((w) => w && typeof w.workspaceId === 'string')
     : []
-  const [store, setStore] = useState<Store>(loadStore)
+  const store: AssignStore = useBoardAssignments()
   const assignments = store.assignments
   const [filter, setFilter] = useState<string>('all')
   const [query, setQuery] = useState('')
-
-  useEffect(() => {
-    const sync = () => setStore(loadStore())
-    window.addEventListener(ASSIGN_CHANGED_EVENT, sync)
-    window.addEventListener('storage', sync)
-    return () => {
-      window.removeEventListener(ASSIGN_CHANGED_EVENT, sync)
-      window.removeEventListener('storage', sync)
-    }
-  }, [])
 
   const boards = useMemo(
     () => LAUNCHER_BOARDS.filter((board) => (ASSIGN_BOARD_LABELS as readonly string[]).includes(board.label)),
@@ -207,15 +168,12 @@ export function WorkspaceAssignPanel(props: { useWorkspaces?: (selector: (snapsh
     [managed, assignments],
   )
 
+  // 勾选 / 取消都算「定过」：这个工作区的板块表整替送宿主，同时记进 settled
   const toggle = (workspaceId: string, board: string) => {
     const cur = assignments[workspaceId] || []
     const next = cur.includes(board) ? cur.filter((b) => b !== board) : cur.concat([board])
-    const out = { ...assignments }
-    if (next.length) out[workspaceId] = next
-    else delete out[workspaceId]
-    const nextStore = { assignments: out, settled: { ...store.settled, [workspaceId]: true as const } }
-    setStore(nextStore)
-    saveStore(nextStore)
+    void commitBoardAssignments({ assign: { [workspaceId]: next }, settle: [workspaceId] })
+      .catch((error: unknown) => console.warn('[gaea-desktop] 工作区归属写入失败：', error))
   }
 
   return (
@@ -287,7 +245,7 @@ export function WorkspaceAssignPanel(props: { useWorkspaces?: (selector: (snapsh
           ))}
         </section>
         <p className="gwa-foot">
-          归属保存在本机当前浏览器（桌面壳与浏览器各存一份）。「聊天」固定使用 default-workspace，不在这里管理。
+          归属保存在宿主，桌面壳、浏览器与手机共用同一份（别的端改了，这边会自动跟上）。「聊天」固定使用 default-workspace，不在这里管理。
         </p>
       </div>
     </div>

@@ -29,8 +29,281 @@ __export(index_exports, {
   inject: () => inject
 });
 module.exports = __toCommonJS(index_exports);
-var import_react = require("react");
+var import_react2 = require("react");
 var import_react_dom = require("react-dom");
+
+// plugins/_shared/client/boardAssignments.ts
+var import_react = require("react");
+var ASSIGN_STORAGE_KEY = "gaea.board-workspaces.v1";
+var ASSIGN_CHANGED_EVENT = "gaea-board-assignments-changed";
+var ASSIGN_GLOBAL_KEY = "__gaeaBoardAssignments";
+var ASSIGN_API = "/api/gaea-board-assignments";
+var MIGRATED_KEY = "gaea.board-workspaces.host-migrated.v1";
+var REFRESH_MS = 15e3;
+function normalizeAssignments(src) {
+  const out = {};
+  if (!src || typeof src !== "object") return out;
+  for (const [id, value] of Object.entries(src)) {
+    const list = Array.isArray(value) ? value.filter((x) => typeof x === "string") : typeof value === "string" ? [value] : [];
+    if (list.length) out[id] = list;
+  }
+  return out;
+}
+function normalizeSettled(src) {
+  const out = {};
+  if (!src || typeof src !== "object") return out;
+  for (const [id, flag] of Object.entries(src)) {
+    if (flag) out[id] = true;
+  }
+  return out;
+}
+function normalizeStore(raw) {
+  const source = raw && typeof raw === "object" ? raw : {};
+  return { assignments: normalizeAssignments(source.assignments), settled: normalizeSettled(source.settled) };
+}
+function loadLocal() {
+  try {
+    return normalizeStore(JSON.parse(localStorage.getItem(ASSIGN_STORAGE_KEY) || "{}"));
+  } catch {
+    return { assignments: {}, settled: {} };
+  }
+}
+function saveLocal(store) {
+  try {
+    localStorage.setItem(ASSIGN_STORAGE_KEY, JSON.stringify({ version: 2, assignments: store.assignments, settled: store.settled }));
+  } catch {
+  }
+}
+function readMigratedFlag() {
+  try {
+    return localStorage.getItem(MIGRATED_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+function sameList(a, b) {
+  const left = a || [];
+  const right = b || [];
+  return left.length === right.length && left.every((x, i) => x === right[i]);
+}
+function sameAssignments(a, b) {
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
+  return ka.length === kb.length && ka.every((id) => sameList(a[id], b[id]));
+}
+function sameSettled(a, b) {
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
+  return ka.length === kb.length && ka.every((id) => b[id] === true);
+}
+function sameStore(a, b) {
+  return sameAssignments(a.assignments, b.assignments) && sameSettled(a.settled, b.settled);
+}
+function applyChange(store, change) {
+  const assignments = { ...store.assignments };
+  for (const [id, list] of Object.entries(change.assign || {})) {
+    if (list.length) assignments[id] = list.slice();
+    else delete assignments[id];
+  }
+  const settled = { ...store.settled };
+  for (const id of change.settle || []) {
+    if (id) settled[id] = true;
+  }
+  return { assignments, settled };
+}
+function diffStore(current, next) {
+  const assign = {};
+  const settle = [];
+  const ids = /* @__PURE__ */ new Set([...Object.keys(current.assignments), ...Object.keys(next.assignments)]);
+  for (const id of ids) {
+    const after = next.assignments[id] || [];
+    if (!sameList(current.assignments[id] || [], after)) assign[id] = after;
+  }
+  for (const id of Object.keys(next.settled)) {
+    if (next.settled[id] && !current.settled[id]) settle.push(id);
+  }
+  if (!Object.keys(assign).length && !settle.length) return null;
+  return { assign, settle };
+}
+function hasChange(change) {
+  return Object.keys(change.assign || {}).length > 0 || (change.settle || []).length > 0;
+}
+function create() {
+  let current = loadLocal();
+  const legacy = current;
+  let migrated = readMigratedFlag();
+  let hostUp = false;
+  const listeners = /* @__PURE__ */ new Set();
+  let chain = Promise.resolve();
+  let inflight = null;
+  let migrating = null;
+  const enqueue = (task) => {
+    const run = chain.then(task, task);
+    chain = run.catch(() => {
+    });
+    return run;
+  };
+  const emit = () => {
+    saveLocal(current);
+    for (const listener of Array.from(listeners)) {
+      try {
+        listener();
+      } catch {
+      }
+    }
+    try {
+      window.dispatchEvent(new CustomEvent(ASSIGN_CHANGED_EVENT));
+    } catch {
+    }
+  };
+  const adopt = (incoming) => {
+    const next = normalizeStore(incoming);
+    if (sameStore(next, current)) return current;
+    current = next;
+    emit();
+    return current;
+  };
+  const request = async (method, body) => {
+    const response = await fetch(ASSIGN_API, {
+      method,
+      headers: method === "POST" ? { "content-type": "application/json" } : void 0,
+      body: method === "POST" ? JSON.stringify(body) : void 0,
+      cache: "no-store",
+      credentials: "same-origin"
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data || data.ok !== true) {
+      const error = new Error(data && data.error || `HTTP ${response.status}`);
+      error.status = response.status;
+      throw error;
+    }
+    if (!data.assignments || typeof data.assignments !== "object") {
+      const error = new Error("\u5DE5\u4F5C\u533A\u5F52\u5C5E\u8DEF\u7531\u7684\u56DE\u5305\u4E0D\u662F\u5F52\u5C5E\u8868");
+      error.status = 404;
+      throw error;
+    }
+    hostUp = true;
+    return data;
+  };
+  const unavailable = (error) => {
+    const status = error?.status;
+    return status === 404 || status === 405 || status === 503;
+  };
+  const migrateTask = async () => {
+    if (migrated) return;
+    try {
+      adopt(await request("POST", { import: legacy }));
+      migrated = true;
+      try {
+        localStorage.setItem(MIGRATED_KEY, (/* @__PURE__ */ new Date()).toISOString());
+      } catch {
+      }
+    } catch {
+    }
+  };
+  const pull = () => {
+    if (inflight) return inflight;
+    inflight = enqueue(async () => {
+      try {
+        await migrateTask();
+        return adopt(await request("GET"));
+      } catch {
+        hostUp = false;
+        return null;
+      }
+    }).finally(() => {
+      inflight = null;
+    });
+    return inflight;
+  };
+  const commit = (change) => {
+    if (hasChange(change)) {
+      current = applyChange(current, change);
+      emit();
+    }
+    return enqueue(async () => {
+      try {
+        await migrateTask();
+        return adopt(await request("POST", change));
+      } catch (error) {
+        if (unavailable(error)) {
+          hostUp = false;
+          return current;
+        }
+        console.warn("[gaea] \u5DE5\u4F5C\u533A\u5F52\u5C5E\u6CA1\u6709\u5B58\u8FDB\u5BBF\u4E3B\uFF1A", error?.message || error);
+        try {
+          return adopt(await request("GET"));
+        } catch {
+          hostUp = false;
+          return current;
+        }
+      }
+    });
+  };
+  const api2 = {
+    read: () => current,
+    hosted: () => hostUp,
+    commit,
+    replace: (next) => {
+      const change = diffStore(current, normalizeStore(next));
+      return change ? commit(change) : Promise.resolve(current);
+    },
+    settle: (ids) => {
+      const fresh = ids.map((id) => String(id || "").trim()).filter((id) => id && !current.settled[id]);
+      return fresh.length ? commit({ settle: fresh }) : Promise.resolve(current);
+    },
+    refresh: pull,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    migrate: () => {
+      if (migrating) return migrating;
+      migrating = enqueue(migrateTask).finally(() => {
+        migrating = null;
+      });
+      return migrating;
+    }
+  };
+  return api2;
+}
+var started = null;
+function boardAssignments() {
+  if (started) return started;
+  const w = window;
+  const existing = w[ASSIGN_GLOBAL_KEY];
+  if (existing && typeof existing.read === "function" && typeof existing.commit === "function" && typeof existing.replace === "function") {
+    started = existing;
+    return started;
+  }
+  const api2 = create();
+  w[ASSIGN_GLOBAL_KEY] = api2;
+  started = api2;
+  const onForeground = () => {
+    if (document.visibilityState === "visible") void api2.refresh();
+  };
+  window.addEventListener("focus", onForeground);
+  document.addEventListener("visibilitychange", onForeground);
+  window.setInterval(onForeground, REFRESH_MS);
+  window.addEventListener("storage", (event) => {
+    if (event.key !== ASSIGN_STORAGE_KEY) return;
+    void api2.refresh().then((pulled) => {
+      if (pulled) return;
+      try {
+        void api2.replace(loadLocal());
+      } catch {
+      }
+    });
+  });
+  void api2.migrate();
+  return started;
+}
+var readBoardAssignments = () => boardAssignments().read();
+var commitBoardAssignments = (change) => boardAssignments().commit(change);
+
+// plugins/gaea-pantheon/client/index.tsx
 var import_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
 var import_jsx_runtime = require("react/jsx-runtime");
 var PANEL_ID = "gaea-pantheon";
@@ -121,38 +394,29 @@ var readPantheonWorkspaces = () => {
     return [];
   }
 };
-var pantheonBoardAssignmentsKey = "gaea.board-workspaces.v1";
 var pantheonBoardLabel = "\u4F17\u795E\u6BBF";
 var assignPantheonWorkspaces = (workspaceIds) => {
   const ids = [...new Set(workspaceIds.map((id) => String(id || "").trim()).filter(Boolean))];
   if (!ids.length) return;
   try {
-    const raw = JSON.parse(window.localStorage.getItem(pantheonBoardAssignmentsKey) || "{}");
-    const source = raw && raw.assignments && typeof raw.assignments === "object" ? raw.assignments : {};
-    const sourceSettled = raw && raw.settled && typeof raw.settled === "object" ? raw.settled : {};
-    const assignments = {};
-    const settled = {};
-    for (const [id, value] of Object.entries(source)) {
-      const list = Array.isArray(value) ? value.map(String).filter(Boolean) : [];
-      assignments[id] = list;
-    }
-    for (const [id, flag] of Object.entries(sourceSettled)) {
-      if (flag) settled[id] = true;
-    }
+    const store = readBoardAssignments();
+    const assign = {};
+    const settle = [];
     let changed = false;
     for (const id of ids) {
-      if (!settled[id]) {
-        settled[id] = true;
+      const list = store.assignments[id] || [];
+      if (!list.includes(pantheonBoardLabel)) {
+        assign[id] = [...list, pantheonBoardLabel];
         changed = true;
       }
-      const list = assignments[id] || [];
-      if (list.includes(pantheonBoardLabel)) continue;
-      assignments[id] = [...list, pantheonBoardLabel];
-      changed = true;
+      if (!store.settled[id]) {
+        settle.push(id);
+        changed = true;
+      }
     }
     if (!changed) return;
-    window.localStorage.setItem(pantheonBoardAssignmentsKey, JSON.stringify({ version: 2, assignments, settled }));
-    window.dispatchEvent(new CustomEvent("gaea-board-assignments-changed"));
+    void commitBoardAssignments({ assign, settle }).catch(() => {
+    });
   } catch {
   }
 };
@@ -737,24 +1001,24 @@ var PANTHEON_PATH_OPTIONS = [
 var pantheonPathLabel = (path) => PANTHEON_PATH_OPTIONS.find((item) => item.value === path)?.label || "\u72EC\u7ACB\u5F00\u573A";
 function V5Home({ sessions, seats, workspaces, onOpen, onStart, onRemove, onRefresh }) {
   const availableIds = seats.filter((s) => s.available).map((s) => s.id);
-  const [prompt, setPrompt] = (0, import_react.useState)("");
-  const [roster, setRoster] = (0, import_react.useState)(availableIds);
-  const [path, setPath] = (0, import_react.useState)("independent");
-  const [workspaceId, setWorkspaceId] = (0, import_react.useState)((workspaces.find((w) => w.assigned) || workspaces[0])?.workspaceId || "");
-  const [settingsOpen, setSettingsOpen] = (0, import_react.useState)(false);
-  const [legacyOpen, setLegacyOpen] = (0, import_react.useState)(false);
-  const [busy, setBusy] = (0, import_react.useState)(false);
-  const [error, setError] = (0, import_react.useState)("");
-  const rosterHydratedRef = (0, import_react.useRef)(seats.length > 0);
+  const [prompt, setPrompt] = (0, import_react2.useState)("");
+  const [roster, setRoster] = (0, import_react2.useState)(availableIds);
+  const [path, setPath] = (0, import_react2.useState)("independent");
+  const [workspaceId, setWorkspaceId] = (0, import_react2.useState)((workspaces.find((w) => w.assigned) || workspaces[0])?.workspaceId || "");
+  const [settingsOpen, setSettingsOpen] = (0, import_react2.useState)(false);
+  const [legacyOpen, setLegacyOpen] = (0, import_react2.useState)(false);
+  const [busy, setBusy] = (0, import_react2.useState)(false);
+  const [error, setError] = (0, import_react2.useState)("");
+  const rosterHydratedRef = (0, import_react2.useRef)(seats.length > 0);
   const recentBound = sessions.filter((s) => Boolean(s.workspaceId)).slice().sort((a, b) => b.createdAt - a.createdAt)[0];
   const unbound = sessions.filter((s) => !s.workspaceId).slice().sort((a, b) => b.createdAt - a.createdAt);
   const ready = seats.filter((s) => s.available).length;
-  (0, import_react.useEffect)(() => {
+  (0, import_react2.useEffect)(() => {
     if (rosterHydratedRef.current || !seats.length) return;
     rosterHydratedRef.current = true;
     setRoster(seats.filter((s) => s.available).map((s) => s.id));
   }, [seats]);
-  (0, import_react.useEffect)(() => {
+  (0, import_react2.useEffect)(() => {
     if (!workspaces.length) {
       if (workspaceId) setWorkspaceId("");
       return;
@@ -996,27 +1260,27 @@ function V5IssueCanvas({
   onRefresh,
   onOpenIssue
 }) {
-  const [busy, setBusy] = (0, import_react.useState)(false);
-  const [error, setError] = (0, import_react.useState)("");
-  const [answer, setAnswer] = (0, import_react.useState)("");
-  const [closing, setClosing] = (0, import_react.useState)(false);
-  const [closeSummary, setCloseSummary] = (0, import_react.useState)("");
-  const [closeWaive, setCloseWaive] = (0, import_react.useState)(false);
-  const [signoffNote, setSignoffNote] = (0, import_react.useState)("");
-  const [selectedRound, setSelectedRound] = (0, import_react.useState)(0);
-  const [focusContributionId, setFocusContributionId] = (0, import_react.useState)("");
-  const [argumentQuery, setArgumentQuery] = (0, import_react.useState)("");
-  const [argumentLens, setArgumentLens] = (0, import_react.useState)("all");
-  const [copiedContributionId, setCopiedContributionId] = (0, import_react.useState)("");
-  const [verdictExpanded, setVerdictExpanded] = (0, import_react.useState)(false);
-  const [workspaceView, setWorkspaceView] = (0, import_react.useState)(() => ["briefing", "running", "waiting_input", "paused"].includes(session.status) ? "arena" : "arguments");
-  const [now, setNow] = (0, import_react.useState)(Date.now());
+  const [busy, setBusy] = (0, import_react2.useState)(false);
+  const [error, setError] = (0, import_react2.useState)("");
+  const [answer, setAnswer] = (0, import_react2.useState)("");
+  const [closing, setClosing] = (0, import_react2.useState)(false);
+  const [closeSummary, setCloseSummary] = (0, import_react2.useState)("");
+  const [closeWaive, setCloseWaive] = (0, import_react2.useState)(false);
+  const [signoffNote, setSignoffNote] = (0, import_react2.useState)("");
+  const [selectedRound, setSelectedRound] = (0, import_react2.useState)(0);
+  const [focusContributionId, setFocusContributionId] = (0, import_react2.useState)("");
+  const [argumentQuery, setArgumentQuery] = (0, import_react2.useState)("");
+  const [argumentLens, setArgumentLens] = (0, import_react2.useState)("all");
+  const [copiedContributionId, setCopiedContributionId] = (0, import_react2.useState)("");
+  const [verdictExpanded, setVerdictExpanded] = (0, import_react2.useState)(false);
+  const [workspaceView, setWorkspaceView] = (0, import_react2.useState)(() => ["briefing", "running", "waiting_input", "paused"].includes(session.status) ? "arena" : "arguments");
+  const [now, setNow] = (0, import_react2.useState)(Date.now());
   const cs = session.contributions || [];
   const live = session.live || {};
   const activeRound = Math.max(Number(session.currentRound) || 0, ...cs.map((c) => c.round || 0), ...Object.values(live).map((x) => Number(x.round) || 0), 1);
   const shownRound = selectedRound || activeRound;
   const anyLive = Object.keys(live).length > 0;
-  (0, import_react.useEffect)(() => {
+  (0, import_react2.useEffect)(() => {
     setSelectedRound(0);
     setFocusContributionId("");
     setArgumentQuery("");
@@ -1030,7 +1294,7 @@ function V5IssueCanvas({
     setSignoffNote("");
     setError("");
   }, [session.id]);
-  (0, import_react.useEffect)(() => {
+  (0, import_react2.useEffect)(() => {
     if (!anyLive) return;
     setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 1e3);
@@ -1909,19 +2173,19 @@ function PantheonComposerDock(props) {
   const cwd = props.useSessions?.((state) => String(state?.byId?.[sessionId]?.cwd || "")) || "";
   const draft = String(props.useInput?.((state) => state?.draft || "") || "");
   const workspaceItems = props.useWorkspaces?.((state) => Array.isArray(state?.items) ? state.items : []) || [];
-  const [seats, setSeats] = (0, import_react.useState)([]);
-  const [roster, setRoster] = (0, import_react.useState)(["gaea", "codex", "grok", "zcode"]);
-  const [path, setPath] = (0, import_react.useState)("independent");
-  const [setupOpen, setSetupOpen] = (0, import_react.useState)(false);
-  const [bound, setBound] = (0, import_react.useState)(false);
-  const [checking, setChecking] = (0, import_react.useState)(true);
-  const [busy, setBusy] = (0, import_react.useState)(false);
-  const [error, setError] = (0, import_react.useState)("");
-  const submitRef = (0, import_react.useRef)(() => {
+  const [seats, setSeats] = (0, import_react2.useState)([]);
+  const [roster, setRoster] = (0, import_react2.useState)(["gaea", "codex", "grok", "zcode"]);
+  const [path, setPath] = (0, import_react2.useState)("independent");
+  const [setupOpen, setSetupOpen] = (0, import_react2.useState)(false);
+  const [bound, setBound] = (0, import_react2.useState)(false);
+  const [checking, setChecking] = (0, import_react2.useState)(true);
+  const [busy, setBusy] = (0, import_react2.useState)(false);
+  const [error, setError] = (0, import_react2.useState)("");
+  const submitRef = (0, import_react2.useRef)(() => {
   });
-  const draftRef = (0, import_react.useRef)(draft);
+  const draftRef = (0, import_react2.useRef)(draft);
   draftRef.current = draft;
-  (0, import_react.useEffect)(() => {
+  (0, import_react2.useEffect)(() => {
     if (preset !== "pantheon" || !sessionId) return;
     let cancelled = false;
     setChecking(true);
@@ -1983,7 +2247,7 @@ function PantheonComposerDock(props) {
     setError("");
     const firstLine = text.split(/\r?\n/).map((x) => x.trim()).find(Boolean) || "\u672A\u547D\u540D\u8BAE\u9898";
     try {
-      const started = await api("start", {
+      const started2 = await api("start", {
         title: [...firstLine].slice(0, 120).join(""),
         context: text,
         seats: roster,
@@ -1995,7 +2259,7 @@ function PantheonComposerDock(props) {
       });
       pantheonRoomIds.add(sessionId);
       armPantheonTopologyWatch(sessionId);
-      publishPantheonRoom(started?.session);
+      publishPantheonRoom(started2?.session);
       props.inputActions?.setDraft?.("");
       syncPantheonTab(true);
       setBound(true);
@@ -2008,7 +2272,7 @@ function PantheonComposerDock(props) {
   submitRef.current = () => {
     if (!busy) void submit();
   };
-  (0, import_react.useEffect)(() => {
+  (0, import_react2.useEffect)(() => {
     if (preset !== "pantheon" || !sessionId || bound || checking) return;
     const body = [...document.querySelectorAll("[data-conversation-session]")].find((element) => element.getAttribute("data-conversation-session") === sessionId);
     const card = body?.querySelector("[data-composer-card]");
@@ -2101,8 +2365,8 @@ function PantheonComposerDock(props) {
 function PantheonHeroSeatPortal(props) {
   const sessionId = String(props.sessionId || "");
   const preset = props.useSessions?.((state) => String(state?.byId?.[sessionId]?.projectionValues?.agentPreset || "")) || "";
-  const [host, setHost] = (0, import_react.useState)(null);
-  (0, import_react.useEffect)(() => {
+  const [host, setHost] = (0, import_react2.useState)(null);
+  (0, import_react2.useEffect)(() => {
     if (preset !== "pantheon" || !sessionId) {
       setHost(null);
       return;
@@ -2177,7 +2441,7 @@ async function openPantheonIssueRoom(issueId) {
   return room;
 }
 function PantheonV5Panel({ sessionId: roomRootId } = {}) {
-  (0, import_react.useEffect)(() => {
+  (0, import_react2.useEffect)(() => {
     if (!roomRootId) return;
     const ctx = gateCtx;
     const sidebar = ctx?.get?.("sidebarRight");
@@ -2187,27 +2451,27 @@ function PantheonV5Panel({ sessionId: roomRootId } = {}) {
       console.warn("[gaea-pantheon] \u6298\u53E0\u53F3\u4FA7\u680F\u5931\u8D25\uFF1A" + String(cause?.message || cause));
     }
   }, [roomRootId]);
-  const [sessions, setSessions] = (0, import_react.useState)([]);
-  const [seats, setSeats] = (0, import_react.useState)([]);
-  const [selected, setSelected] = (0, import_react.useState)("");
-  const [detail, setDetail] = (0, import_react.useState)(null);
-  const [view, setView] = (0, import_react.useState)("home");
-  const [agentSeat, setAgentSeat] = (0, import_react.useState)("");
-  const [phase, setPhase] = (0, import_react.useState)("loading");
-  const [slow, setSlow] = (0, import_react.useState)(false);
-  const [error, setError] = (0, import_react.useState)("");
-  const [refreshKey, setRefreshKey] = (0, import_react.useState)(0);
-  const [workspaces, setWorkspaces] = (0, import_react.useState)(readPantheonWorkspaces());
-  const selectedRef = (0, import_react.useRef)("");
-  const workspaceSyncedRef = (0, import_react.useRef)(false);
+  const [sessions, setSessions] = (0, import_react2.useState)([]);
+  const [seats, setSeats] = (0, import_react2.useState)([]);
+  const [selected, setSelected] = (0, import_react2.useState)("");
+  const [detail, setDetail] = (0, import_react2.useState)(null);
+  const [view, setView] = (0, import_react2.useState)("home");
+  const [agentSeat, setAgentSeat] = (0, import_react2.useState)("");
+  const [phase, setPhase] = (0, import_react2.useState)("loading");
+  const [slow, setSlow] = (0, import_react2.useState)(false);
+  const [error, setError] = (0, import_react2.useState)("");
+  const [refreshKey, setRefreshKey] = (0, import_react2.useState)(0);
+  const [workspaces, setWorkspaces] = (0, import_react2.useState)(readPantheonWorkspaces());
+  const selectedRef = (0, import_react2.useRef)("");
+  const workspaceSyncedRef = (0, import_react2.useRef)(false);
   selectedRef.current = selected;
-  const refresh = (0, import_react.useCallback)(() => setRefreshKey((k) => k + 1), []);
-  (0, import_react.useEffect)(() => {
+  const refresh = (0, import_react2.useCallback)(() => setRefreshKey((k) => k + 1), []);
+  (0, import_react2.useEffect)(() => {
     setSlow(false);
     const timer = window.setTimeout(() => setSlow(true), PANTHEON_LOAD_WAIT_MS);
     return () => window.clearTimeout(timer);
   }, [phase, refreshKey]);
-  (0, import_react.useEffect)(() => {
+  (0, import_react2.useEffect)(() => {
     let cancelled = false;
     const load = async () => {
       try {
@@ -2251,7 +2515,7 @@ function PantheonV5Panel({ sessionId: roomRootId } = {}) {
       cancelled = true;
     };
   }, [refreshKey]);
-  (0, import_react.useEffect)(() => {
+  (0, import_react2.useEffect)(() => {
     if (!roomRootId) return;
     let cancelled = false;
     void (async () => {
@@ -2273,14 +2537,14 @@ function PantheonV5Panel({ sessionId: roomRootId } = {}) {
     };
   }, [roomRootId]);
   const liveActive = sessions.some((s) => s.status === "running" || s.status === "waiting_input");
-  (0, import_react.useEffect)(() => {
+  (0, import_react2.useEffect)(() => {
     if (!liveActive) return;
     const timer = setInterval(() => {
       if (document.visibilityState === "visible") setRefreshKey((k) => k + 1);
     }, 1500);
     return () => clearInterval(timer);
   }, [liveActive]);
-  const open = (0, import_react.useCallback)((id) => {
+  const open = (0, import_react2.useCallback)((id) => {
     if (roomRootId && selectedRef.current !== id) {
       void openPantheonIssueRoom(id).catch((e) => setError(String(e.message || e)));
       return;
@@ -2310,7 +2574,7 @@ function PantheonV5Panel({ sessionId: roomRootId } = {}) {
     const rootSessionId = await uiWorkspace.createNamed({ workspaceId: workspace.workspaceId, agentPreset: "pantheon" });
     if (!rootSessionId) throw new Error("\u539F\u751F\u4F1A\u8BDD\u6CA1\u6709\u8FD4\u56DE\u6709\u6548\u7F16\u53F7");
     const firstLine = input.text.split(/\r?\n/).map((line) => line.trim()).find(Boolean) || "\u672A\u547D\u540D\u8BAE\u9898";
-    const started = await api("start", {
+    const started2 = await api("start", {
       title: [...firstLine].slice(0, 120).join(""),
       context: input.text,
       seats: input.seats,
@@ -2322,7 +2586,7 @@ function PantheonV5Panel({ sessionId: roomRootId } = {}) {
     });
     pantheonRoomIds.add(rootSessionId);
     armPantheonTopologyWatch(rootSessionId);
-    publishPantheonRoom(started?.session);
+    publishPantheonRoom(started2?.session);
     syncPantheonTab(true);
     await openPantheonRoot(rootSessionId);
   };
@@ -2341,7 +2605,7 @@ function PantheonV5Panel({ sessionId: roomRootId } = {}) {
       setError(String(e.message || e));
     }
   };
-  const openSeat = (0, import_react.useCallback)(async (seatId) => {
+  const openSeat = (0, import_react2.useCallback)(async (seatId) => {
     const issueId = selectedRef.current;
     if (!issueId) return;
     if (roomRootId) pantheonTopologyOpened.add(roomRootId);
@@ -2404,8 +2668,8 @@ function syncPantheonTab(visible) {
   }
 }
 function PantheonTabGate({ sessionId }) {
-  const [room, setRoom] = (0, import_react.useState)(() => sessionId !== void 0 && pantheonRoomIds.has(sessionId));
-  (0, import_react.useEffect)(() => {
+  const [room, setRoom] = (0, import_react2.useState)(() => sessionId !== void 0 && pantheonRoomIds.has(sessionId));
+  (0, import_react2.useEffect)(() => {
     let cancelled = false;
     if (sessionId === void 0) {
       setRoom(false);
@@ -2466,7 +2730,7 @@ function PantheonTabGate({ sessionId }) {
       stopTimer();
     };
   }, [sessionId]);
-  (0, import_react.useEffect)(() => {
+  (0, import_react2.useEffect)(() => {
     syncPantheonTab(room);
   }, [room]);
   return null;
@@ -2501,8 +2765,7 @@ function apply(ctx) {
   const assignedFor = (label) => {
     const out = /* @__PURE__ */ new Set();
     try {
-      const raw = JSON.parse(localStorage.getItem("gaea.board-workspaces.v1") || "{}");
-      const src = raw && raw.assignments && typeof raw.assignments === "object" ? raw.assignments : {};
+      const src = readBoardAssignments().assignments;
       for (const wid of Object.keys(src)) {
         const list = Array.isArray(src[wid]) ? src[wid] : [];
         if (list.includes(label)) out.add(wid);

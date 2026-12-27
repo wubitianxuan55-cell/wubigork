@@ -498,6 +498,8 @@ function removeRangeLines(text, range) {
 
 const FACE_TTL_MS = 120000
 let hostServices = { registry: null, tools: null, skills: null }
+// 本插件的 ctx：apply 时记下，buildFace 每次经它现取服务（见 captureServices）
+let toolboxCtx = null
 let faceCache = null
 let faceBuilding = null
 let faceGeneration = 0
@@ -522,6 +524,15 @@ function captureServices(ctx) {
   }
 }
 
+// 2026-12-28 修复：服务句柄不再只在 apply 那一刻取。宿主配置重载（主补丁 / 插件页回写）会把本
+// 插件重新 apply 一遍，那一刻重组还在进行、ctx.get 回的是空——抓到的空句柄一直留到下次重启，
+// 能力面恒为 null、面板里「原生 0」。现在 buildFace 每次经本插件的 ctx 现取：重组完成后就能拿到
+// 现行的注册表与工具面。apply 里那一次照旧（首屏不必等）。
+function refreshServices() {
+  if (toolboxCtx) captureServices(toolboxCtx)
+  return hostServices
+}
+
 // 坐席预设集合：compositionInventory 的行清单里出现 ACP 绑定行即坐席（不建作用域就能判）。
 async function seatPresetIds(registry) {
   const seats = new Set()
@@ -536,7 +547,7 @@ async function seatPresetIds(registry) {
 }
 
 async function buildFace() {
-  const { registry, tools, skills } = hostServices
+  const { registry, tools, skills } = refreshServices()
   if (!registry || typeof registry.acquireScope !== 'function' || !tools || typeof tools.getAll !== 'function') return null
   const roster = await registry.list()
   const seats = await seatPresetIds(registry)
@@ -739,6 +750,7 @@ function wire(connection) {
 }
 
 export async function apply(ctx) {
+  toolboxCtx = ctx
   captureServices(ctx)
   try {
     const inv = readPatchInventory()

@@ -27,7 +27,6 @@ import {
   Input,
   Modal,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-const PANEL_ID = 'gaea-cost'
 const API = '/gaea/api'
 
 type TabKey = 'projects' | 'quotas' | 'resources' | 'logs'
@@ -343,7 +342,6 @@ const ROOT_CSS = `
   container-type: inline-size;
   container-name: gaea-cost;
 }
-.gcl-launch { width: 100%; height: 100%; background: var(--dsw-alias-bg-base); }
 .gcl-root *, .gcl-root *::before, .gcl-root *::after { box-sizing: border-box; }
 .gcl-root button, .gcl-root input, .gcl-root select, .gcl-root textarea { font: inherit; }
 .gcl-root button, .gcl-root a, .gcl-root [tabindex] { touch-action: manipulation; }
@@ -4177,68 +4175,9 @@ function LogsWorkspace({ refreshKey }: { refreshKey: number }) {
   )
 }
 
-function RailIcon() {
-  return <IconDatabaseOutlineRegular size={18} />
-}
-
-// 启动器最多等这么久：新会话还没接管画面（起会话被拒 / 被别的流程打断）就出提示与重试。
-// 2026-12-20 手机真机：连切板块时有一次停在空白占位上（startSession 没回结果也没报错）
-const COST_LAUNCH_WAIT_MS = 12000
-
-function CostLaunch() {
-  const launched = useRef(false)
-  const watchdog = useRef<number | null>(null)
-  const [failed, setFailed] = useState(false)
-  // 发起一次；拒绝与超时都走失败面。返回 false = 服务不可用（同步就失败）。
-  // 看门狗随每次发起重新武装、startSession 一有结果就拆（2026-12-26 审计：慢启动
-  // 成功不再被 12s 兜底误报失败；重试后悬着也有新的兜底，不再靠 mount 期武装的
-  // 那一只老钟）。
-  const disarm = () => {
-    if (watchdog.current !== null) {
-      window.clearTimeout(watchdog.current)
-      watchdog.current = null
-    }
-  }
-  const attempt = (): boolean => {
-    const pending = startCostConversation()
-    if (!pending) return false
-    disarm()
-    watchdog.current = window.setTimeout(() => { watchdog.current = null; setFailed(true) }, COST_LAUNCH_WAIT_MS)
-    Promise.resolve(pending).then(() => {
-      disarm()
-      setFailed(false)
-    }).catch((error) => {
-      console.warn('[gaea-cost] start cost conversation failed:', error)
-      disarm()
-      setFailed(true)
-    })
-    return true
-  }
-  useEffect(() => {
-    if (launched.current) return
-    launched.current = true
-    // 启动失败不再白屏：给出提示与重试（2026-12-19 审计）。
-    if (!attempt()) setFailed(true)
-    return disarm
-  }, [])
-  if (failed) {
-    return (
-      <>
-        <style>{ROOT_CSS}</style>
-        <div className="gcl-launch" role="alert" aria-label="造价新会话打开失败" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, color: 'var(--dsw-alias-label-secondary)', fontSize: 13 }}>
-          <span>没能打开造价新会话：工作空间服务不可用，或还没有可用的工作空间。</span>
-          <Button size="sm" variant="outline" onClick={() => { if (!attempt()) setFailed(true); else setFailed(false) }}>重试</Button>
-        </div>
-      </>
-    )
-  }
-  return (
-    <>
-      <style>{ROOT_CSS}</style>
-      <div className="gcl-launch" aria-label="正在打开造价新会话" />
-    </>
-  )
-}
+// 造价新会话的启动器（CostLaunch：main 槽里一挂出来就按造价预设起会话，带 12s 看门狗与重试面）
+// 已于 2026-12-28 撤下：点板块不再新建会话，造价的入口是 gaea-desktop 的板块首页
+// （client/boardHome.tsx，「新会话」按造价预设建档）。
 
 function CostPanel() {
   const [tab, setTab] = useState<TabKey>('projects')
@@ -4352,10 +4291,11 @@ function CostPanel() {
 }
 
 function apply(ctx: any) {
-  ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID }, CostLaunch))
-  ctx.slots.inject('sidebar.panellist', () =>
-    ctx.slots.register({ name: 'sidebar.panellist', id: PANEL_ID, order: 40, label: '造价' }, RailIcon),
-  )
+  // 2026-12-28 起造价板块不再有自己的启动器面板（原先 main 槽里那张 CostLaunch 一挂出来就自动起一个
+  // 造价会话，官方面板清单里也有一项「造价」）——用户令「点击板块不再新建会话，切到各自板块的首页」：
+  // 点造价开的是 Gaea 的板块首页（gaea-desktop 的 gaea-board-home，「新会话」按造价预设建档），
+  // 造价数据库仍经下面的门卫挂在会话里。
+  //
   // 「造价数据库」会话中心标签按会话预设显隐：ViewTab 投影只认注册表（id+label），
   // 没有按会话过滤的口子——标签本身动态挂/摘。门卫组件挂在会话头动作列表（list 槽、
   // 每会话必挂载，官方 AgentPresetLabel 同款取数），读当前会话的 agentPreset 投影，
@@ -4370,32 +4310,6 @@ function apply(ctx: any) {
 
 let gateCtx: any = null
 let disposeDbTab: (() => void) | null = null
-
-// 起会话的结果（promise）：启动器据此兜底——拒绝、或迟迟没接管画面，都不留白屏
-function startCostConversation(): Promise<unknown> | null {
-  const workspace = gateCtx?.get?.('uiWorkspace')
-  if (typeof workspace?.startSession !== 'function') return null
-  try {
-    const items = workspace.workspaces?.list?.getSnapshot?.()?.items || []
-    // 先按板块归属（导轨「归属」面板写的 localStorage 映射）找造价工作区，
-    // 找不到再按名称/路径兜底；不再按 V4 仓库名匹配。
-    let assignments: Record<string, string[]> = {}
-    try {
-      const raw = JSON.parse(localStorage.getItem('gaea.board-workspaces.v1') || '{}')
-      assignments = raw?.assignments && typeof raw.assignments === 'object' ? raw.assignments : {}
-    } catch {
-      assignments = {}
-    }
-    const preferred = items.find((row: any) => Array.isArray(assignments[row.workspaceId]) && assignments[row.workspaceId].includes('造价'))
-      || items.find((row: any) => /造价|成本/.test(`${row.title || ''} ${row.path || ''}`))
-      || items[0]
-    const started = workspace.startSession(preferred?.workspaceId, { agentPreset: 'cost' }) as unknown
-    return started && typeof (started as Promise<unknown>).then === 'function' ? (started as Promise<unknown>) : Promise.resolve(started)
-  } catch (error) {
-    console.warn('[gaea-cost] start cost conversation failed:', error)
-    return null
-  }
-}
 
 // 2026-12-19 审计：注册/注销包 try/catch——面板被卸载后 fiber 已回收，晚到的
 // register/dispose 会抛 INACTIVE_EFFECT 冲出 effect；多开会话按 sessionId 记账，
@@ -4443,5 +4357,6 @@ function CostTabGate({ sessionId, useSessions }: { sessionId?: string; useSessio
   return null
 }
 
-export const inject = ['slots', 'uiWorkspace']
+// 启动器撤下后本包不再直接取 uiWorkspace（造价新会话由 gaea-desktop 的板块首页起）
+export const inject = ['slots']
 export { apply }

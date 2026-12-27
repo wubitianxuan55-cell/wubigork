@@ -32,7 +32,6 @@ module.exports = __toCommonJS(index_exports);
 var import_react = require("react");
 var import_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
 var import_jsx_runtime = require("react/jsx-runtime");
-var PANEL_ID = "gaea-cost";
 var API = "/gaea/api";
 var EMPTY_TOTALS = {
   direct: 0,
@@ -91,7 +90,6 @@ var ROOT_CSS = `
   container-type: inline-size;
   container-name: gaea-cost;
 }
-.gcl-launch { width: 100%; height: 100%; background: var(--dsw-alias-bg-base); }
 .gcl-root *, .gcl-root *::before, .gcl-root *::after { box-sizing: border-box; }
 .gcl-root button, .gcl-root input, .gcl-root select, .gcl-root textarea { font: inherit; }
 .gcl-root button, .gcl-root a, .gcl-root [tabindex] { touch-action: manipulation; }
@@ -4043,61 +4041,6 @@ function LogsWorkspace({ refreshKey }) {
     ] })
   ] });
 }
-function RailIcon() {
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconDatabaseOutlineRegular, { size: 18 });
-}
-var COST_LAUNCH_WAIT_MS = 12e3;
-function CostLaunch() {
-  const launched = (0, import_react.useRef)(false);
-  const watchdog = (0, import_react.useRef)(null);
-  const [failed, setFailed] = (0, import_react.useState)(false);
-  const disarm = () => {
-    if (watchdog.current !== null) {
-      window.clearTimeout(watchdog.current);
-      watchdog.current = null;
-    }
-  };
-  const attempt = () => {
-    const pending = startCostConversation();
-    if (!pending) return false;
-    disarm();
-    watchdog.current = window.setTimeout(() => {
-      watchdog.current = null;
-      setFailed(true);
-    }, COST_LAUNCH_WAIT_MS);
-    Promise.resolve(pending).then(() => {
-      disarm();
-      setFailed(false);
-    }).catch((error) => {
-      console.warn("[gaea-cost] start cost conversation failed:", error);
-      disarm();
-      setFailed(true);
-    });
-    return true;
-  };
-  (0, import_react.useEffect)(() => {
-    if (launched.current) return;
-    launched.current = true;
-    if (!attempt()) setFailed(true);
-    return disarm;
-  }, []);
-  if (failed) {
-    return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("style", { children: ROOT_CSS }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-launch", role: "alert", "aria-label": "\u9020\u4EF7\u65B0\u4F1A\u8BDD\u6253\u5F00\u5931\u8D25", style: { display: "flex", alignItems: "center", justifyContent: "center", gap: 8, color: "var(--dsw-alias-label-secondary)", fontSize: 13 }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u6CA1\u80FD\u6253\u5F00\u9020\u4EF7\u65B0\u4F1A\u8BDD\uFF1A\u5DE5\u4F5C\u7A7A\u95F4\u670D\u52A1\u4E0D\u53EF\u7528\uFF0C\u6216\u8FD8\u6CA1\u6709\u53EF\u7528\u7684\u5DE5\u4F5C\u7A7A\u95F4\u3002" }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", onClick: () => {
-          if (!attempt()) setFailed(true);
-          else setFailed(false);
-        }, children: "\u91CD\u8BD5" })
-      ] })
-    ] });
-  }
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("style", { children: ROOT_CSS }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-launch", "aria-label": "\u6B63\u5728\u6253\u5F00\u9020\u4EF7\u65B0\u4F1A\u8BDD" })
-  ] });
-}
 function CostPanel() {
   const [tab, setTab] = (0, import_react.useState)("projects");
   const [refreshKey, setRefreshKey] = (0, import_react.useState)(0);
@@ -4204,11 +4147,6 @@ function CostPanel() {
   ] });
 }
 function apply(ctx) {
-  ctx.slots.inject("main", () => ctx.slots.register({ name: "main", key: PANEL_ID }, CostLaunch));
-  ctx.slots.inject(
-    "sidebar.panellist",
-    () => ctx.slots.register({ name: "sidebar.panellist", id: PANEL_ID, order: 40, label: "\u9020\u4EF7" }, RailIcon)
-  );
   gateCtx = ctx;
   ctx.slots.inject(
     "conversation.session.header.actions",
@@ -4217,26 +4155,6 @@ function apply(ctx) {
 }
 var gateCtx = null;
 var disposeDbTab = null;
-function startCostConversation() {
-  const workspace = gateCtx?.get?.("uiWorkspace");
-  if (typeof workspace?.startSession !== "function") return null;
-  try {
-    const items = workspace.workspaces?.list?.getSnapshot?.()?.items || [];
-    let assignments = {};
-    try {
-      const raw = JSON.parse(localStorage.getItem("gaea.board-workspaces.v1") || "{}");
-      assignments = raw?.assignments && typeof raw.assignments === "object" ? raw.assignments : {};
-    } catch {
-      assignments = {};
-    }
-    const preferred = items.find((row) => Array.isArray(assignments[row.workspaceId]) && assignments[row.workspaceId].includes("\u9020\u4EF7")) || items.find((row) => /造价|成本/.test(`${row.title || ""} ${row.path || ""}`)) || items[0];
-    const started = workspace.startSession(preferred?.workspaceId, { agentPreset: "cost" });
-    return started && typeof started.then === "function" ? started : Promise.resolve(started);
-  } catch (error) {
-    console.warn("[gaea-cost] start cost conversation failed:", error);
-    return null;
-  }
-}
 var costDbTabDemand = /* @__PURE__ */ new Set();
 function syncCostDbTab(sessionId, visible) {
   if (gateCtx === null) return;
@@ -4276,7 +4194,7 @@ function CostTabGate({ sessionId, useSessions }) {
   }, [preset, sessionId]);
   return null;
 }
-var inject = ["slots", "uiWorkspace"];
+var inject = ["slots"];
 
   })(require, module, module.exports);
   } catch (e) { (window).__GAEA_COST_ERROR__ = 'factory: ' + String(e && (e.stack || e.message || e)); }

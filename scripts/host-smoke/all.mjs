@@ -18,6 +18,8 @@ const PLAN = [
   ['imagegen.test.mjs', 'plugins/gaea-dream/lib'],
   ['sidepanel.test.mjs', 'plugins/gaea-sidepanel/lib'],
   ['feedback.test.mjs', 'plugins/gaea-desktop/lib'],
+  // 2026-12-28：工作区归属各端共用的宿主路由（GET / POST 读-改-写口径、越界整单拒、坏文件挪开、缺家 503）
+  ['board-assignments.test.mjs', 'plugins/gaea-desktop/lib'],
   ['modelcenter.test.mjs', 'plugins/gaea-modelcenter/lib'],
   ['toolbox.test.mjs', 'plugins/gaea-toolbox/lib'],
   ['memory.test.mjs', 'plugins/gaea-memory/lib'],

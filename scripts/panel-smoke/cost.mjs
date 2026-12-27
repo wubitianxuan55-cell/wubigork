@@ -1,12 +1,11 @@
 // cost.mjs — 造价面板冒烟：经门卫挂出真面板，五个页签带数据渲染、项目切换、
 // 取费编辑（小数输入草稿）、清单项展开、定额删除的强制入口、官方产物收口、空页兜底、
 // 加载更多的 busy/seq 守卫（双击只发一发、重查后旧分页响应不混列表）。
-// --variant=launch：改挂 main 槽的启动器 CostLaunch，验启动看门狗（成功拆钟、重试重置）。
+// 启动器变体（--variant=launch，验 CostLaunch 的启动看门狗）随启动器面板一起于 2026-12-28 撤下：
+// 点板块不再新建会话，造价的入口是 Gaea 的板块首页（board-home.mjs）。
 // 造价面的 HTTP 回包是 {ok, 字段…} 平铺（不走 {ok,value} 信封）。
 const API = '/gaea/api'
 const ok = (fields) => ({ body: { ok: true, ...fields } })
-// launch 变体不进门卫（挂 main = CostLaunch）；12s 看门狗压成 600ms（真钟等不起）
-const LAUNCH_VARIANT = process.argv.some((a) => a.startsWith('--variant=launch'))
 
 const project = (id, name) => ({
   id, name, fileName: `p${id}.xlsx`, source: 'xlsx', location: '杭州', duration: '365 天', pricing: '清单计价',
@@ -36,9 +35,8 @@ const compose = () => ({
 
 export default {
   id: 'gaea-cost',
-  gate: LAUNCH_VARIANT ? undefined : { preset: 'cost', sessionId: 's-cost' , gateId: 'cost-db-gate' },
-  // 长钟压缩：组件里的 setTimeout ≥5s 一律压到 600ms（启动看门狗 12s → 600ms），
-  // 短钟（320ms 回执条、去抖）照旧。挂 main 的 launch 变体与门卫运行都受益。
+  gate: { preset: 'cost', sessionId: 's-cost' , gateId: 'cost-db-gate' },
+  // 长钟压缩：组件里的 setTimeout ≥5s 一律压到 600ms，短钟（320ms 回执条、去抖）照旧。
   stubs: (React) => {
     const win = globalThis.window
     if (win && !win.__gclLongTimerCompressed) {
@@ -48,19 +46,6 @@ export default {
     }
     return {}
   },
-  // 启动器的 uiWorkspace 替身（真实客户端经 ctx.get('uiWorkspace') 拿到它）：
-  // startSession 的节奏由 steps 往 state 里放闸指挥——首单 startGate、重试单 nextGate，
-  // 都由 steps 决定何时回包（launch 变体）；不设闸就是立即成功
-  uiWorkspace: (state) => ({
-    workspaces: { list: { getSnapshot: () => ({ items: [{ workspaceId: 'ws-cost', title: '造价', path: 'C:/w/造价' }] }) } },
-    startSession: (workspaceId, opts) => {
-      state.startSessionCalls = [...(state.startSessionCalls || []), { workspaceId, opts }]
-      for (const key of ['startGate', 'nextGate']) {
-        if (state[key]) { const gate = state[key]; state[key] = null; return gate }
-      }
-      return Promise.resolve({ ok: true })
-    },
-  }),
   respond(route, body, state, q) {
     if (!route.startsWith(API)) return
     const path = route.slice(API.length)
@@ -242,37 +227,4 @@ export default {
     t('空数据（null 列表）：不崩且不出现 NaN', !text().includes('NaN'), (text().match(/.{30}NaN.{30}/) || [''])[0])
   },
 
-  // launch 变体（--variant=launch，gate 退出、改挂 main 槽的 CostLaunch）：验启动
-  // 看门狗两处修复（2026-12-26 审计）——① startSession 慢回的成功不再被 12s 兜底
-  // 误报失败（成功信号拆钟并撤失败面）；② 重试重新武装兜底（挂死的下一单仍会在
-  // 窗口过后再次露出失败面，不再靠 mount 期那只一次性老钟）。
-  variants: {
-    launch: {
-      seedState: (() => {
-        let release
-        const gate = new Promise((r) => { release = r })
-        return { startGate: gate, releaseStart: () => release() }
-      })(),
-      async steps(ctx) {
-        const { t, click, qa, text, state, act, sleep } = ctx
-        const btn = (label) => qa('button').find((b) => (b.textContent || '').trim() === label)
-        const failFace = () => text().includes('没能打开造价新会话')
-        await act(async () => { await sleep(80) })
-        t('启动器：startSession 已发起、兜底未到不误报', (state.startSessionCalls || []).length === 1 && !failFace(), JSON.stringify(state.startSessionCalls))
-        await act(async () => { await sleep(700) })
-        t('启动器：startSession 悬着时兜底露出失败面与重试', failFace() && !!btn('重试'), text().slice(0, 200))
-        // 重试单走可闸的 nextGate：点重试先回启动面（乐观），挂着的第二单在窗口过后
-        // 再次露出失败面（重试重新武装兜底），随后慢成功到达撤下失败面
-        let releaseNext
-        state.nextGate = new Promise((r) => { releaseNext = r })
-        await click(btn('重试'))
-        t('启动器：点重试发起第二单并回到启动面（乐观）', !failFace() && (state.startSessionCalls || []).length === 2, JSON.stringify(state.startSessionCalls))
-        await act(async () => { await sleep(700) })
-        t('启动器：重试重新武装兜底——挂着的第二单再次露出失败面', failFace() && !!btn('重试'), text().slice(0, 200))
-        releaseNext()
-        await act(async () => { await sleep(120) })
-        t('启动器：慢成功到达后失败面撤下（成功信号拆看门狗）', !failFace(), text().slice(0, 200))
-      },
-    },
-  },
 }

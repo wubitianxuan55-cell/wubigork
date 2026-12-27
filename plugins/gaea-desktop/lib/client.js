@@ -29,7 +29,7 @@ __export(index_exports, {
   inject: () => inject
 });
 module.exports = __toCommonJS(index_exports);
-var import_react5 = require("react");
+var import_react7 = require("react");
 var import_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
 
 // plugins/gaea-desktop/client/mark.ts
@@ -2069,43 +2069,291 @@ var CONVERSATION_HOME_CSS = `
 `;
 
 // plugins/gaea-desktop/client/workspaceAssign.tsx
+var import_react4 = require("react");
+
+// plugins/_shared/client/boardAssignments.ts
 var import_react3 = require("react");
-var import_jsx_runtime4 = require("react/jsx-runtime");
-var ASSIGN_PANEL_ID = "gaea-assign";
 var ASSIGN_STORAGE_KEY = "gaea.board-workspaces.v1";
 var ASSIGN_CHANGED_EVENT = "gaea-board-assignments-changed";
+var ASSIGN_GLOBAL_KEY = "__gaeaBoardAssignments";
+var ASSIGN_API = "/api/gaea-board-assignments";
+var MIGRATED_KEY = "gaea.board-workspaces.host-migrated.v1";
+var REFRESH_MS = 15e3;
+function normalizeAssignments(src) {
+  const out = {};
+  if (!src || typeof src !== "object") return out;
+  for (const [id, value] of Object.entries(src)) {
+    const list = Array.isArray(value) ? value.filter((x) => typeof x === "string") : typeof value === "string" ? [value] : [];
+    if (list.length) out[id] = list;
+  }
+  return out;
+}
+function normalizeSettled(src) {
+  const out = {};
+  if (!src || typeof src !== "object") return out;
+  for (const [id, flag] of Object.entries(src)) {
+    if (flag) out[id] = true;
+  }
+  return out;
+}
+function normalizeStore(raw) {
+  const source = raw && typeof raw === "object" ? raw : {};
+  return { assignments: normalizeAssignments(source.assignments), settled: normalizeSettled(source.settled) };
+}
+function loadLocal() {
+  try {
+    return normalizeStore(JSON.parse(localStorage.getItem(ASSIGN_STORAGE_KEY) || "{}"));
+  } catch {
+    return { assignments: {}, settled: {} };
+  }
+}
+function saveLocal(store) {
+  try {
+    localStorage.setItem(ASSIGN_STORAGE_KEY, JSON.stringify({ version: 2, assignments: store.assignments, settled: store.settled }));
+  } catch {
+  }
+}
+function readMigratedFlag() {
+  try {
+    return localStorage.getItem(MIGRATED_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+function sameList(a, b) {
+  const left = a || [];
+  const right = b || [];
+  return left.length === right.length && left.every((x, i) => x === right[i]);
+}
+function sameAssignments(a, b) {
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
+  return ka.length === kb.length && ka.every((id) => sameList(a[id], b[id]));
+}
+function sameSettled(a, b) {
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
+  return ka.length === kb.length && ka.every((id) => b[id] === true);
+}
+function sameStore(a, b) {
+  return sameAssignments(a.assignments, b.assignments) && sameSettled(a.settled, b.settled);
+}
+function applyChange(store, change) {
+  const assignments = { ...store.assignments };
+  for (const [id, list] of Object.entries(change.assign || {})) {
+    if (list.length) assignments[id] = list.slice();
+    else delete assignments[id];
+  }
+  const settled = { ...store.settled };
+  for (const id of change.settle || []) {
+    if (id) settled[id] = true;
+  }
+  return { assignments, settled };
+}
+function diffStore(current, next) {
+  const assign = {};
+  const settle = [];
+  const ids = /* @__PURE__ */ new Set([...Object.keys(current.assignments), ...Object.keys(next.assignments)]);
+  for (const id of ids) {
+    const after = next.assignments[id] || [];
+    if (!sameList(current.assignments[id] || [], after)) assign[id] = after;
+  }
+  for (const id of Object.keys(next.settled)) {
+    if (next.settled[id] && !current.settled[id]) settle.push(id);
+  }
+  if (!Object.keys(assign).length && !settle.length) return null;
+  return { assign, settle };
+}
+function hasChange(change) {
+  return Object.keys(change.assign || {}).length > 0 || (change.settle || []).length > 0;
+}
+function create() {
+  let current = loadLocal();
+  const legacy = current;
+  let migrated = readMigratedFlag();
+  let hostUp = false;
+  const listeners = /* @__PURE__ */ new Set();
+  let chain = Promise.resolve();
+  let inflight = null;
+  let migrating = null;
+  const enqueue = (task) => {
+    const run = chain.then(task, task);
+    chain = run.catch(() => {
+    });
+    return run;
+  };
+  const emit = () => {
+    saveLocal(current);
+    for (const listener of Array.from(listeners)) {
+      try {
+        listener();
+      } catch {
+      }
+    }
+    try {
+      window.dispatchEvent(new CustomEvent(ASSIGN_CHANGED_EVENT));
+    } catch {
+    }
+  };
+  const adopt = (incoming) => {
+    const next = normalizeStore(incoming);
+    if (sameStore(next, current)) return current;
+    current = next;
+    emit();
+    return current;
+  };
+  const request = async (method, body) => {
+    const response = await fetch(ASSIGN_API, {
+      method,
+      headers: method === "POST" ? { "content-type": "application/json" } : void 0,
+      body: method === "POST" ? JSON.stringify(body) : void 0,
+      cache: "no-store",
+      credentials: "same-origin"
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data || data.ok !== true) {
+      const error = new Error(data && data.error || `HTTP ${response.status}`);
+      error.status = response.status;
+      throw error;
+    }
+    if (!data.assignments || typeof data.assignments !== "object") {
+      const error = new Error("\u5DE5\u4F5C\u533A\u5F52\u5C5E\u8DEF\u7531\u7684\u56DE\u5305\u4E0D\u662F\u5F52\u5C5E\u8868");
+      error.status = 404;
+      throw error;
+    }
+    hostUp = true;
+    return data;
+  };
+  const unavailable = (error) => {
+    const status = error?.status;
+    return status === 404 || status === 405 || status === 503;
+  };
+  const migrateTask = async () => {
+    if (migrated) return;
+    try {
+      adopt(await request("POST", { import: legacy }));
+      migrated = true;
+      try {
+        localStorage.setItem(MIGRATED_KEY, (/* @__PURE__ */ new Date()).toISOString());
+      } catch {
+      }
+    } catch {
+    }
+  };
+  const pull = () => {
+    if (inflight) return inflight;
+    inflight = enqueue(async () => {
+      try {
+        await migrateTask();
+        return adopt(await request("GET"));
+      } catch {
+        hostUp = false;
+        return null;
+      }
+    }).finally(() => {
+      inflight = null;
+    });
+    return inflight;
+  };
+  const commit = (change) => {
+    if (hasChange(change)) {
+      current = applyChange(current, change);
+      emit();
+    }
+    return enqueue(async () => {
+      try {
+        await migrateTask();
+        return adopt(await request("POST", change));
+      } catch (error) {
+        if (unavailable(error)) {
+          hostUp = false;
+          return current;
+        }
+        console.warn("[gaea] \u5DE5\u4F5C\u533A\u5F52\u5C5E\u6CA1\u6709\u5B58\u8FDB\u5BBF\u4E3B\uFF1A", error?.message || error);
+        try {
+          return adopt(await request("GET"));
+        } catch {
+          hostUp = false;
+          return current;
+        }
+      }
+    });
+  };
+  const api = {
+    read: () => current,
+    hosted: () => hostUp,
+    commit,
+    replace: (next) => {
+      const change = diffStore(current, normalizeStore(next));
+      return change ? commit(change) : Promise.resolve(current);
+    },
+    settle: (ids) => {
+      const fresh = ids.map((id) => String(id || "").trim()).filter((id) => id && !current.settled[id]);
+      return fresh.length ? commit({ settle: fresh }) : Promise.resolve(current);
+    },
+    refresh: pull,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    migrate: () => {
+      if (migrating) return migrating;
+      migrating = enqueue(migrateTask).finally(() => {
+        migrating = null;
+      });
+      return migrating;
+    }
+  };
+  return api;
+}
+var started = null;
+function boardAssignments() {
+  if (started) return started;
+  const w = window;
+  const existing = w[ASSIGN_GLOBAL_KEY];
+  if (existing && typeof existing.read === "function" && typeof existing.commit === "function" && typeof existing.replace === "function") {
+    started = existing;
+    return started;
+  }
+  const api = create();
+  w[ASSIGN_GLOBAL_KEY] = api;
+  started = api;
+  const onForeground = () => {
+    if (document.visibilityState === "visible") void api.refresh();
+  };
+  window.addEventListener("focus", onForeground);
+  document.addEventListener("visibilitychange", onForeground);
+  window.setInterval(onForeground, REFRESH_MS);
+  window.addEventListener("storage", (event) => {
+    if (event.key !== ASSIGN_STORAGE_KEY) return;
+    void api.refresh().then((pulled) => {
+      if (pulled) return;
+      try {
+        void api.replace(loadLocal());
+      } catch {
+      }
+    });
+  });
+  void api.migrate();
+  return started;
+}
+var commitBoardAssignments = (change) => boardAssignments().commit(change);
+function useBoardAssignments() {
+  const api = boardAssignments();
+  return (0, import_react3.useSyncExternalStore)(api.subscribe, api.read, api.read);
+}
+
+// plugins/gaea-desktop/client/workspaceAssign.tsx
+var import_jsx_runtime4 = require("react/jsx-runtime");
+var ASSIGN_PANEL_ID = "gaea-assign";
 var ASSIGN_BOARD_LABELS = ["\u7F16\u7A0B", "\u9020\u4EF7", "\u65B9\u6848", "\u6587\u5B66", "\u4F17\u795E\u6BBF"];
 var LIBRARY_ROOT = "c:/ai/tuwen";
 function normalizePath(value) {
   let p = String(value || "").replace(/\\/g, "/").toLowerCase();
   while (p.endsWith("/")) p = p.slice(0, -1);
   return p;
-}
-function loadStore() {
-  const empty = { assignments: {}, settled: {} };
-  try {
-    const raw = JSON.parse(localStorage.getItem(ASSIGN_STORAGE_KEY) || "{}");
-    const src = raw?.assignments && typeof raw.assignments === "object" ? raw.assignments : {};
-    const assignments = {};
-    for (const id of Object.keys(src)) {
-      const v = src[id];
-      const list = Array.isArray(v) ? v.filter((x) => typeof x === "string") : typeof v === "string" ? [v] : [];
-      if (list.length) assignments[id] = list;
-    }
-    const settled = {};
-    const st = raw?.settled && typeof raw.settled === "object" ? raw.settled : {};
-    for (const id of Object.keys(st)) if (st[id]) settled[id] = true;
-    return { assignments, settled };
-  } catch {
-    return empty;
-  }
-}
-function saveStore(next) {
-  try {
-    localStorage.setItem(ASSIGN_STORAGE_KEY, JSON.stringify({ version: 2, assignments: next.assignments, settled: next.settled }));
-    window.dispatchEvent(new CustomEvent(ASSIGN_CHANGED_EVENT));
-  } catch {
-  }
 }
 function libraryFixed(item) {
   const np = normalizePath(item.path);
@@ -2199,28 +2447,19 @@ var CSS = `
 `;
 function WorkspaceAssignPanel(props) {
   const items = typeof props.useWorkspaces === "function" ? (props.useWorkspaces((s) => s?.items) || []).filter((w) => w && typeof w.workspaceId === "string") : [];
-  const [store, setStore] = (0, import_react3.useState)(loadStore);
+  const store = useBoardAssignments();
   const assignments = store.assignments;
-  const [filter, setFilter] = (0, import_react3.useState)("all");
-  const [query, setQuery] = (0, import_react3.useState)("");
-  (0, import_react3.useEffect)(() => {
-    const sync = () => setStore(loadStore());
-    window.addEventListener(ASSIGN_CHANGED_EVENT, sync);
-    window.addEventListener("storage", sync);
-    return () => {
-      window.removeEventListener(ASSIGN_CHANGED_EVENT, sync);
-      window.removeEventListener("storage", sync);
-    };
-  }, []);
-  const boards = (0, import_react3.useMemo)(
+  const [filter, setFilter] = (0, import_react4.useState)("all");
+  const [query, setQuery] = (0, import_react4.useState)("");
+  const boards = (0, import_react4.useMemo)(
     () => LAUNCHER_BOARDS.filter((board) => ASSIGN_BOARD_LABELS.includes(board.label)),
     []
   );
-  const managed = (0, import_react3.useMemo)(
+  const managed = (0, import_react4.useMemo)(
     () => items.filter((w) => !(assignments[w.workspaceId] || []).includes("\u804A\u5929")),
     [items, assignments]
   );
-  const rows = (0, import_react3.useMemo)(() => {
+  const rows = (0, import_react4.useMemo)(() => {
     const q = query.trim().toLowerCase();
     return managed.map((w) => {
       const assigned = assignments[w.workspaceId] || [];
@@ -2234,19 +2473,14 @@ function WorkspaceAssignPanel(props) {
       return String(w.title || "").toLowerCase().includes(q) || String(w.path || "").toLowerCase().includes(q);
     });
   }, [managed, assignments, filter, query]);
-  const unassigned = (0, import_react3.useMemo)(
+  const unassigned = (0, import_react4.useMemo)(
     () => managed.filter((w) => (assignments[w.workspaceId] || []).length === 0 && !libraryFixed(w)).length,
     [managed, assignments]
   );
   const toggle = (workspaceId, board) => {
     const cur = assignments[workspaceId] || [];
     const next = cur.includes(board) ? cur.filter((b) => b !== board) : cur.concat([board]);
-    const out = { ...assignments };
-    if (next.length) out[workspaceId] = next;
-    else delete out[workspaceId];
-    const nextStore = { assignments: out, settled: { ...store.settled, [workspaceId]: true } };
-    setStore(nextStore);
-    saveStore(nextStore);
+    void commitBoardAssignments({ assign: { [workspaceId]: next }, settle: [workspaceId] }).catch((error) => console.warn("[gaea-desktop] \u5DE5\u4F5C\u533A\u5F52\u5C5E\u5199\u5165\u5931\u8D25\uFF1A", error));
   };
   return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "gwa-root", "data-gaea-assign-panel": "", children: [
     /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("style", { children: CSS }),
@@ -2316,7 +2550,7 @@ function WorkspaceAssignPanel(props) {
           }) })
         ] }, w.workspaceId))
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("p", { className: "gwa-foot", children: "\u5F52\u5C5E\u4FDD\u5B58\u5728\u672C\u673A\u5F53\u524D\u6D4F\u89C8\u5668\uFF08\u684C\u9762\u58F3\u4E0E\u6D4F\u89C8\u5668\u5404\u5B58\u4E00\u4EFD\uFF09\u3002\u300C\u804A\u5929\u300D\u56FA\u5B9A\u4F7F\u7528 default-workspace\uFF0C\u4E0D\u5728\u8FD9\u91CC\u7BA1\u7406\u3002" })
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("p", { className: "gwa-foot", children: "\u5F52\u5C5E\u4FDD\u5B58\u5728\u5BBF\u4E3B\uFF0C\u684C\u9762\u58F3\u3001\u6D4F\u89C8\u5668\u4E0E\u624B\u673A\u5171\u7528\u540C\u4E00\u4EFD\uFF08\u522B\u7684\u7AEF\u6539\u4E86\uFF0C\u8FD9\u8FB9\u4F1A\u81EA\u52A8\u8DDF\u4E0A\uFF09\u3002\u300C\u804A\u5929\u300D\u56FA\u5B9A\u4F7F\u7528 default-workspace\uFF0C\u4E0D\u5728\u8FD9\u91CC\u7BA1\u7406\u3002" })
     ] })
   ] });
 }
@@ -2325,8 +2559,319 @@ function AssignPanelIcon() {
   return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(BoardGlyph, { path: ASSIGN_GLYPH, size: 18 });
 }
 
+// plugins/gaea-desktop/client/boardHome.tsx
+var import_react5 = require("react");
+var import_jsx_runtime5 = require("react/jsx-runtime");
+var BOARD_HOME_PANEL_ID = "gaea-board-home";
+var BOARD_PRESET = { \u804A\u5929: "chat", \u7F16\u7A0B: "code", \u9020\u4EF7: "cost", \u65B9\u6848: "proposal" };
+var RECENT_LIMIT = 4;
+var homeCtx = null;
+function setBoardHomeCtx(ctx) {
+  homeCtx = ctx;
+}
+var service = (name) => typeof homeCtx?.get === "function" ? homeCtx.get(name) : homeCtx?.[name];
+function boardWorkspaces(board, items, assignments) {
+  const assigned = items.filter((w) => (assignments[w.workspaceId] || []).includes(board));
+  if (board !== "\u804A\u5929" || assigned.length) return assigned;
+  const fixed = items.find((w) => w.title === "default-workspace" || /default-workspace/i.test(w.path || ""));
+  return fixed ? [fixed] : [];
+}
+function relativeTime(ts) {
+  if (!ts) return "";
+  const minutes = Math.round((Date.now() - ts) / 6e4);
+  if (minutes < 1) return "\u521A\u521A";
+  if (minutes < 60) return `${minutes} \u5206\u949F\u524D`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} \u5C0F\u65F6\u524D`;
+  const days = Math.round(hours / 24);
+  if (days <= 30) return `${days} \u5929\u524D`;
+  const d = new Date(ts);
+  return `${d.getMonth() + 1}-${d.getDate()}`;
+}
+var CSS2 = `
+.gbm-root {
+  --gbm-text: var(--dsw-alias-label-primary);
+  --gbm-copy: var(--dsw-alias-label-secondary);
+  --gbm-muted: var(--dsw-alias-label-tertiary);
+  --gbm-line: color-mix(in srgb, var(--gbm-text) 10%, transparent);
+  --gbm-line-soft: color-mix(in srgb, var(--gbm-text) 5%, transparent);
+  --gbm-accent: var(--dsw-alias-state-business-primary);
+  --gbm-layer: var(--dsw-alias-bg-layer-1);
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  padding: 44px 32px 48px;
+  color: var(--gbm-text);
+  font-family: "Noto Sans SC", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  font-variant-numeric: tabular-nums;
+  scrollbar-width: thin;
+}
+.gbm-page { max-width: 880px; margin: 0 auto; }
+.gbm-kicker { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 14px; font-size: 12px; letter-spacing: .08em; color: var(--gbm-muted); }
+.gbm-kicker svg { color: var(--gbm-accent); }
+.gbm-hero h1 { margin: 0; font-size: 30px; font-weight: 650; line-height: 1.2; letter-spacing: .01em; }
+.gbm-hero p { margin: 8px 0 0; max-width: 560px; font-size: 13.5px; line-height: 1.65; color: var(--gbm-copy); }
+.gbm-primary { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 22px; }
+.gbm-new, .gbm-resume {
+  display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 16px; cursor: pointer;
+  border-radius: 9px; font-size: 13px; font-weight: 600; font-family: inherit; white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, transform 140ms ease;
+}
+.gbm-new { border: none; background: var(--gbm-text); color: var(--dsw-alias-bg-base); box-shadow: 0 14px 26px -22px color-mix(in srgb, var(--gbm-text) 80%, transparent); }
+.gbm-new:hover { filter: brightness(1.06); }
+.gbm-resume { border: 1px solid var(--gbm-line); background: var(--gbm-layer); color: var(--gbm-text); max-width: 360px; }
+.gbm-resume span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gbm-resume:hover { border-color: color-mix(in srgb, var(--gbm-accent) 45%, transparent); }
+.gbm-new:active, .gbm-resume:active { transform: scale(.985); }
+.gbm-new:focus-visible, .gbm-resume:focus-visible, .gbm-quick:focus-visible, .gbm-session:focus-visible, .gbm-empty button:focus-visible {
+  outline: 2px solid var(--gbm-accent); outline-offset: 2px;
+}
+.gbm-quick-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.gbm-quick {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 14px; cursor: pointer;
+  border: 1px solid var(--gbm-line); border-radius: 9px; background: transparent; color: var(--gbm-copy);
+  font-size: 12.5px; font-family: inherit; text-align: left;
+  transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
+}
+.gbm-quick svg { color: var(--gbm-muted); flex: none; }
+.gbm-quick:hover { color: var(--gbm-text); background: var(--dsw-alias-interactive-bg-hover); border-color: color-mix(in srgb, var(--gbm-accent) 40%, transparent); }
+.gbm-quick:hover svg { color: var(--gbm-accent); }
+.gbm-quick:active { transform: scale(.985); }
+.gbm-section { margin-top: 34px; }
+.gbm-section-head { display: flex; align-items: baseline; gap: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--gbm-line); }
+.gbm-section-head h2 { margin: 0; font-size: 13px; font-weight: 650; }
+.gbm-section-head span { font-size: 12px; color: var(--gbm-muted); }
+.gbm-ws { padding: 14px 10px 12px; border-bottom: 1px solid var(--gbm-line-soft); border-radius: 8px; transition: background-color 140ms ease; }
+.gbm-ws:hover { background: color-mix(in srgb, var(--gbm-layer) 55%, transparent); }
+.gbm-ws-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.gbm-ws-copy { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.gbm-ws-copy strong { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gbm-ws-copy span { font-size: 11.5px; color: var(--gbm-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gbm-ws-start {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; cursor: pointer;
+  border: 1px solid var(--gbm-line); border-radius: 8px; background: transparent; color: var(--gbm-text);
+  font-size: 12.5px; font-weight: 600; font-family: inherit; transition: background-color 140ms ease, border-color 140ms ease;
+}
+.gbm-ws-start:hover { background: var(--dsw-alias-interactive-bg-hover); border-color: color-mix(in srgb, var(--gbm-accent) 40%, transparent); }
+.gbm-sessions { display: flex; flex-direction: column; gap: 2px; margin-top: 10px; }
+.gbm-session {
+  display: flex; align-items: center; gap: 12px; min-height: 32px; padding: 4px 8px; cursor: pointer;
+  border: none; border-radius: 7px; background: transparent; color: var(--gbm-copy); font-size: 12.5px; font-family: inherit;
+  text-align: left; transition: background-color 140ms ease, color 140ms ease;
+}
+.gbm-session:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--gbm-text); }
+.gbm-session-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gbm-session time { flex: none; font-size: 11.5px; color: var(--gbm-muted); }
+.gbm-session[data-running="true"] .gbm-session-title::before {
+  content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 7px; border-radius: 50%;
+  background: var(--gbm-accent); vertical-align: 1px;
+}
+.gbm-more { font-size: 11.5px; color: var(--gbm-muted); padding: 6px 8px 0; }
+.gbm-empty { padding: 28px 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; font-size: 13px; line-height: 1.6; color: var(--gbm-copy); }
+.gbm-empty-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.gbm-empty button {
+  height: 32px; padding: 0 14px; cursor: pointer; border: 1px solid var(--gbm-line); border-radius: 8px;
+  background: var(--gbm-layer); color: var(--gbm-text); font-size: 12.5px; font-weight: 600; font-family: inherit;
+}
+.gbm-empty button:hover { border-color: color-mix(in srgb, var(--gbm-accent) 40%, transparent); }
+.gbm-empty button:disabled { cursor: default; opacity: .7; }
+.gbm-foot { margin-top: 26px; font-size: 11.5px; line-height: 1.6; color: var(--gbm-muted); }
+@media (max-width: 768px) {
+  .gbm-root { padding: 20px 14px 96px; }
+  .gbm-hero h1 { font-size: 24px; }
+  .gbm-quick, .gbm-ws-start, .gbm-session { min-height: 36px; }
+  .gbm-quick { flex: 1 1 100%; }
+  .gbm-resume { max-width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { .gbm-new, .gbm-resume, .gbm-quick, .gbm-session, .gbm-ws { transition: none; } }
+`;
+function BoardHomePanel(props) {
+  const board = useActiveBoard();
+  const store = useBoardAssignments();
+  const rawItems = typeof props.useWorkspaces === "function" ? props.useWorkspaces((s) => s?.items) : [];
+  const rawArchived = typeof props.useWorkspaces === "function" ? props.useWorkspaces((s) => s?.archivedSessionIds) : [];
+  const sessions = typeof props.useSessions === "function" ? props.useSessions((s) => s) : null;
+  const [creating, setCreating] = (0, import_react5.useState)(false);
+  const items = (0, import_react5.useMemo)(() => (rawItems || []).filter((w) => w && typeof w.workspaceId === "string"), [rawItems]);
+  const archived = (0, import_react5.useMemo)(() => rawArchived || [], [rawArchived]);
+  const meta = LAUNCHER_BOARDS.find((entry) => entry.label === board);
+  const prompts = CONVERSATION_BOARDS[board]?.prompts || [];
+  const view = (0, import_react5.useMemo)(() => {
+    const byId = sessions?.byId || {};
+    const archivedSet = new Set(archived);
+    const rowsOf = (w) => (w.sessionIds || []).map((id) => byId[id]).filter((s) => !!s && !s.blank && !s.parentId && !archivedSet.has(s.id)).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    const workspaces = boardWorkspaces(board, items, store.assignments).map((w) => {
+      const rows = rowsOf(w);
+      return { w, rows, latest: rows[0] || null, count: (w.sessionIds || []).filter((id) => byId[id] && !byId[id].parentId).length };
+    });
+    const ranked = workspaces.slice().sort((a, b) => (b.latest?.updatedAt || 0) - (a.latest?.updatedAt || 0));
+    return { workspaces, defaultWorkspace: ranked[0] || null, latest: ranked[0]?.latest || null };
+  }, [board, items, archived, sessions, store.assignments]);
+  const start = (workspaceId, prompt) => {
+    const uw = service("uiWorkspace");
+    if (!workspaceId || typeof uw?.startSession !== "function") {
+      openAssign();
+      return;
+    }
+    const options = {};
+    if (BOARD_PRESET[board]) options.agentPreset = BOARD_PRESET[board];
+    if (prompt !== void 0) {
+      options.prompt = prompt;
+      options.whenDraftExists = "replace";
+    }
+    try {
+      uw.startSession(workspaceId, options);
+    } catch (error) {
+      console.warn("[gaea-desktop] \u677F\u5757\u9996\u9875\u65B0\u5EFA\u4F1A\u8BDD\u5931\u8D25\uFF1A", error);
+    }
+  };
+  const openSession = (sessionId) => {
+    try {
+      service("uiWorkspace")?.openSession?.(sessionId);
+    } catch (error) {
+      console.warn("[gaea-desktop] \u677F\u5757\u9996\u9875\u6253\u5F00\u4F1A\u8BDD\u5931\u8D25\uFF1A", error);
+    }
+  };
+  const openAssign = () => {
+    try {
+      service("layout")?.selectPanel?.(ASSIGN_PANEL_ID);
+    } catch (error) {
+      console.warn("[gaea-desktop] \u677F\u5757\u9996\u9875\u6253\u4E0D\u5F00\u5DE5\u4F5C\u533A\u5F52\u5C5E\u9762\u677F\uFF1A", error);
+    }
+  };
+  const createWorkspace = async () => {
+    const create2 = window.__gaeaBoardCreateWorkspace;
+    if (typeof create2 !== "function") {
+      openAssign();
+      return;
+    }
+    setCreating(true);
+    try {
+      const workspaceId = await create2(board);
+      if (typeof workspaceId === "string" && workspaceId) start(workspaceId);
+    } catch (error) {
+      console.warn("[gaea-desktop] \u677F\u5757\u9996\u9875\u65B0\u5EFA\u5DE5\u4F5C\u533A\u5931\u8D25\uFF1A", error);
+    } finally {
+      setCreating(false);
+    }
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-root", "data-gaea-board-home-panel": "", "data-board": board, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("style", { children: CSS2 }),
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-page", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("section", { className: "gbm-hero", "aria-labelledby": "gbm-title", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "gbm-kicker", children: [
+          meta ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(BoardGlyph, { path: meta.icon, size: 15 }) : null,
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: "\u677F\u5757" })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("h1", { id: "gbm-title", children: board }),
+        meta ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { children: [
+          meta.title,
+          "\u2014\u2014",
+          meta.copy
+        ] }) : null,
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-primary", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+            "button",
+            {
+              type: "button",
+              className: "gbm-new",
+              "data-gaea-board-home-new": "",
+              disabled: !view.defaultWorkspace,
+              title: view.defaultWorkspace ? `\u5728\u300C${view.defaultWorkspace.w.title || view.defaultWorkspace.w.workspaceId}\u300D\u65B0\u5EFA\u4F1A\u8BDD` : "\u8FD9\u4E2A\u677F\u5757\u8FD8\u6CA1\u6709\u5F52\u5C5E\u7684\u5DE5\u4F5C\u533A",
+              onClick: () => start(view.defaultWorkspace?.w.workspaceId),
+              children: [
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(BoardGlyph, { path: "M12 5v14|M5 12h14", size: 15 }),
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: "\u65B0\u4F1A\u8BDD" })
+              ]
+            }
+          ),
+          view.latest ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("button", { type: "button", className: "gbm-resume", onClick: () => openSession(view.latest.id), title: view.latest.displayTitle || view.latest.title || "", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
+            "\u7EE7\u7EED\u300C",
+            view.latest.displayTitle || view.latest.title || "\u672A\u547D\u540D\u4F1A\u8BDD",
+            "\u300D"
+          ] }) }) : null
+        ] }),
+        prompts.length ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "gbm-quick-row", role: "group", "aria-label": `${board}\u5FEB\u6377\u5F00\u59CB`, children: prompts.map((item) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+          "button",
+          {
+            type: "button",
+            className: "gbm-quick",
+            "data-gaea-board-home-quick": "",
+            title: item.prompt,
+            disabled: !view.defaultWorkspace,
+            onClick: () => start(view.defaultWorkspace?.w.workspaceId, item.prompt),
+            children: [
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(BoardGlyph, { path: item.icon, size: 15 }),
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: item.label })
+            ]
+          },
+          item.label
+        )) }) : null
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("section", { className: "gbm-section", "aria-label": "\u5DE5\u4F5C\u533A", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-section-head", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("h2", { children: "\u5DE5\u4F5C\u533A" }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: view.workspaces.length ? `${view.workspaces.length} \u4E2A` : "\u8FD8\u6CA1\u6709" })
+        ] }),
+        view.workspaces.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-empty", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
+            "\u300C",
+            board,
+            "\u300D\u540D\u4E0B\u8FD8\u6CA1\u6709\u5DE5\u4F5C\u533A\u3002\u628A\u5DF2\u6709\u5DE5\u4F5C\u533A\u5F52\u5230\u8FD9\u4E2A\u677F\u5757\uFF0C\u6216\u8005\u65B0\u5EFA\u4E00\u4E2A\u2014\u2014\u5B83\u7684\u4F1A\u8BDD\u5C31\u4F1A\u5217\u5728\u8FD9\u91CC\u548C\u5DE6\u5217\u7684\u5DE5\u4F5C\u533A\u6811\u91CC\u3002"
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-empty-actions", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("button", { type: "button", onClick: openAssign, children: "\u53BB\u5F52\u5C5E" }),
+            board !== "\u804A\u5929" ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("button", { type: "button", "data-gaea-board-home-create": "", disabled: creating, onClick: () => {
+              void createWorkspace();
+            }, children: creating ? "\u6B63\u5728\u65B0\u5EFA\u2026" : `\u65B0\u5EFA\u300C${board}\u300D\u5DE5\u4F5C\u533A` }) : null
+          ] })
+        ] }) : null,
+        view.workspaces.map(({ w, rows, count }) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("article", { className: "gbm-ws", "data-workspace": w.workspaceId, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-ws-head", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-ws-copy", title: w.path, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("strong", { children: w.title || w.workspaceId }),
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
+                w.path || w.workspaceId,
+                count ? ` \xB7 ${count} \u4E2A\u4F1A\u8BDD` : ""
+              ] })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("button", { type: "button", className: "gbm-ws-start", onClick: () => start(w.workspaceId), children: [
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(BoardGlyph, { path: "M12 5v14|M5 12h14", size: 14 }),
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: "\u65B0\u4F1A\u8BDD" })
+            ] })
+          ] }),
+          rows.length ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "gbm-sessions", children: rows.slice(0, RECENT_LIMIT).map((s) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+              "button",
+              {
+                type: "button",
+                className: "gbm-session",
+                "data-gaea-board-home-session": "",
+                "data-running": s.running ? "true" : "false",
+                onClick: () => openSession(s.id),
+                children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "gbm-session-title", children: s.displayTitle || s.title || "\u672A\u547D\u540D\u4F1A\u8BDD" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("time", { dateTime: s.updatedAt ? new Date(s.updatedAt).toISOString() : void 0, children: relativeTime(s.updatedAt || 0) })
+                ]
+              },
+              s.id
+            )) }),
+            rows.length > RECENT_LIMIT ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "gbm-more", children: [
+              "\u8FD8\u6709 ",
+              rows.length - RECENT_LIMIT,
+              " \u4E2A\uFF0C\u5728\u5DE6\u5217\u5DE5\u4F5C\u533A\u6811\u91CC"
+            ] }) : null
+          ] }) : null
+        ] }, w.workspaceId))
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "gbm-foot", children: "\u70B9\u677F\u5757\u53EA\u5207\u5230\u8FD9\u4E00\u9875\uFF0C\u4E0D\u4F1A\u81EA\u52A8\u65B0\u5EFA\u4F1A\u8BDD\u3002\u5DE6\u5217\u7684\u5DE5\u4F5C\u533A\u6811\u7167\u65E7\u53EF\u7528\uFF0C\u76F4\u63A5\u70B9\u4E00\u4E2A\u4F1A\u8BDD\u5C31\u80FD\u63A5\u7740\u505A\u3002" })
+    ] })
+  ] });
+}
+
 // plugins/gaea-desktop/client/mobile/PhoneShell.tsx
-var import_react4 = require("react");
+var import_react6 = require("react");
 
 // plugins/gaea-desktop/client/mobile/panelStyles.ts
 var MOBILE_PANEL_CSS = `
@@ -3253,7 +3798,7 @@ var PHONE_BAR_CSS = `
 `;
 
 // plugins/gaea-desktop/client/mobile/PhoneShell.tsx
-var import_jsx_runtime5 = require("react/jsx-runtime");
+var import_jsx_runtime6 = require("react/jsx-runtime");
 var HOME_LABEL = "Gaea \u9996\u9875";
 var HOME_PANEL = "gaea-home";
 var PANEL_OF_BOARD = {
@@ -3277,7 +3822,7 @@ var SHEET_HISTORY_KEY = "gaeaPhoneSheet";
 var IMMERSE_EVENT = "gaea-immerse";
 function Glyph({ spec, size = 22 }) {
   const [line, accent] = spec.split("|");
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
     "svg",
     {
       width: size,
@@ -3290,28 +3835,28 @@ function Glyph({ spec, size = 22 }) {
       strokeLinejoin: "round",
       "aria-hidden": "true",
       children: [
-        line ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { d: line }) : null,
-        accent ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { d: accent, fill: "currentColor", stroke: "none" }) : null
+        line ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("path", { d: line }) : null,
+        accent ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("path", { d: accent, fill: "currentColor", stroke: "none" }) : null
       ]
     }
   );
 }
 function readLayout(ctx) {
   try {
-    const service = typeof ctx.get === "function" ? ctx.get("layout") : null;
-    return service && service.panelInfo && typeof service.panelInfo.getSnapshot === "function" ? service : null;
+    const service2 = typeof ctx.get === "function" ? ctx.get("layout") : null;
+    return service2 && service2.panelInfo && typeof service2.panelInfo.getSnapshot === "function" ? service2 : null;
   } catch {
     return null;
   }
 }
 function useLayoutService(ctx) {
-  const [layout, setLayout] = (0, import_react4.useState)(() => readLayout(ctx));
-  (0, import_react4.useEffect)(() => {
+  const [layout, setLayout] = (0, import_react6.useState)(() => readLayout(ctx));
+  (0, import_react6.useEffect)(() => {
     if (layout) return;
     let tries = 0;
     const timer = setInterval(() => {
-      const service = readLayout(ctx);
-      if (service) setLayout(service);
+      const service2 = readLayout(ctx);
+      if (service2) setLayout(service2);
       else if ((tries += 1) > 80) clearInterval(timer);
     }, 120);
     return () => clearInterval(timer);
@@ -3320,21 +3865,21 @@ function useLayoutService(ctx) {
 }
 function useActivePanel(layout) {
   const info = layout ? layout.panelInfo : null;
-  const subscribe = (0, import_react4.useCallback)((listener) => {
+  const subscribe = (0, import_react6.useCallback)((listener) => {
     if (!info || typeof info.subscribe !== "function") return () => {
     };
     const stop = info.subscribe(listener);
     return typeof stop === "function" ? stop : () => {
     };
   }, [info]);
-  const getSnapshot = (0, import_react4.useCallback)(() => {
+  const getSnapshot = (0, import_react6.useCallback)(() => {
     try {
       return String(info && info.getSnapshot().activePanelId || "");
     } catch {
       return "";
     }
   }, [info]);
-  return (0, import_react4.useSyncExternalStore)(subscribe, getSnapshot, getSnapshot);
+  return (0, import_react6.useSyncExternalStore)(subscribe, getSnapshot, getSnapshot);
 }
 function loadPins() {
   try {
@@ -3383,21 +3928,21 @@ function PhoneBar(props) {
   const board = useActiveBoard();
   const layout = useLayoutService(ctx);
   const activePanel = useActivePanel(layout);
-  const [pins, setPins] = (0, import_react4.useState)(loadPins);
-  const [sheet, setSheet] = (0, import_react4.useState)(false);
-  const [keyboard, setKeyboard] = (0, import_react4.useState)(false);
-  const [immerse, setImmerse] = (0, import_react4.useState)(null);
-  const activePanelRef = (0, import_react4.useRef)(activePanel);
-  (0, import_react4.useEffect)(() => {
+  const [pins, setPins] = (0, import_react6.useState)(loadPins);
+  const [sheet, setSheet] = (0, import_react6.useState)(false);
+  const [keyboard, setKeyboard] = (0, import_react6.useState)(false);
+  const [immerse, setImmerse] = (0, import_react6.useState)(null);
+  const activePanelRef = (0, import_react6.useRef)(activePanel);
+  (0, import_react6.useEffect)(() => {
     activePanelRef.current = activePanel;
   }, [activePanel]);
   const immersed = phone && !!immerse && immerse.panel === activePanel;
-  (0, import_react4.useEffect)(() => {
+  (0, import_react6.useEffect)(() => {
     if (immersed) document.documentElement.setAttribute("data-gaea-immersive", immerse?.chrome || "top");
     else document.documentElement.removeAttribute("data-gaea-immersive");
     return () => document.documentElement.removeAttribute("data-gaea-immersive");
   }, [immersed, immerse?.chrome]);
-  (0, import_react4.useEffect)(() => {
+  (0, import_react6.useEffect)(() => {
     if (!phone) return;
     const onImmerse = (event) => {
       const detail = event.detail;
@@ -3412,13 +3957,13 @@ function PhoneBar(props) {
     window.addEventListener(IMMERSE_EVENT, onImmerse);
     return () => window.removeEventListener(IMMERSE_EVENT, onImmerse);
   }, [phone]);
-  (0, import_react4.useEffect)(() => {
+  (0, import_react6.useEffect)(() => {
     if (!phone) return;
     const onBoard = () => ensureDrawerClosed();
     window.addEventListener("gaea-board-changed", onBoard);
     return () => window.removeEventListener("gaea-board-changed", onBoard);
   }, [phone]);
-  (0, import_react4.useEffect)(() => {
+  (0, import_react6.useEffect)(() => {
     const viewport = window.visualViewport;
     let tallest = 0;
     let lastWidth = window.innerWidth;
@@ -3439,12 +3984,12 @@ function PhoneBar(props) {
       if (viewport) viewport.removeEventListener("resize", measure);
     };
   }, []);
-  (0, import_react4.useEffect)(() => {
+  (0, import_react6.useEffect)(() => {
     const onPop = () => setSheet(!!(history.state && history.state[SHEET_HISTORY_KEY]));
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
-  const dismissSheet = (0, import_react4.useCallback)(() => {
+  const dismissSheet = (0, import_react6.useCallback)(() => {
     setSheet(false);
     try {
       if (history.state && history.state[SHEET_HISTORY_KEY]) history.back();
@@ -3458,12 +4003,12 @@ function PhoneBar(props) {
     const panelBoard = Object.keys(PANEL_OF_BOARD).find((label) => PANEL_OF_BOARD[label] === activePanel);
     return panelBoard || board;
   })();
-  const openBoard2 = (0, import_react4.useCallback)((label) => {
+  const openBoard2 = (0, import_react6.useCallback)((label) => {
     dismissSheet();
     window.dispatchEvent(new CustomEvent("gaea-open-board", { detail: { label } }));
     ensureDrawerClosed();
   }, [dismissSheet]);
-  const openHome = (0, import_react4.useCallback)(() => {
+  const openHome = (0, import_react6.useCallback)(() => {
     dismissSheet();
     if (layout && typeof layout.selectPanel === "function") {
       try {
@@ -3474,7 +4019,7 @@ function PhoneBar(props) {
     }
     ensureDrawerClosed();
   }, [dismissSheet, layout]);
-  const togglePin = (0, import_react4.useCallback)((label) => {
+  const togglePin = (0, import_react6.useCallback)((label) => {
     setPins((prev) => {
       const next = prev.includes(label) ? prev.filter((x) => x !== label) : [...prev, label].slice(-PIN_MAX);
       savePins(next);
@@ -3488,7 +4033,7 @@ function PhoneBar(props) {
     } catch {
     }
   };
-  const openSettings = (0, import_react4.useCallback)(() => {
+  const openSettings = (0, import_react6.useCallback)(() => {
     dismissSheet();
     openDrawer();
     const deadline = performance.now() + 2e3;
@@ -3528,18 +4073,18 @@ function PhoneBar(props) {
     })
   ];
   const moreActive = activeKey !== HOME_LABEL && !tabs.some((tab) => tab.key === activeKey);
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("style", { children: PHONE_CSS }),
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("style", { children: PHONE_BAR_CSS }),
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("style", { children: MOBILE_PANEL_CSS }),
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("style", { children: PHONE_CSS }),
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("style", { children: PHONE_BAR_CSS }),
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("style", { children: MOBILE_PANEL_CSS }),
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
       "nav",
       {
         className: `gph-bar${keyboard ? " is-kb" : ""}${immersed && immerse.chrome === "all" ? " is-immersive" : ""}`,
         "data-gaea-phone-bar": "",
         "aria-label": "\u677F\u5757\u5BFC\u822A",
         children: [
-          tabs.map((tab) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+          tabs.map((tab) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
             "button",
             {
               type: "button",
@@ -3548,13 +4093,13 @@ function PhoneBar(props) {
               "aria-current": tab.active ? "page" : void 0,
               onClick: tab.onClick,
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "gph-tab-ico", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Glyph, { spec: tab.icon }) }),
-                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: tab.label })
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "gph-tab-ico", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(Glyph, { spec: tab.icon }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { children: tab.label })
               ]
             },
             tab.key
           )),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
             "button",
             {
               type: "button",
@@ -3565,32 +4110,32 @@ function PhoneBar(props) {
               "aria-current": moreActive ? "page" : void 0,
               onClick: openSheet,
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "gph-tab-ico", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Glyph, { spec: MORE_GLYPH }) }),
-                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: "\u66F4\u591A" })
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "gph-tab-ico", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(Glyph, { spec: MORE_GLYPH }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { children: "\u66F4\u591A" })
               ]
             }
           )
         ]
       }
     ),
-    sheet ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gph-layer", "data-gaea-phone-sheet": "", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "gph-scrim", onClick: dismissSheet }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gph-sheet", role: "dialog", "aria-modal": "true", "aria-label": "\u5168\u90E8\u677F\u5757", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "gph-grab", "aria-hidden": "true" }),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("header", { className: "gph-sheet-head", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("strong", { children: "\u5168\u90E8\u677F\u5757" }),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: "\u70B9\u53F3\u4FA7\u56FE\u9489\uFF0C\u56FA\u5B9A\u5230\u4E0B\u65B9\u5BFC\u822A" })
+    sheet ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "gph-layer", "data-gaea-phone-sheet": "", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "gph-scrim", onClick: dismissSheet }),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "gph-sheet", role: "dialog", "aria-modal": "true", "aria-label": "\u5168\u90E8\u677F\u5757", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "gph-grab", "aria-hidden": "true" }),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("header", { className: "gph-sheet-head", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("strong", { children: "\u5168\u90E8\u677F\u5757" }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { children: "\u70B9\u53F3\u4FA7\u56FE\u9489\uFF0C\u56FA\u5B9A\u5230\u4E0B\u65B9\u5BFC\u822A" })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "gph-sheet-count", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "gph-sheet-count", children: [
             BOARD_CATALOG.length + SYSTEM_BOARDS.length + 1,
             " \u4E2A\u5165\u53E3"
           ] })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "gph-grid", children: BOARD_CATALOG.map((item) => {
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "gph-grid", children: BOARD_CATALOG.map((item) => {
           const pinned = pins.includes(item.label);
-          return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: `gph-cell${activeKey === item.label ? " is-active" : ""}`, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+          return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: `gph-cell${activeKey === item.label ? " is-active" : ""}`, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
               "button",
               {
                 type: "button",
@@ -3599,15 +4144,15 @@ function PhoneBar(props) {
                 "aria-current": activeKey === item.label ? "page" : void 0,
                 onClick: () => openBoard2(item.label),
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "gph-board-ico", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(BoardGlyph, { path: item.icon, size: 22 }) }),
-                  /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "gph-board-copy", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("strong", { children: item.label }),
-                    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("small", { children: item.title })
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "gph-board-ico", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(BoardGlyph, { path: item.icon, size: 22 }) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "gph-board-copy", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("strong", { children: item.label }),
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("small", { children: item.title })
                   ] })
                 ]
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
               "button",
               {
                 type: "button",
@@ -3615,14 +4160,14 @@ function PhoneBar(props) {
                 "aria-pressed": pinned,
                 "aria-label": `${pinned ? "\u53D6\u6D88\u56FA\u5B9A" : "\u56FA\u5B9A\u5230\u5E95\u680F"}\uFF1A${item.label}`,
                 onClick: () => togglePin(item.label),
-                children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Glyph, { spec: PIN_GLYPH, size: 16 })
+                children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(Glyph, { spec: PIN_GLYPH, size: 16 })
               }
             )
           ] }, item.id);
         }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("header", { className: "gph-sheet-sub", children: "\u7CFB\u7EDF" }),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gph-tools", children: [
-          SYSTEM_BOARDS.map((item) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("header", { className: "gph-sheet-sub", children: "\u7CFB\u7EDF" }),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "gph-tools", children: [
+          SYSTEM_BOARDS.map((item) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
             "button",
             {
               type: "button",
@@ -3630,13 +4175,13 @@ function PhoneBar(props) {
               "data-gaea-phone-board": item.label,
               onClick: () => openBoard2(item.label),
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(BoardGlyph, { path: item.icon, size: 19 }),
-                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: item.label })
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(BoardGlyph, { path: item.icon, size: 19 }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { children: item.label })
               ]
             },
             item.id
           )),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
             "button",
             {
               type: "button",
@@ -3644,8 +4189,8 @@ function PhoneBar(props) {
               "data-gaea-phone-tool": "settings",
               onClick: openSettings,
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Glyph, { spec: SETTINGS_GLYPH, size: 19 }),
-                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: "\u8BBE\u7F6E" })
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(Glyph, { spec: SETTINGS_GLYPH, size: 19 }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { children: "\u8BBE\u7F6E" })
               ]
             }
           )
@@ -3659,7 +4204,7 @@ function phoneApply(ctx) {
     ctx.slots.inject(
       "shell.bottom",
       () => ctx.slots.register({ name: "shell.bottom", id: "gaea-phone-bar" }, function PhoneBarSlot() {
-        return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(PhoneBar, { ctx });
+        return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(PhoneBar, { ctx });
       })
     );
   } catch (error) {
@@ -3843,12 +4388,12 @@ function shellBridgeApply(ctx) {
 }
 
 // plugins/gaea-desktop/client/index.tsx
-var import_jsx_runtime6 = require("react/jsx-runtime");
+var import_jsx_runtime7 = require("react/jsx-runtime");
 var inject = ["slots", "sidebarRightTabs"];
 var PANEL_ID = "gaea-home";
 function GaeaMark(props) {
   const size = props.size ?? 22;
-  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
     "img",
     {
       src: MARK_DATA_URL,
@@ -3861,7 +4406,7 @@ function GaeaMark(props) {
   );
 }
 function GaeaName() {
-  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
     "span",
     {
       style: {
@@ -3877,10 +4422,10 @@ function GaeaName() {
 }
 function GaeaHeroMark(props) {
   const size = props?.size ?? 40;
-  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(GaeaMark, { size });
+  return /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(GaeaMark, { size });
 }
 function GaeaPanelIcon() {
-  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(GaeaMark, { size: 18 });
+  return /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(GaeaMark, { size: 18 });
 }
 function openHomeOnLaunch(ctx) {
   let stopped = false;
@@ -3964,6 +4509,13 @@ function workspaceAssignApply(ctx) {
     )
   );
 }
+function boardHomeApply(ctx) {
+  setBoardHomeCtx(ctx);
+  ctx.slots.inject(
+    "main",
+    () => ctx.slots.register({ name: "main", key: BOARD_HOME_PANEL_ID }, BoardHomePanel)
+  );
+}
 var FEEDBACK_KIND = "gaea-feedback";
 var FEEDBACK_TAB_ID = `gaea-feedback/feedback`;
 var FEEDBACK_API = "/api/gaea-feedback";
@@ -4012,7 +4564,7 @@ var feedbackFormatTime = (ts) => {
 function FeedbackTab(props) {
   const sessionId = typeof props?.sessionId === "string" ? props.sessionId : "";
   const useSessions = props?.useSessions;
-  const preset = (0, import_react5.useRef)("");
+  const preset = (0, import_react7.useRef)("");
   if (typeof useSessions === "function") {
     preset.current = useSessions((state) => {
       const row = sessionId && state && state.byId ? state.byId[sessionId] : void 0;
@@ -4020,15 +4572,15 @@ function FeedbackTab(props) {
       return values && typeof values.agentPreset === "string" ? values.agentPreset : "";
     });
   }
-  const [type, setType] = (0, import_react5.useState)("suggestion");
-  const [text, setText] = (0, import_react5.useState)("");
-  const [attach, setAttach] = (0, import_react5.useState)(false);
-  const [items, setItems] = (0, import_react5.useState)([]);
-  const [selected, setSelected] = (0, import_react5.useState)(() => /* @__PURE__ */ new Set());
-  const [notice, setNotice] = (0, import_react5.useState)("");
-  const [noticeError, setNoticeError] = (0, import_react5.useState)(false);
-  const [busy, setBusy] = (0, import_react5.useState)(false);
-  const refresh = (0, import_react5.useCallback)(async () => {
+  const [type, setType] = (0, import_react7.useState)("suggestion");
+  const [text, setText] = (0, import_react7.useState)("");
+  const [attach, setAttach] = (0, import_react7.useState)(false);
+  const [items, setItems] = (0, import_react7.useState)([]);
+  const [selected, setSelected] = (0, import_react7.useState)(() => /* @__PURE__ */ new Set());
+  const [notice, setNotice] = (0, import_react7.useState)("");
+  const [noticeError, setNoticeError] = (0, import_react7.useState)(false);
+  const [busy, setBusy] = (0, import_react7.useState)(false);
+  const refresh = (0, import_react7.useCallback)(async () => {
     try {
       const res = await fetch(`${FEEDBACK_API}`, { headers: { accept: "application/json" } });
       const doc = await res.json();
@@ -4043,10 +4595,10 @@ function FeedbackTab(props) {
     } catch {
     }
   }, []);
-  (0, import_react5.useEffect)(() => {
+  (0, import_react7.useEffect)(() => {
     void refresh();
   }, [refresh]);
-  const submit = (0, import_react5.useCallback)(async () => {
+  const submit = (0, import_react7.useCallback)(async () => {
     const trimmed = text.trim();
     if (!trimmed || busy) return;
     setBusy(true);
@@ -4077,7 +4629,7 @@ function FeedbackTab(props) {
       setBusy(false);
     }
   }, [attach, busy, preset, refresh, sessionId, text, type]);
-  const withdraw = (0, import_react5.useCallback)(async (id) => {
+  const withdraw = (0, import_react7.useCallback)(async (id) => {
     if (!window.confirm("\u64A4\u56DE\u8FD9\u6761\u53CD\u9988\uFF1F")) return;
     try {
       const res = await fetch(`${FEEDBACK_API}?id=${encodeURIComponent(id)}`, { method: "DELETE" });
@@ -4094,7 +4646,7 @@ function FeedbackTab(props) {
       setNotice(`\u64A4\u56DE\u5931\u8D25\uFF1A${String(error && error.message || error)}`);
     }
   }, [refresh]);
-  const toggleOne = (0, import_react5.useCallback)((id, on) => {
+  const toggleOne = (0, import_react7.useCallback)((id, on) => {
     setSelected((prev) => {
       const next = new Set(prev);
       if (on) next.add(id);
@@ -4102,10 +4654,10 @@ function FeedbackTab(props) {
       return next;
     });
   }, []);
-  const toggleAll = (0, import_react5.useCallback)((on) => {
+  const toggleAll = (0, import_react7.useCallback)((on) => {
     setSelected(on ? new Set(items.map((x) => x.id)) : /* @__PURE__ */ new Set());
   }, [items]);
-  const exportSelected = (0, import_react5.useCallback)(async () => {
+  const exportSelected = (0, import_react7.useCallback)(async () => {
     const ids = [...selected];
     if (ids.length === 0 || busy) return;
     setBusy(true);
@@ -4134,12 +4686,12 @@ function FeedbackTab(props) {
   }, [busy, refresh, selected, sessionId]);
   const canSubmit = text.trim().length > 0 && !busy;
   const allSelected = items.length > 0 && items.every((x) => selected.has(x.id));
-  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "gfb-root", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("style", { children: FEEDBACK_CSS }),
-    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "gfb-form", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "gfb-row", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "gfb-label", children: "\u7C7B\u578B" }),
-        FEEDBACK_TYPES.map((t) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { className: "gfb-root", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("style", { children: FEEDBACK_CSS }),
+    /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { className: "gfb-form", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { className: "gfb-row", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: "gfb-label", children: "\u7C7B\u578B" }),
+        FEEDBACK_TYPES.map((t) => /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
           "button",
           {
             type: "button",
@@ -4150,7 +4702,7 @@ function FeedbackTab(props) {
           t.value
         ))
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
         "textarea",
         {
           className: "gfb-text",
@@ -4161,13 +4713,13 @@ function FeedbackTab(props) {
           onChange: (e) => setText(e.target.value)
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "gfb-counter", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { className: "gfb-counter", children: [
         text.length,
         " / ",
         MAX_TEXT
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "gfb-row", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "gfb-row", style: { gap: 5 }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { className: "gfb-row", children: /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("label", { className: "gfb-row", style: { gap: 5 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
           "input",
           {
             type: "checkbox",
@@ -4177,23 +4729,23 @@ function FeedbackTab(props) {
             onChange: (e) => setAttach(e.target.checked)
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "gfb-label", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("span", { className: "gfb-label", children: [
           "\u9644\u5E26\u5F53\u524D\u4F1A\u8BDD",
           sessionId ? "" : "\uFF08\u5F53\u524D\u6CA1\u6709\u4F1A\u8BDD\uFF09"
         ] })
       ] }) }),
-      notice ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: `gfb-notice${noticeError ? " is-error" : ""}`, role: noticeError ? "alert" : "status", children: notice }) : null,
-      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("button", { type: "button", className: "gfb-submit", disabled: !canSubmit, onClick: submit, children: busy ? "\u63D0\u4EA4\u4E2D\u2026" : "\u63D0\u4EA4\u53CD\u9988" })
+      notice ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { className: `gfb-notice${noticeError ? " is-error" : ""}`, role: noticeError ? "alert" : "status", children: notice }) : null,
+      /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("button", { type: "button", className: "gfb-submit", disabled: !canSubmit, onClick: submit, children: busy ? "\u63D0\u4EA4\u4E2D\u2026" : "\u63D0\u4EA4\u53CD\u9988" })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "gfb-list", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "gfb-row", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "gfb-label", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { className: "gfb-list", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { className: "gfb-row", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("span", { className: "gfb-label", children: [
           "\u6211\u7684\u53CD\u9988\uFF08",
           items.length,
           "\uFF09"
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "gfb-row", style: { gap: 4 }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("label", { className: "gfb-row", style: { gap: 4 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
             "input",
             {
               type: "checkbox",
@@ -4204,9 +4756,9 @@ function FeedbackTab(props) {
               onChange: (e) => toggleAll(e.target.checked)
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "gfb-label", children: "\u5168\u9009" })
+          /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: "gfb-label", children: "\u5168\u9009" })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+        /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(
           "button",
           {
             type: "button",
@@ -4221,11 +4773,11 @@ function FeedbackTab(props) {
             ]
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("button", { type: "button", className: "gfb-withdraw", "aria-label": "\u5237\u65B0\u53CD\u9988", onClick: refresh, children: "\u5237\u65B0" })
+        /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("button", { type: "button", className: "gfb-withdraw", "aria-label": "\u5237\u65B0\u53CD\u9988", onClick: refresh, children: "\u5237\u65B0" })
       ] }),
-      items.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "gfb-empty", children: "\u8FD8\u6CA1\u6709\u53CD\u9988\u8BB0\u5F55\u3002\u5199\u4E0B\u7B2C\u4E00\u6761\u5427\u3002" }) : items.map((item) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "gfb-item", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "gfb-item-head", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+      items.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { className: "gfb-empty", children: "\u8FD8\u6CA1\u6709\u53CD\u9988\u8BB0\u5F55\u3002\u5199\u4E0B\u7B2C\u4E00\u6761\u5427\u3002" }) : items.map((item) => /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { className: "gfb-item", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { className: "gfb-item-head", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
             "input",
             {
               type: "checkbox",
@@ -4235,14 +4787,14 @@ function FeedbackTab(props) {
               onChange: (e) => toggleOne(item.id, e.target.checked)
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "gfb-badge", children: feedbackTypeLabel(item.type) }),
-          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "gfb-time", children: feedbackFormatTime(item.ts) }),
-          item.preset ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "gfb-meta", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: "gfb-badge", children: feedbackTypeLabel(item.type) }),
+          /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: "gfb-time", children: feedbackFormatTime(item.ts) }),
+          item.preset ? /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("span", { className: "gfb-meta", children: [
             "\u6765\u81EA ",
             item.preset,
             " \u4F1A\u8BDD"
           ] }) : null,
-          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
             "button",
             {
               type: "button",
@@ -4253,7 +4805,7 @@ function FeedbackTab(props) {
             }
           )
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "gfb-text-view", children: item.text })
+        /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { className: "gfb-text-view", children: item.text })
       ] }, item.id))
     ] })
   ] });
@@ -4293,8 +4845,10 @@ function titlebarStart() {
   setInterval(fix, 3e3);
 }
 function apply(ctx) {
+  boardAssignments();
   brandApply(ctx);
   workspaceAssignApply(ctx);
+  boardHomeApply(ctx);
   openHomeOnLaunch(ctx);
   feedbackApply(ctx);
   titlebarStart();

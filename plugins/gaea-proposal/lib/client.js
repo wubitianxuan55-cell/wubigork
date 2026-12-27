@@ -32,7 +32,6 @@ module.exports = __toCommonJS(index_exports);
 var import_react = require("react");
 var import_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
 var import_jsx_runtime = require("react/jsx-runtime");
-var PANEL_ID = "gaea-proposal";
 var API = "/gaea/papi";
 var SEARCH_PAGE = 30;
 var TAB_META = [
@@ -73,7 +72,6 @@ var ROOT_CSS = `
   container-type: inline-size;
   container-name: gaea-proposal;
 }
-.gpl-launch { width: 100%; height: 100%; background: var(--dsw-alias-bg-base); }
 .gpl-root *, .gpl-root *::before, .gpl-root *::after { box-sizing: border-box; }
 .gpl-root button, .gpl-root input, .gpl-root select, .gpl-root textarea { font: inherit; }
 .gpl-root button, .gpl-root a, .gpl-root [tabindex] { touch-action: manipulation; }
@@ -2465,58 +2463,6 @@ function DeleteDialog({ target, onClose, onDeleted }) {
     }
   );
 }
-var PROPOSAL_LAUNCH_WAIT_MS = 12e3;
-function ProposalLaunch() {
-  const launched = (0, import_react.useRef)(false);
-  const watchdog = (0, import_react.useRef)(null);
-  const [failed, setFailed] = (0, import_react.useState)(false);
-  const disarm = () => {
-    if (watchdog.current !== null) {
-      window.clearTimeout(watchdog.current);
-      watchdog.current = null;
-    }
-  };
-  const attempt = () => {
-    const pending = startProposalConversation();
-    if (!pending) return false;
-    disarm();
-    watchdog.current = window.setTimeout(() => {
-      watchdog.current = null;
-      setFailed(true);
-    }, PROPOSAL_LAUNCH_WAIT_MS);
-    Promise.resolve(pending).then(() => {
-      disarm();
-      setFailed(false);
-    }).catch((error) => {
-      console.warn("[gaea-proposal] start proposal conversation failed:", error);
-      disarm();
-      setFailed(true);
-    });
-    return true;
-  };
-  (0, import_react.useEffect)(() => {
-    if (launched.current) return;
-    launched.current = true;
-    if (!attempt()) setFailed(true);
-    return disarm;
-  }, []);
-  if (failed) {
-    return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("style", { children: ROOT_CSS }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gpl-launch", role: "alert", "aria-label": "\u65B9\u6848\u65B0\u4F1A\u8BDD\u6253\u5F00\u5931\u8D25", style: { display: "flex", alignItems: "center", justifyContent: "center", gap: 8, color: "var(--dsw-alias-label-secondary)", fontSize: 13 }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u6CA1\u80FD\u6253\u5F00\u65B9\u6848\u65B0\u4F1A\u8BDD\uFF1A\u5DE5\u4F5C\u7A7A\u95F4\u670D\u52A1\u4E0D\u53EF\u7528\uFF0C\u6216\u8FD8\u6CA1\u6709\u53EF\u7528\u7684\u5DE5\u4F5C\u7A7A\u95F4\u3002" }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", onClick: () => {
-          if (!attempt()) setFailed(true);
-          else setFailed(false);
-        }, children: "\u91CD\u8BD5" })
-      ] })
-    ] });
-  }
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("style", { children: ROOT_CSS }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gpl-launch", "aria-label": "\u6B63\u5728\u6253\u5F00\u65B9\u6848\u65B0\u4F1A\u8BDD" })
-  ] });
-}
 function ProposalPanel({ embedded = false, launchTarget = null, onHome } = {}) {
   const [tab, setTab] = (0, import_react.useState)("archive");
   const [refreshKey, setRefreshKey] = (0, import_react.useState)(0);
@@ -2692,35 +2638,8 @@ function ProposalPanel({ embedded = false, launchTarget = null, onHome } = {}) {
     )
   ] });
 }
-function PanelIcon() {
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", { width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M7 3h8l4 4v14H7V3Z" }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M15 3v4h4" }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M10 12h6 M10 16h6" })
-  ] });
-}
 var gateCtx = null;
 var disposeDbTab = null;
-function startProposalConversation() {
-  const workspace = gateCtx?.get?.("uiWorkspace");
-  if (typeof workspace?.startSession !== "function") return null;
-  try {
-    const items = workspace.workspaces?.list?.getSnapshot?.()?.items || [];
-    let assignments = {};
-    try {
-      const raw = JSON.parse(localStorage.getItem("gaea.board-workspaces.v1") || "{}");
-      assignments = raw?.assignments && typeof raw.assignments === "object" ? raw.assignments : {};
-    } catch {
-      assignments = {};
-    }
-    const preferred = items.find((row) => Array.isArray(assignments[row.workspaceId]) && assignments[row.workspaceId].includes("\u65B9\u6848")) || items.find((row) => /方案|技术标|标书/.test(`${row.title || ""} ${row.path || ""}`)) || items[0];
-    const started = workspace.startSession(preferred?.workspaceId, { agentPreset: "proposal" });
-    return started && typeof started.then === "function" ? started : Promise.resolve(started);
-  } catch (error) {
-    console.warn("[gaea-proposal] start proposal conversation failed:", error);
-    return null;
-  }
-}
 var proposalDbTabDemand = /* @__PURE__ */ new Set();
 function syncProposalDbTab(sessionId, visible) {
   if (gateCtx === null) return;
@@ -2761,18 +2680,13 @@ function ProposalTabGate({ sessionId, useSessions }) {
   return null;
 }
 function apply(ctx) {
-  ctx.slots.inject("main", () => ctx.slots.register({ name: "main", key: PANEL_ID }, ProposalLaunch));
-  ctx.slots.inject(
-    "sidebar.panellist",
-    () => ctx.slots.register({ name: "sidebar.panellist", id: PANEL_ID, order: 41, label: "\u65B9\u6848" }, PanelIcon)
-  );
   gateCtx = ctx;
   ctx.slots.inject(
     "conversation.session.header.actions",
     () => ctx.slots.register({ name: "conversation.session.header.actions", id: "proposal-db-gate", order: 901 }, ProposalTabGate)
   );
 }
-var inject = ["slots", "uiWorkspace"];
+var inject = ["slots"];
 
   })(require, module, module.exports);
   } catch (e) { (window).__GAEA_PROPOSAL_ERROR__ = 'factory: ' + String(e && (e.stack || e.message || e)); }

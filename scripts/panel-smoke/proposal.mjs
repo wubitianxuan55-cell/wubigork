@@ -1,10 +1,9 @@
 // proposal.mjs — 方案面板冒烟：经门卫挂出真面板，列表/大纲/正文阅读带数据渲染、
 // 编辑方案信息清空摘要时带 clear 数组、删除对话框如实写不可恢复、null 列表不崩。
-// --variant=launch：改挂 main 槽的启动器 ProposalLaunch，验启动看门狗（同造价面板）。
+// 启动器变体（--variant=launch，验 ProposalLaunch 的启动看门狗）随启动器面板一起于 2026-12-28 撤下：
+// 点板块不再新建会话，方案的入口是 Gaea 的板块首页（board-home.mjs）。
 const API = '/gaea/papi'
 const ok = (fields) => ({ body: { ok: true, ...fields } })
-// launch 变体不进门卫（挂 main = ProposalLaunch）；12s 看门狗压成 600ms（真钟等不起）
-const LAUNCH_VARIANT = process.argv.some((a) => a.startsWith('--variant=launch'))
 const proposal = (id, name, title) => ({
   ID: id, Name: name, Title: title, ProjectType: '市政道路', Year: '2026', Source: 'pdf', Workspace: `C:\\AI\\proposals\\${name}`,
   Status: 'ready', Summary: `${title} 的方案摘要`, SourceFile: `${name}.pdf`, IngestLine: 1, IngestHash: 'abc', CreatedAt: '2026-12-01T02:00:00Z', UpdatedAt: '2026-12-12T02:00:00Z',
@@ -14,8 +13,8 @@ const section = (id, parentId, level, seq, title, chars) => ({ ID: id, ParentID:
 
 export default {
   id: 'gaea-proposal',
-  gate: LAUNCH_VARIANT ? undefined : { preset: 'proposal', sessionId: 's-pl' , gateId: 'proposal-db-gate' },
-  // 长钟压缩：setTimeout ≥5s 一律压到 600ms（启动看门狗 12s → 600ms），短钟照旧
+  gate: { preset: 'proposal', sessionId: 's-pl' , gateId: 'proposal-db-gate' },
+  // 长钟压缩：setTimeout ≥5s 一律压到 600ms，短钟照旧
   stubs: (React) => {
     const win = globalThis.window
     if (win && !win.__gplLongTimerCompressed) {
@@ -25,19 +24,6 @@ export default {
     }
     return {}
   },
-  // 启动器的 uiWorkspace 替身（真实客户端经 ctx.get('uiWorkspace') 拿到它）：
-  // startSession 的节奏由 steps 往 state 里放闸指挥——首单 startGate、重试单 nextGate，
-  // 都由 steps 决定何时回包（launch 变体）；不设闸就是立即成功
-  uiWorkspace: (state) => ({
-    workspaces: { list: { getSnapshot: () => ({ items: [{ workspaceId: 'ws-proposal', title: '方案', path: 'C:/w/方案' }] }) } },
-    startSession: (workspaceId, opts) => {
-      state.startSessionCalls = [...(state.startSessionCalls || []), { workspaceId, opts }]
-      for (const key of ['startGate', 'nextGate']) {
-        if (state[key]) { const gate = state[key]; state[key] = null; return gate }
-      }
-      return Promise.resolve({ ok: true })
-    },
-  }),
   respond(route, body, state, q) {
     if (!route.startsWith(API)) return
     const path = route.slice(API.length)
@@ -115,35 +101,4 @@ export default {
     t('方案清单为 null：不崩', !text().includes('NaN'), (text().match(/.{20}NaN.{20}/) || [''])[0])
   },
 
-  // launch 变体（--variant=launch，gate 退出、改挂 main 槽的 ProposalLaunch）：验启动
-  // 看门狗两处修复（2026-12-26 审计，同造价面板）——慢成功不误报、重试重新武装兜底。
-  variants: {
-    launch: {
-      seedState: (() => {
-        let release
-        const gate = new Promise((r) => { release = r })
-        return { startGate: gate, releaseStart: () => release() }
-      })(),
-      async steps(ctx) {
-        const { t, click, qa, text, state, act, sleep } = ctx
-        const btn = (label) => qa('button').find((b) => (b.textContent || '').trim() === label)
-        const failFace = () => text().includes('没能打开方案新会话')
-        await act(async () => { await sleep(80) })
-        t('启动器：startSession 已发起、兜底未到不误报', (state.startSessionCalls || []).length === 1 && !failFace(), JSON.stringify(state.startSessionCalls))
-        await act(async () => { await sleep(700) })
-        t('启动器：startSession 悬着时兜底露出失败面与重试', failFace() && !!btn('重试'), text().slice(0, 200))
-        // 重试单走可闸的 nextGate：点重试先回启动面（乐观），挂着的第二单在窗口过后
-        // 再次露出失败面（重试重新武装兜底），随后慢成功到达撤下失败面
-        let releaseNext
-        state.nextGate = new Promise((r) => { releaseNext = r })
-        await click(btn('重试'))
-        t('启动器：点重试发起第二单并回到启动面（乐观）', !failFace() && (state.startSessionCalls || []).length === 2, JSON.stringify(state.startSessionCalls))
-        await act(async () => { await sleep(700) })
-        t('启动器：重试重新武装兜底——挂着的第二单再次露出失败面', failFace() && !!btn('重试'), text().slice(0, 200))
-        releaseNext()
-        await act(async () => { await sleep(120) })
-        t('启动器：慢成功到达后失败面撤下（成功信号拆看门狗）', !failFace(), text().slice(0, 200))
-      },
-    },
-  },
 }

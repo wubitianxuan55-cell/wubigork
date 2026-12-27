@@ -19,7 +19,6 @@ import {
   Input,
   Modal,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-const PANEL_ID = 'gaea-proposal'
 const API = '/gaea/papi'
 const SEARCH_PAGE = 30
 
@@ -204,7 +203,6 @@ const ROOT_CSS = `
   container-type: inline-size;
   container-name: gaea-proposal;
 }
-.gpl-launch { width: 100%; height: 100%; background: var(--dsw-alias-bg-base); }
 .gpl-root *, .gpl-root *::before, .gpl-root *::after { box-sizing: border-box; }
 .gpl-root button, .gpl-root input, .gpl-root select, .gpl-root textarea { font: inherit; }
 .gpl-root button, .gpl-root a, .gpl-root [tabindex] { touch-action: manipulation; }
@@ -2711,250 +2709,10 @@ interface ProposalPanelProps {
   onHome?: () => void
 }
 
-function ProposalHome() {
-  const [view, setView] = useState<'home' | 'library'>('home')
-  const [launchTarget, setLaunchTarget] = useState<OpenTarget | null>(null)
-  const [proposals, setProposals] = useState<ProposalSummary[]>([])
-  const [status, setStatus] = useState<IndexStatus | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [refreshKey, setRefreshKey] = useState(0)
-
-  useEffect(() => {
-    let alive = true
-    setLoading(true)
-    setError('')
-    Promise.allSettled([
-      api<{ proposals: ProposalSummary[] | null }>('/proposals'),
-      api<{ status: IndexStatus }>('/index-status'),
-    ]).then(([proposalResult, indexResult]) => {
-      if (!alive) return
-      const failures: string[] = []
-      if (proposalResult.status === 'fulfilled') setProposals(proposalResult.value.proposals || [])
-      else failures.push(messageOf(proposalResult.reason))
-      if (indexResult.status === 'fulfilled') setStatus(indexResult.value.status)
-      else failures.push(messageOf(indexResult.reason))
-      if (failures.length) setError(failures.join('；'))
-      setLoading(false)
-    })
-    return () => { alive = false }
-  }, [refreshKey])
-
-  const recent = useMemo(() => sortProposals(proposals, 'updated').slice(0, 3), [proposals])
-  const totalSections = proposals.reduce((sum, proposal) => sum + proposal.Sections, 0)
-  const totalChars = proposals.reduce((sum, proposal) => sum + proposal.Chars, 0)
-  const issueCount = status ? issueLines(status).length : 0
-
-  const openLibrary = (proposal?: ProposalSummary) => {
-    setLaunchTarget(proposal ? {
-      name: proposal.Name,
-      sectionId: 0,
-      terms: [],
-      nonce: Date.now(),
-    } : null)
-    setView('library')
-  }
-
-  if (view === 'library') {
-    return (
-      <ProposalPanel
-        embedded
-        launchTarget={launchTarget}
-        onHome={() => {
-          setView('home')
-          setLaunchTarget(null)
-        }}
-      />
-    )
-  }
-
-  return (
-    <div className="gph-root">
-      <style>{HOME_CSS}</style>
-      <header className="gph-topbar">
-        <span className="gph-top-mark"><IconFolderOpenOutlineRegular size={18} /></span>
-        <div className="gph-top-brand">
-          <strong>方案</strong>
-          <span>TECHNICAL PROPOSAL WORKBENCH</span>
-        </div>
-        <span className="gph-top-spacer" />
-        <span className="gph-local"><IconCheckCircleOutlineRegular size={12} />本地档案 · {formatNumber(proposals.length)} 份</span>
-        <Button
-          size="sm"
-          variant="outline"
-          icon={<IconRefreshOutlineRegular size={13} className={loading ? 'gpl-spin' : undefined} />}
-          disabled={loading}
-          onClick={() => setRefreshKey((value) => value + 1)}
-        >
-          刷新
-        </Button>
-      </header>
-      <main className="gph-shell">
-        <section className="gph-hero" aria-labelledby="proposal-home-title">
-          <div className="gph-copy">
-            <div className="gph-kicker"><IconListPenOutlineRegular size={13} />技术方案编制</div>
-            <h1 id="proposal-home-title">把历史方案，<br /><span>变成下一份技术标。</span></h1>
-            <p className="gph-lead">
-              先检索历史方案，搭出章节骨架，再分章写作、质量检查与导出。方案库、素材和成稿都在同一个工作区里。
-            </p>
-            <div className="gph-actions">
-              <button
-                type="button"
-                className="gph-primary"
-                onClick={() => {
-                  if (!startProposalConversation()) setError('方案工作区尚未就绪，请稍后重试。')
-                }}
-              >
-                <IconEditOutlineRegular size={14} />
-                新建方案
-                <IconChevronRightOutlineRegular size={13} />
-              </button>
-              <button type="button" className="gph-secondary" onClick={() => openLibrary()}>
-                <IconFolderOpenOutlineRegular size={14} />
-                打开方案库
-              </button>
-            </div>
-            <div className="gph-footnote">
-              <span><IconCheckCircleOutlineRegular size={11} />历史标题树</span>
-              <span><IconSearchOutlineRegular size={11} />全文检索</span>
-              <span><IconDataOutlineRegular size={11} />分章落盘</span>
-            </div>
-            {error && <div className="gph-error" role="alert">{error}</div>}
-          </div>
-          <aside className="gph-snapshot" aria-label="方案档案概况">
-            <div>
-              <div className="gph-snapshot-label">档案概况</div>
-              <div className="gph-metrics">
-                <div className="gph-metric">
-                  <strong>{loading ? '-' : formatNumber(proposals.length)}</strong>
-                  <span>历史方案</span>
-                </div>
-                <div className="gph-metric">
-                  <strong>{loading ? '-' : formatNumber(totalSections)}</strong>
-                  <span>标题节点</span>
-                </div>
-                <div className="gph-metric">
-                  <strong>{loading ? '-' : formatChars(totalChars)}</strong>
-                  <span>可检索正文</span>
-                </div>
-              </div>
-            </div>
-            <div className={`gph-health${issueCount ? ' is-warn' : ''}`}>
-              <i className="gph-health-dot" aria-hidden="true" />
-              <span>{status ? (issueCount ? `索引有 ${issueCount} 项待处理` : '检索索引就绪') : '正在读取索引状态'}</span>
-              <span>{status ? `${formatNumber(status.vecDone)} 向量` : ''}</span>
-            </div>
-          </aside>
-        </section>
-        <section className="gph-lower" aria-label="最近方案与编制流程">
-          <div>
-            <div className="gph-section-head">
-              <h2>继续最近方案</h2>
-              <span>{formatNumber(recent.length)}</span>
-              <button type="button" onClick={() => openLibrary()}>查看全部</button>
-            </div>
-            {loading && <div className="gph-empty">正在读取方案档案…</div>}
-            {!loading && recent.length === 0 && (
-              <div className="gph-empty">方案库还是空的。新建方案并在会话里完成首次录入后，这里会出现最近使用记录。</div>
-            )}
-            <div className="gph-recent-list">
-              {recent.map((proposal, index) => (
-                <button type="button" className="gph-recent" key={proposal.Name} onClick={() => openLibrary(proposal)}>
-                  <span className="gph-recent-index">{String(index + 1).padStart(2, '0')}</span>
-                  <span className="gph-recent-copy">
-                    <span className="gph-recent-title" title={proposal.Title}>{proposal.Title}</span>
-                    <span className="gph-recent-meta">
-                      <span>{proposal.ProjectType || '未标注类型'}</span>
-                      <span>{proposal.Year || '未标注年度'}</span>
-                      <span>{formatNumber(proposal.Sections)} 节</span>
-                      <span>{formatChars(proposal.Chars)}</span>
-                    </span>
-                  </span>
-                  <IconChevronRightOutlineRegular size={13} />
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="gph-flow">
-            <div className="gph-section-head"><h2>编制流程</h2><span>WORKFLOW</span></div>
-            <ol className="gph-steps">
-              <li className="gph-step">
-                <span className="gph-step-index">01</span>
-                <div><strong>读取资料</strong><p>把招标文件、任务书和历史方案带进新会话。</p></div>
-              </li>
-              <li className="gph-step">
-                <span className="gph-step-index">02</span>
-                <div><strong>搭骨架后分章编制</strong><p>先定章节清单，再逐章写、逐章落盘。</p></div>
-              </li>
-              <li className="gph-step">
-                <span className="gph-step-index">03</span>
-                <div><strong>机检后沉淀归档</strong><p>成稿通过长文档检查，再录回方案库复用。</p></div>
-              </li>
-            </ol>
-          </div>
-        </section>
-      </main>
-    </div>
-  )
-}
-
-// 启动器最多等这么久：新会话还没接管画面（起会话被拒 / 被别的流程打断）就出提示与重试。
-// 2026-12-20 手机真机：连切板块时停在空白占位上（startSession 没回结果也没报错）
-const PROPOSAL_LAUNCH_WAIT_MS = 12000
-
-function ProposalLaunch() {
-  const launched = useRef(false)
-  const watchdog = useRef<number | null>(null)
-  const [failed, setFailed] = useState(false)
-  // 发起一次；拒绝与超时都走失败面。返回 false = 服务不可用（同步就失败）。
-  // 看门狗随每次发起重新武装、startSession 一有结果就拆（2026-12-26 审计，同造价
-  // 面板：慢启动成功不再被 12s 兜底误报失败；重试后悬着也有新的兜底）。
-  const disarm = () => {
-    if (watchdog.current !== null) {
-      window.clearTimeout(watchdog.current)
-      watchdog.current = null
-    }
-  }
-  const attempt = (): boolean => {
-    const pending = startProposalConversation()
-    if (!pending) return false
-    disarm()
-    watchdog.current = window.setTimeout(() => { watchdog.current = null; setFailed(true) }, PROPOSAL_LAUNCH_WAIT_MS)
-    Promise.resolve(pending).then(() => {
-      disarm()
-      setFailed(false)
-    }).catch((error) => {
-      console.warn('[gaea-proposal] start proposal conversation failed:', error)
-      disarm()
-      setFailed(true)
-    })
-    return true
-  }
-  useEffect(() => {
-    if (launched.current) return
-    launched.current = true
-    // 启动失败不再白屏：给出提示与重试（2026-12-19 审计，同造价面板）。
-    if (!attempt()) setFailed(true)
-    return disarm
-  }, [])
-  if (failed) {
-    return (
-      <>
-        <style>{ROOT_CSS}</style>
-        <div className="gpl-launch" role="alert" aria-label="方案新会话打开失败" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, color: 'var(--dsw-alias-label-secondary)', fontSize: 13 }}>
-          <span>没能打开方案新会话：工作空间服务不可用，或还没有可用的工作空间。</span>
-          <Button size="sm" variant="outline" onClick={() => { if (!attempt()) setFailed(true); else setFailed(false) }}>重试</Button>
-        </div>
-      </>
-    )
-  }
-  return (
-    <>
-      <style>{ROOT_CSS}</style>
-      <div className="gpl-launch" aria-label="正在打开方案新会话" />
-    </>
-  )
-}
+// 方案新会话的启动器（ProposalLaunch：main 槽里一挂出来就按方案预设起会话，带 12s 看门狗与重试面）
+// 已于 2026-12-28 撤下：点板块不再新建会话，方案的入口是 gaea-desktop 的板块首页
+// （client/boardHome.tsx，「新会话」按方案预设建档）。与之配套的 ProposalHome（从没被挂过的
+// 「方案工作台首页」，启动器撤下后成了 startProposalConversation 的最后一处引用）一并删除。
 
 function ProposalPanel({ embedded = false, launchTarget = null, onHome }: ProposalPanelProps = {}) {
   const [tab, setTab] = useState<TabKey>('archive')
@@ -3131,42 +2889,8 @@ function ProposalPanel({ embedded = false, launchTarget = null, onHome }: Propos
   )
 }
 
-function PanelIcon() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M7 3h8l4 4v14H7V3Z" />
-      <path d="M15 3v4h4" />
-      <path d="M10 12h6 M10 16h6" />
-    </svg>
-  )
-}
-
 let gateCtx: any = null
 let disposeDbTab: (() => void) | null = null
-
-// 起会话的结果（promise）：启动器据此兜底——拒绝、或迟迟没接管画面，都不留白屏
-function startProposalConversation(): Promise<unknown> | null {
-  const workspace = gateCtx?.get?.('uiWorkspace')
-  if (typeof workspace?.startSession !== 'function') return null
-  try {
-    const items = workspace.workspaces?.list?.getSnapshot?.()?.items || []
-    let assignments: Record<string, string[]> = {}
-    try {
-      const raw = JSON.parse(localStorage.getItem('gaea.board-workspaces.v1') || '{}')
-      assignments = raw?.assignments && typeof raw.assignments === 'object' ? raw.assignments : {}
-    } catch {
-      assignments = {}
-    }
-    const preferred = items.find((row: any) => Array.isArray(assignments[row.workspaceId]) && assignments[row.workspaceId].includes('方案'))
-      || items.find((row: any) => /方案|技术标|标书/.test(`${row.title || ''} ${row.path || ''}`))
-      || items[0]
-    const started = workspace.startSession(preferred?.workspaceId, { agentPreset: 'proposal' }) as unknown
-    return started && typeof (started as Promise<unknown>).then === 'function' ? (started as Promise<unknown>) : Promise.resolve(started)
-  } catch (error) {
-    console.warn('[gaea-proposal] start proposal conversation failed:', error)
-    return null
-  }
-}
 
 // 2026-12-19 审计：注册/注销包 try/catch——面板被卸载后 fiber 已回收，晚到的
 // register/dispose 会抛 INACTIVE_EFFECT 冲出 effect；多开会话按 sessionId 记账，
@@ -3215,15 +2939,16 @@ function ProposalTabGate({ sessionId, useSessions }: { sessionId?: string; useSe
 }
 
 function apply(ctx: any) {
-  ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID }, ProposalLaunch))
-  ctx.slots.inject('sidebar.panellist', () =>
-    ctx.slots.register({ name: 'sidebar.panellist', id: PANEL_ID, order: 41, label: '方案' }, PanelIcon),
-  )
+  // 2026-12-28 起方案板块不再有自己的启动器面板（原先 main 槽里那张 ProposalLaunch 一挂出来就自动起一个
+  // 方案会话，官方面板清单里也有一项「方案」）——用户令「点击板块不再新建会话，切到各自板块的首页」：
+  // 点方案开的是 Gaea 的板块首页（gaea-desktop 的 gaea-board-home，「新会话」按方案预设建档），
+  // 方案库仍经下面的门卫挂在会话里。
   gateCtx = ctx
   ctx.slots.inject('conversation.session.header.actions', () =>
     ctx.slots.register({ name: 'conversation.session.header.actions', id: 'proposal-db-gate', order: 901 }, ProposalTabGate),
   )
 }
 
-export const inject = ['slots', 'uiWorkspace']
+// 启动器撤下后本包不再直接取 uiWorkspace（方案新会话由 gaea-desktop 的板块首页起）
+export const inject = ['slots']
 export { apply }
