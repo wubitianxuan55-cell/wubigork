@@ -998,6 +998,68 @@ console.log('pantheon rows: 独立主席根 pantheon（专属工具面 + 技能�
   console.log(`speech wired: 输入 sensevoice-local（本机）+ 输出 breeze-local（桥 ${BRIDGE} → 本机 Breeze），云端识别与合成行禁用；自建语音件只有这座桥`)
 }
 
+// 技能与内嵌说明书的旧工具口径（2026-12-27 审计）：persona 已改成「旁车七件」，七个技能文首
+// 还写着 read_file→read、move_file 未开通、edit_file → 会话编辑工具（edit / write）——模型
+// 加载技能读到的是切换前的映射，等于教它去调这两个预设里已被屏蔽的工具。这些文件不在补丁
+// 里，但与 persona 说的是同一件事：同守。GAEA_ROOT 指到的树没有这些目录时跳过（沙箱负向树）。
+{
+  const fail = (message) => {
+    console.error('FAIL: ' + message)
+    process.exit(1)
+  }
+  const files = []
+  for (const d of ['plugins/gaea-cost/skills', 'plugins/gaea-proposal/skills']) {
+    const abs = join(root, d)
+    if (!fs.existsSync(abs)) continue
+    for (const n of fs.readdirSync(abs)) {
+      const p = join(abs, n, 'SKILL.md')
+      if (fs.existsSync(p)) files.push([`${d}/${n}/SKILL.md`, fs.readFileSync(p, 'utf8')])
+    }
+  }
+  const manualRel = 'sidecar/internal/costlib/assets/成本测算表-使用说明书.md'
+  if (fs.existsSync(join(root, manualRel))) files.push([manualRel, fs.readFileSync(join(root, manualRel), 'utf8')])
+  const stale = [
+    [/read_file\s*[→=]+\s*read\b/, 'read_file→read：上游 read 在这两个预设已屏蔽，旁车 read_file 就是本体'],
+    [/write_file\s*[→=]+\s*write\b/, 'write_file→write：上游 write 已屏蔽'],
+    [/move_file\s*未开通/, 'move_file 未开通：2026-12-27 已移植并注册进两旁车'],
+    [/edit_file\s*→\s*会话编辑工具/, 'edit_file → 会话编辑工具：上游 edit/write 已屏蔽'],
+    [/用\s*pwsh\s*跑/, '用 pwsh 跑：上游 pwsh 已屏蔽，命令行走旁车 bash'],
+    [/用会话的编辑工具|先用 read 工具/, '指向会话自带的 read/edit：上游件已屏蔽'],
+  ]
+  for (const [rel, text] of files) {
+    for (const [re, why] of stale) {
+      const m = re.exec(text)
+      if (m) fail(`${rel} 带旧工具口径「${m[0]}」——${why}`)
+    }
+  }
+  if (files.length) console.log(`file-tool wording: ${files.length} 份技能/说明书无旧口径`)
+}
+
+// 两个旁车的文件工具注册对齐（2026-12-27 审计）：造价 sidecar/main.go 与方案
+// sidecar/cmd/gaea-proposal/main.go 必须注册同一组七件（同构造器）——单侧漏挂时
+// persona 说有、模型调不到。只扫 `filetools.New*Tool(` 构造清单（注释行先剥掉）。
+{
+  const fail = (message) => {
+    console.error('FAIL: ' + message)
+    process.exit(1)
+  }
+  const mains = { cost: 'sidecar/main.go', proposal: 'sidecar/cmd/gaea-proposal/main.go' }
+  const expected = ['Bash', 'EditFile', 'FileSearch', 'ListFiles', 'MoveFile', 'ReadFile', 'WriteFile']
+  const ctors = {}
+  for (const [k, rel] of Object.entries(mains)) {
+    const abs = join(root, rel)
+    if (!fs.existsSync(abs)) { ctors[k] = null; continue }
+    const text = fs.readFileSync(abs, 'utf8').replace(/\/\/.*$/gm, '')
+    ctors[k] = [...text.matchAll(/filetools\.New([A-Za-z]+)Tool\(/g)].map((m) => m[1]).sort()
+  }
+  for (const [k, rel] of Object.entries(mains)) {
+    if (ctors[k] && JSON.stringify(ctors[k]) !== JSON.stringify(expected)) {
+      fail(`${rel} 的文件工具注册与七件清单不一致：${ctors[k].join(',') || '(无)'}；期望 ${expected.join(',')}`)
+    }
+  }
+  if (ctors.cost && ctors.proposal) console.log(`file-tools registration: cost 与 proposal 同为七件`)
+}
+
 // ── 自托管对话路由必须自带凭据（2026-12-22，「No API key for provider: whirl」）──
 // 上游 dsh-llm-pi-ai 对不写 apiKeyEnv 的路由不去编占位钥匙（index.ts resolveApiKey：不写就交给
 // pi-ai 自己的凭据发现），pi-ai 的 openai-completions 见不到钥匙或 Authorization 头就在发请求前抛

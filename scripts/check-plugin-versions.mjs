@@ -12,15 +12,27 @@
 // 升版规矩（semver）：patch=修缺陷 / 文案；minor=新功能批次 / 新工具 / 新面板 / 行为变化；
 // major=破坏性（数据格式、工具面移除、语义反转）。升版随批内最后一笔提交（或紧随其后的单独一笔）。
 // 不守门：@goodjin2/dsh-acp-agent（vendored 上游件）、_shared（共享客户端源码目录，不是插件）。
+// 旁车源码归属（2026-12-27 审计补盲区）：gaea-cost / gaea-proposal / gaea-wenxue 的本体是
+// runtime/bin 下的旁车 exe，源码在 sidecar/ 下——此前守门只盯插件目录，文件工具切换批给两个
+// 旁车各加七件工具、一件没升版，守门照样全绿。现在这三个插件的「代码」= 插件目录 ∪ 该旁车
+// 二进制真正编进去的包（go list -deps，按模块内路径归到仓库相对目录；共享包谁链进去算谁的）。
+// 拿不到 go list（没装 go / 临时仓库没有 go.mod）就退回只看插件目录，行为同旧。
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const VENDORED = new Set(['@goodjin2/dsh-acp-agent'])
 const SKIP_DIRS = new Set(['_shared'])
+// 旁车插件 → 旁车 main 包（相对仓库根）；三个 exe 都在 sidecar 模块里。
+const SIDECAR_MAINS = {
+  'gaea-cost': 'sidecar',
+  'gaea-proposal': 'sidecar/cmd/gaea-proposal',
+  'gaea-wenxue': 'sidecar/cmd/gaea-wenxue',
+}
+const ownedCache = new Map()
 // 报告模式的追平建议分档：定版以来代码提交 1–7 笔 +1 个 minor，8–20 +2，21–40 +3，41–70 +4，>70 +5。
 // 0.x 的稳定件一律升到 1.x（已随发版线交货）。一次性校准用；之后的增量按上面 semver 规矩走。
 const BANDS = [
@@ -53,19 +65,49 @@ function listPlugins() {
   return out
 }
 
+// ownedPathspecs 插件名对应的旁车源码目录（仓库相对 posix 路径）：go list -deps 列出该
+// 旁车 main 包的全部依赖包，只留 sidecar 模块内的，按目录去重。失败返回 []（不拦守门）。
+function ownedPathspecs(rootDir, name) {
+  const mainRel = SIDECAR_MAINS[name]
+  if (!mainRel || !existsSync(join(rootDir, 'sidecar', 'go.mod'))) return []
+  if (ownedCache.has(name)) return ownedCache.get(name)
+  let out = []
+  try {
+    const dirs = execFileSync('go', ['list', '-deps', '-f', '{{.Dir}}', `./${mainRel.slice('sidecar/'.length) || '.'}`], {
+      cwd: join(rootDir, 'sidecar'),
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 60000,
+    })
+      .split(/\r?\n/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+    const moduleRoot = join(rootDir, 'sidecar') + sep
+    out = [...new Set(dirs.filter((d) => d.startsWith(moduleRoot)).map((d) => posix(d.slice(moduleRoot.length))))]
+    // 只要目录路径：git pathspec 按目录匹配其下全部文件
+    out = out.map((p) => (p === '' ? 'sidecar' : `sidecar/${p}`))
+  } catch {
+    out = []
+  }
+  ownedCache.set(name, out)
+  return out
+}
+
 // 审一件：返回 { version, headVersion, lastVer, lastCode, count, verdict, suggest }
-function audit(rootDir, rel) {
+// extraSpecs=插件目录之外归它的源码目录（旁车插件传 go list 的结果；自测传手工清单）。
+function audit(rootDir, rel, extraSpecs = []) {
   const pkgRel = `${rel}/package.json`
   const pkgAbs = join(rootDir, pkgRel)
-  const res = { version: null, headVersion: null, lastVer: null, lastCode: null, count: null, verdict: 'OK', pending: false, suggest: null }
+  const res = { version: null, headVersion: null, lastVer: null, lastCode: null, count: null, verdict: 'OK', pending: false, suggest: null, extra: extraSpecs.length }
   if (existsSync(pkgAbs)) res.version = JSON.parse(readFileSync(pkgAbs, 'utf8')).version ?? null
   try { res.tracked = Boolean(git(rootDir, ['ls-files', '--', rel])) } catch { res.tracked = false }
   if (!res.tracked) { res.verdict = 'LOCAL'; return res } // 未入库的本地件（如被 .gitignore 的 dsh-logo-swap），不守门
   try { res.headVersion = JSON.parse(git(rootDir, ['show', `HEAD:${pkgRel}`])).version ?? null } catch { /* 未提交的新插件 */ }
   try { res.lastVer = git(rootDir, ['log', '-n', '1', '--format=%H %ad', '--date=short', '-G', '"version"\\s*:', '--', pkgRel]) || null } catch { /* 空 */ }
-  try { res.lastCode = git(rootDir, ['log', '-n', '1', '--format=%H %ad', '--date=short', '--', rel, `:(exclude)${pkgRel}`]) || null } catch { /* 空 */ }
+  const codeSpecs = [rel, ...extraSpecs, `:(exclude)${pkgRel}`]
+  try { res.lastCode = git(rootDir, ['log', '-n', '1', '--format=%H %ad', '--date=short', '--', ...codeSpecs]) || null } catch { /* 空 */ }
   if (res.lastVer && res.lastCode) {
-    try { res.count = Number(git(rootDir, ['rev-list', '--count', `${res.lastVer.split(' ')[0]}..HEAD`, '--', rel, `:(exclude)${pkgRel}`])) } catch { res.count = null }
+    try { res.count = Number(git(rootDir, ['rev-list', '--count', `${res.lastVer.split(' ')[0]}..HEAD`, '--', ...codeSpecs])) } catch { res.count = null }
   }
   if (res.version !== null && res.version !== res.headVersion) {
     res.pending = true // 升版已改、还没提交
@@ -88,20 +130,25 @@ function isAncestor(rootDir, a, b) {
 function report() {
   const head = (() => { try { return git(root, ['log', '-n', '1', '--format=%h %ad', '--date=short']) } catch { return '(无 git 记录)' } })()
   const items = listPlugins()
+  const audited = new Map()
+  const auditOf = (it) => {
+    if (!audited.has(it.name)) audited.set(it.name, audit(root, it.rel, ownedPathspecs(root, it.name)))
+    return audited.get(it.name)
+  }
   const rows = []
   for (const it of items) {
     if (it.skipped) { rows.push(`${it.name}  跳过（共享客户端源码目录，不是插件）`); continue }
     if (it.vendored) { rows.push(`${it.name}  vendored 上游件，不守门`); continue }
     if (!it.pkg) { rows.push(`${it.name}  无 package.json，跳过`); continue }
-    const a = audit(root, it.rel)
+    const a = auditOf(it)
     const mark = a.verdict === 'NEEDS-BUMP' ? '该升版' : a.verdict === 'LOCAL' ? '本地未入库，不守门' : a.pending ? '升版待提交' : 'OK'
-    rows.push(`${it.name}  ${a.version ?? '?'}  定版 ${a.lastVer ? a.lastVer.split(' ')[1] : '?'}  定版以来代码 ${a.count ?? 0} 笔  ${mark}${a.suggest ? ` → 建议 ${a.suggest}` : ''}`)
+    rows.push(`${it.name}  ${a.version ?? '?'}  定版 ${a.lastVer ? a.lastVer.split(' ')[1] : '?'}  定版以来代码 ${a.count ?? 0} 笔${a.extra ? `（含旁车源码 ${a.extra} 个包）` : ''}  ${mark}${a.suggest ? ` → 建议 ${a.suggest}` : ''}`)
   }
-  const need = items.filter((it) => it.pkg && !it.skipped && !it.vendored && audit(root, it.rel).verdict === 'NEEDS-BUMP')
+  const need = items.filter((it) => it.pkg && !it.skipped && !it.vendored && auditOf(it).verdict === 'NEEDS-BUMP')
   console.log(`自建插件版本现状（截至 HEAD ${head}）`)
   for (const r of rows) console.log('  ' + r)
   if (need.length) {
-    console.log(`该升未升 ${need.length} 件：` + need.map((it) => `${it.name}(${audit(root, it.rel).suggest})`).join('、'))
+    console.log(`该升未升 ${need.length} 件：` + need.map((it) => `${it.name}(${auditOf(it).suggest})`).join('、'))
     console.log('升版规矩：patch=修缺陷/文案；minor=新功能批次/新工具/新面板；major=破坏性。随批内最后一笔提交。追平：node scripts/check-plugin-versions.mjs --apply')
   } else {
     console.log('该升未升 0 件')
@@ -113,7 +160,7 @@ function report() {
 function apply() {
   const items = listPlugins().filter((it) => it.pkg && !it.skipped && !it.vendored)
   for (const it of items) {
-    const a = audit(root, it.rel)
+    const a = audit(root, it.rel, ownedPathspecs(root, it.name))
     if (a.verdict !== 'NEEDS-BUMP') continue
     const pkgAbs = join(root, it.rel, 'package.json')
     const raw = readFileSync(pkgAbs, 'utf8')
@@ -156,6 +203,16 @@ function selfTest() {
     writeFileSync(pkgPath, pkgOf('1.2.0', 'changed description'))
     const pending = audit(dir, 'plugins/demo')
     check('工作树升版未提交 = 不判红（待提交）', pending.verdict === 'OK' && pending.pending)
+    // 旁车源码归属：插件目录没动、归它的旁车源码动了 = 该升版（手工清单代替 go list）
+    writeFileSync(pkgPath, pkgOf('1.2.0'))
+    g(['add', '-A']); g(['commit', '-q', '-m', 'bump 1.2.0'])
+    check('升版提交后 = OK', audit(dir, 'plugins/demo', ['sidecar/internal/x']).verdict === 'OK')
+    mkdirSync(join(dir, 'sidecar', 'internal', 'x'), { recursive: true })
+    writeFileSync(join(dir, 'sidecar', 'internal', 'x', 'a.go'), 'package x\n')
+    g(['add', '-A']); g(['commit', '-q', '-m', 'sidecar only'])
+    check('只改归它的旁车源码 = 该升版', audit(dir, 'plugins/demo', ['sidecar/internal/x']).verdict === 'NEEDS-BUMP')
+    check('不归它的目录动了不算', audit(dir, 'plugins/demo', ['sidecar/internal/y']).verdict === 'OK')
+    check('没有 go.mod 时归属清单为空（退回旧行为）', ownedPathspecs(dir, 'gaea-cost').length === 0)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

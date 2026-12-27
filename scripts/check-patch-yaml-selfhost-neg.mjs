@@ -9,6 +9,10 @@
 //   之前，连带其后的「聊天无文件工具」对账块一起跑）七个用例：原样 / allow 缺 ai_feedback /
 //   豁免表里留着已进 allow 的工具 / allow 点名了 write / 预设里挂了 tool-fs 行 / 挂了 MCP 行——
 //   后三条是 gaea-workspace「聊天不建树」的前提（2026-12-26 文件树重设计）。
+//   文件工具口径块两段（标记「技能与内嵌说明书的旧工具口径」到「自托管对话路由」之前，连带注册
+//   对齐块）六个用例（2026-12-27 审计）：原样 / 造价技能带 read_file→read / 方案技能带
+//   edit_file → 会话编辑工具 / 内嵌说明书带 move_file 未开通 / 技能带「用 pwsh 跑」/ 造价 main.go
+//   少注册一件——这六个旧口径当天在七个技能与内嵌说明书里同时在场，persona 改了、没人守这里。
 //
 //   node scripts/check-patch-yaml-selfhost-neg.mjs
 //
@@ -24,7 +28,7 @@
 // 12-22 之前——whirl 路由行其后加了 reasoningEfforts 块，F 只删掉半行、剩下半截让 YAML 解析崩，
 // 烂了四天没人知道。现已接进 verify-all（check-patch-yaml 之后），用例随守门块同步维护。
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -41,6 +45,10 @@ const slice = (startMarker, endMarker) => {
 }
 const selfhostBlock = slice('// ── 自托管对话路由必须自带凭据', "console.log('patch check OK')")
 const chatAllowBlock = slice('// ── Gaea 根级工具 ↔ chat 预设 allow 对账', 'for (const [label, plugins] of [')
+// 2026-12-27 审计新增的两块：技能/内嵌说明书的旧工具口径 + 两旁车文件工具注册对齐。它们读的是
+// root 下的技能目录、内嵌说明书与两个 main.go——用例在系统临时目录里搭最小树（真写文件、
+// 不用联接：联接树里写东西会落到真目录，2026-12-22 事故在册）。
+const fileToolsBlock = slice('// 技能与内嵌说明书的旧工具口径', '// ── 自托管对话路由必须自带凭据')
 
 const WH = "        baseURL: 'http://127.0.0.1:8126/v1'\n        headers:\n          Authorization: 'Bearer local'\n"
 const HD = "        baseURL: 'http://127.0.0.1:8080/v1'\n        headers:\n          Authorization: 'Bearer local'\n"
@@ -114,6 +122,19 @@ chatCases.push(
   ['P chat 预设挂了 MCP 行', chatAllowBlock, inChat(real, (s) => s.replace(CHAT_COMPACTION, "      - id: mcp-x\n        name: '@deepseek-ai/dsh-mcp-client'\n" + CHAT_COMPACTION)), 1, 'FAIL: chat 预设挂上了文件类工具（mcp-x）'],
 )
 
+// ── 文件工具口径块（2026-12-27 审计）：六个用例 ──
+const realCostMain = readFileSync(join(root, 'sidecar/main.go'), 'utf8')
+const realPropMain = readFileSync(join(root, 'sidecar/cmd/gaea-proposal/main.go'), 'utf8')
+const cleanSkill = '# demo\n\n文件工具走旁车 read_file / write_file\n'
+const fileToolCases = [
+  ['Q 原样（技能与说明书无旧口径、注册七件对齐）', {}, 0, 'file-tools registration: cost 与 proposal 同为七件'],
+  ['R 造价技能带 read_file→read', { cost: 'read_file→read、write_file→write\n' }, 1, '带旧工具口径'],
+  ['S 方案技能带 edit_file → 会话编辑工具', { prop: 'edit_file → 会话编辑工具（edit / write）\n' }, 1, '带旧工具口径'],
+  ['T 内嵌说明书带 move_file 未开通', { manual: 'move_file 未开通\n' }, 1, '带旧工具口径'],
+  ['U 技能带「用 pwsh 跑」', { cost: '用 pwsh 跑 python\n' }, 1, '带旧工具口径'],
+  ['V 造价 main.go 少注册一件', { costMain: realCostMain.replace(/filetools\.NewFileSearchTool\(workRoot\)[^\n]*\n/, '') }, 1, 'FAIL: sidecar/main.go 的文件工具注册与七件清单不一致'],
+]
+
 // 用例文件只落系统临时目录（没有联接），跑完即删。
 const work = mkdtempSync(join(tmpdir(), 'gaea-selfhost-neg-'))
 let bad = 0
@@ -149,9 +170,27 @@ try {
       block,
     ], wantExit, wantText)
   }
+  for (const [name, over, wantExit, wantText] of fileToolCases) {
+    const tree = mkdtempSync(join(work, 'ft-'))
+    const put = (rel, text) => {
+      mkdirSync(dirname(join(tree, rel)), { recursive: true })
+      writeFileSync(join(tree, rel), text)
+    }
+    put('plugins/gaea-cost/skills/demo/SKILL.md', over.cost ?? cleanSkill)
+    put('plugins/gaea-proposal/skills/demo/SKILL.md', over.prop ?? '# demo\n\n旁车七件\n')
+    put('sidecar/internal/costlib/assets/成本测算表-使用说明书.md', over.manual ?? '# 说明书\n')
+    put('sidecar/main.go', over.costMain ?? realCostMain)
+    put('sidecar/cmd/gaea-proposal/main.go', realPropMain)
+    run(name, [
+      "import fs from 'node:fs'",
+      "import { join } from 'node:path'",
+      `const root = ${JSON.stringify(tree.split('\\').join('/'))}`,
+      fileToolsBlock,
+    ], wantExit, wantText)
+  }
 } finally {
   rmSync(work, { recursive: true, force: true })
 }
-const total = selfhostCases.length + chatCases.length
+const total = selfhostCases.length + chatCases.length + fileToolCases.length
 console.log(bad ? `patch guard negative: ${bad} case(s) FAILED` : `patch guard negative: ${total} passed`)
 process.exit(bad ? 1 : 0)

@@ -45,6 +45,11 @@ steps.push(
   // 一半（改动未提交）不会误红；发版时 HEAD 里有「代码提交晚于最后一次升版」的插件就会拦下。
   ['插件版本守门', [node, 'scripts/check-plugin-versions.mjs', '--strict'], root, { note: true }],
   ['插件版本守门自测', [node, 'scripts/check-plugin-versions.mjs', '--self-test'], root],
+  // V4 测试移植台账（2026-12-27 用户令「V4 的工具测试要一起移植过来」）：移植范围内的 V4 测试按
+  // 函数名对账，「缺且无处置」超过 budget 即红（budget 只能往下调；文件工具切换批七件工具只跟来
+  // 7% 的 V4 测试、没人发现，就是没有这道对账）。
+  ['V4 测试台账', [node, 'scripts/v4-test-ledger.mjs', '--strict'], root, { note: true }],
+  ['V4 测试台账自测', [node, 'scripts/v4-test-ledger.mjs', '--self-test'], root],
   ['check-patch-yaml', [node, 'scripts/check-patch-yaml.mjs'], root],
   // 守门块的负向自测（2026-12-26 审计接链：写完后从没被调用，用例 F 烂了四天没人知道）
   ['patch 守门负向', [node, 'scripts/check-patch-yaml-selfhost-neg.mjs'], root],
