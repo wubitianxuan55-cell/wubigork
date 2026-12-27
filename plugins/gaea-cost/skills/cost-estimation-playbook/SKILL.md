@@ -3,7 +3,7 @@ name: cost-estimation-playbook
 description: "造价运行模式的 workcost 测算工作流总纲：五步工作流（读资料→查库→样表编制→两道门→入库复核）、资料优先级与清单口径、录入链 import_open→add→check→commit、归类与口径纪律细则。涉及造价库导入、整理或维护前必读。"
 ---
 
-> 【工具面·DSH 会话侧】（2026-12-23 校准）read_file→read、write_file→write；format_convert **已开通**（docx/xlsx/pptx/pdf 转 Markdown；to=xlsx/to=docx 走本机 WPS）；office_edit 属 **COM 实时档七件**（本机装 Office/WPS 时在工具列，在用户开着的窗口里改、保存走 office_save）；**move_file 未开通**——正名交付直接用 write 按绝对路径写最终文件名；文件被用户开着锁住时走 COM 实时档，或另名交付并在交付说明里点明最新文件名。xlsx_apply / xlsx_recalc / xlsx_audit 已接入会话工具面（全名 mcp__gaea-cost__xlsx_recalc 等）——第 1 道门照常：xlsx_apply 填表（保存后自动公式重算）→ xlsx_recalc 重算 → import_project 对账。**版式与格式类改动一律走 xlsx_apply 原语**（2026-12-23 批：copy_row_style 原型刷样式 / set_row_outline 折叠 / set_row_height / set_print_area / set_auto_filter / set_data_validation / set_sheet_props——严禁 openpyxl 整簿 load→save 刷样式）；xlsx_audit 除公式面外查三级树**结构体检**（序号/大纲/三色规范）与**版面深检**（打印区/筛选/校验覆盖、合并格压数据、wrap 行高、数字格式吞小数）。检索口径：字面匹配 + 别名展开（砼↔混凝土）+语义召回（同义说法也找得到；向量引擎未就绪时回执会注明只走了字面）。
+> 【工具面·DSH 会话侧】（2026-12-27 校准）文件工具走旁车 read_file / write_file（2026-12-27 切换：上游 read/write 已屏蔽）；format_convert **已开通**（docx/xlsx/pptx/pdf 转 Markdown；to=xlsx/to=docx 走本机 WPS）；office_edit 属 **COM 实时档七件**（本机装 Office/WPS 时在工具列，在用户开着的窗口里改、保存走 office_save）；**move_file 已开通**——正名交付用 write_file 按绝对路径写最终文件名（临时名转正用 move_file，覆盖旧交付件自动留 .gaea/versions 快照）；文件被用户开着锁住时走 COM 实时档，或另名交付并在交付说明里点明最新文件名。xlsx_apply / xlsx_recalc / xlsx_audit 已接入会话工具面（全名 mcp__gaea-cost__xlsx_recalc 等）——第 1 道门照常：xlsx_apply 填表（保存后自动公式重算）→ xlsx_recalc 重算 → import_project 对账。**版式与格式类改动一律走 xlsx_apply 原语**（2026-12-23 批：copy_row_style 原型刷样式 / set_row_outline 折叠 / set_row_height / set_print_area / set_auto_filter / set_data_validation / set_sheet_props——严禁 openpyxl 整簿 load→save 刷样式）；xlsx_audit 除公式面外查三级树**结构体检**（序号/大纲/三色规范）与**版面深检**（打印区/筛选/校验覆盖、合并格压数据、wrap 行高、数字格式吞小数）。检索口径：字面匹配 + 别名展开（砼↔混凝土）+语义召回（同义说法也找得到；向量引擎未就绪时回执会注明只走了字面）。
 
 
 # 成本测算工作流（造价运行模式）
@@ -52,7 +52,7 @@ description: "造价运行模式的 workcost 测算工作流总纲：五步工�
 
 造价资料格式不固定。**由样表填出的测算簿走上面的快速通道 import_project**；报价单、手算表、别的软件导出的表走这里——录入由你读资料、整理后整批提交，程序负责校验与勾稽。顺序固定：
 
-1. **读资料**：read 直接读 xlsx / csv（转成文本）；表大、列多或要精确到行号时，用 pwsh 跑 python（openpyxl）按工作表、按行号读。先弄清：有几张表、每张表是什么（清单 / 综合单价分析 / 工料机价格 / 费用汇总 / 说明…）、表头在哪一行、哪一列是什么、哪些行是说明或合计不是数据、资料上的行数与合计（控制数）。
+1. **读资料**：read_file 直接读 csv（转成文本）；xlsx 先用 format_convert 转 md 再读；表大、列多或要精确到行号时，用 bash（旁车 Git Bash）跑 python（openpyxl）按工作表、按行号读。先弄清：有几张表、每张表是什么（清单 / 综合单价分析 / 工料机价格 / 费用汇总 / 说明…）、表头在哪一行、哪一列是什么、哪些行是说明或合计不是数据、资料上的行数与合计（控制数）。
 2. **定口径**：专业、地区、计价期。先 cost_library action=dims 看库里的叫法；字典里没有的先 dict_add（经用户确认）；拿不准的专业/地区问用户，不从文件里猜。
 3. **开导入**：action=import_open（source=资料路径，project=项目口径，controls=资料上的控制数）。
 4. **分批提交**：action=import_add，先工料机（resources）、再定额（quotas）、后清单（bills），手写数组每批 ≤200 行。**行多时走文件**：让脚本从资料直接生成行 JSON，import_add 带 resources_file / quotas_file / bills_file=工作区路径（单文件 ≤2000 行，字段与数组相同）——数字不经你转录，最稳。**每行带 src**（工作表名 + 行号）——程序会回到资料里逐个核对你提交的数与文字，这是数字搬运的第二道把关。由你换算出来、不是照抄的值写进 derived。被退回的行按原因改好只重发那几行（同码只带改动的字段）；要程序化核对暂存区，用 action=import_status（加 export=路径 导出 JSON 比对）。清单行挂的定额带换算系数时（三级树表定额行「工程量」列不是 1），清单行带 quota_factors（{定额编码: 系数}）——漏了它单价对照会报偏差，落库后系数 ≠1 的定额金额偏低。

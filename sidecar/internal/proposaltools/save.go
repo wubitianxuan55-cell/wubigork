@@ -329,8 +329,8 @@ func (t *SaveTool) detectHeadings(args json.RawMessage, sourceFile, outlineFile 
 				fmt.Fprintf(&b, "- 第 %d 行「%s」（%s）\n", c.Line, c.Title, c.Kind)
 			}
 		}
-		// V5 注记：edit_file 未开通——草稿修改用会话自带编辑工具（edit/write）。
-		b.WriteString("\n下一步：层级是按编号形态与上下文推的，以你的认定为准。用会话的编辑工具改草稿（层级不对的、多认的删掉、错字加 display_title），再 proposal_save 带 source_file + outline_file 录入（先加 dry_run=true 演练，正式录入带 confirm=true）。\n")
+		// 2026-12-27：上游 edit/write 已在方案预设屏蔽，草稿修改走旁车 edit_file。
+		b.WriteString("\n下一步：层级是按编号形态与上下文推的，以你的认定为准。用 edit_file 改草稿（层级不对的、多认的删掉、错字加 display_title），再 proposal_save 带 source_file + outline_file 录入（先加 dry_run=true 演练，正式录入带 confirm=true）。\n")
 		return b.String(), nil
 	}
 

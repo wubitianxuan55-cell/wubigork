@@ -78,6 +78,7 @@ retrieval/ proposal/ docmd/ xlsxedit/`）逐字节拷贝自 V4 仓库 `C:\AI\wub
 | `internal/proposaltools/` | 移植层（M3.1）：V4 `builtin/proposal_tools.go` + `proposal_maintain_tools.go` 六工具，重接线见包头注释（store 注入/语义缝 nil/路径 P1-① 口径/confirm 闸双组/未开通工具指引改写） |
 | `internal/xlsxedit/` | `internal/office/xlsxedit/`（随办公编辑链拷入；仅 fileutil/proc 导入改写，8 文件与 V4 一致） |
 | `internal/officetools/`（2026-12-14 增量） | 移植层：V4 办公工具族 15 件——无头八件（docx_apply/pptx_apply/office_generate/format_convert/doc_render/md_validate/ocr/office_batch）+ COM 七件（office_open/read/edit/render/save/close/selection）；缝与偏离见下「文档工具族（2026-12-14）」节 |
+| `internal/filetools/` | **V5 新包**（2026-12-27）：造价/方案屏蔽上游 read/edit/write/glob/grep/pwsh 后的文件工具族七件 read_file / edit_file / write_file / list_files / move_file / file_search / bash，两旁车同组注册。read_file / edit_file / write_file / move_file 逐字移植 V4 `builtin/` 对应件（CAS、文件锁、原子写、编码保持、三档行匹配、跨卷回退、占用预检）；list_files / bash / file_search 新写（bash 蒸馏 V4 的 Job Object 进程树收尾、有界输出、递归删除硬闸、heredoc 截断检测）。当日审计修订见下「V5 自有修订（2026-12-27）」 |
 | `internal/panelface/` | **V5 自有**：面板 HTTP 面的回环地址硬闸（`RequireLoopback`）与请求 Guard（三个面板守护共用） |
 | `internal/docxedit/` | `internal/office/docxedit/`（2026-12-14 文档工具族：docx 修订制手术 ApplyTrackedReplace/AcceptChanges/RejectChanges，含测试） |
 | `internal/ooxml/` | `internal/office/ooxml/`（docxedit 底座：OOXML 解包打包与 run 级操作，含测试） |
@@ -196,8 +197,9 @@ V4 源码树与 V4 库。
   名称语义错套 INFO（intake same/near/param 已有体系）、单资源人工缺失机检
   （纪律条已入技能）、语义检索接线（预留位在、接 embedding 规模大——2026-12-26 已接，见 M2.1 节）、信息价
   内置数据集与单位换算（数据工程；bulk_price/import 链可承载用户已爬 CSV）、
-  项目级快照/检查点与 scorecard（操作级证据卡+文件基线已全覆盖）、move_file
-  （025A 已否）、记忆确认卡（025A 已有出路）。
+  项目级快照/检查点与 scorecard（操作级证据卡+文件基线已全覆盖）、~~move_file
+  （025A 已否）~~（2026-12-27 已移植进文件工具族，见「V5 自有修订（2026-12-27）」）、
+  记忆确认卡（025A 已有出路）。
 
 ### V5 自有修订（2026-12-24 太化南厂 2631 基坑支护实测反馈批）
 
@@ -251,6 +253,67 @@ V4 源码树与 V4 库。
   对插图自动 OCR（6.2 第 4 条，技能仍要求按图中文本清单人工核）、tone 命中的
   替换建议（6.3）、diagram_gen 节点 >9 的紧凑布局（5.2 第 3 条，技能改为先
   拆图或改横向）。
+
+### V5 自有修订（2026-12-27 文件工具切换 + 审计补漏批）
+
+用户令两道：「对各个的工具移植和优化进行一轮审计，查缺补漏」「V4 的工具测试
+有没有一起移过来，要一起移植过来」。移植代码逐字保真，审计钉出的是三类：
+真缺陷一批、面向模型的口径漂移、守门盲区。逐件：
+
+- **路径口径**（七件统一）：`resolvePath`——显式 workspace > 同调用绝对路径推出
+  > 旁车启动根；POSIX 根锚定路径（`/tmp/x`）在 Windows 宿主直接拒并给改法
+  （此前只有 write_file 有这道闸）；MSYS `/d/x` 翻盘符。旁车拿不到会话工作区
+  （rc.4 mcp-client 无 roots），相对路径一律落在启动根=宿主仓库根，所以
+  Description / Schema / persona 都要求绝对路径。
+- `read_file`：off-by-one（limit=10 显示 1–10 行且带续读提示，第 11 行不丢）；
+  编码采样按 UTF-8 边界裁剪（256KB 采样点劈开多字节字符会被误判成乱码）；输出
+  96KB 封顶（正向截头给续读 offset、尾窗保尾部、单行超长行内截断）；schema
+  写明默认 2000 / 上限 10000 / 封顶。
+- `edit_file`：CAS 改比**原始字节**的 sha256（此前比解码后内容——GB18030 /
+  UTF-16 文件的 revision 永远对不上）；二进制件拒改；`insert_before` /
+  `insert_after` 锚点须唯一（不支持 replace_all）；插入内容随文件行尾；回执按
+  mode 如实（此前 insert 的回执冒充 replace）。
+- `write_file`：删掉从未实现的 `overwrite` 参数与「same-turn stale guard」文案。
+- `move_file`：源与目标都过 `resolvePath` 与会话件围栏；快照豁免口径
+  （`.gaea/work/` 段、`_draft` / `_probe` 段、名含 probe / test / tmp / draft /
+  草稿 / 临时）。
+- `list_files`：匹配内核重写（glob→正则，不分大小写）——`include_dirs` 只管
+  目录列不列；多级目录 pattern 可用；`**` 只是通路不当命中；不含斜杠的
+  pattern 按**条目名**任意深度匹配；末尾 `/` = 整棵子树；中段 `**` 零段可匹配
+  （`a/**/b` ≡ `a/b`）；junction / 符号链接标「链接」不跟随（Windows junction
+  在 Go 1.26 的 WalkDir 里是 `ModeIrregular` 不是 `ModeSymlink`）。纯语义表在
+  `listfiles_matcher_test.go`，目录树回归在 `listfiles_test.go`。
+- `file_search`：整件重写兑现描述——UTF-8 / GB18030 / UTF-16 解码直搜、.docx /
+  .pdf 转文本（转文本命中带 `⟨docx 转文本 L行号⟩`）、xlsx / pptx / 二进制 /
+  超 16MB 跳过并点名、96MB 调用级预算、凭据围栏 + 会话件围栏、路径不存在点名、
+  「还有更多命中」只在真多探到一条时报。只做字面量匹配（要正则用 bash grep）。
+- `bash`（V4 加固面移植）：Job Object 进程树收尾（超时与正常返回都不残留
+  后台子进程；`cmd.WaitDelay` 封顶后台子进程握着管道的等待）、输出写时封顶
+  128KB 保头尾（头尾各回退 UTF-8 边界、GB18030 兜底）、递归删除硬闸
+  （`bashguard.go`，V4 `bash_delete.go` 逐字移植——盘符根 / 用户目录本身 / cwd
+  及其祖先 / cwd 内的 rm -rf 一律拒）、heredoc 截断升格硬失败、退出码如实、
+  长命令转临时脚本用后即删。**V4 的 Job Object 从未生效过**：原件结构体布局错
+  （80/160≠64/144），`SetInformationJobObject` 恒报 `ERROR_BAD_LENGTH`；本件按
+  winnt.h 修正并加编译期尺寸断言 + 运行期回归（对长度成功、错长度必报 24）。
+  当天第一版修正又多塞了一个不存在的字段，并把同一个 24 误读成「本机被安全
+  软件整机拦」——24 就是长度不对，探针用同一个错结构体自然处处 24；经过记在
+  `jobobject_windows.go` 文件头，防再犯。
+- **文档工具族**：`format_convert` 的 PDF 页码溯源改走 `docmd.PDFPageTexts`
+  （此前恒报第 1 页），pdftotext 缺失时 page 全 null 并如实回执；`md_validate`
+  的 `renumber_map` 只在真跳号时出（此前顺移映射毁掉合法编号）、`checks` 是
+  白名单、`index_audit` 可单跑、范围引用认「至 / ～」、点号编号体系的题注跳过
+  并注记、baseline key 去行号；`fig_inventory` 图引双向取最近题注，图引目标
+  解析与 md_validate 同一套（剥 title / 角括号 / URL 解码）。
+- **口径与守门**：七个技能、内嵌说明书、两处旁车回执不再指上游 read / write /
+  pwsh；`check-patch-yaml` 新增技能旧口径扫描与两个 main.go 的 filetools 注册
+  清单对齐（负向自测 24 条）；`check-plugin-versions` 的源码归属扩到旁车 Go 源
+  （`go list -deps`）；gaea-cost / gaea-proposal 1.3.0、gaea-wenxue 1.5.0。
+- **V4 测试随码移植**（用户令）：对账量具 `scripts/v4-test-inventory.mjs`（按
+  测试函数名，文件名可变）+ 台账 `scripts/v4-test-ledger.mjs`（主文件
+  `sidecar/v4-test-ledger.json`，分片 `v4-test-ledger.d/<包>.json` 供并行施工各写
+  各的；`--strict` 接 verify-all——「缺且无处置」超过 budget 即红）。处置三档：
+  `na`（V5 无对应物 / 有意改变）、`blocked`（该移但此刻移不了）、`renamed`。
+  规矩与流程见 `.gaea/AGENTS.md`「移植 V4 代码」条。
 
 ### M6 插图（2026-12-13，文学旁车 HTTP 面）
 

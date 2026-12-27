@@ -17,7 +17,7 @@
 //     proposal_save 有原生演练 → 强制演练组（未 confirm 一律出演练回执）；
 //     proposal_update / proposal_delete 无演练形态 → 拒到 confirm；
 //     proposal_export 是文件发放（可恢复）→ 不闸（costlib 文件发放同口径）；
-//   - 提示词里 format_convert / edit_file 在 V5 未开通 → 相关指引改为 V5 口径。
+//   - 提示词里 format_convert / edit_file 的指引按 V5 现行工具面走（2026-12-27 起两件都在旁车：format_convert 办公族、edit_file 文件工具族）。
 package proposaltools
 
 import (

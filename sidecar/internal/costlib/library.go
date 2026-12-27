@@ -1628,7 +1628,7 @@ func (t LibraryTool) template(_ *workcost.Store, p costLibraryArgs) (string, err
 	var buf strings.Builder
 	fmt.Fprintf(&buf, "**测算样表**: %s（来源：%s）\n", written, source)
 	if manual != "" {
-		fmt.Fprintf(&buf, "**使用说明书**: %s——动表前先用 read 工具读它（六张表怎么填、槽位不够怎么加行、两道门、入库红线都在里面）。\n", manual)
+		fmt.Fprintf(&buf, "**使用说明书**: %s——动表前先用 read_file 工具读它（六张表怎么填、槽位不够怎么加行、两道门、入库红线都在里面）。\n", manual)
 	}
 	buf.WriteString("**样表里的内容全是示例**：每组 2 个定额块、每块 4 行工料机明细只是占位，不是数量限制——定额块数与明细行数按清单的真实工序与消耗定，1 块合法、十几行也合法；槽位不够按说明书第三节加行，不要迁就槽位删工序或硬拆定额，也不要只写 4 行就停。程序不渲染、不预填：工料机价格表是空白骨架，由你检索库价后逐行填（cost_project action=resources / cost_library dims 查库，明细行按「编码」列引用、价格经公式带出；填了编码与名称的行单价不能空，空价按 0 计）；费用汇总费率按项目填。\n")
 	buf.WriteString("导入契约——只有综合单价表是硬约束，其余表是参考、可自由改版式（清单表按单项工程划分、加列、调列序都行）：\n")

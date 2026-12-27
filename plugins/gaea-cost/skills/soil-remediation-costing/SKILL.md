@@ -3,7 +3,7 @@ name: soil-remediation-costing
 description: "土壤修复/污染场地成本检查表（环保工程土壤修复专业专用）：编清单前过七项成本表核对完整性与口径；种子清单非权威定额，查不到就标缺并问用户。非土壤项目不读。"
 ---
 
-> 【工具面·DSH 会话侧】（2026-12-16 校准）read_file→read、write_file→write；format_convert **已开通**（to=xlsx/to=docx 走本机 WPS——扫描件取数主路）；office_edit 属 **COM 实时档七件**（本机装 Office/WPS 时在工具列）；**move_file 未开通**——正名交付直接用 write 按绝对路径写最终文件名，文件被占用时走 COM 实时档或另名交付并点明。xlsx_apply / xlsx_recalc / xlsx_audit 已接入会话工具面（全名 mcp__gaea-cost__xlsx_recalc 等）——第 1 道门照常：xlsx_apply 填表（保存后自动公式重算）→ xlsx_recalc 重算 → import_project 对账。检索口径：字面匹配 + 别名展开（砼↔混凝土）+语义召回（同义说法也找得到；向量引擎未就绪时回执会注明只走了字面）。
+> 【工具面·DSH 会话侧】（2026-12-27 校准）文件工具走旁车 read_file / write_file（2026-12-27 切换：上游 read/write 已屏蔽）；format_convert **已开通**（to=xlsx/to=docx 走本机 WPS——扫描件取数主路）；office_edit 属 **COM 实时档七件**（本机装 Office/WPS 时在工具列）；**move_file 已开通**——正名交付用 write_file 按绝对路径写最终文件名（临时名转正用 move_file，覆盖旧交付件自动留 .gaea/versions 快照），文件被占用时走 COM 实时档或另名交付并点明。xlsx_apply / xlsx_recalc / xlsx_audit 已接入会话工具面（全名 mcp__gaea-cost__xlsx_recalc 等）——第 1 道门照常：xlsx_apply 填表（保存后自动公式重算）→ xlsx_recalc 重算 → import_project 对账。检索口径：字面匹配 + 别名展开（砼↔混凝土）+语义召回（同义说法也找得到；向量引擎未就绪时回执会注明只走了字面）。
 
 
 # 土壤修复成本检查表（造价运行模式 · 环保工程土壤修复专业）

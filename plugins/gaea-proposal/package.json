@@ -1,6 +1,6 @@
 {
   "name": "gaea-proposal",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Gaea 自建：方案板块（方案库+长文三件+图件三件旁车、预设技能、库面板与会话中心标签）。",
   "private": true,
   "type": "module",

@@ -136,7 +136,7 @@ func main() {
 		log.Fatalf("方案库不可用: %v", err)
 	}
 
-	srv := mcp.NewServer(&mcp.Implementation{Name: "gaea-proposal-sidecar", Version: "0.1.0"}, nil)
+	srv := mcp.NewServer(&mcp.Implementation{Name: "gaea-proposal-sidecar", Version: "0.2.0"}, nil)
 	callLog := xlog.New(logsDirFor(path), "mcp")
 	reg := func(name, desc string, schema json.RawMessage, ro bool, run func(ctx context.Context, args json.RawMessage) (string, error)) {
 		srv.AddTool(&mcp.Tool{Name: name, Description: desc, InputSchema: schema, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: ro}},
