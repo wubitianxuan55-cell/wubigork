@@ -27,7 +27,7 @@ func TestMissingFileErrorsCarryBootNote(t *testing.T) {
 			return err
 		}},
 		{"xlsx_apply", func() error {
-			_, err := NewXlsxApplyTool(boot, nil).applyEdit("方案/缺.xlsx", "[]")
+			_, err := NewXlsxApplyTool(boot, nil).applyEdit("方案/缺.xlsx", "[]", false)
 			return err
 		}},
 		{"xlsx_recalc", func() error {

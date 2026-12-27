@@ -77,6 +77,12 @@ func (t *XlsxRecalcTool) Execute(_ context.Context, args json.RawMessage) (strin
 	if lock := xlsxLockHint(path); lock != "" {
 		return "", fmt.Errorf("公式重算未执行：目标文件正被 Excel/WPS 占用（检测到锁文件 %s）——请用户关闭该文件后重试；要在用户开着的窗口里改走 COM 实时档（office_open/office_edit/office_save）", lock)
 	}
+	// 不是 Excel 工作簿（docx / pptx、坏 zip）在落基线、拉 LibreOffice 之前就拒：
+	// 此前 docx 能一路走到 LibreOffice，空转 60 秒超时 + 自动重试一次，再被报成
+	// 「文件被占用」（2026-12-27 造价场自测 fbmy5gvygq-0）。
+	if err := xlsxedit.CheckWorkbook(path); err != nil {
+		return "", recalcNotWorkbookNote(err)
+	}
 	// 重算前后的结构对账（2026-11-27 AI 反馈 #7）：LibreOffice 转存会重写整包 XML，
 	// 可能剥掉定义名的工作表级归属、丢数据有效性——前后各体检一次，变了就点名。
 	before, berr := xlsxedit.Inspect(path)
@@ -90,7 +96,7 @@ func (t *XlsxRecalcTool) Execute(_ context.Context, args json.RawMessage) (strin
 	if err != nil {
 		switch {
 		case errors.Is(err, xlsxedit.ErrRecalcNotWorkbook):
-			return "", fmt.Errorf("文件不是能打开的 .xlsx（zip 结构坏了），重算没做：%v——先核实文件是否写完整，不要去 xlsx_audit 找单元格", err)
+			return "", recalcNotWorkbookNote(err)
 		case errors.Is(err, xlsxedit.ErrRecalcRead):
 			return "", fmt.Errorf("读取重算结果失败（瞬时读取错误，已自动重试 1 次仍失败）：%v——"+
 				"这是文件读取环节的问题，不是公式问题，不要去 xlsx_audit 找单元格；文件多半没坏，原样再调一次 xlsx_recalc", err)
@@ -117,6 +123,16 @@ func (t *XlsxRecalcTool) Execute(_ context.Context, args json.RawMessage) (strin
 	audit, auditErr := xlsxedit.Audit(path)
 	after, aerr := xlsxedit.Inspect(path)
 	return formatRecalcReceipt(rep, audit, auditErr) + recalcStructureNote(before, berr, after, aerr) + t.appendRecalcEvidence(in.Path, path, baseline), nil
+}
+
+// recalcNotWorkbookNote 「不是工作簿」的两类话术：坏 zip（文件可能没写完整）与
+// 传错了文件（docx / pptx 这类合法 zip 但不是 Excel 工作簿）——后者与「文件被
+// 占用」无关，别把人引去排查占用。
+func recalcNotWorkbookNote(err error) error {
+	if errors.Is(err, xlsxedit.ErrRecalcNotWorkbookFile) {
+		return fmt.Errorf("xlsx_recalc 只重算 Excel 工作簿（.xlsx / .xlsm），这份不是——没做重算：%v。docx / pptx 要转 PDF 走 office_batch 或 doc_render", err)
+	}
+	return fmt.Errorf("文件不是能打开的 .xlsx（zip 结构坏了），重算没做：%v——先核实文件是否写完整，不要去 xlsx_audit 找单元格", err)
 }
 
 // appendRecalcEvidence 重算成功后落证据卡，返回回执一句（无记录器或落账失败如实说明）。

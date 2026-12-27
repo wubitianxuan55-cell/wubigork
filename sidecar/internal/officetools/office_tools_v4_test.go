@@ -168,9 +168,10 @@ func TestOfficeApplyExecuteTargetsMissingFileFailsLoud(t *testing.T) {
 }
 
 // TestXlsxApplyCleanToNumberFullChain 新 clean 字段经 xlsx_apply 全链（基线快照
-// →ApplyOps→证据卡；GAEA_RECALC_DISABLE 关掉重算，回执如实带「公式重算跳过」
-// 备注——旁车测试不依赖本机 LibreOffice）。summary 断言子串与 V4 同款（V4 直呼
-// GaeaXlsxApplyEdit 拿 Summary，V5 工具口把 Summary 拼进回执，断言同串）。
+// →ApplyOps→证据卡；GAEA_RECALC_DISABLE 关掉重算，旁车测试不依赖本机 LibreOffice
+// ——2026-12-27 B1 起默认路径本就不重算，这里只是保险）。summary 断言子串与 V4
+// 同款（V4 直呼 GaeaXlsxApplyEdit 拿 Summary，V5 工具口把 Summary 拼进回执，断言
+// 同串）。
 func TestXlsxApplyCleanToNumberFullChain(t *testing.T) {
 	t.Setenv("GAEA_RECALC_DISABLE", "1")
 	root := t.TempDir()

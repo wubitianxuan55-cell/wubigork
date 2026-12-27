@@ -160,8 +160,8 @@ func ApplyOps(path string, ops []Op) ([]string, error) {
 	if len(ops) == 0 {
 		return nil, fmt.Errorf("没有可执行的操作")
 	}
-	if len(ops) > maxOps {
-		return nil, fmt.Errorf("操作数量超限（最多 %d 条）", maxOps)
+	if len(ops) > MaxOps {
+		return nil, fmt.Errorf("操作数量超限（最多 %d 条）", MaxOps)
 	}
 	f, err := excelize.OpenFile(path, excelize.Options{UnzipXMLSizeLimit: 1 << 30})
 	if err != nil {
@@ -240,7 +240,10 @@ type Change struct {
 }
 
 const (
-	maxOps          = 20
+	// MaxOps 单次 ApplyOps / PlanOps 的操作条数上限。2026-12-27 起从 20 提到 200
+	// （四场工具自测 B1：上限写死在内核里、工具描述没写，模型只能 20 条一砍再砍；
+	// 单条 op 内部本就有 maxCellsPerOp 兜底，条数上限只防 JSON 载荷失控）。
+	MaxOps          = 200
 	maxCellsPerOp   = 10000
 	sampleRows      = 15
 	maxPlanChanges  = 200   // 变更清单条数上限（超出仍计数）
@@ -254,8 +257,8 @@ func PlanOps(path string, ops []Op) (summary []string, changes []Change, total i
 	if len(ops) == 0 {
 		return nil, nil, 0, false, fmt.Errorf("没有可执行的操作")
 	}
-	if len(ops) > maxOps {
-		return nil, nil, 0, false, fmt.Errorf("操作数量超限（最多 %d 条）", maxOps)
+	if len(ops) > MaxOps {
+		return nil, nil, 0, false, fmt.Errorf("操作数量超限（最多 %d 条）", MaxOps)
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".gaea-plan-*.xlsx")
 	if err != nil {
@@ -519,6 +522,28 @@ func applyOne(f *excelize.File, op Op) (string, error) {
 		return h(f, op)
 	}
 	return "", fmt.Errorf("不支持的操作类型 %q", op.Type)
+}
+
+// formatOnlyOps 只动版式、不可能改任何单元格值的 op 类型（键集是 opHandlers 的
+// 子集，由 TestFormatOnlyOpsSubsetOfHandlers 钉住）。merge_cells 不在其中——
+// excelize 合并时会把非左上角的格子清空，算改值。
+var formatOnlyOps = map[string]bool{
+	"set_style": true, "set_row_outline": true, "unmerge_cells": true, "set_col_width": true,
+	"copy_row_style": true, "set_print_area": true, "set_auto_filter": true,
+	"set_data_validation": true, "set_row_height": true, "set_sheet_props": true,
+}
+
+// OpsChangeValues 这批 op 里有没有可能改动单元格值的（=不在 formatOnlyOps 里的
+// 任何一条，含未知类型——fail-closed 当它改值）。xlsx_apply 默认不重算，靠它
+// 区分「只改版式、公式缓存值不可能过期」与「改了内容、依赖公式的缓存值待刷新」。
+// 实测口径（2026-12-27）：excelize 写盘不丢公式缓存值，改版式后文件照旧完整。
+func OpsChangeValues(ops []Op) bool {
+	for _, op := range ops {
+		if !formatOnlyOps[op.Type] {
+			return true
+		}
+	}
+	return false
 }
 
 // mergeStyle 把请求的样式字段叠加到现有样式上（未给定的字段保留原值），

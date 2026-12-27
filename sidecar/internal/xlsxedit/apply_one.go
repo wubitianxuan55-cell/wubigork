@@ -1134,7 +1134,8 @@ func compareDisplay(x, y string) int {
 
 // applyAddColumn 在数据区右侧（或 after 列后）加新列：首行写 header，数据行
 // 逐行写 formula（为第 2 行而写、按行偏移，transform 同款）或 value。
-// values:true 直接报错——excelize 无公式计算器，公式重算走保存后的 Recalc 链。
+// values:true 直接报错——excelize 无公式计算器，公式重算走 xlsx_recalc
+// （2026-12-27 起 xlsx_apply 不再隐式重算，文案随之改）。
 func applyAddColumn(f *excelize.File, op Op) (string, error) {
 	if op.Header == "" {
 		return "", fmt.Errorf("add_column 缺 header")
@@ -1143,7 +1144,7 @@ func applyAddColumn(f *excelize.File, op Op) (string, error) {
 		return "", fmt.Errorf("add_column 缺 formula/value")
 	}
 	if op.Values {
-		return "", fmt.Errorf("values:true 需要公式重算，请用 formula 留公式，保存时自动重算")
+		return "", fmt.Errorf("values:true 需要公式重算，请用 formula 留公式（xlsx_apply 不重算；需要显示值时先跑 xlsx_recalc，再用 copy_range values:true 取）")
 	}
 	rows, err := f.GetRows(op.Sheet)
 	if err != nil {

@@ -67,7 +67,37 @@ var (
 	ErrRecalcUnavailable = errors.New("公式重算不可用")
 	ErrRecalcRead        = errors.New("重算结果读取失败")
 	ErrRecalcNotWorkbook = errors.New("不是能打开的 .xlsx")
+	// ErrRecalcNotWorkbookFile 文件是合法 zip 但不是 Excel 工作簿（docx / pptx）：
+	// 包在 ErrRecalcNotWorkbook 里（调用方 errors.Is 两头都认得），话术分开——
+	// 这类不是「文件坏了」，是传错了文件。
+	ErrRecalcNotWorkbookFile = fmt.Errorf("%w（是 zip 但不是 Excel 工作簿）", ErrRecalcNotWorkbook)
 )
+
+// CheckWorkbook 确认 path 是能交给重算的 Excel 工作簿：打得开的 zip + 包里有
+// xl/workbook.xml。不是就按 NotWorkbook 类秒退——docx / pptx 也是合法 zip，只查
+// zip 结构拦不住，交给 LibreOffice 会空转满整个超时窗，再被报成「文件被占用」
+// （2026-12-27 造价场自测 fbmy5gvygq-0：60 多秒 + 自动重试一次）。
+func CheckWorkbook(path string) error {
+	z, zerr := zip.OpenReader(path)
+	if zerr != nil {
+		return fmt.Errorf("%w：%s（%v）", ErrRecalcNotWorkbook, filepath.Base(path), zerr)
+	}
+	defer func() { _ = z.Close() }()
+	if !zipHasEntry(z, "xl/workbook.xml") {
+		return fmt.Errorf("%w：%s", ErrRecalcNotWorkbookFile, filepath.Base(path))
+	}
+	return nil
+}
+
+// zipHasEntry 包里有没有这个条目。
+func zipHasEntry(z *zip.ReadCloser, name string) bool {
+	for _, f := range z.File {
+		if f.Name == name {
+			return true
+		}
+	}
+	return false
+}
 
 const (
 	// recalcDisableKey 非空即关闭重算：app 包测试进程置位，测试不拉起 LibreOffice。
@@ -94,13 +124,11 @@ func Recalc(path string) (RecalcReport, error) {
 	if os.Getenv(recalcDisableKey) != "" {
 		return RecalcReport{}, fmt.Errorf("%w：已由 %s 关闭", ErrRecalcUnavailable, recalcDisableKey)
 	}
-	// zip 预检：打不开的文件交给 LibreOffice 会挂满 60 秒超时才回错（2026-11-26
-	// 实测），不如在这里秒退。
-	z, zerr := zip.OpenReader(path)
-	if zerr != nil {
-		return RecalcReport{}, fmt.Errorf("%w：%s（%v）", ErrRecalcNotWorkbook, filepath.Base(path), zerr)
+	// zip 与工作簿预检：打不开的文件、不是工作簿的 zip 交给 LibreOffice 都会挂满
+	// 60 秒超时才回错（2026-11-26 / 2026-12-27 实测），不如在这里秒退。
+	if err := CheckWorkbook(path); err != nil {
+		return RecalcReport{}, err
 	}
-	_ = z.Close()
 	rep, usedTemplate, err := recalcAttempt(path)
 	if err == nil {
 		return rep, nil
