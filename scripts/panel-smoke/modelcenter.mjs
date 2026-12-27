@@ -109,6 +109,8 @@ export default {
 
     // 挂载双发（2026-12-26 审计）：mount effect 与页签 effect 曾对初始页各拉一遍
     t('挂载不双发：getBindings 首拉只发一次', epCount('getBindings') === 1, `getBindings ×${epCount('getBindings')}`)
+    const primaryNav = qa('button.gmc-nav-item').map((b) => (b.querySelector('.gmc-nav-copy strong')?.textContent || '').trim())
+    t('一级导航：本地进程与板块绑定同列，不再藏在引擎管理里', primaryNav[0] === '板块绑定' && primaryNav[1] === '本地进程' && primaryNav.length === 4, primaryNav.join(' | '))
 
     t('绑定页：三个板块在', ['造价', '方案', '文学'].every((b) => text().includes(b)))
     t('绑定页：文学已绑 glm / glm-5.3', text().includes('glm-5.3'))
@@ -231,8 +233,11 @@ export default {
     t('引擎页：目录搜索只保留匹配连接', qa('.gmc-engine-list-item').length === 1 && (qa('.gmc-engine-list-item')[0]?.textContent || '').includes('MiMo 云端'))
     await setValue(engineSearch, '')
     await act(async () => { await sleep(20) })
-    await click(subTab('本地进程'))
+    const engineSubnav = qa('.gmc-subnav button').map((button) => (button.textContent || '').replace(/\s+/g, ' ').trim())
+    t('引擎页：二级入口只保留连接与自定义，本地进程不再作为三级视图', engineSubnav.length === 2 && engineSubnav[0].includes('连接与凭据') && engineSubnav[1].includes('自定义') && !engineSubnav.some((x) => x.includes('本地进程')), engineSubnav.join(' | '))
+    await click(nav('本地进程'))
     await act(async () => { await sleep(30) })
+    t('本地进程：独立一级工作区，打开即见运行台且不再重复套二级页签', !!nav('本地进程')?.classList.contains('is-active') && qa('.gmc-runtime-overview').length === 1 && qa('.gmc-subnav').length === 0)
 
     // 本地进程是独立视图，每个进程一张可独立启停的卡。按标题强文本精确匹配：
     // 互斥口径落进卡面说明后，「Llama」等词在相邻卡的说明里也会出现，字面找会串卡。
@@ -241,7 +246,8 @@ export default {
     const runtimeText = (item) => (item && item.textContent) || ''
     const cardTitles = qa('.gmc-runtime-item').map((item) => (item.querySelector('.gmc-runtime-title strong')?.textContent || '').trim()).filter(Boolean)
     t('引擎页：本地进程台按名称展示 WHIRL / ComfyUI / Breeze TTS', ['WHIRL', 'ComfyUI', 'Breeze TTS'].every((x) => cardTitles.includes(x)), cardTitles.join(' | '))
-    t('本地进程：顶部先给出运行数与按需启动策略', qa('.gmc-runtime-overview').length === 1 && ['正在运行', '启动策略', '空闲策略'].every((x) => text().includes(x)))
+    t('本地进程：顶部先给出运行数、待机数与检索空闲策略', qa('.gmc-runtime-overview').length === 1 && ['运行中', '待机', '检索空闲自停'].every((x) => text().includes(x)))
+    t('本地进程：按用途分区，对话三项为主栏、生成语音与按需检索为侧栏', !!runtimeItem('Qwenox') && !!runtimeItem('Llama') && !!runtimeItem('WHIRL') && qa('.gmc-runtime-lane-dialogue').length === 1 && qa('.gmc-runtime-lane-side').length === 1 && ['qwenox', 'llama', 'whirl', 'comfy', 'breeze', 'ondemand'].every((id) => qa(`.gmc-runtime-${id}`).length === 1))
     t('本地进程：技术说明默认折叠，可按需展开（五张托管卡 + 向量与精排卡）', qa('.gmc-runtime-details').length === 6 && qa('.gmc-runtime-details').every((item) => !item.open && (item.querySelector('summary')?.textContent || '').includes('资源与说明')))
     // 向量与精排（按需，2026-12-26）：默认不跑、检索时自动拉起；能手动启停；运行数把它算进去
     const odItem = runtimeItem('向量与精排（按需）')
@@ -326,10 +332,11 @@ export default {
     await click(qa('button').find((b) => (b.textContent || '').trim() === '重新探测'))
     t('探活失败：探活卡显示失败与重试提示', text().includes('状态读取失败（点刷新重试）'), text().slice(-300))
     state.failProbeLocal = false
-    await click(qa('button').find((b) => (b.textContent || '').trim() === '探活'))
+    await click(qa('button').find((b) => (b.textContent || '').trim() === '重新探测'))
     t('探活恢复：失败提示退场', !text().includes('状态读取失败（点刷新重试）'), text().slice(-300))
-    await click(subTab('连接与凭据'))
+    await click(nav('引擎管理'))
     await act(async () => { await sleep(30) })
+    t('从本地进程返回引擎管理：仍落在连接与凭据主视图', qa('.gmc-engine-list-item').length === 2 && qa('.gmc-engine-card').length === 1 && qa('.gmc-runtime-overview').length === 0)
     await click(qa('.gmc-engine-list-item').find((item) => (item.textContent || '').includes('MiMo 云端')))
     await act(async () => { await sleep(20) })
 
