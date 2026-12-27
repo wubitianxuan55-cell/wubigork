@@ -110,22 +110,50 @@ func (t FigInventoryTool) Execute(ctx context.Context, args json.RawMessage) (st
 	orphan := map[string][]string{} // 未挂题注的图引用 → 所在章节
 	for _, lf := range files {
 		lines := strings.Split(strings.ReplaceAll(lf.text, "\r\n", "\n"), "\n")
-		lastCap := ""
+		// 2026-12-27 审计：原只认上方最近题注（lastCap）——`![流程](fig.png)` 在上、
+		// `图10-1 应急响应流程图` 在下的排版整行失配。改双向取最近题注：同距离取
+		// 上方（题注在图下是常见排版，两个方向都不偏袒时按原主方向优先）。
+		type capAt struct {
+			line int // 0-based 行号
+			e    *figEntry
+		}
+		var caps []capAt
 		for i, ln := range lines {
 			trimmed := strings.TrimSpace(ln)
 			if m := reFigCaption.FindStringSubmatch(trimmed); m != nil {
 				no := mdvNormNum(m[1])
-				lastCap = no
 				key := "图" + no
-				if _, ok := captions[key]; !ok {
-					e := &figEntry{no: "图" + no, name: strings.TrimSpace(m[2]), file: lf.name, line: i + 1}
+				e := captions[key]
+				if e == nil {
+					e = &figEntry{no: "图" + no, name: strings.TrimSpace(m[2]), file: lf.name, line: i + 1}
 					captions[key] = e
 					order = append(order, e)
 				}
-				continue
+				caps = append(caps, capAt{line: i, e: e})
 			}
+		}
+		nearestCap := func(i int) *figEntry {
+			var best *figEntry
+			bestDist := -1
+			for _, c := range caps {
+				d := i - c.line
+				if d < 0 {
+					d = -d
+				}
+				// 严格更近才替换：同距离保留先见者（行号小=上方）。
+				if best == nil || d < bestDist {
+					best, bestDist = c.e, d
+				}
+			}
+			return best
+		}
+		for i, ln := range lines {
+			trimmed := strings.TrimSpace(ln)
 			for _, m := range reFigRef.FindAllStringSubmatch(trimmed, -1) {
-				ref := strings.TrimSpace(m[1])
+				// 2026-12-27 审计：与 md_validate 的 images 检查同一套解析（剥 title / 角括号 /
+				// URL 解码）——此前 `![流程](fig.png "图10-1 流程图")` 连 title 一起当路径
+				// 去 stat，必判「缺」，e.refs 里还留一串带引号的脏引用。
+				ref := mdvParseImageRefTarget(m[1])
 				if ref == "" || strings.HasPrefix(ref, "http://") || strings.HasPrefix(ref, "https://") || strings.HasPrefix(ref, "data:") {
 					continue
 				}
@@ -138,30 +166,28 @@ func (t FigInventoryTool) Execute(ctx context.Context, args json.RawMessage) (st
 					ri.exists = true
 					ri.w, ri.h, ri.fmtOK = imageDims(abs)
 				}
-				if lastCap != "" {
-					e := captions["图"+lastCap]
-					if e == nil {
-						orphan[abs] = append(orphan[abs], lf.name)
-						continue
+				e := nearestCap(i)
+				if e == nil {
+					// 全文件没有任何题注：真孤儿（原「只认上方最近题注」时题注上方
+					// 的引用也会落到这里，双向语义下只有无题注文件才判未挂）。
+					orphan[abs] = append(orphan[abs], lf.name)
+					continue
+				}
+				if rel, err := filepath.Rel(lf.dir, abs); err == nil {
+					e.refs = append(e.refs, filepath.ToSlash(rel))
+				} else {
+					e.refs = append(e.refs, filepath.ToSlash(abs))
+				}
+				if ri.exists {
+					e.found++
+					if e.w == 0 && ri.fmtOK {
+						e.w, e.h = ri.w, ri.h
 					}
-					if rel, err := filepath.Rel(lf.dir, abs); err == nil {
-						e.refs = append(e.refs, filepath.ToSlash(rel))
-					} else {
-						e.refs = append(e.refs, filepath.ToSlash(abs))
-					}
-					if ri.exists {
-						e.found++
-						if e.w == 0 && ri.fmtOK {
-							e.w, e.h = ri.w, ri.h
-						}
-						if !ri.fmtOK {
-							e.unknownF = true
-						}
-					} else {
-						e.missing++
+					if !ri.fmtOK {
+						e.unknownF = true
 					}
 				} else {
-					orphan[abs] = append(orphan[abs], lf.name)
+					e.missing++
 				}
 			}
 		}

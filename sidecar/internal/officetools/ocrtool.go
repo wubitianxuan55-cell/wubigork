@@ -208,7 +208,15 @@ func (t *OcrTool) herdsmanOCR(imagePath string) (string, error) {
 		var found bool
 		model, found = pickHerdsmanModel(models, "ocr")
 		if !found {
-			model = ocr.DefaultOCRModel // 列表判不了（没配 models）时用默认
+			// 默认兜底只用于「没配 models 列表」（列表判不了时用默认）；列表
+			// 配了但没有 OCR 模型 = 配置意图明确（如只挂了 MinerU），按 V4 口径
+			// 如实报错不发起调用（V4 gaea_ocr.go 同款；审计 U54/IN3-09 钉子——
+			// 此前无条件回退默认模型，/v1/ocr 会被默认模型名空打）。
+			if len(models) == 0 {
+				model = ocr.DefaultOCRModel
+			} else {
+				return "", fmt.Errorf("Herdsman 模型列表中没有 OCR 模型")
+			}
 		}
 	}
 	client := ocr.New(baseURL, model)
@@ -230,7 +238,13 @@ func (t *OcrTool) herdsmanParseImage(imagePath string) (string, error) {
 		var found bool
 		model, found = pickHerdsmanModel(models, "parse")
 		if !found {
-			model = ocr.DefaultParseModel
+			// 同 herdsmanOCR：默认兜底只用于没配列表；配了列表但没有解析模型
+			// = 意图明确，如实报错（V4 同款）。
+			if len(models) == 0 {
+				model = ocr.DefaultParseModel
+			} else {
+				return "", fmt.Errorf("Herdsman 模型列表中没有文档解析模型")
+			}
 		}
 	}
 	return t.parseImageWith(baseURL, model, imagePath)

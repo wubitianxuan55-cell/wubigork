@@ -12,13 +12,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"gaea-sidecar/internal/docmd"
 	"gaea-sidecar/internal/longdocs"
@@ -47,7 +47,7 @@ func NewMdValidateTool(workRoot string) *MdValidateTool {
 func (MdValidateTool) Name() string { return "md_validate" }
 
 func (MdValidateTool) Description() string {
-	return "对 Markdown 文档（或 docx，自动转 md）做编号机检（只读，确定性，不经模型）：①题注编号唯一性+同章连续性（表1-4/图1-11 类，含 Table/Figure）②引用↔题注双向对账（孤立引用=正文引了不存在的表/图；未引用=题注从未被正文提及）③表格块内列数一致性。多代理并行编写或合并章节后必跑——撞号/跳号/漏引用当场暴露，不要等交付后返工。checks 可选默认全跑。paths 传多文件=全册并集对账（跨章引用在他章题注中闭合即通过，撞号跨文件可检出）；单文件模式下本地无题注的引用归类为 cross_ref（跨章引用·待全册核验）不算硬伤——先跑单章不误报，交付前用 paths 全册复核。回执按硬伤/提示分级（撞号/跳号/孤立引用/列数不一致=硬伤，未引用题注=提示，hints=false 折叠提示）；传 baseline=旧版文档路径只报新增缺陷，直接回答「问题是原有的还是本次引入的」；传 source_pdf 跑内容保真对账（12 字滑窗 n-gram，表格命中率<98%/段落缺失>5% 列硬伤附缺失片段——错字丢字单看任一版本发现不了，录入派生 md 后必跑）。"
+	return "对 Markdown 文档（或 docx，自动转 md）做编号机检（只读，确定性，不经模型）：①题注编号唯一性+同章连续性（表1-4/图1-11 类，含 Table/Figure）②引用↔题注双向对账（孤立引用=正文引了不存在的表/图；未引用=题注从未被正文提及）③表格块内列数一致性。多代理并行编写或合并章节后必跑——撞号/跳号/漏引用当场暴露，不要等交付后返工。checks 可选，默认跑 numbering/orphans/table_columns（content 需 source；tone/words/images/headings/order/index_audit 点名才跑）。paths 传多文件=全册并集对账（跨章引用在他章题注中闭合即通过，撞号跨文件可检出）；单文件模式下本地无题注的引用归类为 cross_ref（跨章引用·待全册核验）不算硬伤——先跑单章不误报，交付前用 paths 全册复核。回执按硬伤/提示分级（撞号/跳号/孤立引用/列数不一致=硬伤，未引用题注=提示，hints=false 折叠提示）；传 baseline=旧版文档路径只报新增缺陷，直接回答「问题是原有的还是本次引入的」；传 source 跑内容保真对账（12 字滑窗 n-gram，表格命中率<98%/段落缺失>5% 列硬伤附缺失片段——错字丢字单看任一版本发现不了，录入派生 md 后必跑）。"
 }
 
 func (MdValidateTool) Schema() json.RawMessage {
@@ -57,9 +57,11 @@ func (MdValidateTool) Schema() json.RawMessage {
   "path":{"type":"string","description":"文档路径（建议绝对路径）：.md 或 .docx；与 paths 至少给一个。相对路径只在带 workspace 或同调用有能推出会话工作区的绝对路径时按会话工作区解析"},
   "workspace":{"type":"string","description":"可选：会话工作目录的绝对路径——path/paths 写相对路径时用它作锚"},
   "paths":{"type":"array","items":{"type":"string"},"description":"多文件全册模式（可单独给）：各章 md/docx 一起对账，跨章引用闭合即通过、撞号跨文件检出"},
-  "checks":{"type":"array","items":{"type":"string","enum":["numbering","orphans","table_columns","content","tone","words","images","headings","index_audit"]},"description":"可选，默认跑 numbering/orphans/table_columns（content 需 source，没给则跳过）。tone=内部口吻与过程口径词（按用户…确认/已确认口径/底稿/过程稿/版本1222/本次修改/已删除 等，与 longdoc_verify provenance 的 tone 同一张词表）——正式方案交稿前必点名。words=逐文件回执汉字数（口径=longdoc_manifest words：只数汉字，数字/标点/英文不计），配 words_range 出篇幅判定——长文并行编制的篇幅闭环就用它，别再自写 pwsh 正则逐章数。images=图引存在性（md 里的 ![](路径) 逐个核到真实文件，缺图=硬伤；相对路径按 md 所在目录解析，http/data 跳过）。headings=标题编号机检（跳号/重号/父级缺失/层级与编号段数不符）。index_audit=章末图表索引与正文题注双向对账（漏行/多余/名称不符）"},
+  "checks":{"type":"array","items":{"type":"string","enum":["numbering","orphans","order","table_columns","content","tone","words","images","headings","index_audit"]},"description":"可选，默认跑 numbering/orphans/table_columns（content 需 source，没给则跳过）。tone=内部口吻与过程口径词（按用户…确认/已确认口径/底稿/过程稿/版本1222/本次修改/已删除 等，与 longdoc_verify provenance 的 tone 同一张词表）——正式方案交稿前必点名。words=逐文件回执汉字数（口径=longdoc_manifest words：只数汉字，数字/标点/英文不计），配 words_range 出篇幅判定——长文并行编制的篇幅闭环就用它，别再自写 pwsh 正则逐章数。images=图引存在性（md 里的 ![](路径) 逐个核到真实文件，缺图=硬伤；相对路径按 md 所在目录解析，http/data 跳过，认带 title 与 <角括号>、URL 编码路径）。headings=标题编号机检（跳号/重号/父级缺失/层级与编号段数不符）。order=题注出现顺序（同章同 kind 逆序检出；numbering 默认含它）。index_audit=章末图表索引与正文题注双向对账（漏行/多余/名称不符）——order 与 index_audit 都可脱离 numbering 单独点名（2026-12-27 审计：此前单独点名会被静默忽略）。未知 checks 名当场报错"},
   "words_range":{"type":"array","items":{"type":"integer"},"description":"可选（checks 含 words 时有效）：[下限, 上限] 两个整数且下限≤上限；给了逐文件判定并提示越界（提示不拦），不给只报数不判"},
   "allow_tone":{"type":"array","items":{"type":"string"},"description":"可选（checks 含 tone 时有效）：放行短语清单——所在行含任一短语则该行免 tone 判（项目耦合的正式术语放行口，provenance 的 allow 同款语义）"},
+  "bad_words":{"type":"array","items":{"type":"string"},"description":"可选：项目耦合禁用词的正则清单（R 系列代号、造价金额、chN/figN_M 内部代号进正文等），逐行命中=硬伤；给了就扫，不依赖 checks 点名（2026-12-27 审计补声明：参数早已在收，schema 漏了）"},
+  "required":{"type":"array","items":{"type":"string"},"description":"可选：本章必须出现的词清单（关键条款编号等），缺失=提示；给了就扫，不依赖 checks 点名"},
   "source":{"type":"string","description":"基准件路径（content 内容保真对账必填）：PDF 直读文字层；文字层乱码/扫描的原件先备一份基准 md/txt 再传。对派生 md 做逐表/逐段 12 字滑窗 n-gram 命中率对账，表格 <98%、段落缺失 >5% 列硬伤并附缺失片段——错字/丢字单看任一版本发现不了"},
   "hints":{"type":"boolean","description":"false=只报硬伤（撞号/跳号/孤立引用/列数/内容对账）；提示类（未引用题注/跨章待核）只报总数。默认 true 全报"},
   "baseline":{"type":"string","description":"基线文档路径（旧版 md/docx）：给出后按内容主键做差集，只报相对基线新增的缺陷——直接回答「这批问题是原有的还是本次引入的」"}
@@ -70,6 +72,16 @@ func (MdValidateTool) Schema() json.RawMessage {
 
 func (MdValidateTool) ReadOnly() bool { return true }
 
+// mdvValidChecks checks 参数的合法名（与 Schema enum 一致）。2026-12-27 审计：
+// 未知名此前被静默塞进 run 没人读——checks:["caption_order"] 这类笔误整次调用
+// 什么都不跑、回执还报 OK；现在当场报错并列合法名。order 是本次审计新开放的
+// 独立点名（原嵌在 numbering 里拆不出来）。
+var mdvValidChecks = map[string]bool{
+	"numbering": true, "orphans": true, "order": true, "table_columns": true,
+	"content": true, "tone": true, "words": true, "images": true,
+	"headings": true, "index_audit": true,
+}
+
 // ── 编号形态 ──────────────────────────────────────────────────
 //
 // 题注行：行首（容忍引用块 "> " 前缀）「表/图/Table/Figure + 编号」开头。
@@ -78,6 +90,10 @@ func (MdValidateTool) ReadOnly() bool { return true }
 
 var reMDVCaption = regexp.MustCompile(`^(?:>\s*)?(表|图|Table|Figure)\s*([0-9]+(?:[-–—][0-9]+)*[A-Za-z]?)\b`)
 var reMDVRef = regexp.MustCompile(`(表|图|Table|Figure)\s*([0-9]+(?:[-–—][0-9]+)*[A-Za-z]?)`)
+
+// reMDVDottedCaptionTail 点号编号题注的紧跟形态：编号主干后是「.数字」
+//（图3.1、表3-1.2）——点号编号体系按整行跳过（2026-12-27 审计，见 mdvAnalyze）。
+var reMDVDottedCaptionTail = regexp.MustCompile(`^[.．][0-9]`)
 
 // mdvCompoundPrefixes 复合词前缀（复盘 B6：「附图8」被读作内部引用「图8」、
 // 一次报 13 项假阳性——这些是附录/外部编号体系，不参与本文档题注对账，引用
@@ -221,13 +237,26 @@ func mdvLoadText(src string) (string, error) {
 func mdvAnalyze(loaded []mdvLoaded, run map[string]bool, multi bool, contentGrams map[string]bool, allowTone []string) ([]mdvIssue, strings.Builder) {
 	var issues []mdvIssue
 	var bNote strings.Builder // 对账汇总注记（跨章闭合数等，非 issue）
-	if run["numbering"] || run["orphans"] {
+	// 2026-12-27 审计：原门=run["numbering"]||run["orphans"]，题注逆序（order）与
+	// index_audit 嵌在 `if run["numbering"]` 里——checks:["index_audit"] 单独点名时
+	// 整块静默不跑、回执还报 OK。现在四个题注类检查共享题注解析，各自按点名触发
+	//（需要题注就解析题注）。
+	if run["numbering"] || run["orphans"] || run["order"] || run["index_audit"] {
 		var captions []mdvCaption
 		refs := map[string][]mdvRefLoc{} // 引用 key → 位置们
+		dottedCaptions := 0
 		for _, lf := range loaded {
 			for i, ln := range lf.lines {
 				trimmed := strings.TrimSpace(ln)
 				if m := reMDVCaption.FindStringSubmatch(trimmed); m != nil {
+					// 2026-12-27 审计：编号后紧跟点号+数字（图3.1/表3-1.2）=点号编号
+					// 体系——题注正则只收连字号，「图3.1」此前被读成「图3」，同章
+					// 图3.1/图3.2 全部撞成「图3」刷硬伤洪水。按点号体系整行跳过，
+					// 不参与题注对账（引用侧 reMDVDottedRef 同口径），回执注明条数。
+					if reMDVDottedCaptionTail.MatchString(trimmed[len(m[0]):]) {
+						dottedCaptions++
+						continue
+					}
 					captions = append(captions, mdvCaption{
 						kind: mdvNormalizeKind(m[1]),
 						num:  mdvNormNum(m[2]),
@@ -243,13 +272,20 @@ func mdvAnalyze(loaded []mdvLoaded, run map[string]bool, multi bool, contentGram
 				}
 			}
 		}
+		if dottedCaptions > 0 {
+			fmt.Fprintf(&bNote, "点号编号题注（图3.1 形态）%d 条未参与对账（点号编号体系不在本题注对账范围）。\n", dottedCaptions)
+		}
 		if run["numbering"] {
 			issues = append(issues, mdvCheckDuplicates(captions)...)
 			issues = append(issues, mdvCheckContinuity(captions)...)
-			// 题注出现顺序（fbmy4drurf-0：表5-8 排在表5-4 之前逆序无告警，子代理
-			// grep 重排 3 轮）；章末图表索引对账（fbmy4drusi-0：索引漏行/名称写错
-			// 靠人工 grep 发现）。
+		}
+		// 题注出现顺序（fbmy4drurf-0：表5-8 排在表5-4 之前逆序无告警，子代理
+		// grep 重排 3 轮）；章末图表索引对账（fbmy4drusi-0：索引漏行/名称写错
+		// 靠人工 grep 发现）——2026-12-27 审计起 order / index_audit 可独立点名。
+		if run["numbering"] || run["order"] {
 			issues = append(issues, mdvCheckCaptionOrder(captions)...)
+		}
+		if run["index_audit"] {
 			for _, lf := range loaded {
 				issues = append(issues, mdvCheckIndexAudit(lf.name, lf, captions)...)
 			}
@@ -298,13 +334,37 @@ func mdvAnalyze(loaded []mdvLoaded, run map[string]bool, multi bool, contentGram
 // 还没落盘的图」，不要等合并后人工翻目录。相对路径按 md 所在目录出发解析；绝对
 // 路径原样；http(s)/data: 直跳过（外部资源不归本机管）。缺图=硬伤（引用了不存在
 // 的文件与孤立引用同级）；存在的图不逐条列（回执尾部给一张计数行）。
+// 2026-12-27 审计：解析前先剥 title（"…"/'…'）、去 <角括号>、做 URL 解码——
+// `![流程](fig.png "图1 流程图")` 此前连 title 带引号一起当路径去 stat，必判
+// 「不存在」；引用式图引 ![a][r1] 不匹配本正则，天然不检查、不误报。
 var mdvImageRefRe = regexp.MustCompile(`!\[[^\]]*\]\(([^)]+)\)`)
+
+// mdvParseImageRefTarget 图引圆括号内的目标解析：剥 title → 去角括号 → URL 解码。
+func mdvParseImageRefTarget(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	// title 与路径之间以空白分隔、以引号包裹：剥掉第一个引号起的尾段。
+	if i := strings.IndexAny(s, "\"'"); i >= 0 {
+		s = strings.TrimSpace(s[:i])
+	}
+	if strings.HasPrefix(s, "<") && strings.HasSuffix(s, ">") {
+		s = strings.TrimSpace(s[1 : len(s)-1])
+	}
+	if strings.Contains(s, "%") {
+		if dec, err := url.PathUnescape(s); err == nil {
+			s = dec
+		}
+	}
+	return s
+}
 
 func mdvCheckImages(file, dir string, lines []string) []mdvIssue {
 	var out []mdvIssue
 	for i, ln := range lines {
 		for _, m := range mdvImageRefRe.FindAllStringSubmatch(ln, -1) {
-			ref := strings.TrimSpace(m[1])
+			ref := mdvParseImageRefTarget(m[1])
 			if ref == "" || strings.HasPrefix(ref, "http://") || strings.HasPrefix(ref, "https://") || strings.HasPrefix(ref, "data:") {
 				continue
 			}
@@ -336,40 +396,23 @@ func mdvCheckTone(file string, lines []string, allowTone []string) []mdvIssue {
 		}
 		for _, m := range longdocs.ToneMatches(ln) {
 			label, word := m[0].(string), m[1].(string)
+			// 2026-12-27 审计：撤销「疑似跨词边界误伤」标注。来历：词表原收「过程资
+			// 料」，会命中「安全管理全过程资料」这类跨词边界子串，当时加了「命中两
+			// 侧都是汉字就标注」供人工确认（fbmy4em43r-0 相关）。后来 fbmy49k0c5 把
+			// 行业正式术语从词表摘除，剩下的都是完整复合词（内部口径/底稿/确认口径/
+			// 版本1222…）——中文没有可判定的词界，「两侧都是汉字」对几乎所有真命中
+			// 都成立（真命中也常嵌在长串里），标注刷在真命中上反而失去区分度；且可
+			// 判定的误伤形态（命中是另一个更长词表词的子串）在本词表下不会出现——
+			// ToneMatches 逐模式非重叠扫描、交替分支长词在前，包含形态不会各自命中。
+			// 误伤治理回到两条正路：词级问题改共享词表（摘词），项目耦合的正式术语
+			// 走 allow_tone 整行放行。
 			summary := fmt.Sprintf("内部口吻/过程口径（%s）「%s」：%s——正式文本只写正式依据（文件名/标准号/设计口径），不写沟通过程、过程稿名与内部版本代号", label, word, mdvSnipLine(ln, word))
-			// 词边界标注（fbmy4em43r-0 相关：tone 词表「过程资料」会命中
-			// 「安全管理全过程资料」这类跨词边界子串）——命中嵌在更长中文串
-			// 里时加疑似误伤标注供人工确认，不降级（真命中也常嵌在长串里）。
-			if mdvEmbeddedInHan(ln, word) {
-				summary += "（疑似跨词边界误伤——人工确认）"
-			}
 			out = append(out, mdvIssue{kind: "tone", file: file, line: i + 1, severity: mdvHard,
 				key:     "tone:" + word + ":" + strings.TrimSpace(ln),
 				summary: summary})
 		}
 	}
 	return out
-}
-
-// mdvEmbeddedInHan 判断命中词在行里是否嵌于更长中文串中（紧邻两侧都是汉字
-// = 大概率是跨词边界子串误伤，如「全过程资料」里的「过程资料」）。
-func mdvEmbeddedInHan(ln, word string) bool {
-	i := strings.Index(ln, word)
-	if i < 0 {
-		return false
-	}
-	rs := []rune(ln)
-	// byte 偏移转 rune 下标（word 首次出现的行内位置）。
-	ri := len([]rune(ln[:i]))
-	if ri == 0 {
-		return false
-	}
-	wr := []rune(word)
-	end := ri + len(wr)
-	if end >= len(rs) {
-		return false
-	}
-	return unicode.Is(unicode.Han, rs[ri-1]) && unicode.Is(unicode.Han, rs[end])
 }
 
 // mdvLineAllowed 项目级放行短语（fbmy49k0c5-0）：所在行含任一 allow_tone 短语则
@@ -417,8 +460,12 @@ func mdvSnipLine(ln, word string) string {
 // 点号，引用侧同步对齐）→ 逐命中两道护栏：「表/图」前紧邻汉字（水表/电表）不命中、
 // 编号后紧跟量词（只/张/套…）不认定。
 var (
-	reMDVDottedRef  = regexp.MustCompile(`(表|图|Table|Figure)\s*[0-9]+\.[0-9]+(?:[-–—][0-9]+)*`)
-	reMDVRangeRef   = regexp.MustCompile(`(表|图|Table|Figure)\s*[0-9]+(?:[-–—][0-9]+)*\s*(?:至|~)\s*(?:表 |图 |Table |Figure )?[0-9]+(?:[-–—][0-9]+)*`)
+	reMDVDottedRef = regexp.MustCompile(`(表|图|Table|Figure)\s*[0-9]+\.[0-9]+(?:[-–—][0-9]+)*`)
+	// 2026-12-27 审计：第二个 kind 的可选组原写成 (?:表 |图 |Table |Figure )——kind
+	// 后必须带空格，紧凑无空格「表5-1至表5-3」整段漏网、被拆成两个孤立引用；改
+	// (?:\s*(?:表|图|Table|Figure)\s*)?（带不带空格都收），连接符补全角「～」
+	//（「表5-1～表5-3」同病同修）。
+	reMDVRangeRef   = regexp.MustCompile(`(表|图|Table|Figure)\s*[0-9]+(?:[-–—][0-9]+)*\s*(?:至|~|～)\s*(?:\s*(?:表|图|Table|Figure)\s*)?[0-9]+(?:[-–—][0-9]+)*`)
 	reMDVQuantifier = regexp.MustCompile(`^ *(只|张|套|个|台|组|次|份|根|处|项|块|部|片)`)
 )
 
@@ -457,7 +504,9 @@ func mdvCheckCaptionOrder(captions []mdvCaption) []mdvIssue {
 		last := prev[g]
 		if len(last) > 0 && mdvSegsLess(main, last) {
 			out = append(out, mdvIssue{kind: "order", file: c.file, line: c.line, severity: mdvHard,
-				key:     "order:" + c.kind + c.num + ":" + c.file + ":" + strconv.Itoa(c.line),
+				// 2026-12-27 审计：原 key 混入文件名与行号——基线异名文件、行号漂移
+				// 时同一缺陷被当新增，基线差集失效；改纯内容主键（kind+编号）。
+				key:     "order:" + c.kind + c.num,
 				summary: fmt.Sprintf("题注逆序：%s（L%d）出现在 %s 之后——扩写补表请按编号顺序插入或全局重排引用", c.kind+c.num, c.line, mdvJoinSegs(last))})
 		}
 		prev[g] = main
@@ -527,6 +576,9 @@ func mdvCheckHeadings(file string, lines []string) []mdvIssue {
 				key:     "head:level:" + m[2],
 				summary: fmt.Sprintf("标题层级与编号段数不符：%s %s（%d 级标记、%d 段编号）——编辑器锚点回填时层级最易写错", m[1], m[2], level, len(segs))})
 		}
+		// 2026-12-27 审计：head:dup / head:seq 的 key 原混入行下标（:i）——同一缺陷
+		// 整体下移几行后 key 变了，基线差集失效（注释与基线逻辑都声称「行号漂移不
+		// 影响」）。行下标不构成内容差异，已从下面两类主键里去掉。
 		for d := 1; d < len(segs); d++ {
 			anc := mdvJoinSegsSep(segs[:d], ".")
 			if !seen[anc] {
@@ -538,7 +590,7 @@ func mdvCheckHeadings(file string, lines []string) []mdvIssue {
 		full := mdvJoinSegsSep(segs, ".")
 		if seen[full] {
 			out = append(out, mdvIssue{kind: "headings", file: file, line: i + 1, severity: mdvHard,
-				key:     "head:dup:" + full + ":" + strconv.Itoa(i),
+				key:     "head:dup:" + full,
 				summary: fmt.Sprintf("标题重号：%s（首次见于此文件更早处）——重复标题通常是锚点回填错位", m[2])})
 			continue
 		}
@@ -553,7 +605,7 @@ func mdvCheckHeadings(file string, lines []string) []mdvIssue {
 				rel = "顺序倒退"
 			}
 			out = append(out, mdvIssue{kind: "headings", file: file, line: i + 1, severity: mdvHard,
-				key:     "head:seq:" + parentPath + ":" + strconv.Itoa(v) + ":" + strconv.Itoa(i),
+				key:     "head:seq:" + parentPath + ":" + strconv.Itoa(v),
 				summary: fmt.Sprintf("编号%s：同级上一个编号 %s%d，本标题 %s（期望 %s%d）", rel, parentPath, last, m[2], parentPath, last+1)})
 		}
 		lastChild[parentPath] = v
@@ -630,6 +682,31 @@ func mdvNormText(s string) string {
 	return r.Replace(s)
 }
 
+// mdvOKSummary 全部通过时回执的摘要：只列本次真正跑过的检查（2026-12-27 审计，
+// 配合 checks 白名单与 index_audit/order 独立点名）。
+func mdvOKSummary(run map[string]bool) string {
+	parts := make([]string, 0, 10)
+	add := func(on bool, s string) {
+		if on {
+			parts = append(parts, s)
+		}
+	}
+	add(run["numbering"], "题注编号唯一且连续")
+	add(run["order"], "题注顺序无逆序")
+	add(run["orphans"], "引用↔题注对账通过")
+	add(run["table_columns"], "表格列数一致")
+	add(run["images"], "图引全部落盘")
+	add(run["headings"], "标题编号机检通过")
+	add(run["index_audit"], "章末图表索引与题注对账一致")
+	add(run["tone"], "内部口吻词零命中")
+	add(run["content"], "内容保真对账通过")
+	add(run["words"], "汉字数统计完成")
+	if len(parts) == 0 {
+		parts = append(parts, "所选检查完成")
+	}
+	return strings.Join(parts, "；")
+}
+
 func (v MdValidateTool) Execute(ctx context.Context, args json.RawMessage) (string, error) {
 	var p struct {
 		Path       string   `json:"path"`
@@ -645,6 +722,12 @@ func (v MdValidateTool) Execute(ctx context.Context, args json.RawMessage) (stri
 	}
 	if err := json.Unmarshal(args, &p); err != nil {
 		return "", fmt.Errorf("md_validate 参数解析失败: %w", err)
+	}
+	// checks 名校验（2026-12-27 审计：未知名当场报错，不静默吞）。
+	for _, c := range p.Checks {
+		if !mdvValidChecks[c] {
+			return "", fmt.Errorf("未知 checks 名 %q——合法名：numbering, orphans, order, table_columns, content, tone, words, images, headings, index_audit", c)
+		}
 	}
 	// 路径锚（2026-12-24 太化南厂基坑支护实测反馈 1.1）：相对路径按同一次调用里的
 	// 绝对路径所在工作区解析（显式 workspace 优先）；推不出退回启动根。
@@ -933,11 +1016,12 @@ func (v MdValidateTool) Execute(ctx context.Context, args json.RawMessage) (stri
 		if hasBaseline {
 			fmt.Fprintf(&b, "OK: %s — 较基线无新增缺陷（基线已有 %d 条，本次均未复发）", scope, len(baseKeys))
 		} else {
-			fmt.Fprintf(&b, "OK: %s — 编号唯一且连续；引用↔题注对账通过；表格列数一致", scope)
+			// 2026-12-27 审计：OK 回执只列真正跑过的检查——原话术无条件宣称
+			// 「编号唯一且连续；引用↔题注对账通过；表格列数一致」，checks 只点
+			// index_audit 之类时是假 OK。
+			fmt.Fprintf(&b, "OK: %s — %s", scope, mdvOKSummary(run))
 			if multi {
 				b.WriteString("（撞号跨文件可检出）")
-			} else if !run["numbering"] || !run["orphans"] {
-				b.WriteString("（本次为所选 checks 的子集）")
 			}
 		}
 		if s := strings.TrimRight(bNote.String(), "\n"); s != "" {
@@ -1041,32 +1125,94 @@ func mdvCheckContinuity(captions []mdvCaption) []mdvIssue {
 						sorted[i].kind, cur[0], prev[1]+1, sorted[i].kind, cur[0], cur[1]-1)})
 			}
 		}
-		// 建议顺移映射（fbmy4em43r-0①）：同章序号出现空洞/占位错位时，给
-		// 「旧号→建议新号」清单（提示级，由主控决定是否按映射改写引用——
-		// 应用会连带改正文引用，所以只建议不代改）。
+		// 建议顺移映射（fbmy4em43r-0①）：同章序号确有跳号时，给「旧号→建议新号」
+		// 清单（提示级）。2026-12-27 审计：原实现无条件按「组内第 N 个→N」重排——
+		// 合法的 表5-12/表5-12A/表5-13 被建议改成 5-1/5-2/5-3、完整无跳号的
+		// 表5-3/表5-4/表5-5（单文件跑章的后半）也被建议重排，模型照做会改坏正确
+		// 编号。现只在真跳号（排序后相邻序号差>1）时产出；字母尾变体与三段及以上
+		// 编号不参与；同号重复不重复计数（撞号由 numbering 另报）。
 		if hints := mdvRenumberMap(sorted); hints != "" {
 			out = append(out, mdvIssue{kind: "renumber", file: sorted[0].file, line: sorted[0].line, severity: mdvHint,
 				key:     "renumber:" + sorted[0].kind + ":" + sorted[0].num,
-				summary: "建议顺移映射（旧号→新号，应用需同步改正文引用）：" + hints})
+				summary: "建议顺移映射（建议项，编号体系合法时不改；应用需同步改正文引用）：" + hints})
 		}
 	}
 	return out
 }
 
-// mdvRenumberMap 同章题注按出现顺序应连续：与连续序列不一致的条目给出
-// 「旧号→新号」建议映射（表10-12A 这类占位错位顺移的场景）。
+// mdvIsPlainTwoSeg 编号是两段纯数字主干（"5-12"）——顺移映射的参与形态；
+// 字母尾变体（5-12A）与三段及以上编号（1-2-3）不参与。
+func mdvIsPlainTwoSeg(num string) bool {
+	parts := strings.Split(num, "-")
+	if len(parts) != 2 {
+		return false
+	}
+	for _, p := range parts {
+		if p == "" {
+			return false
+		}
+		for _, r := range p {
+			if r < '0' || r > '9' {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// mdvRenumberMap 同章序号确有跳号（排序去重后相邻差>1）时，以组内第一个实际号
+// 为基准顺次 +1，给出「旧号→新号」建议映射；编号已连续（合法）返回空串不动。
 func mdvRenumberMap(sorted []mdvCaption) string {
-	expect := 1
-	var parts []string
+	var seq []int // 参与顺移的实际序号（升序、去重）
+	seen := map[int]bool{}
 	for _, c := range sorted {
-		main := c.main()
-		if len(main) < 2 {
+		if !mdvIsPlainTwoSeg(c.num) {
 			continue
 		}
-		if main[1] != expect {
-			parts = append(parts, fmt.Sprintf("%s%d-%d→%s%d-%d", c.kind, main[0], main[1], c.kind, main[0], expect))
+		main := c.main()
+		if len(main) != 2 || seen[main[1]] {
+			continue
 		}
-		expect++
+		seen[main[1]] = true
+		seq = append(seq, main[1])
+	}
+	if len(seq) < 2 {
+		return ""
+	}
+	hasGap := false
+	for i := 1; i < len(seq); i++ {
+		if seq[i]-seq[i-1] > 1 {
+			hasGap = true
+			break
+		}
+	}
+	if !hasGap {
+		return "" // 编号体系合法：不出映射，别把正确编号改坏
+	}
+	base := seq[0]
+	pos := map[int]int{}
+	for i, n := range seq {
+		pos[n] = i
+	}
+	var parts []string
+	done := map[string]bool{}
+	for _, c := range sorted {
+		if !mdvIsPlainTwoSeg(c.num) {
+			continue
+		}
+		main := c.main()
+		if len(main) != 2 {
+			continue
+		}
+		want := base + pos[main[1]]
+		if want == main[1] {
+			continue
+		}
+		pair := fmt.Sprintf("%s%d-%d→%s%d-%d", c.kind, main[0], main[1], c.kind, main[0], want)
+		if !done[pair] {
+			done[pair] = true
+			parts = append(parts, pair)
+		}
 	}
 	return strings.Join(parts, "；")
 }

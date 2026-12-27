@@ -95,6 +95,35 @@ var convertToDocx = docmd.ConvertToDocx
 // convertScannedPDF to=md 且 scanned=true 的强制扫描件路线 seam（同上）。
 var convertScannedPDF = docmd.PDFToMarkdownScanned
 
+// fcPDFPageTexts 页码溯源的逐页文本 seam（测试打桩；生产走 docmd.PDFPageTexts
+// ——pdftotext \f 分页，返回切片下标=页码-1）。
+var fcPDFPageTexts = docmd.PDFPageTexts
+
+// fcSourceRow sources.json 一行（page=null=溯源未命中，如实留空不编页码）。
+type fcSourceRow struct {
+	File    string `json:"file"`
+	Page    *int   `json:"page"`
+	Context string `json:"context"`
+}
+
+// fcSourceRows 图引用 + 逐页文本 → sources.json 行（页码 1-based）。纯函数，
+// 便于单测喂两页文本验「第二页语境的图得 page=2」。2026-12-27 审计从 Execute
+// 里抽出；页码来源由恒错的 PdfTextLayer+\f 切页换成逐页提取器（见 Execute）。
+func fcSourceRows(imgRefs []docmd.ImageRef, pages []string) ([]fcSourceRow, int) {
+	matched := 0
+	rows := make([]fcSourceRow, 0, len(imgRefs))
+	for _, r := range imgRefs {
+		row := fcSourceRow{File: r.File, Context: r.Context}
+		if pg, ok := docmd.MatchPageByContext(pages, r.Context); ok {
+			p := pg + 1
+			row.Page = &p
+			matched++
+		}
+		rows = append(rows, row)
+	}
+	return rows, matched
+}
+
 // fcOutcome 一次转换的结果（后台 goroutine 经管道回传）。
 type fcOutcome struct {
 	md        string
@@ -302,31 +331,31 @@ func (t *FormatConvertTool) Execute(ctx context.Context, args json.RawMessage) (
 		// .json——图件台账与题注溯源不再逐张人工反查。页码=邻近文本与源 PDF 逐页
 		// 文字层的最佳匹配（best-effort：两套提取器的文本有差异，匹配不上如实
 		// 留 null），非 PDF 源不出此单。
+		// 2026-12-27 审计：原取 docmd.PdfTextLayer 全文再按 \f 切页——其文本以 \n
+		// 拼接，恒得 1 页，sources.json 每张图 page 恒 1、回执还报「页码匹配 N/N」；
+		// 且 PdfTextLayer 会滤掉无文字页，页号本就错位。改用逐页提取器
+		// docmd.PDFPageTexts（pdftotext \f 分页，下标=页码-1，页码口径 1-based）；
+		// pdftotext 缺失/失败时 sources.json 照落但 page 全 null，回执如实写
+		// 「页码溯源不可用」，不假装成功。
 		if p.PreserveImages && len(imgRefs) > 0 && strings.EqualFold(filepath.Ext(p.Path), ".pdf") {
-			if srcText, _, tlErr := docmd.PdfTextLayer(p.Path, 0); tlErr == nil {
-				pages := strings.Split(srcText, "\f")
-				type srcRow struct {
-					File    string `json:"file"`
-					Page    *int   `json:"page"`
-					Context string `json:"context"`
-				}
-				matched := 0
-				rows := make([]srcRow, 0, len(imgRefs))
+			var rows []fcSourceRow
+			if pages, tlErr := fcPDFPageTexts(p.Path); tlErr != nil {
 				for _, r := range imgRefs {
-					row := srcRow{File: r.File, Context: r.Context}
-					if pg, ok := docmd.MatchPageByContext(pages, r.Context); ok {
-						p := pg + 1
-						row.Page = &p
-						matched++
-					}
-					rows = append(rows, row)
+					rows = append(rows, fcSourceRow{File: r.File, Context: r.Context})
 				}
-				if mf, merr := json.MarshalIndent(rows, "", "  "); merr == nil {
-					mPath := filepath.Join(assetDir, "sources.json")
-					if werr := os.WriteFile(mPath, mf, 0o644); werr == nil {
-						sourcesNote = fmt.Sprintf("；溯源清单 %s（页码匹配 %d/%d）", filepath.Base(mPath), matched, len(rows))
-					}
+				sourcesNote = fmt.Sprintf("；页码溯源不可用（%v）——sources.json 已照落，页码全部留空待人工确认", tlErr)
+			} else {
+				var matched int
+				rows, matched = fcSourceRows(imgRefs, pages)
+				sourcesNote = fmt.Sprintf("；溯源清单 sources.json（页码匹配 %d/%d）", matched, len(rows))
+			}
+			if mf, merr := json.MarshalIndent(rows, "", "  "); merr == nil {
+				mPath := filepath.Join(assetDir, "sources.json")
+				if werr := os.WriteFile(mPath, mf, 0o644); werr != nil {
+					sourcesNote = "" // 落盘失败不宣称有清单（原口径：best-effort）
 				}
+			} else {
+				sourcesNote = ""
 			}
 		}
 		// 回执带结构计数：调用方一眼判断产物可用（乱码/空转换的特征是三项全 0）。
@@ -342,9 +371,6 @@ func (t *FormatConvertTool) Execute(ctx context.Context, args json.RawMessage) (
 		}
 		if rep != nil {
 			detail += "；" + docxStructReport(rep)
-		}
-		if sourcesNote != "" {
-			detail += sourcesNote
 		}
 		if sourcesNote != "" {
 			detail += sourcesNote
