@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -70,6 +71,17 @@ func (t ListFilesTool) Execute(ctx context.Context, args json.RawMessage) (strin
 	includeDirs := p.IncludeDirs == nil || *p.IncludeDirs
 	pattern := p.Pattern
 	hasSlash := strings.Contains(strings.TrimRight(pattern, "/"), "/")
+	hasGlobStar := strings.Contains(pattern, "**")
+	var starRe *regexp.Regexp
+	if hasGlobStar {
+		// ** 递归语义（上游 glob 对齐）：**/ 吃零或多层目录、尾部 ** 吃全部、
+		// 其余 * 不跨目录（单层语义保留）。编译失败当场报（非法 pattern）。
+		re, rerr := globToRegex(pattern)
+		if rerr != nil {
+			return "", fmt.Errorf("pattern 非法: %w", rerr)
+		}
+		starRe = re
+	}
 	type entry struct {
 		rel  string
 		dir  bool
@@ -89,22 +101,43 @@ func (t ListFilesTool) Execute(ctx context.Context, args json.RawMessage) (strin
 		}
 		rel = filepath.ToSlash(rel)
 		isDir := d.IsDir()
-		if isDir && !includeDirs {
+		// 下降与列出分开决策：** 递归形态目录不剪枝（子层可能命中）；无 **
+		// 的目录 pattern（图件/*.png）按「目录前缀匹配」剪枝；include_dirs
+		// 只控制目录「列出与否」，子树照走（里面的命中文件不能丢）。
+		descend, list := true, true
+		if pattern != "" {
+			if hasGlobStar {
+				if isDir {
+					if !includeDirs {
+						list = false
+					}
+				} else {
+					list = starRe.MatchString(rel)
+				}
+			} else if hasSlash {
+				if isDir {
+					dirPat := pattern[:strings.LastIndex(pattern, "/")]
+					ok, _ := filepath.Match(filepath.FromSlash(dirPat), filepath.FromSlash(rel))
+					descend = ok // 前缀不匹配的子树整枝剪掉
+					if ok {
+						list = includeDirs
+					}
+				} else {
+					ok, _ := filepath.Match(filepath.FromSlash(pattern), filepath.FromSlash(rel))
+					list = ok
+				}
+			} else {
+				ok, _ := filepath.Match(pattern, filepath.Base(pp))
+				list = ok && includeDirs
+			}
+		} else {
+			list = !isDir || includeDirs
+		}
+		if !descend {
 			return filepath.SkipDir
 		}
-		if pattern != "" {
-			matched := false
-			if hasSlash {
-				matched, _ = filepath.Match(filepath.FromSlash(pattern), rel)
-			} else {
-				matched, _ = filepath.Match(pattern, filepath.Base(pp))
-			}
-			if !matched {
-				if isDir {
-					return filepath.SkipDir
-				}
-				return nil
-			}
+		if !list {
+			return nil
 		}
 		size := int64(0)
 		if !isDir {
@@ -140,4 +173,32 @@ func (t ListFilesTool) Execute(ctx context.Context, args json.RawMessage) (strin
 		fmt.Fprintf(&b, "文件  %s  %d bytes\n", e.rel, e.size)
 	}
 	return b.String(), nil
+}
+
+// globToRegex 含 ** 的 glob 转正则：**/ 吃零或多层目录、尾部 ** 吃全部、
+// 其余 * 不跨目录（单层语义保留）、? 单字符；其余字符 QuoteMeta 字面匹配。
+func globToRegex(pat string) (*regexp.Regexp, error) {
+	var b strings.Builder
+	b.WriteString("^")
+	for i := 0; i < len(pat); {
+		switch {
+		case strings.HasPrefix(pat[i:], "**/"):
+			b.WriteString("(?:[^/]*/)*")
+			i += 3
+		case strings.HasPrefix(pat[i:], "**"):
+			b.WriteString(".*")
+			i += 2
+		case pat[i] == '*':
+			b.WriteString("[^/]*")
+			i++
+		case pat[i] == '?':
+			b.WriteString("[^/]")
+			i++
+		default:
+			b.WriteString(regexp.QuoteMeta(pat[i:i+1]))
+			i++
+		}
+	}
+	b.WriteString("$")
+	return regexp.Compile(b.String())
 }

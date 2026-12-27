@@ -40,12 +40,13 @@ func (EditFileTool) Schema() json.RawMessage {
 "type":"object",
 "properties":{
   "path":{"type":"string","description":"File path"},
-  "old_string":{"type":"string","description":"Exact text to replace (must be non-empty and unique unless replace_all)"},
-  "new_string":{"type":"string","description":"Replacement text (empty string deletes old_string)"},
+  "mode":{"type":"string","enum":["replace","insert_before","insert_after","append_end"],"description":"replace=把 old_string 换成 new_string（默认）；insert_before/insert_after=以 old_string 为锚点，把 new_string 整段插到锚点之前/之后（锚点本身保留，须唯一）；append_end=把 new_string 追加到文件末尾（old_string 不需要）"},
+  "old_string":{"type":"string","description":"Exact text to replace (must be non-empty and unique unless replace_all). mode=insert_* 时作为锚点（同样须唯一）；mode=append_end 时忽略"},
+  "new_string":{"type":"string","description":"Replacement text (empty string deletes old_string). mode=append_end 时为追加内容"},
   "replace_all":{"type":"boolean","description":"Replace every occurrence (default false)"},
   "expected_revision":{"type":"string","description":"Optional CAS guard: sha256 from the read_file trailer. Mismatch = REVISION_CONFLICT (file changed since you read it)."}
 },
-"required":["path","old_string","new_string"]
+"required":["path","new_string"]
 }`)
 }
 
@@ -54,6 +55,7 @@ func (EditFileTool) ReadOnly() bool { return false }
 func (e EditFileTool) Execute(ctx context.Context, args json.RawMessage) (string, error) {
 	var p struct {
 		Path             string `json:"path"`
+		Mode             string `json:"mode,omitempty"`
 		OldString        string `json:"old_string"`
 		NewString        string `json:"new_string"`
 		ReplaceAll       bool   `json:"replace_all"`
@@ -65,7 +67,18 @@ func (e EditFileTool) Execute(ctx context.Context, args json.RawMessage) (string
 	if p.Path == "" {
 		return "", fmt.Errorf("path is required")
 	}
-	if p.OldString == "" {
+	mode := p.Mode
+	if mode == "" {
+		mode = "replace"
+	}
+	if mode != "replace" && mode != "insert_before" && mode != "insert_after" && mode != "append_end" {
+		return "", fmt.Errorf("mode 非法: %s（replace/insert_before/insert_after/append_end）", mode)
+	}
+	if mode == "append_end" {
+		if strings.TrimSpace(p.NewString) == "" {
+			return "", fmt.Errorf("append_end 需要 new_string（追加内容）")
+		}
+	} else if p.OldString == "" {
 		return "", fmt.Errorf("old_string is required and must be non-empty (pass new_string:\"\" to delete text, or use write_file to create a file)")
 	}
 	p.Path = resolveIn(e.workDir, p.Path)
@@ -101,7 +114,7 @@ func (e EditFileTool) Execute(ctx context.Context, args json.RawMessage) (string
 		}
 		// V4 v4.1b 此处有 evidence.StageBaseline 写前整文件基线快照；V5 旁车
 		// evidence 接口不同，基线快照未接。
-		newContent, cnt, note, nerr := replaceInContent(content, p.OldString, p.NewString, p.ReplaceAll)
+		newContent, cnt, note, nerr := applyEdit(content, mode, p.OldString, p.NewString, p.ReplaceAll)
 		if nerr != nil {
 			return fmt.Errorf("edit %s: %w", p.Path, nerr)
 		}
@@ -123,6 +136,39 @@ func (e EditFileTool) Execute(ctx context.Context, args json.RawMessage) (string
 		msg += "\n" + seekNote
 	}
 	return msg, nil
+}
+
+// applyEdit 按 mode 分派：replace 走 V4 替换内核；insert_before/insert_after 以
+// old_string 为唯一锚点整段插入（锚点保留，复用 replaceInContent 的唯一性校验/
+// 三档兜底/候选提示——锚点没对上照样给最接近候选行号）；append_end 追加到文件
+// 末尾（前置补换行，块尾不加多余换行）。
+func applyEdit(content, mode, old, insert string, replaceAll bool) (string, int, string, error) {
+	if mode == "append_end" {
+		base := content
+		if base != "" && !strings.HasSuffix(base, "\n") {
+			eol := "\n"
+			if strings.Contains(content, "\r\n") {
+				eol = "\r\n"
+			}
+			base += eol
+		}
+		return base + insert, len(insert), "", nil
+	}
+	if mode == "insert_before" || mode == "insert_after" {
+		rep := insert + old
+		if mode == "insert_after" {
+			rep = old + insert
+		}
+		out, n, note, err := replaceInContent(content, old, rep, false)
+		if err != nil {
+			return "", 0, "", err
+		}
+		if n == 0 {
+			return "", 0, "", fmt.Errorf("锚点未命中（insert 需要唯一锚点）")
+		}
+		return out, n, note, nil
+	}
+	return replaceInContent(content, old, insert, replaceAll)
 }
 
 // ── shared replacement / write kernel (V4 edit_file 内核，逐字移植) ──

@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"gaea-sidecar/internal/docmd"
 	"gaea-sidecar/internal/longdocs"
@@ -335,12 +336,40 @@ func mdvCheckTone(file string, lines []string, allowTone []string) []mdvIssue {
 		}
 		for _, m := range longdocs.ToneMatches(ln) {
 			label, word := m[0].(string), m[1].(string)
+			summary := fmt.Sprintf("内部口吻/过程口径（%s）「%s」：%s——正式文本只写正式依据（文件名/标准号/设计口径），不写沟通过程、过程稿名与内部版本代号", label, word, mdvSnipLine(ln, word))
+			// 词边界标注（fbmy4em43r-0 相关：tone 词表「过程资料」会命中
+			// 「安全管理全过程资料」这类跨词边界子串）——命中嵌在更长中文串
+			// 里时加疑似误伤标注供人工确认，不降级（真命中也常嵌在长串里）。
+			if mdvEmbeddedInHan(ln, word) {
+				summary += "（注意：命中嵌于更长中文串中，可能是跨词边界误伤——如「安全管理全过程资料」含「过程资料」——人工确认）"
+			}
 			out = append(out, mdvIssue{kind: "tone", file: file, line: i + 1, severity: mdvHard,
 				key:     "tone:" + word + ":" + strings.TrimSpace(ln),
-				summary: fmt.Sprintf("内部口吻/过程口径（%s）「%s」：%s——正式文本只写正式依据（文件名/标准号/设计口径），不写沟通过程、过程稿名与内部版本代号", label, word, mdvSnipLine(ln, word))})
+				summary: summary})
 		}
 	}
 	return out
+}
+
+// mdvEmbeddedInHan 判断命中词在行里是否嵌于更长中文串中（紧邻两侧都是汉字
+// = 大概率是跨词边界子串误伤，如「全过程资料」里的「过程资料」）。
+func mdvEmbeddedInHan(ln, word string) bool {
+	i := strings.Index(ln, word)
+	if i < 0 {
+		return false
+	}
+	rs := []rune(ln)
+	// byte 偏移转 rune 下标（word 首次出现的行内位置）。
+	ri := len([]rune(ln[:i]))
+	if ri == 0 {
+		return false
+	}
+	wr := []rune(word)
+	end := ri + len(wr)
+	if end >= len(rs) {
+		return false
+	}
+	return unicode.Is(unicode.Han, rs[ri-1]) && unicode.Is(unicode.Han, rs[end])
 }
 
 // mdvLineAllowed 项目级放行短语（fbmy49k0c5-0）：所在行含任一 allow_tone 短语则
@@ -1012,8 +1041,34 @@ func mdvCheckContinuity(captions []mdvCaption) []mdvIssue {
 						sorted[i].kind, cur[0], prev[1]+1, sorted[i].kind, cur[0], cur[1]-1)})
 			}
 		}
+		// 建议顺移映射（fbmy4em43r-0①）：同章序号出现空洞/占位错位时，给
+		// 「旧号→建议新号」清单（提示级，由主控决定是否按映射改写引用——
+		// 应用会连带改正文引用，所以只建议不代改）。
+		if hints := mdvRenumberMap(sorted); hints != "" {
+			out = append(out, mdvIssue{kind: "renumber", file: sorted[0].file, line: sorted[0].line, severity: mdvHint,
+				key:     "renumber:" + sorted[0].kind + ":" + sorted[0].num,
+				summary: "建议顺移映射（旧号→新号，应用需同步改正文引用）：" + hints})
+		}
 	}
 	return out
+}
+
+// mdvRenumberMap 同章题注按出现顺序应连续：与连续序列不一致的条目给出
+// 「旧号→新号」建议映射（表10-12A 这类占位错位顺移的场景）。
+func mdvRenumberMap(sorted []mdvCaption) string {
+	expect := 1
+	var parts []string
+	for _, c := range sorted {
+		main := c.main()
+		if len(main) < 2 {
+			continue
+		}
+		if main[1] != expect {
+			parts = append(parts, fmt.Sprintf("%s%d-%d→%s%d-%d", c.kind, main[0], main[1], c.kind, main[0], expect))
+		}
+		expect++
+	}
+	return strings.Join(parts, "；")
 }
 
 // mdvCheckOrphans 引用↔题注双向对账。multi=全册并集模式：他章闭合的跨章引用
