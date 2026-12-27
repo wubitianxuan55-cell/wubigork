@@ -14,9 +14,11 @@
 //   { t: 'done', id, title, ms }   一轮答完；ms = 这一轮跑了多久，-1 = 页面打开前就在跑
 //   { t: 'ask', id, title }        开始等审批 / 提问
 // 壳 → 页面：window.__gaeaShell.emit({ t: 'open', sessionId })，页面打开那个会话。
-// 只在壳里装（认 UA 里的 GaeaShell 标记）——手机浏览器 / 桌面窄窗没有对面的壳。
+// 只在壳里装（认 UA 里的壳标记）：手机壳（鸿蒙 / 安卓）带 GaeaShell，Windows 桌面壳带
+// GaeaDesktop（2026-12-27，tools\gaea-desktop-shell）——手机浏览器 / 桌面窄窗 / 普通浏览器没有
+// 对面的壳。随包字体仍只认 GaeaShell（桌面壳不供给字体），所以桌面壳的标记不能复用 GaeaShell。
 const SHELL_PREFIX = 'GaeaShell:b:'
-const UA_MARK = 'GaeaShell'
+const UA_MARKS = ['GaeaShell', 'GaeaDesktop']
 // 服务可能比本插件晚几拍就位：200 毫秒一探，最多等 30 秒
 const SERVICE_POLL_MS = 200
 const SERVICE_POLL_TRIES = 150
@@ -44,7 +46,9 @@ interface ShellMessage {
 
 export function inGaeaShell(): boolean {
   try {
-    return typeof navigator !== 'undefined' && navigator.userAgent.indexOf(UA_MARK) >= 0
+    if (typeof navigator === 'undefined') return false
+    const ua = navigator.userAgent
+    return UA_MARKS.some((mark) => ua.indexOf(mark) >= 0)
   } catch {
     return false
   }

@@ -3,11 +3,20 @@
 # Flow: ensure the web host is running on 3094 (start detached via the repo-root
 # start-v5-web.ps1 --no-open, log home/logs/v5-app-launch-<timestamp>.log), resolve
 # the app URL with token (home/run/web-url.txt handoff; fallback = newest token
-# line in home/logs/v5-*.log), then open it in the default browser (user decision
-# 2026-12-13: no desktop shell and no --app window).
+# line in home/logs/v5-*.log), then open it in a window:
+#   runtime\desktop-shell\Gaea.exe when that shell is built (2026-12-27, thin Electron
+#   window over this same host), else the default browser as before.
 # Re-running while the host is up reuses it (no second server) -- but only when
 # the handoff token still works; a stale handoff is replaced by a fresh launch
 # (2026-12-15 live hit: the reuse path rewrote a stale token as if current).
+
+# -NoOpen : hand the URL to a caller instead of opening a window (the desktop shell's
+#           own bootstrap prints one line GAEA_URL=<url> and nothing else is opened).
+# -Browser: force the default browser even when the desktop shell is built.
+param(
+  [switch]$NoOpen,
+  [switch]$Browser
+)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
@@ -349,6 +358,19 @@ foreach ($pattern in @('natapp-*.log', 'natapp-*.log.err', 'caddy-*.log', 'caddy
     ForEach-Object { Remove-Item $_.FullName -Force -ErrorAction SilentlyContinue }
 }
 
-# Open in the default browser (user decision 2026-12-13: no desktop shell; the
-# token URL carries auth, gaea-desktop plugin brands the page; title suffix & feedback tab live there too since 2026-12-13).
+# Hand-off only: the caller (the desktop shell) opens its own window.
+if ($NoOpen) {
+  Write-Output ('GAEA_URL=' + $url)
+  return
+}
+
+# Window target (2026-12-27): the desktop shell when it is built -- a thin Electron
+# window over this same host; the service never depends on it and quitting the shell
+# leaves the host running. The token URL carries auth either way, the gaea-desktop
+# plugin brands the page. Not built, or -Browser: the default browser, as before.
+$shellExe = Join-Path $root 'runtime\desktop-shell\Gaea.exe'
+if (-not $Browser -and (Test-Path $shellExe)) {
+  Start-Process -FilePath $shellExe -ArgumentList ('"' + $url + '"') | Out-Null
+  return
+}
 Start-Process -FilePath $url | Out-Null

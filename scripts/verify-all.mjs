@@ -33,6 +33,11 @@ steps.push(
   // 手机局域网入口的静态钉子：监听钉回环、信任清单只走环境变量、防火墙只放行
   // 专用网络+本地子网（2026-12-19 计划阶段 1）。
   ['check-mobile-entry', [node, 'scripts/check-mobile-entry.mjs'], root],
+  // 桌面壳（2026-12-27）：纯逻辑单测（地址策略 / 宿主保障 / 提醒判据 / 窗口状态 / 设置）+ 启动器接线、
+  // 安全面、宿主边界、标记契约的静态钉子及其负向自测。
+  ['桌面壳单测', [node, '--test', 'tools/gaea-desktop-shell/test/*.test.mjs'], root],
+  ['check-desktop-shell', [node, 'scripts/check-desktop-shell.mjs'], root],
+  ['桌面壳守门负向', [node, 'scripts/check-desktop-shell.mjs', '--self-test'], root],
   // 手机入口三份手工清单的对账 + 负向自测（2026-12-26 审计：导轨加板块手机没跟是静默缺入口）
   ['check-phone-entries', [node, 'scripts/check-phone-entries.mjs'], root],
   ['手机入口对账负向', [node, 'scripts/check-phone-entries.mjs', '--self-test'], root],

@@ -107,8 +107,12 @@ try {
       if (!existsSync(join(tree, 'runtime/bin', exe))) throw new Error('缺 ' + exe)
     }
     run(`node ${JSON.stringify(join(tree, 'scripts/make-gaea-ico.mjs'))}`, { cwd: tree, timeout: 120000 })
-    run(`node ${JSON.stringify(join(tree, 'tools/gaea-shell/build.mjs'))}`, { cwd: tree, timeout: 600000 })
-    if (!existsSync(join(tree, 'runtime/bin/gaea-shell.exe'))) throw new Error('缺 gaea-shell.exe')
+    // 桌面壳（2026-12-27 起是 Electron 薄壳 tools\gaea-desktop-shell，取代 12-13 的裸 WebView2 壳）：
+    // 干净树里没有 node_modules，按锁文件装 Electron（二进制走工具目录 .npmrc 的 npmmirror，
+    // @electron/get 的缓存在 %LOCALAPPDATA%\electron\Cache）再出包。
+    run('npm ci --no-audit --no-fund', { cwd: join(tree, 'tools/gaea-desktop-shell'), timeout: 600000 })
+    run(`node ${JSON.stringify(join(tree, 'tools/gaea-desktop-shell/build.mjs'))}`, { cwd: tree, timeout: 600000 })
+    if (!existsSync(join(tree, 'runtime/desktop-shell/Gaea.exe'))) throw new Error('缺 runtime/desktop-shell/Gaea.exe')
   })
 
   step('7/10 十一个面板 build', () => {
@@ -124,6 +128,10 @@ try {
     // 席位预设的模型表 ↔ 引擎实际提供的模型（与 verify-all 同口径；引擎未装/未登录如实 SKIP）
     run(`node ${JSON.stringify(join(tree, 'scripts/check-acp-seat-models.mjs'))}`, { cwd: tree, timeout: 300000 })
     run(`node ${JSON.stringify(join(tree, 'scripts/setup-gaea-redteam.mjs'))} --check`, { cwd: tree, timeout: 120000 })
+    // 桌面壳（2026-12-27）：静态钉子 + 负向自测 + 纯逻辑单测（与 verify-all 同口径）
+    run(`node ${JSON.stringify(join(tree, 'scripts/check-desktop-shell.mjs'))}`, { cwd: tree, timeout: 120000 })
+    run(`node ${JSON.stringify(join(tree, 'scripts/check-desktop-shell.mjs'))} --self-test`, { cwd: tree, timeout: 120000 })
+    run(`node --test "tools/gaea-desktop-shell/test/*.test.mjs"`, { cwd: tree, timeout: 300000 })
   })
 
   step('9/10 面板+宿主冒烟（临时家）', () => {

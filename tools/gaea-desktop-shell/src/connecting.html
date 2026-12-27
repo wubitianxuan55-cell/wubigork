@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Gaea</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f4f0f0; --fg: #26222a; --muted: #766d78; --line: #e2dadd; --accent: #5b4a63; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1c1a1e; --fg: #ece7ec; --muted: #9c929f; --line: #322e34; --accent: #c9b9d2; }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: grid; place-items: center; background: var(--bg); color: var(--fg);
+    font: 15px/1.7 "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+    -webkit-app-region: no-drag; user-select: none;
+  }
+  main { display: grid; justify-items: center; gap: 10px; padding: 32px; max-width: 460px; text-align: center; }
+  img { width: 72px; height: 72px; border-radius: 18px; margin-bottom: 4px; }
+  h1 { font-size: 22px; font-weight: 600; margin: 0; letter-spacing: .02em; }
+  p { margin: 0; color: var(--muted); }
+  .reason {
+    margin-top: 6px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px;
+    color: var(--fg); font: 12.5px/1.6 Consolas, "Cascadia Mono", monospace; text-align: left;
+    user-select: text; word-break: break-all; max-height: 120px; overflow: auto; white-space: pre-wrap;
+  }
+  .actions { display: flex; gap: 12px; margin-top: 14px; }
+  button {
+    font: inherit; padding: 9px 22px; border-radius: 10px; cursor: pointer;
+    border: 1px solid var(--line); background: transparent; color: var(--fg);
+  }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+  .spinner {
+    width: 30px; height: 30px; margin-bottom: 2px; border-radius: 50%;
+    border: 3px solid var(--line); border-top-color: var(--accent); animation: spin .9s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <img id="brand" alt="">
+  <div id="spin" class="spinner" hidden></div>
+  <h1 id="title">Gaea</h1>
+  <p id="text"></p>
+  <div id="reason" class="reason" hidden></div>
+  <div id="actions" class="actions" hidden>
+    <button id="retry" class="primary">重试</button>
+    <button id="browser">在浏览器中打开</button>
+  </div>
+</main>
+<script>
+  // 连接页由主进程整页重载来换状态（查询串 state=starting|failed）。
+  // 按钮走 window.open 一个「动作地址」，主进程在离手前截下，不会真发到宿主。
+  (function () {
+    var query = new URLSearchParams(location.search)
+    var state = query.get('state') === 'failed' ? 'failed' : 'starting'
+    var base = query.get('base') || 'http://127.0.0.1:3094'
+    var icon = query.get('icon')
+    if (icon) document.getElementById('brand').src = icon
+    var title = document.getElementById('title')
+    var text = document.getElementById('text')
+    var spin = document.getElementById('spin')
+    var reason = document.getElementById('reason')
+    var actions = document.getElementById('actions')
+    if (state === 'failed') {
+      title.textContent = '连不上 Gaea'
+      text.textContent = '服务没有在预算内就绪。可以重试，或先在浏览器里打开。'
+      reason.hidden = false
+      reason.textContent = query.get('reason') || '（没有更多信息）'
+    } else {
+      spin.hidden = false
+      title.textContent = '正在启动 Gaea…'
+      var started = Date.now()
+      var tick = function () {
+        var seconds = Math.round((Date.now() - started) / 1000)
+        text.textContent = '服务冷启动通常需要 1–2 分钟，就绪后会自动进入。已等待 ' + seconds + ' 秒'
+      }
+      tick()
+      setInterval(tick, 1000)
+    }
+    var open = function (action) {
+      window.open(base + '/__gaea_shell__/' + action, '_blank')
+    }
+    actions.hidden = false
+    document.getElementById('retry').onclick = function () { open('retry') }
+    document.getElementById('browser').onclick = function () { open('open-browser') }
+  })()
+</script>
+</body>
+</html>

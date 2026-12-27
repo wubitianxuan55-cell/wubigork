@@ -1,0 +1,17 @@
+{
+  "name": "gaea-desktop-shell",
+  "productName": "Gaea",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Gaea 桌面壳（Electron 薄壳）：加载 3094 的 Gaea 界面；托盘、关窗进托盘、任务提醒。调研与定案见 docs/gaea-desktop-app-research-2026-12-27.md",
+  "type": "module",
+  "main": "src/main.js",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "electron .",
+    "test": "node --test test/"
+  },
+  "devDependencies": {
+    "electron": "44.11.5"
+  }
+}

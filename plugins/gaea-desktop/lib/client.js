@@ -3403,13 +3403,15 @@ function phoneApply(ctx) {
 
 // plugins/gaea-desktop/client/mobile/shellBridge.ts
 var SHELL_PREFIX = "GaeaShell:b:";
-var UA_MARK = "GaeaShell";
+var UA_MARKS = ["GaeaShell", "GaeaDesktop"];
 var SERVICE_POLL_MS = 200;
 var SERVICE_POLL_TRIES = 150;
 var TITLE_MAX = 60;
 function inGaeaShell() {
   try {
-    return typeof navigator !== "undefined" && navigator.userAgent.indexOf(UA_MARK) >= 0;
+    if (typeof navigator === "undefined") return false;
+    const ua = navigator.userAgent;
+    return UA_MARKS.some((mark) => ua.indexOf(mark) >= 0);
   } catch {
     return false;
   }
