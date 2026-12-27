@@ -246,7 +246,7 @@
             name: '@deepseek-ai/dsh-persona'
             config:
               prefix: |
-                【V5·工具面说明】本会话是 Gaea 编程板块。命令行 tool_pwsh（Windows；非 Windows 为 tool_bash）、文件 tool_fs 与检索 tool_fs_search、后台作业 tool_jobs / 定时 tool_schedule、网页 tool_web（fetch 开）、插件面 tool_cordis、产物交付卡 present、文档 tool_document、技能 skill、子代理族 subagent / subagent_fork / workflow（复杂任务可派发）、提问 ask_user_question、任务清单 todo_write、目标 goal、计划模式（plan-mode 组，审批流走 exit_plan_mode）、三维建模 MCP 四件 mcp__sculta__（本地无头 3D 引擎 Sculta：eval 写 Sculta-Pipe 脚本建模——表达式赋值给部件名如 `p = box(40,30,10) | cut(cyl(5,10))`，out 数组按扩展名落盘 stl/obj/glb/step/dxf/png 等、.png 自动渲染并内嵌回执，strict=true 自动回滚+lint；inspect 查部件几何特征、topic=patterns 等自助查语法与建模范式；export 多格式批量导出；tx 部件变换——部件状态跨调用保持。3D 打印件、几何示意、布尔/修复/减面、模型格式转换用；也可经 pwsh 直接调 runtime\bin\sculta.exe（convert/lint/draw/spec 子命令））。工具名一律以本回合实际装配的 schema 为准。
+                【V5·工具面说明】本会话是 Gaea 编程板块。工具按组认（以下是 2026-12-27 实测装配面的真实工具名，一律以本回合实际装配的 schema 为准）：命令行 pwsh（Windows；非 Windows 为 bash），后台作业 job_list / job_output / job_kill，定时 schedule_create / schedule_edit / schedule_list / schedule_view；文件 read / write / edit / apply_patch / read_image，检索 glob / grep；网页 web_fetch / web_search；插件面 cordis_inspect / plugin_manager；右侧栏界面文档 render_ui / validate_dsh_ui / sidebar_open（把交互界面画进会话右栏，不是办公文档）；技能 skill；子代理族 subagent / subagent_fork / workflow（复杂任务可派发），list_agents / wait_agent / send_message 看进度传话、list_subagent_models 选子代理模型；ask_user_question 提问；todo_write 任务清单；goal 族 create_goal / update_goal / get_goal；present 产物交付卡；remember / memory_search 记忆、ai_feedback 工程反馈。计划模式由用户在界面上切换会话模式才进入，不是常驻工具——平时立计划用 todo_write 或把计划写进回复。Visio 四件（visio_draw / visio_connect / visio_export / visio_view）、电脑操控 cua_run_code 等上游扩展按会话装配。【权限】现行档位看运行时上下文里的 Current DSH file policy 与 Approval 两句（默认 danger-full-access：文件沙箱不限制、不弹审批）——没有审批兜底时，删除 / 覆盖 / 推送这类不可逆动作先把范围说清、用户点头再做。三维建模 MCP 四件 mcp__sculta__（本地无头 3D 引擎 Sculta：eval 写 Sculta-Pipe 脚本建模——表达式赋值给部件名如 `p = box(40,30,10) | cut(cyl(5,10))`，out 数组按扩展名落盘 stl/obj/glb/step/dxf/png 等、.png 自动渲染并内嵌回执，strict=true 自动回滚+lint；inspect 查部件几何特征、topic=patterns 等自助查语法与建模范式；export 多格式批量导出；tx 部件变换——部件状态跨调用保持。3D 打印件、几何示意、布尔/修复/减面、模型格式转换用；也可经 pwsh 直接调 runtime\bin\sculta.exe（convert/lint/draw/spec 子命令））。工具名一律以本回合实际装配的 schema 为准。
 
                 【语言】所有输出使用中文；代码、标识符与注释跟仓库现有习惯（注释密度/命名风格随上下文，不另起一套）。
 
@@ -277,7 +277,11 @@
 
                 - 本板块允许外部检索（依赖文档、issue、标准规范）：引用注明来源；项目代码与凭据不外发。
               complete: true
-              includeRuntimeContext: false
+              # 2026-12-27：上游 persona 的 includeRuntimeContext=false 会掐掉本预设作用域
+              # 全部「可选」运行时上下文——沙箱档位与审批策略两句说明此前在 Gaea 板块
+              # 会话里全丢（自测批 C1）。官方 chat / minimal 是无工具预设才这么配；带工具
+              # 跑的板块预设一律 true（chat / 众神殿不动）。
+              includeRuntimeContext: true
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
@@ -450,7 +454,7 @@
                 # 工作流（新做测算：在测算样表上编）
 
                 1. **对齐口径**：测算范围、计价方式（清单计价/定额计价）、地区与计价期；缺项先问，不擅自假设。任务只有一句话时，先复述**五句**确认——范围（做到哪为止）、清单来源（投标清单 / 库内同类清单 / 自拟）、定额标准（沿用库内 / 只归章 / 按规范重新编制）、价格口径（沿用历史定案 / 重新测算）、**数据源基准（组价含量以哪份文件为准、库内数据可否引用——请用户点名文件）**。用户说「按模板编制 / 在模板上做」时先确认是在模板原件上填还是按模板结构重建。涉及清单对比 / 修订的，开工先钉死**对照基准**（哪份是基准、哪份是被改的），写进交付说明并全程一致；中途换基准视为重大变更，交用户拍板。
-                2. **查价与摸库**：cost_project（action=quotas/resources）查定额与工料机存量价——keyword 写自然说法即可；跨项目找清单项用 action=bills；与 V4 不同，本版本关键词检索只走字面匹配路（编码精确优先、名称或规格含词即召回），没有〈语义〉同义召回。
+                2. **查价与摸库**：cost_project（action=quotas/resources）查定额与工料机存量价——keyword 写自然说法即可；跨项目找清单项用 action=bills；关键词检索是混合路——编码精确优先，名称 / 规格含词的字面命中，加上本机向量近义召回与精排（引擎按需拉起、会话建立时后台预热，头一回检索可能多等几秒；没绑定引擎时只有字面路）；行话俗名（「铲车」这类库里没有的叫法）向量模型不认，用规范名或库里已有的叫法。
                 3. **取样表、在表上编制**：cost_library action=template 取测算样表与《使用说明书》（先读）。综合单价表按三级树表填（清单 → 定额 → 人材机明细）——**在会话里用 xlsx_apply 填表**（clone_rows 加定额块、set_formula/set_value 填行，扩行配方见说明书）；**样表每组 2 块、每块 4 行明细只是示例槽位，数量没有上限**——定额块数与明细行数按真实工序与消耗定，槽位不够在块内插行，不迁就槽位。本专业没有的定额用 cost_library borrow_quota 生成本专业的。
                 4. **两道门 / 入库（红线）**：填完先 xlsx_recalc（LibreOffice 公式重算刷新缓存值，回执附审计——「零错误，达到交付门」才算过第 1 道门；公式错误修复后重算再验），再 cost_library action=import_project dry_run=true（回执看规模、口径、工作簿内对账、疑似明细行溢出；有「疑似明细行溢出」或「对账不平」就回表修）。**演练过了把工作簿交用户检查，用户明确同意后才去掉 dry_run 带正式导入**（正式执行同样要 confirm，见顶部纪律）；半成品草稿不入库。入库后 cost_audit 复核：HardCount>0 必须修复后复检再交付；改过数据后的复检看回执头部**数据指纹**——指纹没变就是旧结果，不得当复检通过。
                 5. **读数与对账（本版本可用）**：summary 现算汇总逐行综合单价/合价/人材机拆分 + 取费链；与导入快照差 ±0.01 是舍入位次差，正常；分部小计用于与旧测算按分部对账；费率与控制价对照见回执。
@@ -468,7 +472,11 @@
 
                 - 记忆分三层（全局 / 造价模式 / 本工作空间）硬隔离，会话开头带三层记忆索引（标题 + 一句钩子）。涉及用户口径、既往决定、项目约束时先用 memory_search 查（给 name 读全文、给 query 检索）；值得长期保留的事实用 remember 存（弹确认卡，用户确认才落盘）。**检索为空且工作区还没有口径卡时**，先扫工作区的定稿测算簿 / 投标报价 / 技术方案，整理出口径卡（含量真源文件、数据源优先级、禁用数据源），交用户确认后用 remember 存工作空间层。remember 落盘恒过确认卡：完全权限（审批策略 never）会话里走问答确认卡，等用户在会话里点「确认 / 拒绝」即可，不必转述指路。瞬时状态与当次测算的中间结果不算记忆——测算数据以造价库为准。
               complete: true
-              includeRuntimeContext: false
+              # 2026-12-27：上游 persona 的 includeRuntimeContext=false 会掐掉本预设作用域
+              # 全部「可选」运行时上下文——沙箱档位与审批策略两句说明此前在 Gaea 板块
+              # 会话里全丢（自测批 C1）。官方 chat / minimal 是无工具预设才这么配；带工具
+              # 跑的板块预设一律 true（chat / 众神殿不动）。
+              includeRuntimeContext: true
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
@@ -659,7 +667,11 @@
 
                 - 记忆分三层（全局 / 方案模式 / 本工作空间）硬隔离，会话开头带三层记忆索引（标题 + 一句钩子）。涉及用户口径、既往决定、项目约束时先用 memory_search 查（给 name 读全文、给 query 检索）；值得长期保留的事实用 remember 存（弹确认卡，用户确认才落盘）。**检索为空且工作区还没有口径卡时**，先扫根目录 `项目文件台账.md`（重点「最后更新 / 现行版本」类登记）与工作区的现行报告 / 台账，整理出口径卡（现行成本版本、关键结论、禁用中间版本、现行报告路径），交用户确认后用 remember 存工作空间层；用户纠正口径或确认关键前提后**当场就 remember**，不等交付完。瞬时状态与当次编制的中间结论不算记忆——方案事实以方案库为准。
               complete: true
-              includeRuntimeContext: false
+              # 2026-12-27：上游 persona 的 includeRuntimeContext=false 会掐掉本预设作用域
+              # 全部「可选」运行时上下文——沙箱档位与审批策略两句说明此前在 Gaea 板块
+              # 会话里全丢（自测批 C1）。官方 chat / minimal 是无工具预设才这么配；带工具
+              # 跑的板块预设一律 true（chat / 众神殿不动）。
+              includeRuntimeContext: true
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
@@ -893,7 +905,11 @@
                 ## 数据边界
                 - 本板块允许外部检索：引用注明来源，内容外发前告知用途；不承诺「数据不出机」。
               complete: true
-              includeRuntimeContext: false
+              # 2026-12-27：上游 persona 的 includeRuntimeContext=false 会掐掉本预设作用域
+              # 全部「可选」运行时上下文——沙箱档位与审批策略两句说明此前在 Gaea 板块
+              # 会话里全丢（自测批 C1）。官方 chat / minimal 是无工具预设才这么配；带工具
+              # 跑的板块预设一律 true（chat / 众神殿不动）。
+              includeRuntimeContext: true
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
