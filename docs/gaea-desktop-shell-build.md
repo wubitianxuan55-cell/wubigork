@@ -125,6 +125,7 @@ node scripts\desktop-shell-probe.mjs quit              # 退出并核实进程�
 node scripts/desktop-shell-stage.mjs gaea-sidebar=<候选包> gaea-desktop=<候选包>   # 把候选客户端包换进探针壳页面（盘上线上包不动）
 node scripts/desktop-shell-ls-peek.mjs "<leveldb 目录>" <键名> [--full]   # 只读：壳的 localStorage 里某个键的历次取值
 node scripts/host-raw.mjs GET api/gaea-board-assignments   # 对宿主发原始 HTTP（裸 JSON 的路由用这把；面板路由的信封用 host-call.mjs）
+node scripts/blank-sessions.mjs [--archive] [--json]   # 列出（默认）/ 归档空白会话：宿主标空白 + 日志零回合零消息的根会话；上游只有归档、没有永久删除
 ```
 
 - **验「各端共用」**：`host-raw.mjs GET api/gaea-board-assignments` 看宿主那份；在探针壳页面里 `window.__gaeaBoardAssignments.read()` 看这一端的缓存、`refresh()` 手动拉一次。跨配置的写只拿一次性假工作区 id 做、做完 `assign` 空表删掉；**别用 `settle` 做探针**（不可逆，见「第四批」末尾的纪律）。Git Bash 会把 `/api/…` 改写成 Windows 路径——路径写成不带前导斜杠的 `api/…`（脚本会补），或加 `MSYS_NO_PATHCONV=1`。
@@ -164,7 +165,7 @@ node scripts/host-raw.mjs GET api/gaea-board-assignments   # 对宿主发原始 
 | 工具箱 | 重载后能力面 11 个预设的原生 / MCP 工具数齐全（重载前是「原生 0」） |
 | 量具 | 守门 36 条 + 负向自测全中；壳单测 65；面板冒烟 31 场景；宿主冒烟 27 份；`verify-all` 35 步 |
 
-**测试留下的（都待用户发话，没动）**：第一轮点击时旧启动器面板留下的 2 个空白会话；验「新会话」时在 `C:\AI\tuwen\孺子帝` 起的 1 个 code 预设会话；探针配置带着测试归属的那一阵里，`C:\AI\tuwen\文学` 被按编程档播种（`AGENTS.md`）并留了一个 `standard` 档会话。截图 `work\desktop-shell-test\home-*.png`、`launcher-expanded.png`（过程件，不入库）。
+**测试留下的**（空白会话那几条已于 12-28 晨按用户令归档——连同此前积下的一共 468 条，量具 `scripts/blank-sessions.mjs`；播种那一处没动）：第一轮点击时旧启动器面板留下的 2 个空白会话；验「新会话」时在 `C:\AI\tuwen\孺子帝` 起的 1 个 code 预设会话；探针配置带着测试归属的那一阵里，`C:\AI\tuwen\文学` 被按编程档播种（`AGENTS.md`）并留了一个 `standard` 档会话。截图 `work\desktop-shell-test\home-*.png`、`launcher-expanded.png`（过程件，不入库）。
 
 **第三批（2026-12-27 深夜，壳 0.2.2 + 侧栏包 1.5.0 + gaea-desktop 1.6.0 + gaea-pantheon 1.4.3，对运行中的 3094，宿主没动、没新建会话）**
 
@@ -221,6 +222,7 @@ node scripts/host-raw.mjs GET api/gaea-board-assignments   # 对宿主发原始 
 - **归属在另一端看不到 / 这边改了那边不跟**（2026-12-28 起归属真源在宿主）：① 另一端的页面还没重载过、跑的是旧包——旧包只认本机 `localStorage`，不会进共享表，让它重载页面（它起来时会把本地那份并进来，但只补宿主里为空的键）；② 宿主半边没到这一版——`node scripts\host-raw.mjs GET api/gaea-board-assignments` 回 404 就是，主补丁加一行重载标记（或等下次重启）；③ 别急，页面回到前台或每 15 秒才拉一次。落盘在 `home/storages/gaea-desktop/board-assignments.json`，坏文件会被挪成 `.corrupt-<时间>`。
 - **共享表里的归属看着不对（混进了别的配置的）**：多半是某个测试配置（探针壳 / 内置浏览器）在正式壳并入之前先并了自己的旧数据——处置与纪律见「壳的行为 › 第四批」末尾。
 - **工具箱里原生工具是 0**：2026-12-28 之前的宿主半边在配置重载后会抓到空服务；主补丁加一行重载标记（或重启 3094）拿修复，之后不该再见。
+- **列表里一堆空白会话**：2026-12-28 之前点一次工作区型板块会留两个 0 轮空白会话，从 12-12 起一路积。`node scripts/blank-sessions.mjs` 先列（只读），`--archive` 归档——只动宿主标空白、没归档过、不在跑、没置顶、且事件日志里零回合零消息的根会话；在跑的 / 置顶的 / 「标了空白却有内容」的只列不动。上游没有永久删除，归档后在侧栏「仅显示已归档」里可以取消归档。
 - **插件 / 插件市场 / 自动化任务 / 上下文洞察找不到**：在左列工作区列表上方；侧栏收起时在导轨下半段（分隔线以下）；停在首页 / 绘梦这类入口面板型板块时先把侧栏展开，列里「入口面板」之下有一排。
 - **要回到纯浏览器入口**：见「入口与快捷方式」。
 
