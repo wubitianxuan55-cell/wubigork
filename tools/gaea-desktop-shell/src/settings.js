@@ -1,5 +1,6 @@
 // 壳自己的设置（userData\shell-settings.json）：只放壳的偏好，与宿主设置、DSH_HOME 分离。
 // closeAction：'ask' = 每次关窗都问；'hide' = 关窗进托盘；'quit' = 关窗即退出。
+// notify：任务提醒（答完了 / 在等你确认）要不要发系统通知；托盘上的在跑计数不受它影响。
 
 export const CLOSE_ASK = 'ask'
 export const CLOSE_HIDE = 'hide'
@@ -10,6 +11,7 @@ export function normalizeSettings(raw) {
   const source = raw && typeof raw === 'object' ? raw : {}
   return {
     closeAction: ACTIONS.has(source.closeAction) ? source.closeAction : CLOSE_ASK,
+    notify: source.notify !== false,
   }
 }
 

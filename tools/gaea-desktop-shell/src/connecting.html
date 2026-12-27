@@ -11,6 +11,8 @@
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
+  /* 壳没有原生标题栏（官方桌面同款）：顶上这一条就是拖窗口的地方，高度与系统的窗口按钮覆盖条一致 */
+  body::before { content: ''; position: fixed; inset: 0 0 auto; height: 40px; -webkit-app-region: drag; }
   body {
     display: grid; place-items: center; background: var(--bg); color: var(--fg);
     font: 15px/1.7 "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;

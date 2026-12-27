@@ -8,14 +8,17 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\desktop-shell-windows.ps1 -List
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\desktop-shell-windows.ps1 -List -DialogEnter
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\desktop-shell-windows.ps1 -List -DialogClose
+#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\desktop-shell-windows.ps1 -PostKey 122
 #
 # -List         list every top-level window of the running shell (class / visible / owner / rect)
 # -DialogEnter  post Enter to the shell's #32770 dialog  = click its default button
 # -DialogClose  post WM_CLOSE to that dialog             = cancel (window stays visible)
+# -PostKey <vk> post one bare key to the app window (122 = F11, 123 = F12, 114 = F3); no modifiers
 param(
   [switch]$List,
   [switch]$DialogEnter,
-  [switch]$DialogClose
+  [switch]$DialogClose,
+  [int]$PostKey = 0
 )
 $ErrorActionPreference = 'Stop'
 Add-Type @"
@@ -57,6 +60,26 @@ public static class GaeaShellWindows {
     }, IntPtr.Zero);
     return n;
   }
+  // Post one key down + up to the shell's own app window (no modifiers: a posted message cannot
+  // fake a held Ctrl / Shift, so only bare keys such as F11 / F12 / F3 can be driven this way).
+  public static int PostKey(uint pid, int vk) {
+    int n = 0;
+    EnumWindows((h, l) => {
+      uint p; GetWindowThreadProcessId(h, out p);
+      var c = new StringBuilder(128); GetClassName(h, c, 128);
+      if (p == pid && IsWindowVisible(h) && GetWindow(h, 4) == IntPtr.Zero && c.ToString().StartsWith("Chrome_WidgetWin")) {
+        long down = 1 | ((long)MapVirtualScan(vk) << 16);
+        long up = down | unchecked((long)0xC0000000);
+        PostMessage(h, 0x0100, new IntPtr(vk), new IntPtr(down));
+        PostMessage(h, 0x0101, new IntPtr(vk), new IntPtr(up));
+        n++;
+      }
+      return true;
+    }, IntPtr.Zero);
+    return n;
+  }
+  [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint code, uint type);
+  static uint MapVirtualScan(int vk) { return MapVirtualKey((uint)vk, 0); }
 }
 "@
 $shells = @(Get-Process Gaea -ErrorAction SilentlyContinue)
@@ -68,5 +91,6 @@ foreach ($main in $mains) {
   if ($List) { [GaeaShellWindows]::List([uint32]$main.Id) | ForEach-Object { Write-Output $_ } }
   if ($DialogEnter) { Write-Output ('ENTER posted to dialogs: ' + [GaeaShellWindows]::Dialog([uint32]$main.Id, 1)) }
   if ($DialogClose) { Write-Output ('WM_CLOSE posted to dialogs: ' + [GaeaShellWindows]::Dialog([uint32]$main.Id, 2)) }
+  if ($PostKey) { Write-Output ('key posted to windows: ' + [GaeaShellWindows]::PostKey([uint32]$main.Id, $PostKey)) }
 }
-if (-not ($List -or $DialogEnter -or $DialogClose)) { Write-Output 'usage: -List [-DialogEnter | -DialogClose]' }
+if (-not ($List -or $DialogEnter -or $DialogClose -or $PostKey)) { Write-Output 'usage: -List [-DialogEnter | -DialogClose | -PostKey <vk>]' }

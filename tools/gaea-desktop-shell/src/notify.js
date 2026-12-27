@@ -4,7 +4,8 @@
 //   { t: 'done', id, title, ms }  一轮答完；ms = 这一轮跑了多久，-1 = 页面打开前就在跑
 //   { t: 'ask', id, title }       开始等审批 / 提问
 // 提醒规则蒸馏自鸿蒙壳 GaeaNotify.ets：在场不吵、一轮不足 10 秒不吵、同会话两分钟内不重复。
-// 壳 → 页面回到那个会话：window.__gaeaShell.emit({ t: 'open', sessionId })（与手机壳同一条）。
+// 壳 → 页面：window.__gaeaShell.emit({ t: 'open', sessionId }) 回到那个会话（与手机壳同一条）；
+// window.__gaeaShell.emit({ t: 'board', id }) 进入某个板块（只有桌面壳发）。
 
 import { SHELL_PREFIX } from './config.js'
 
@@ -74,4 +75,10 @@ export function createNotifyPolicy({ now = Date.now, minRoundMs = 10000, dedupeM
 // 壳 → 页面：打开那个会话（点提醒回来）。id 经 JSON 编码，不拼进源码
 export function openSessionScript(sessionId) {
   return `window.__gaeaShell && typeof window.__gaeaShell.emit === 'function' && window.__gaeaShell.emit({ t: 'open', sessionId: ${JSON.stringify(String(sessionId))} })`
+}
+
+// 壳 → 页面：进入某个板块（任务栏跳转列表、托盘「进入板块」、gaea://board/<id>）。网页收到后按 id 找到板块名，
+// 再发首页那条 gaea-open-board 事件——与在首页点卡片同一条路。脚本回 true = 页面接住了（壳据此决定等不等桥）。
+export function openBoardScript(id) {
+  return `(() => { const bridge = window.__gaeaShell; if (!bridge || typeof bridge.emit !== 'function') return false; bridge.emit({ t: 'board', id: ${JSON.stringify(String(id))} }); return true })()`
 }

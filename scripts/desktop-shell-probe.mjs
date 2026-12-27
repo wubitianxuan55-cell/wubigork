@@ -13,6 +13,10 @@
 //   node scripts/desktop-shell-probe.mjs eval '<js>'       main-process expression (awaits promises)
 //   node scripts/desktop-shell-probe.mjs page '<js>'       page expression via CDP (awaits promises)
 //   node scripts/desktop-shell-probe.mjs shot <out.png>    page screenshot
+//   node scripts/desktop-shell-probe.mjs key <ctrl+shift+f3>  real key event (ctrl / shift / alt modifiers)
+//   node scripts/desktop-shell-probe.mjs click <x> <y>           real mouse click at page coordinates
+//   node scripts/desktop-shell-probe.mjs type <text>        insert text into the focused element
+//   node scripts/desktop-shell-probe.mjs drag <x> <y> <file...>  drop local files onto the page
 //   node scripts/desktop-shell-probe.mjs quit              quit the shell, then verify the process is gone
 //
 // Debug ports are for development on this machine only: the normal build (Gaea.exe started by the
@@ -31,6 +35,20 @@ const [cmd, ...args] = process.argv.slice(2)
 const print = (value) => console.log(redact(typeof value === 'string' ? value : JSON.stringify(value, null, 2)))
 
 const redact = (text) => String(text).replace(/token=[A-Za-z0-9_-]+/g, 'token=<redacted>')
+
+// key 命令认的键：名字 → DOM 的 key / code 与 Windows 虚拟键码
+const KEYS = {
+  a: { key: 'a', code: 'KeyA', codeNum: 65, text: 'a' },
+  f: { key: 'f', code: 'KeyF', codeNum: 70, text: 'f' },
+  r: { key: 'r', code: 'KeyR', codeNum: 82, text: 'r' },
+  i: { key: 'i', code: 'KeyI', codeNum: 73, text: 'i' },
+  f3: { key: 'F3', code: 'F3', codeNum: 114 },
+  f11: { key: 'F11', code: 'F11', codeNum: 122 },
+  f12: { key: 'F12', code: 'F12', codeNum: 123 },
+  escape: { key: 'Escape', code: 'Escape', codeNum: 27 },
+  enter: { key: 'Enter', code: 'Enter', codeNum: 13, text: '\r' },
+  tab: { key: 'Tab', code: 'Tab', codeNum: 9 },
+}
 
 function connect(wsUrl) {
   return new Promise((resolve, reject) => {
@@ -151,6 +169,61 @@ const commands = {
       console.log('screenshot: ' + out)
     } finally { client.close() }
   },
+  // 合成按键走 Chromium 的输入管线，到得了页面和 preload 的输入框；但它不触发菜单加速键
+  // （实测：Ctrl+F / F11 / Ctrl+Shift+I 经 CDP 都不触发菜单，而向窗口投递的 WM_KEYDOWN 按 F11 能全屏）。
+  // 加速键用 scripts\desktop-shell-windows.ps1 -PostKey 验裸键（投递的按键带不了 Ctrl / Shift）。
+  async key() {
+    const combo = String(args[0] || '').toLowerCase()
+    const parts = combo.split('+')
+    const name = parts.pop()
+    const key = KEYS[name]
+    if (!key) throw new Error(`unknown key "${name}" (known: ${Object.keys(KEYS).join(' ')})`)
+    const modifiers = (parts.includes('ctrl') ? 2 : 0) | (parts.includes('shift') ? 8 : 0) | (parts.includes('alt') ? 1 : 0)
+    const base = { key: key.key, code: key.code, windowsVirtualKeyCode: key.codeNum, nativeVirtualKeyCode: key.codeNum, modifiers }
+    const client = await page()
+    try {
+      // 可打印键带 text，才会让输入框收到字符；Enter 带 \r
+      const printable = key.text && modifiers === 0 ? { text: key.text, unmodifiedText: key.text } : {}
+      await client.send('Input.dispatchKeyEvent', { type: 'keyDown', ...base, ...printable })
+      await client.send('Input.dispatchKeyEvent', { type: 'keyUp', ...base })
+      console.log(`key: ${combo}`)
+    } finally { client.close() }
+  },
+  // 真实点击：有些状态只能靠点击拿回来（查找条的输入框被页面的选择区抢走焦点之后，再 focus() 是不管用的）
+  async click() {
+    const x = Number(args[0])
+    const y = Number(args[1])
+    const client = await page()
+    try {
+      await client.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
+      await client.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 })
+      await client.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 })
+      console.log(`click: ${x},${y}`)
+    } finally { client.close() }
+  },
+  // 往当前焦点元素里输入一段文字（查找条的输入框是 closed shadow root，页面世界够不着，只能走输入管线）
+  async type() {
+    const text = String(args[0] ?? '')
+    const client = await page()
+    try {
+      await client.send('Input.insertText', { text })
+      console.log(`typed: ${text.length} chars`)
+    } finally { client.close() }
+  },
+  // 模拟把本机文件拖进页面：需要配合 page 命令先在页面上挂监听捕获 dataTransfer.files
+  async drag() {
+    const x = Number(args[0])
+    const y = Number(args[1])
+    const files = args.slice(2)
+    const data = { items: [], files, dragOperationsMask: 1 }
+    const client = await page()
+    try {
+      for (const type of ['dragEnter', 'dragOver', 'drop']) {
+        await client.send('Input.dispatchDragEvent', { type, x, y, data })
+      }
+      console.log(`drag: ${files.length} file(s) dropped at ${x},${y}`)
+    } finally { client.close() }
+  },
   async quit() {
     const client = await inspector()
     client.send('Runtime.evaluate', { expression: 'globalThis.__gaeaShellDebug.quit()' }).catch(() => {})
@@ -161,7 +234,7 @@ const commands = {
 }
 
 if (!commands[cmd]) {
-  console.error('usage: launch [--cold <launcher.ps1>] [--no-url] | status | eval <js> | page <js> | shot <out.png> | quit')
+  console.error('usage: launch [--cold <launcher.ps1>] [--no-url] | status | eval <js> | page <js> | shot <out.png> | key <combo> | click <x> <y> | type <text> | drag <x> <y> <file...> | quit')
   process.exit(2)
 }
 commands[cmd]().catch((error) => { console.error('ERROR: ' + redact(error.message)); process.exit(1) })

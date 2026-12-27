@@ -1,14 +1,18 @@
 // check-desktop-shell.mjs — 桌面壳（tools\gaea-desktop-shell，Electron 薄壳）的静态钉子（2026-12-27）。
-// 钉四组：
+// 钉七组：
 //   1. 启动器接线：-NoOpen 只打印 GAEA_URL=；壳在位才开壳、-Browser 强制浏览器、浏览器兜底不删；
-//   2. 壳的安全面：渲染进程零 Node、只认回环源、外部 http(s) 交系统浏览器、权限按源放行、不开本地路由；
-//   3. 壳不碰宿主生命周期：不直接起 dsh web、不杀任何进程，拉起服务只经启动器 -NoOpen；
-//   4. 壳 ↔ 网页的标记契约：壳 UA 带 GaeaDesktop、桥同时认 GaeaShell / GaeaDesktop、随包字体只认 GaeaShell。
-// 另核出包清单：src\ 下的每个文件都在 build.mjs 的 SOURCE_FILES 里（漏一个 = 打出来的壳少一个模块）。
+//   2. 壳的安全面：渲染进程零 Node、只认回环源、外部 http(s) 交系统浏览器、权限按源放行、不开本地路由、
+//      preload 只向页面世界暴露官方那份 __DSH_HOST_PATHS__ 且只对 Gaea 自己的页面、每条 IPC 都验发送方；
+//   3. 壳不碰宿主生命周期：不直接起 dsh web、不杀任何进程，拉起服务只经启动器 -NoOpen；重建只跑 build.mjs；
+//   4. 壳 ↔ 网页的标记契约：壳 UA 带 GaeaDesktop、桥同时认 GaeaShell / GaeaDesktop、随包字体只认 GaeaShell、
+//      进板块走 gaea-open-board、两端的板块目录一致；
+//   5. 官方桌面同款：无原生标题栏 + 覆盖条（高度取官方常量）、快捷键走不可见菜单项、系统通知的写法、不打 data-platform；
+//   6. Windows 集成只在打包态：协议 / 跳转列表 / 自启 / 快捷方式；快捷方式带应用身份标记，旧网页入口只认启动器那一种；
+//   7. 出包清单：src\ 下的每个文件都在 build.mjs 的 SOURCE_FILES 里，exe 图标经 rcedit 换上。
 //
 //   node scripts\check-desktop-shell.mjs              报告
 //   node scripts\check-desktop-shell.mjs --self-test  负向自测：每条钉子都能被对应的改坏触发
-// ps1 的扫描先剥掉整行注释（文档性文字不该撞断言）。
+// ps1 的扫描先剥掉整行注释；js 剥掉注释（文档性文字不该撞断言）。
 import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -18,14 +22,22 @@ const read = (file) => readFileSync(join(root, file), 'utf8')
 const stripComments = (text) => text.split('\n').filter((line) => !/^\s*#/.test(line)).join('\n')
 // 去掉行尾的 // 注释与块注释：源码里的说明文字（「不杀进程」）不该撞断言
 const stripJsComments = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s+\/\/.*$/gm, '')
+const count = (text, pattern) => (text.match(pattern) || []).length
 
 const SHELL = 'tools/gaea-desktop-shell'
 const main = stripJsComments(read(`${SHELL}/src/main.js`))
+const preload = stripJsComments(read(`${SHELL}/src/preload.cjs`))
 const policy = stripJsComments(read(`${SHELL}/src/url-policy.js`))
 const ensure = stripJsComments(read(`${SHELL}/src/host-ensure.js`))
 const config = stripJsComments(read(`${SHELL}/src/config.js`))
+const caption = stripJsComments(read(`${SHELL}/src/caption.js`))
+const shortcuts = stripJsComments(read(`${SHELL}/src/shortcuts.js`))
+const boards = stripJsComments(read(`${SHELL}/src/boards.js`))
 const launcher = stripComments(read('scripts/start-v5-app.ps1'))
 const build = read(`${SHELL}/build.mjs`)
+const shellPkg = read(`${SHELL}/package.json`)
+const bridge = read('plugins/gaea-desktop/client/mobile/shellBridge.ts')
+const boardHomes = read('plugins/gaea-desktop/client/boardHomes.tsx')
 
 const CHECKS = [
   // ---- 1. 启动器接线 ----
@@ -52,16 +64,34 @@ const CHECKS = [
     fail: '壳只认 http://127.0.0.1:<port> 回环源（与启动器同口径），不得放宽到 localhost 或通配' },
   { id: 'external-to-browser', group: '安全面', text: () => main,
     ok: (t) => /setWindowOpenHandler\(/.test(t) && /action: 'deny'/.test(t)
-      && /shell\.openExternal\(state\.lastUrl && isAppUrl\(state\.lastUrl, config\.baseUrl\) \? state\.lastUrl : config\.baseUrl\)/.test(t)
+      && /if \(action === 'open-browser'\) \{\s*void openInBrowser\(\)/.test(t) && /await shell\.openExternal\(target\.url\)/.test(t)
       && /classifyNavigation\(url, config\.baseUrl\) === 'external'\) void shell\.openExternal\(url\)/.test(t)
       && /if \(kind === 'external'\) void shell\.openExternal\(details\.url\)/.test(t),
-    fail: '外部 http(s) 必须交系统浏览器：失败页的「在浏览器中打开」、开窗、页内跳转三处都要 shell.openExternal，其余一律 deny' },
+    fail: '外部 http(s) 必须交系统浏览器：失败页的「在浏览器中打开」（经启动器交接地址）、开窗、页内跳转三处都要 shell.openExternal，其余一律 deny' },
   { id: 'permissions-scoped', group: '安全面', text: () => main,
     ok: (t) => /setPermissionRequestHandler\(/.test(t) && /setPermissionCheckHandler\(/.test(t) && /ALLOWED_PERMISSIONS\.has\(permission\) && isAppUrl\(origin, config\.baseUrl\)/.test(t),
     fail: '权限按源放行：请求与检查两个 handler 都要有，且必须是「白名单内 + 应用内源」' },
   { id: 'no-local-routes', group: '安全面', text: () => main + ensure + policy + config,
     ok: (t) => !/protocol\.handle\(|\.listen\(|createServer\(|\.registerSchemesAsPrivileged\(/.test(t),
     fail: '壳不开任何本地路由 / 服务（壳 ↔ 页面只走 console 与注入式调用）' },
+  { id: 'preload-sandboxed', group: '安全面', text: () => main,
+    ok: (t) => count(t, /preload:/g) === 1 && /preload: join\(here, 'preload\.cjs'\)/.test(t)
+      && /sandbox: true,\s*webviewTag: false,[\s\S]{0,400}preload: join\(here, 'preload\.cjs'\)/.test(t),
+    fail: '主窗口只挂这一个沙箱 preload，且它与 nodeIntegration 关 / contextIsolation 开 / sandbox 开写在一起；子窗口（登录弹窗）不挂' },
+  { id: 'preload-minimal-bridge', group: '安全面', text: () => preload,
+    ok: (t) => count(t, /exposeInMainWorld\(/g) === 1
+      && /if \(onShellPage\(\)\) \{\s*contextBridge\.exposeInMainWorld\('__DSH_HOST_PATHS__', Object\.freeze\(\{[\s\S]*?\}\)\)/.test(t)
+      && /pathFor: \(file\) => \{\s*try \{\s*return webUtils\.getPathForFile\(file\) \|\| ''/.test(t)
+      && !/contextBridge\.exposeInMainWorld\('__DSH_HOST_PATHS__', Object\.freeze\(\{[^}]*ipcRenderer/.test(t)
+      && /const onShellPage = \(\) => location\.protocol === 'file:' \|\| \(appOrigin !== '' && location\.origin === appOrigin\)/.test(t),
+    fail: 'preload 向页面世界只暴露官方那份 __DSH_HOST_PATHS__（pathFor = webUtils.getPathForFile），只对 Gaea 自己的页面暴露；其余一律留在隔离世界' },
+  { id: 'ipc-sender-checked', group: '安全面', text: () => main,
+    ok: (t) => {
+      // 预加载的每一处 ipcMain 处理器，第一句话都得验发送方（主窗口主框架）；从传入文本现算，负向自测才改得动
+      const handlers = t.split(/ipcMain\.(?:handle|on)\(/).slice(1)
+      return handlers.length >= 4 && handlers.every((handler) => /^[\s\S]{0,220}?isMainSender\(event\)/.test(handler))
+    },
+    fail: '每一条 ipcMain 处理器的第一句话都必须验发送方 isMainSender(event)（主窗口的主框架），否则登录弹窗那种子窗口也发得进来' },
 
   // ---- 3. 不碰宿主生命周期 ----
   { id: 'no-kill-no-host', group: '宿主边界', text: () => main + ensure + config,
@@ -71,6 +101,9 @@ const CHECKS = [
     ok: (t) => /'powershell\.exe',\s*args: \['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', config\.launcher, '-NoOpen'\]/.test(t)
       && /launcher: env\.GAEA_SHELL_LAUNCHER \|\| join\(root, 'scripts', 'start-v5-app\.ps1'\)/.test(t),
     fail: '拉起服务的唯一路径 = powershell -File <scripts\\start-v5-app.ps1> -NoOpen（测试替换口 GAEA_SHELL_LAUNCHER 只许换这一个值）' },
+  { id: 'rebuild-is-build-script', group: '宿主边界', text: () => main,
+    ok: (t) => /const script = join\(config\.root, 'tools', 'gaea-desktop-shell', 'build\.mjs'\)/.test(t) && /spawn\('node', \[script\], \{ cwd: config\.root, windowsHide: true/.test(t),
+    fail: '托盘的「重建桌面壳」只许跑仓库里的 tools\\gaea-desktop-shell\\build.mjs，不另起别的' },
   { id: 'token-redacted', group: '宿主边界', text: () => main,
     ok: (t) => !/\$\{url\}|\$\{details\.url\}|\$\{target\.url\}/.test(t.replace(/redactUrl\([^)]*\)/g, 'R')) && /redactText\(detail\)/.test(t),
     fail: '带凭据的地址不落日志：页面 / 日志里出现的 url 一律经 redactUrl / redactText' },
@@ -79,14 +112,60 @@ const CHECKS = [
   { id: 'ua-mark', group: '标记契约', text: () => config,
     ok: (t) => /export const UA_MARK = 'GaeaDesktop'/.test(t) && /app\.userAgentFallback = `\$\{app\.userAgentFallback\} \$\{UA_MARK\}\/\$\{VERSION\}`/.test(main),
     fail: '桌面壳的 UA 标记是 GaeaDesktop，且必须接在默认 UA 末尾（网页侧桥据此装提醒通道）' },
-  { id: 'bridge-marks', group: '标记契约', text: () => read('plugins/gaea-desktop/client/mobile/shellBridge.ts'),
+  { id: 'bridge-marks', group: '标记契约', text: () => bridge,
     ok: (t) => /const UA_MARKS = \['GaeaShell', 'GaeaDesktop'\]/.test(t) && /UA_MARKS\.some\(\(mark\) => ua\.indexOf\(mark\) >= 0\)/.test(t),
     fail: 'shellBridge.ts 必须同时认 GaeaShell（手机壳）与 GaeaDesktop（桌面壳）' },
   { id: 'fonts-mobile-only', group: '标记契约', text: () => read('plugins/gaea-wenxue/client/index.tsx'),
     ok: (t) => /const SHELL_UA_MARK = 'GaeaShell'/.test(t),
     fail: '随包字体仍只认 GaeaShell（桌面壳不供给字体）——别把它放宽到 GaeaDesktop' },
+  { id: 'bridge-board-command', group: '标记契约', text: () => bridge,
+    ok: (t) => /import \{ LAUNCHER_BOARDS \} from '\.\.\/boardHomes\.tsx'/.test(t) && /if \(message\.t === 'board'\) \{\s*openBoard\(message\.id\)/.test(t)
+      && /window\.dispatchEvent\(new CustomEvent\('gaea-open-board', \{ detail: \{ label: board\.label \} \}\)\)/.test(t),
+    fail: '壳的「进入板块」（{ t: \'board\', id }）必须走首页那条 gaea-open-board 事件，id 只认 LAUNCHER_BOARDS 里的' },
+  { id: 'boards-match-web', group: '标记契约', text: () => boards,
+    ok: (t) => {
+      const shellBoards = [...t.matchAll(/\{ id: '([a-z]+)', label: '([^']+)', group: '(\w+)' \}/g)].map((m) => ({ id: m[1], label: m[2], group: m[3] }))
+      const webBlock = /export const LAUNCHER_BOARDS: LauncherBoard\[\] = \[([\s\S]*?)\n\]/.exec(boardHomes)
+      if (!webBlock || shellBoards.length === 0) return false
+      const webBoards = [...webBlock[1].matchAll(/id: '(\w+)',\s*label: '([^']+)',[\s\S]*?group: '(\w+)'/g)].map((m) => ({ id: m[1], label: m[2], group: m[3] }))
+      return shellBoards.length === webBoards.length && shellBoards.every((board) => webBoards.some((web) => web.id === board.id && web.label === board.label && web.group === board.group))
+    },
+    fail: '壳的板块目录（src\\boards.js）必须与网页首页目录 LAUNCHER_BOARDS 逐项一致（id / 名称 / 分组）——跳转列表与 gaea:// 靠它对上' },
 
-  // ---- 出包清单 ----
+  // ---- 5. 官方桌面同款 ----
+  { id: 'caption-official', group: '官方对齐', text: () => main + preload + caption,
+    ok: (t) => /titleBarStyle: 'hidden'/.test(t) && /titleBarOverlay: \{ height: CAPTION_HEIGHT, color:/.test(t)
+      && /root\.dataset\.windowsTitlebar = ''/.test(t) && /root\.style\.setProperty\('--dsh-windows-titlebar-height', CAPTION_HEIGHT\)/.test(t)
+      && /export const CAPTION_HEIGHT = 40/.test(t),
+    fail: '标题栏照官方桌面：原生标题栏隐藏 + 覆盖条；preload 打 data-windows-titlebar 与 --dsh-windows-titlebar-height（上游 AppFrame 据此让位）；高度 40 = 官方 WINDOWS_TITLEBAR_HEIGHT' },
+  { id: 'no-platform-mark', group: '官方对齐', text: () => preload,
+    ok: (t) => !/dataset\.platform|data-platform/.test(t),
+    fail: 'preload 不得打 data-platform：它会让上游快捷键系统切到桌面运行时、等薄壳没有的原生键盘契约（dshDesktop.keyboard）' },
+  { id: 'menu-hidden-accelerators', group: '官方对齐', text: () => main,
+    ok: (t) => {
+      // 菜单里每个带加速键的项都必须不可见（官方 Windows 菜单的登记方式；可见项会让 Alt 叫出菜单栏）
+      const items = t.match(/\{[^{}]*accelerator:[^{}]*\}/g) || []
+      return items.length >= 10 && items.every((item) => /visible: false/.test(item))
+        && /accelerator: 'CmdOrCtrl\+F'/.test(t) && !/before-input-event/.test(t)
+    },
+    fail: '快捷键（含 Ctrl+F 页内查找）只能登记在不可见的菜单项上：可见菜单栏在无标题栏窗口里按 Alt 会把内容挤下去；before-input-event 会抢走页面自己处理的键（源码预览的 Ctrl+F）' },
+  { id: 'toast-official-pattern', group: '官方对齐', text: () => main,
+    ok: (t) => /if \(Notification\.isSupported\(\)\) \{/.test(t) && /new Notification\(\{ title, body, icon: balloonIcon\(\), silent, timeoutType: 'default' \}\)/.test(t)
+      && /notification\.once\('click', \(\) => \{ release\(\); if \(onClick\) onClick\(\) \}\)/.test(t) && /notification\.once\('failed',/.test(t),
+    fail: '系统通知照官方 update-attention.ts 的写法：先问 isSupported、挂 click 与 failed，发不出去退回托盘气泡' },
+
+  // ---- 6. Windows 集成只在打包态 ----
+  { id: 'integration-packaged-only', group: 'Windows 集成', text: () => main,
+    ok: (t) => count(t, /if \(config\.dev \|\| !onWindows\) return/g) >= 2 && count(t, /enabled: !config\.dev/g) >= 3
+      && /if \(!process\.env\.GAEA_SHELL_USER_DATA\) \{\s*try \{\s*ensureShortcuts\(\)/.test(t),
+    fail: '协议 / 跳转列表 / 自启 / 快捷方式只在打包态登记；隔离用户数据（测试）下不自动建快捷方式；托盘里这几项在开发态置灰' },
+  { id: 'shortcuts-aumid', group: 'Windows 集成', text: () => main + shortcuts,
+    ok: (t) => /appUserModelId: APP_USER_MODEL_ID,\s*desktop: app\.getPath\('desktop'\)/.test(t) && /shell\.writeShortcutLink\(item\.path, writeOperation\(item\.action\), item\.options\)/.test(t)
+      && /if \(isLegacyWebShortcut\(current\)\) rmSync\(spec\.path, \{ force: true \}\)/.test(t)
+      && /return target\.includes\('powershell'\) && args\.includes\('start-v5-app\.ps1'\)/.test(t),
+    fail: '桌面与开始菜单快捷方式都指向壳并带 AppUserModelID（系统通知归属靠它）；只删「PowerShell 跑启动器」那一种旧网页入口，别的快捷方式不碰' },
+
+  // ---- 7. 出包清单 ----
   { id: 'build-manifest', group: '出包', text: () => build,
     ok: (t) => {
       const block = /const SOURCE_FILES = \[([\s\S]*?)\]/.exec(t)
@@ -96,6 +175,9 @@ const CHECKS = [
       return files.length === listed.length && files.every((file, i) => file === listed[i])
     },
     fail: 'build.mjs 的 SOURCE_FILES 必须列出 src\\ 下的全部文件（多一个少一个都红）' },
+  { id: 'build-rcedit', group: '出包', text: () => build + shellPkg,
+    ok: (t) => /await rcedit\(exePath, \{[\s\S]{0,200}icon: iconIco,/.test(t) && /"rcedit": "\^5\.0\.2"/.test(t),
+    fail: '出包必须用 rcedit 给 Gaea.exe 换上品牌图标与版本信息（资源管理器里的文件图标看它）；rcedit 是出包依赖' },
 ]
 
 // 负向自测：每条钉子配一个「改坏」，确认钉子会红
@@ -107,15 +189,28 @@ const BREAKS = {
   'renderer-no-node': (t) => t.replace('nodeIntegration: false', 'nodeIntegration: true'),
   'loopback-only': (t) => t.replace('u.origin === origin', "(u.hostname === 'localhost' || u.origin === origin)"),
   'external-to-browser': (t) => t.replace("if (kind === 'external') void shell.openExternal(details.url)", "if (kind === 'external') return"),
-  'permissions-scoped': (t) => t.replace("return ALLOWED_PERMISSIONS.has(permission) && isAppUrl(origin, config.baseUrl)", 'return true'),
+  'permissions-scoped': (t) => t.replace('return ALLOWED_PERMISSIONS.has(permission) && isAppUrl(origin, config.baseUrl)', 'return true'),
   'no-local-routes': (t) => t + '\napp.protocol.handle("gaea", () => {})\n',
+  'preload-sandboxed': (t) => t.replace("preload: join(here, 'preload.cjs'),", "preload: join(here, 'other.cjs'),"),
+  'preload-minimal-bridge': (t) => t.replace("contextBridge.exposeInMainWorld('__DSH_HOST_PATHS__', Object.freeze({", "contextBridge.exposeInMainWorld('__DSH_HOST_PATHS__', Object.freeze({ send: ipcRenderer.send.bind(ipcRenderer),"),
+  'ipc-sender-checked': (t) => t.replace("ipcMain.on(CAPTION_CHANNELS.browser, (event) => {\n    if (isMainSender(event)) void openInBrowser()", "ipcMain.on(CAPTION_CHANNELS.browser, (event) => {\n    void openInBrowser()"),
   'no-kill-no-host': (t) => t + "\nspawn('node', ['node_modules/@deepseek-ai/dsh/lib/bin.js', 'web'])\n",
-  'launcher-only-path': (t) => t.replace("config.launcher, '-NoOpen']", "config.launcher]"),
-  'token-redacted': (t) => t.replace("log.info(`已连接（${via}）${redactUrl(url)}`)", 'log.info(`已连接 ${url}`)'),
+  'launcher-only-path': (t) => t.replace("config.launcher, '-NoOpen']", 'config.launcher]'),
+  'rebuild-is-build-script': (t) => t.replace("const script = join(config.root, 'tools', 'gaea-desktop-shell', 'build.mjs')", "const script = join(config.root, 'scripts', 'start-v5-web.ps1')"),
+  'token-redacted': (t) => t.replace('log.info(`已连接（${via}）${redactUrl(url)}`)', 'log.info(`已连接 ${url}`)'),
   'ua-mark': (t) => t.replace("export const UA_MARK = 'GaeaDesktop'", "export const UA_MARK = 'GaeaShell'"),
   'bridge-marks': (t) => t.replace("const UA_MARKS = ['GaeaShell', 'GaeaDesktop']", "const UA_MARKS = ['GaeaShell']"),
   'fonts-mobile-only': (t) => t.replace("const SHELL_UA_MARK = 'GaeaShell'", "const SHELL_UA_MARK = 'GaeaDesktop'"),
+  'bridge-board-command': (t) => t.replace("window.dispatchEvent(new CustomEvent('gaea-open-board', { detail: { label: board.label } }))", 'location.hash = board.id'),
+  'boards-match-web': (t) => t.replace("label: '造价', group: 'core'", "label: '成本', group: 'core'"),
+  'caption-official': (t) => t.replace("titleBarStyle: 'hidden'", "titleBarStyle: 'default'"),
+  'no-platform-mark': (t) => t.replace("root.dataset.windowsTitlebar = ''", "root.dataset.windowsTitlebar = ''; root.dataset.platform = 'win32'"),
+  'menu-hidden-accelerators': (t) => t.replace("{ label: '页内查找…', visible: false, accelerator: 'CmdOrCtrl+F'", "{ label: '页内查找…', accelerator: 'CmdOrCtrl+F'"),
+  'toast-official-pattern': (t) => t.replace("notification.once('failed', (", "notification.on('never', ("),
+  'integration-packaged-only': (t) => t.replace("label: '登录 Windows 后自动启动 Gaea', type: 'checkbox', checked: autostartEnabled(), enabled: !config.dev,", "label: '登录 Windows 后自动启动 Gaea', type: 'checkbox', checked: autostartEnabled(),"),
+  'shortcuts-aumid': (t) => t.replace("return target.includes('powershell') && args.includes('start-v5-app.ps1')", "return true"),
   'build-manifest': (t) => t.replace("'src/settings.js', ", ''),
+  'build-rcedit': (t) => t.replace('"rcedit": "^5.0.2"', '"rcedit": "^3.1.0"'),
 }
 
 let bad = 0
@@ -141,5 +236,5 @@ for (const check of CHECKS) {
   try { alive = check.ok(check.text()) } catch { alive = false }
   if (!alive) { fail(check.fail); groups.add(check.group) }
 }
-console.log(bad ? `desktop shell guard FAILED（${bad}/${CHECKS.length}）` : `desktop shell guard OK（${CHECKS.length} 条：启动器接线 / 安全面 / 宿主边界 / 标记契约 / 出包清单）`)
+console.log(bad ? `desktop shell guard FAILED（${bad}/${CHECKS.length}）` : `desktop shell guard OK（${CHECKS.length} 条：启动器接线 / 安全面 / 宿主边界 / 标记契约 / 官方对齐 / Windows 集成 / 出包清单）`)
 process.exit(bad ? 1 : 0)
