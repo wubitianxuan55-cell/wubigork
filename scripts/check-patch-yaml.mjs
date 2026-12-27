@@ -616,7 +616,8 @@ if (!profilePkg.dependencies?.['gaea-toolbox'] || !profilePkg.dsh?.profile?.bund
   process.exit(1)
 }
 // dsh-boot-suite 独立启动层（2026-12-18 用户令升级并重做开机动画；2026-12-22 随 2.16.20
-//   在途升级同步钉版——12-21 22:52 热重载起已在 3094 真实跑了一天半）：
+//   在途升级同步钉版——12-21 22:52 热重载起已在 3094 真实跑了一天半；2026-12-27 随 2.16.21
+//   同步钉版——12-26 16:29 装入、23:34 冷重启起在 3094 跑，打包 V5.0.17 时核过已装版本一致）：
 //   - npm 版本精确钉住；dependencies + dsh.profile.bundles 两处都在；
 //   - 旧 dsh-boot-video 依赖/bundle 必须退场，避免两套首屏注入器并存；
 //   - 不并入 gaea-desktop、补丁里不得有 disabled:true；上游包目录保持原样，
@@ -624,7 +625,7 @@ if (!profilePkg.dependencies?.['gaea-toolbox'] || !profilePkg.dsh?.profile?.bund
 //     storages/gaea-dream），升级换包不吃用户片头。
 {
   const pkgName = 'dsh-boot-suite'
-  const wantVersion = '2.16.20'
+  const wantVersion = '2.16.21'
   const inBundles = (profilePkg.dsh?.profile?.bundles || []).includes(pkgName)
   if (!inBundles || !profilePkg.dependencies?.[pkgName]) {
     console.error(`FAIL: ${pkgName} 必须是独立启动层（dependencies + dsh.profile.bundles 都要列）`)

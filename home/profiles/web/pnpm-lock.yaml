@@ -27,20 +27,23 @@ importers:
         specifier: 0.36.0
         version: 0.36.0(@deepseek-ai/schemastery@3.20.1)
       dsh-bloom-theme:
-        specifier: 0.35.3
-        version: 0.35.3
+        specifier: 0.36.0
+        version: 0.36.0
       dsh-boot-suite:
-        specifier: 2.16.20
-        version: 2.16.20
+        specifier: 2.16.21
+        version: 2.16.21
       dsh-context:
-        specifier: 0.100.0
-        version: 0.100.0(@deepseek-ai/schemastery@3.20.1)
+        specifier: 0.100.1
+        version: 0.100.1(@deepseek-ai/schemastery@3.20.1)
       dsh-unlag:
         specifier: 1.17.20
         version: 1.17.20
       dsh-video-preview:
         specifier: 0.1.5
         version: 0.1.5
+      dsh-visio:
+        specifier: 1.24.16
+        version: 1.24.16
       dsh-wubi:
         specifier: link:C:/AI/Gaea/plugins/dsh-wubi
         version: link:../../../plugins/dsh-wubi
@@ -1375,21 +1378,21 @@ packages:
       '@deepseek-ai/dsh-client-ui-sidebar-right':
         optional: true
 
-  dsh-bloom-theme@0.35.3:
-    resolution: {integrity: sha512-CFWkTe6dpCmQDozXlM/GLH8eCLcbhUUlnMOr9i2tevPrkM3YMrR490ldsqN2ADU7gGvu8za9rzMdrw8KPyx8Wg==}
+  dsh-bloom-theme@0.36.0:
+    resolution: {integrity: sha512-GLK7nASxPTukT6H2fMVSRelN/p89eXsomaewppX+Mvj8aPxm498lVgLDRloZbaNzM2pAgs4YJoMIHKuciYkCQg==}
     engines: {dsh: '>=0.2.2-rc.1'}
 
-  dsh-boot-suite@2.16.20:
-    resolution: {integrity: sha512-F/VroDfPhhfJJJibQt9fLCNqd01BKVqKB9Vg6CxmrGzz636kxA3I/u1pO1JDmRSSQDiRfq34zjccvUbBnZULFw==}
+  dsh-boot-suite@2.16.21:
+    resolution: {integrity: sha512-JjkJ0hGlxEQJj4+CHPX4+k+kgYdLVKBzgViaWOUrnXBXhXUs3dxjWPy7570mL2RQLLeufFxX0gE/a0H5toWeGA==}
     engines: {node: '>=20'}
 
-  dsh-context@0.100.0:
-    resolution: {integrity: sha512-+xkJYJsXdajZOq2VpHBpx2XtIgGBYWzNBtPEYAhxVv/y0Qak70JTkeyPMHILnMTuqV7gDHfcPXO/XWNKMuKfoA==}
-    engines: {dsh: '>=0.2.0-rc.2 || >=0.2.1-rc.2 || >=0.2.2-rc.1 || >=0.3.0-rc.5', node: ^22.19.0 || >=24.0.0}
+  dsh-context@0.100.1:
+    resolution: {integrity: sha512-bJyMJsG9acc3DE+J2UR/S0uU0a6lbWyCFqaJGTXDHGN2RhW63+c/+wP0vLKdR4AWlEETAFq4QTmQMJAjRlHsiA==}
+    engines: {dsh: '>=0.2.0-rc.2 || >=0.2.1-rc.2 || >=0.2.2-rc.1 || >=0.3.0-rc.5 || >=0.4.0-alpha.1', node: ^22.19.0 || >=24.0.0}
     peerDependencies:
       '@deepseek-ai/cordis': ^4.0.4 || >=4.0.6-alpha.2 <5.0.0
-      '@deepseek-ai/dsh-client-ui-primitives': '>=0.2.0-rc.2 || >=0.2.1-rc.2 || >=0.2.2-rc.1 || >=0.3.0-rc.5'
-      '@deepseek-ai/dsh-session': '>=0.2.0-rc.2 || >=0.2.1-rc.2 || >=0.2.2-rc.1 || >=0.3.0-rc.5'
+      '@deepseek-ai/dsh-client-ui-primitives': '>=0.2.0-rc.2 || >=0.2.1-rc.2 || >=0.2.2-rc.1 || >=0.3.0-rc.5 || >=0.4.0-alpha.1'
+      '@deepseek-ai/dsh-session': '>=0.2.0-rc.2 || >=0.2.1-rc.2 || >=0.2.2-rc.1 || >=0.3.0-rc.5 || >=0.4.0-alpha.1'
       '@deepseek-ai/schemastery': ^3.18.2 || >=3.18.6-alpha.2 <4.0.0
       react: ^18.3.1 || ^19.3.1
       react-dom: ^18.3.1 || ^19.3.1
@@ -1408,6 +1411,14 @@ packages:
   dsh-video-preview@0.1.5:
     resolution: {integrity: sha512-Efq3dlt8GPNBHtFiEI57l6Ztd9ZesRTJJnOfaVjKb2BTI4UbWA/mB7Iftuvhzp0Bh/h63cgvubzZg5YfqJmkig==}
     engines: {node: '>=20'}
+
+  dsh-visio@1.24.16:
+    resolution: {integrity: sha512-K9oAOzuHp5V1SxQL3zwbvZOyAj5kZRgcXwB6OTllfUYN6n6jIjWv3/MV6xT1H5L2gUxXkPcBsueNrfwDmfawLA==}
+    engines: {dsh: '>=0.2.1-rc.1 <0.4.0-0', node: '>=18'}
+    peerDependencies:
+      '@deepseek-ai/dsh': ^0.1.7-rc.2 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.3.0-rc.1 || ^0.3.0
+      '@deepseek-ai/dsh-client-locale': '>=0.1.7-rc.2 <0.4.0-0'
+      '@deepseek-ai/dsh-client-ui-theme': '>=0.1.7-rc.2 <0.4.0-0'
 
   dsh-xai-oauth@0.1.6:
     resolution: {integrity: sha512-NszsvRh2ydZhswSPsvXOucQ5O3rRUfdDFB90N/k0ayvlMJ4uFi8RSOy2BbA6KhFy/xGowgnlWBeKmC2/GOeNMA==}
@@ -3703,11 +3714,11 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  dsh-bloom-theme@0.35.3: {}
+  dsh-bloom-theme@0.36.0: {}
 
-  dsh-boot-suite@2.16.20: {}
+  dsh-boot-suite@2.16.21: {}
 
-  dsh-context@0.100.0(@deepseek-ai/schemastery@3.20.1):
+  dsh-context@0.100.1(@deepseek-ai/schemastery@3.20.1):
     dependencies:
       '@deepseek-ai/schemastery': 3.20.1
       zod: 4.6.7
@@ -3715,6 +3726,8 @@ snapshots:
   dsh-unlag@1.17.20: {}
 
   dsh-video-preview@0.1.5: {}
+
+  dsh-visio@1.24.16: {}
 
   dsh-xai-oauth@0.1.6:
     dependencies:
