@@ -10,6 +10,7 @@
 - **生效与遗留**：宿主半边与新工具随宿主重载，主席人设里的工具名要冷重启——**当次没有重启 3094**（工作树里有并行会话的在途批，热重载会清引擎托管登记），等用户口令。插件 gaea-pantheon 1.3.0 → 1.4.0。全文 `docs/gaea-pantheon-dsh-native-architecture-2026-12-18.md` §7.2。
 
 ## 2026-12-26 深夜 记忆检索引擎自持活体生效 + 造价 / 方案旁车语义检索接通（用户令「继续，把事情做完」）
+
 - **3094 已于 23:34 冷重启**（`restart-3094.ps1` 身份校验停法 → `start-v5-app.ps1`；重启前核过近 5 分钟没有会话在写、qwenox 引擎空闲，detached 的 qwenox 链按既定口径 SKIP 保留、重启后仍是外部实例在服务）。启动日志「向量 / 精排绑定迁到本地按需引擎：embed：herdsman/bge-m3 → embed-local/bge-m3；rerank：… → rerank-local/…」；`config.json` 两路改指 `embed-local` / `rerank-local`，`engines.json` 落了两行；记忆面板检索 `arms = {dense:true, rerank:true}`；boot 日志零报错。
 - **重启前的两件运维事实（记档）**：① 当晚在跑的宿主是 16:30:38 起的，比 `web-url.txt` 记令牌的那次启动（16:28）晚两分钟——手里那份启动令牌对现行宿主无效，`host-call` 一律 401（上游启动令牌是进程级的随机值，不落盘就找不回）；编排层的令牌验活会判它失效、走「停旧换新」，所以这次直接走重启。② 这台机器 Git Bash 的 `cut -c` 按字节切，切在汉字中间会让整段输出被当成本地代码页解码成乱码（表现是「中文全乱、ASCII 正常」）——看中文输出用按字符截断的 node 脚本，别用 cut。
 - **旁车唤醒口（补上「旁车不会唤醒引擎」那条待办）**：宿主的按需托管在回环上另开 `127.0.0.1:8740`（`embed-proc.js` 的 `createWakeServer`；插件 apply 时 `openWake()`、卸载即关、端口被占重试几轮后降级为不开）：一行 `wake embed` / `wake rerank` / `wake embed,rerank`，回 `OK`（已在跑或正在拉起）/ `LATER`（熔断中）/ `FAIL`（起不来）/ `ERR bad-request`；无鉴权（回环 + 仅限把本机引擎叫醒）。旁车侧 `sidecar/internal/retrieval/wake.go`：`Embedder` / `Reranker` 的 `Available` / `Embed` / `Rerank` 发请求前 `ensureLocal`——引擎口没在听才叫；在听但模型还在加载（llama-server 端口先开、模型后就绪，就绪前 503）只等不叫；回 `LATER` / `FAIL` 不干等；至多等 8 秒；远端地址不走这条；`Available` 的负结果只缓存 5 秒（可用仍 60 秒）。两头端口常量由 embed-proc 回归钉一致；两头都可用环境变量关（`GAEA_EMBED_WAKE_PORT` / `GAEA_LOCAL_ENGINE_WAKE_PORT` = 0）。造价 / 方案会话建立时的后台唤醒仍保留（让第一发就是热的）。
@@ -22,7 +23,10 @@
 - **没做 / 留给下一步**：① 开机那批旧会话的旁车进程还是 23:32 的 exe（未含 `mcconfig` 兜底，行为=接通前的关键词口径）——**没有再重启第二次**：并行会话 23:43 起正在改模型中心客户端与面板冒烟，重启会打断它；新开的造价 / 方案会话起的旁车已是新 exe，下次重启后全部换上。② 「铲车→装载机」这类俗名靠库里的别名表（向量模型不认），要不要给造价库预置一批常见施工俗名别名，待用户定（是数据不是代码）。③ `check-patch-yaml` 仍红在 dsh-boot-suite 钉版（并行会话在途升级，与本批无关）。④ Herdsman 的安装目录没动，它的 bge-m3 起不来只记档。
 - **提交**：feat `da57232`（代码 + 回归 + 技能文案，26 文件 +2019/−62）+ docs 一笔紧随其后（文档 / progress / todos / AGENTS）。
 
+
+
 ## 2026-12-26 晚 记忆检索引擎自持：向量 / 精排不再借 Herdsman，改由模型中心按需托管（提交 1016563；用户令「向量与精排改成我们自己按需挂载，不再借用 herdsman」→ 定案「把 Herdsman 的两个模型拷贝过来，我们自己接管，其它的都删除」）
+
 - **来历**：向量 / 精排两路能力此前绑在 Herdsman（localhost:8080），它起落无常；它不在时记忆检索悄悄退化成纯字面。
 - **现状**：模型中心自持托管 `plugins/gaea-modelcenter/lib/embed-proc.js`——两个 llama-server 进程（向量 8741、精排 8742，与 Llama 对话引擎共用 `C:\AI\gaea-OCR\uocr2-llama\bin\llama-server.exe`），**按需拉起、空闲 10 分钟自停、起不来熔断 5 分钟**，默认不常驻。模型 = Herdsman 的原件 `bge-m3-Q4_K_M.gguf` / `bge-reranker-v2-m3-Q4_K_M.gguf`（从 `C:\ProgramData\herdsman\models` 拷到 `C:\AI\models\{bge-m3,bge-reranker-v2-m3}\`），模型 id 不变，`DEFAULT_PARAMS` 的阈值照 2026-12-16 的标定。
 - **接线**：注册表种子两行 `embed-local` / `rerank-local`（engines.js）；启动时一次性把能力绑定从 `herdsman` 迁到这两行并把注册表落盘（`index.js` 的 `migrateOnDemandBindings`；用户另选了远端引擎的不动；Go 旁车照旧读 `config.json` + `engines.json`）；宿主服务 `gaeaLocalEngines`（`ensure(kind,{waitMs})` / `wake(kinds,opts)` / `status(kind)`）；端点 `localEnginesStatus` / `localEngineStart` / `localEngineStop` / `localEngineEnsure`；面板「本地进程」页新增「向量与精排（按需）」卡（启停 / 刷新 / 空闲倒计时 / 熔断提示）。
@@ -34,11 +38,56 @@
 - **方案库 / 造价库两条旁车链（用户追问「数据库、方案库位置的检索有没有同步跟进」）**：方案库语义检索（`cmd/gaea-proposal` → `retrieval.Embedder` / `Reranker`）本来就读模型中心的 embed / rerank 绑定，迁移后自动跟到本地两行；旁车不认宿主服务、不会自己唤醒，所以**造价 / 方案会话一建立（含空白会话被这两个板块认领）模型中心就在后台唤醒两件引擎**（`index.js` 监听 `agent/created` / `agent-preset/selected`，现行预设读 `agentPresets.presetForSession`）；旁车那两个客户端对自己引擎的实弹回归 `sidecar/internal/retrieval/live_test.go`（缺省跳过，`GAEA_LIVE_EMBED_URL` / `GAEA_LIVE_RERANK_URL` 指向真引擎时跑）通过。**造价库**的混合检索从未接线——`sidecar/main.go` 里 `workcost.NewSearcher(store, nil, nil, nil)`，向量索引 / 向量化 / 精排三个依赖一直是 nil（纯关键词，此前也没借过 Herdsman），骨架齐全只差应用层接线，记 todos。引擎空闲 10 分钟照停：长会话里过了空闲线再检索，旁车那一侧会退回关键词，直到下一次有会话建立或记忆检索把它唤醒（旁车主动唤醒要一条宿主 ↔ 旁车的通道，记 todos）。
 - **活体生效要宿主重载**（本次工作树里有并行会话在途的宿主半边改动，没有触发重载）；重载后启动时自动迁移绑定并落盘。
 - **评测教训（记档防再犯，过程件未入库、已清）**：全流程量具曾把「实测余弦」直接当文档向量传进管线，管线里余弦恒等于 1——所有候选都过向量臂门槛、也都满足高相似兜底，「负例 12/12 全放行、参数怎么调都消不掉」是这个量具假象，追了很久；评测集还把一条真正相关的命中错标成负例（「日本之家的润色进度」在别的书工作区里命中模式级的重写 SOP）。量具先拿已知会出数的样本自检，管线级结论以直接模型分数为准。
+
+
 ## 2026-12-26 傍晚 自建插件版本纪律补齐（用户指出「自建插件大部分一直是 1.0，每次变动都没有升级版本」）
+
 - **现状**：入库自建插件 17 件里 16 件 package.json 定版后从不随变更走（定版 2026-12-12～12-26，其后 1～33 笔代码提交全没动版本；唯一有版本线的是 dsh-wubi 2.3.0）；vendored `@goodjin2/dsh-acp-agent` 不守门、`dsh-logo-swap` 是 .gitignore 本地件（:41，整目录）、`_shared` 非插件。
 - **守门量具** `scripts/check-plugin-versions.mjs`：报告 / `--strict`（verify-all 接链）/ `--apply`（按分档就地追平，只动 `"version"` 一行）/ `--self-test`（临时 git 仓库 5 断言）。判定=插件目录最后一次「非 package.json」提交晚于最后一次真改 version 的提交（pickaxe `-G` 只认 `"version":` 行——只改 description 不算升版）；工作树已改未提交=「升版待提交」不判红（verify-all 提交前跑也绿）；守门只读 git 记录，批做到一半不会误红。**升版规矩（semver）**：patch=修缺陷 / 文案、minor=新功能批次 / 新工具 / 新面板 / 行为变化、major=破坏性（数据格式、工具面移除、语义反转）；升版随批内最后一笔提交（或紧随其后的单独一笔）。
 - **一次性追平 16 件**（分档=定版以来 1–7 笔 +1 minor、8–20 +2、21–40 +3、41–70 +4、>70 +5；0.x 稳定件扶正 1.x）：dsh-workspace-settings 1.1.0→1.2.0、dsh-wubi 2.3.0→2.4.0（保持自身 2.x 线）、gaea-cost 0.2.0→1.2.0、gaea-desktop 0.2.0→1.3.0、gaea-dream 0.2.0→1.3.0、gaea-feedback 0.1.0→1.1.0、gaea-memory 0.1.0→1.2.0、gaea-modelcenter 0.2.0→1.3.0、gaea-pantheon 0.1.0→1.3.0、gaea-proposal 0.1.0→1.2.0、gaea-sidebar 0.2.0→1.3.0、gaea-sidepanel 0.1.0→1.1.0、gaea-speech 0.1.0→1.1.0、gaea-toolbox 0.1.0→1.2.0、gaea-wenxue 0.1.0→1.3.0、gaea-workspace 0.1.0→1.1.0。
 - **验证**：self-test 5 断言全过；apply 后全表「升版待提交」、`--strict` 绿；diff 对账 16 份 package.json 各只动 `"version"` 一行；verify-all 29 步——两步新步（插件版本守门 5.4s / 守门自测）绿，停在 check-patch-yaml 的 boot-suite 钉版漂移（2.16.20 vs 2.16.21，在途并行状态非本批，同 Sculta 批）。插件页版本显示下次重启 / 重载可见；版本是纯元数据、依赖全 `link:` 协议，不影响装载。
+
+## 2026-12-26 傍晚 方案/编程预设接本地 3D 引擎 Sculta v0.5.1 + 方案预设开生图（用户批「可以」；提交 22e9021，**等冷重启口令生效**）
+
+- **背景**：用户问 Sculta（wrong-nebula/sculta，纯 Rust 无头 3D 建模引擎 for agents，6 天 13k star）Gaea 能不能接、平面 CAD 有没有同类。调研定谳：①接——二进制钉版 + 一条 MCP 条目，零宿主代码；②**CAD 写链不立项**（读链已有 cad_ask 覆盖、造价/方案无产出 DWG/DXF 的消费方、Sculta 本身可导 DXF/SVG/PDF 兜底轻量出图、用户自己改图走 ZCode 的 CADCraft）——触发条件=「图纸回写标注 / 生成正式交付图纸」出现再说，届时接 CADCraft MCP 半天活。③方案立体图两路：**三维示意图**（设备/构筑物/场地轴测——要数量位置比例准确可辩护）走 Sculta，**效果图**（封面氛围渲染）走生图。
+- **实测钉死（v0.5.1 Windows 原生 sculta-mcp.exe）**：四工具 `eval(code,out[],view,size,strict,part,scene,mode,inline) / inspect(part,lint,topic) / tx / export(part,paths)`；`code` 表达式必须赋值部件名（`p = box(40,30,10) | cut(cyl(5,10))`），管道 op 是 `move/rot/scale` 不是 tx(tx 是独立工具)；`out` 数组按扩展名落盘（stl/obj/glb/step/dxf/png…约 20 种），`.png` 自动渲染 512×512 毫秒级并内嵌回执 image；`strict=true` 自动回滚+lint；`inspect` 按内存部件名查几何特征（尺寸/中心/对称/壁厚/面清单）、`topic=patterns` 自助查多部件装配范式（schema 自带全语法，persona 说明写薄）；部件状态跨调用保持。**`--root` 沙箱实测：带则硬拒 root 外写盘；不带=全盘可写**——Gaea 工作空间散布 `C:\AI`、`C:\Users\wubi\Documents\deepseek-harness`、`D:\新工作` 多片，**决定不挂 --root**（挂了就是新注册工作空间的「为什么被拒」坑），路径纪律走工具面说明（与旁车同款绝对路径）。探针 `work/tmp-sculta-dl/mcp-test.mjs`（stdio JSON-RPC，可复用）。
+- **接线**（`cordis.patch.yml`，提交 22e9021）：`mcp-sculta`（dsh-mcp-client stdio，`runtime\bin\sculta-mcp.exe`，toolCallTimeoutMs 120s，**failOnStartupError:false**——可选增强件不拦会话启动）挂编程与方案两预设；方案预设另挂 `gaea-dream face:tool` 开 image_gen（出图落 `.gaea/uploads/` writeUnique 不覆盖，回执带像素），「仍未开通」清单同步挪出；方案 persona 增「立体图按用途两路」段（sculta 四件用法+落 `.gaea/renders/`+view=quad+落纸分辨率核对；生图引擎没配好如实报告、带文字的图禁生图同款纪律）；编程 persona 工具面补四件与 `sculta.exe` CLI 直调（convert/lint/draw/spec）。chat 零文件工具前提不受影响——守门 `FILE_ROW` 的 `^mcp-` 天然拦 mcp-sculta 入聊天（验证过，无需改检查器）。
+- **钉版与升级**：`runtime/bin/` 收 `sculta.exe` + `sculta-mcp.exe`（8.5/8.2MB，zip SHA256 官方清单 `34cb428e…` 与脚本钉死值双验签；`sculta-server.exe` 是 HTTP 微服务形态不用）。`scripts/install-sculta.mjs` 固化（下载→双验签→System32 tar 解压→部署→装后 --version 自证）；**同版本跳过、目标 exe 被运行中 MCP 子进程锁住（EBUSY）给「先冷重启」指引**——补丁热重载时宿主已把 sculta-mcp 拉起过（实测两个 4MB 实例，正好当 exe 可被宿主拉起的活体前证；冷重启后会话正规重建）。升级流程：改脚本版本+验签表 → 重跑 → 同步补丁注释 → 冷重启。
+- **验证**：check-patch-yaml 与本批相关的对账全过（方案行 `…present, gaea-dream, mcp-sculta, mcp-proposal`、编程行含 mcp-sculta、聊天零文件工具、standard-superset OK）；verify-all 停在 `dsh-boot-suite 钉版 2.16.20 vs package.json 2.16.21`——**在途并行状态非本批**（boot-suite 升级线的两份文件都不在本批改动面，钉版归升级人验证后同步）。探针全绿（eval/export/inspect/渲染/多格式落盘）。**未做**：冷重启（须用户口令）+ 重启后方案/编程会话活体验证 sculta 四件与 image_gen 工具面。
+- **CAD 结论记档（不立项勿重提）**：读= cad_ask 已够；写=无消费方；轻量出图=Sculta 导 DXF/SVG/PDF；自己改图=ZCode CADCraft。同类件清单（届时再盘）：CADCraft（Rust AutoCAD 式，DXF/DWG 读写+MCP）、YesCAD（Rust/WASM 2D 引擎）、maiyulao-cad（Rust MCP 纯读二进制 DWG/DXF）、AutoCAD-MCP（要本机 AutoCAD COM）；全景在 awesome-cad-agent。
+
+## 2026-12-26 16:28 3094 冷重启（用户令「重启gaea」；restart-3094 身份校验停法 + start-v5-app 编排拉起）
+
+- 停：宿主 15752 + 孤儿面扫净（27220 新 face 停掉；renamed 旧镜像随宿主退出释放锁）。起：新令牌已发（`home/run/web-url.txt`），natapp/caddy 复用在跑，信任清单三段齐；配对/页面/书架/delete 端点探全过（delete 404 口径正确）。
+- **本_restart_后生效的**：①文学写作契约设置面（契约线宿主半边：`{{gaea_wenxue_grading}}` 提示变量、`GET/PUT/DELETE /gaea/wapi/contract`、设置面板节——该线此前记的「3094 未重启」已清）；②各模式预设文件树 v6 + 旁车 `longdoc_manifest` 提示（同前记「未重启未生效」已清）；③书架删书端点随新 face 在岗；④删书用的旁车 exe 就位无残留（`.old-20261226` 与 `.exe~` 两枚旧镜像已删）。wenxue stdio 旁车 16:28:35 ready（24 工具）、face 16:29:17 起新 exe。
+- **qwenox 引擎已停**（重启清托管登记，8730/8731 不在听）——要用在模型中心点启动（默认不跑口径，未代启）。内置浏览器页签已换新令牌入口。
+
+## 2026-12-26 傍晚 书架「删除书籍」落地（用户令「书架增加书籍删除按钮，可以直接删除文件夹」；紧接「工作空间删了书架为什么还有」的解答——删工作区只解除注册、书=盘上目录）
+
+- **旁车端**：`sidecar/cmd/gaea-wenxue/httpface.go` 新增 `POST /api/book/delete`（跟 book/create 同一套安全边界：`sanitizeBookName` 清洗 + `withinDir` 书库根内 + 空/点名/越界名拒、不存在 404、非目录 400）→ `os.RemoveAll` 删整棵目录树 → **`shelf.invalidate()` 即时失效书架 15s TTL 缓存**（已删的书不等 TTL 才从架上消失）。确认责任在面板；请求走 `/gaea/wapi` 同一道鉴权与 JSON 闸，call 台账自动落账。
+- **面板端**（`plugins/gaea-wenxue/client/index.tsx`，已重打 `lib/client.js`）：详情区操作行末新增「删除」钮（红字 outline）→ `DeleteBookDialog` 确认弹框（书名/章数/定稿/字数/角色卡统计 + 盘上完整路径 + 不可恢复警示）。**安全门：空骨架一次确认即删；带内容的书（章/定稿/字/角色卡任一非零）必须逐字输入书名，删除钮才亮**——防误删几十万字书稿；私密匿名化刻意不生效（删除本身就是把名字摆上台面的操作）。删成后本地收尾：选中让位回第一本可见书、`refresh()` 重载书架、**best-effort 注销这本书的书工作区**（工作区还挂着活动会话时 DSH 会拒——如实 toast 提示去侧栏树里右键处理，不拦删书成功）；失败如实 toast。
+- **回归**：Go e2e `TestFaceBookDelete`（建两本→真删→盘上消失→书架缓存即时失效不再列它→别的书不误伤→越界写法被清洗中和成合法子目录名落 404→旁书不碰→重复删 404→非 JSON 415）+ `TestShelfCacheMergesBursts` 补 invalidate 分支；`go vet ./...` / `go test ./...` 全绿。面板冒烟 `wenxue.mjs` 新增删书段（按钮在、弹框路径与统计、三态书名门、删成调 /book/delete、旁车 500 弹框照样收场）→ 56/56，全套 25 场景全绿。坑两则记档：冒烟的「空数据」段把 `state.empty=true` 留到收尾、私密段留 `unrestricted=true`（书架回 [夜航西, 长夜行]、特写书变夜航西）——删书段开头 `Object.assign(state, {empty:false, unrestricted:false})` 复位，否则名字门「错得像面板 bug」；smoke 给 Input 配真 `<input>` stub（通用 stub 渲染 div 吃不了 setValue）。
+- **生效路径**：旁车 exe 正在运行锁着文件——`go build` 落 `.new.exe` → 旧 exe 改名 `.old-20261226` 让位 → 新 exe 就位 → **杀 30968 的 face 进程**（宿主 ensureFace 下次请求自动拉起新 exe；**不重启 3094**，MCP stdio 旁车不受影响继续跑旧镜像，工具面无改动语义等价）。`runtime/bin/` 留 `gaea-wenxue-sidecar.exe.old-20261226` 与 `gaea-wenxue-sidecar.exe~`（后者 13:38 是更早的换名残留）两枚锁着的旧镜像，**3094 下次重启后可删**。客户端包页面重载即生效。
+- **真机验证**（IAB 活体）：玉殿秋（空骨架）删除——弹框免输名一次确认 → 书架 3→2 部**即时**（缓存已失效）、选中让位天下第一、盘上目录消失、工作区注册注销（树里消失）、旁车台账 `POST /api/book/delete ok:true`、零 console 报错；孺子帝（100 章）负向——弹框要求输书名、删除钮禁用、输错仍禁用、输对亮起后点取消，盘上无损、台账仍只有一条 delete。改动未提交；`check-patch-yaml` / verify-all 相关步骤不受影响。
+
+## 2026-12-26 傍晚 文学「新建书籍」失败修复（用户报；真机复现→根因→修复→活体验证→现场清净）
+
+- **根因**：新建书弹框链（fork-sidebar Fork-7c 的 `injectProps.createBookWorkspace`）把 `remote.workspace.create` 回执里的 `made.value.workspace`（WorkspaceView **对象**）整只往下传——`openWorkspace(对象)` 进上游 `connectBlank` 的 `items.find(item => item.workspaceId === 对象)` 必不中，抛 `unknown workspace [object Object]`。**骨架（旁车 `/api/book/create`）与工作区注册其实都成功**——书目录落盘、书籍信息.md 建好、工作区注册在案（旁车台账当天两条 book/create 全 `ok:true`，树里可证），死在最后「打开」一步；连带 `mergeAssignments({[wid]:…})` 以对象当键往 localStorage 写了 `[object Object]` 垃圾键。链路形状自 451c0e3（M4.3）引入起没变过，架上旧真书都早于这条链，用户今天建「玉殿秋」才第一次真实踩到；同名重试靠旁车 `isBareBookSkeleton` 复用空骨架，不撞 409 但还是死在同一处。
+- **修复**（`scripts/fork-sidebar.mjs` 三处 + 重打 `plugins/gaea-sidebar/lib/client.js`）：① `createBookWorkspace` 回 `workspaceId` 字符串（容忍 string / 对象两种回执形状，取不到 id 如实报错）；② 打开新书经 `openBoardWorkspace(id,"wenxue")` 带板块预设——prop 加第二参透传 `openWorkspace` 第三参 `agentPreset`（GaeaRailWrap 在工厂作用域没有 ctx，不许直摸只活在 apply 里的 `workspaceNavigation`；首版就栽在这，真机抓到 `workspaceNavigation is not defined` 后改走 prop 桥）；③ 弹框文案 `C:\AI\tuwen` 补两层转义（组件模板串→bundle 单引号串各吃一层，此前 `\A`/`\t` 被运行时吃掉、真机显示「C:AI uwen」）。
+- **守门**：`check-patch-yaml` 的 forkSrc 块加三条断言（回 id 不回对象 / 四道反斜杠文案 / wenxue 预设打开），现行全绿。注意：`check-patch-yaml.mjs` 与并行在途的契约线同文件不同块（此处只加 forkSrc 断言），分批提交时按 hunk 挑。
+- **真机验证**（IAB 活体，页面重载即生效无需重启）：修前同链复现到同一报错 + 同文案；修后弹框建「探针删书2P」零 console 报错，终态=新工作区注册 + 自动归入文学 + 直接落 wenxue 预设空白会话（文学快捷开始三钮、板块绑模型 qwenox/qwen4-heretic）+ 盘上骨架五目录 + 书籍信息.md 全就位。
+- **现场清理**：三本探针书的目录、两个工作区注册、归属表垃圾键全清；书架回 3 部真书。**玉殿秋用户态完好**（注册在案、已归文学，书架直接「开始编辑」即可）。残留一条：探针链起的那条**空白会话**（零轮、无标题）落「未分组」——会话树行没接右键菜单、`session.archive` 快捷键（Ctrl+Shift+A）不吃合成按键，没删掉；用户在未分组里随手归档即可。
+
+## 2026-12-26 文学写作契约进设置面板（用户令：系统提示「内容分级与恒守线」段 / 文学写作执行契约要能在设置面板直接改）
+
+- **界面**：gaea-wenxue 客户端注册 `settings.section` 节（id `gaea-wenxue-contract`，order 26，label「文学写作契约」）：「内容分级与恒守线」与「文学写作执行契约」两个多行编辑框 + 保存 / 每段恢复默认 / 全部恢复默认，显示「默认 / 已自定义」徽标；设置 → 文学写作契约 直达（`plugins/gaea-wenxue/client/index.tsx`，已重打 `lib/client.js`）。手机设置抽屉同源（同一个设置页槽）。
+- **真源与生效**：两段覆盖文本存 `$DSH_HOME/storages/gaea-wenxue/prompts.json`（`{grading?, contract?}`，字段缺省=默认）；宿主前缀路由新增 `GET/PUT/DELETE /gaea/wapi/contract`（就地接住、不进旁车代理；PUT 存 `{grading, contract}` 或 `{reset:'grading'|'contract'|'all'}`），读路径 mtime+size 缓存、写走写者锁 + 原子替换、坏档拒保存不覆盖。`plugins/gaea-wenxue/lib/prompt-store.js`（新）+ `lib/prompt-defaults.js`（新：`DEFAULT_GRADING` 出厂默认文）。
+- **分级段**：wenxue 预设 persona 前缀里那一整段【内容分级与恒守线】换成提示变量 `{{gaea_wenxue_grading}}`（`home/profiles/web/cordis.patch.yml` 只留变量引用）；gaea-wenxue 宿主注册 `systemPrompt.variable(gaea_wenxue_grading)`，每次提示汇编取生效值（覆盖 → 默认）。段首标题【内容分级与恒守线】缺了会自动补回。
+- **文学写作执行契约**：默认仍是 dsh-wubi 补丁行 `injectTextByPreset.wenxue`（未动）；dsh-wubi `presetInjectText` 对 wenxue 先读覆盖档 `contract`（`plugins/dsh-wubi/lib/live-contract.js`，新），缺失/空回落配置默认，其余预设不受影响。
+- **生效时点**：保存后下一条消息起按新文本装配（已有会话同效）——前提是宿主已带本次代码：**3094 尚未重启/热重载**（qwenox 引擎在跑，热重载会清引擎托管登记；且预设行的变量引用要冷重启才换新）。下个会话/用户口令重启后，设置入口与实时编辑一并生效。
+- **守门同步**：`scripts/check-patch-yaml.mjs` 不再从补丁 persona 找恒守线锚句，改验 `{{gaea_wenxue_grading}}` 在 persona 里 + `DEFAULT_GRADING` 带【内容分级与恒守线】/ 恒守线 / 四档 / 成人等级锚句（负向自测 18 条全过）；契约与 Go 旁车 `wenxueInjectedContract` / `home/prompt-inject.md` 同文检查不变。书内「无限制档执行契约」仍由旁车写（注入段冲突时以注入段为准）。
+- **验证**：新宿主回归 `scripts/host-smoke/wenxue-prompts.test.mjs` 30 项（路由 GET/PUT/DELETE、落盘、变量取值、wubi 读取器与 presetInjectText 接线、空文本/坏 JSON/坏档拒、恢复默认）全过并接入 `host-smoke/all.mjs`；新面板冒烟 `scripts/panel-smoke/wenxue-contract.mjs` 14 项并接入 `panel-smoke/all.mjs`（全套 25 场景全绿）；`check-patch-yaml`、`check-panel-bundles`、`check-host-halves` 全过；`wubi-inject` 74 / `wenxue-progress` 28 回归全过。host-smoke 全套仅 `qwenox-proc.test.mjs` 一条既有断言（env 继承 PATH）红，与本次改动无关。
+
 ## 2026-12-26 午后 V5.0.16 补修批打包（用户令「git打包，做好文件记录」；不升版、四件重导、未推送）
 
 - **口径**：V5.0.16 当日晨已发版推送（首包 `8baaffb`、远端头 `5d18082`），其后本线 22 笔（含晨间补推记录 `5d18082`；内容提交 `34a3454`→`cd265f6` 共 21 笔，142 文件，+7942 / −1447）按补修线先例（V5.0.10 / V5.0.13）**不升版**，`releases/V5.0.16/` 四件按新提交重导、覆写晨间首包的四件；「git打包」不带「推送」= 只入库出包、不推远端（远端头仍在 `5d18082`）。
