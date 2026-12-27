@@ -498,7 +498,13 @@ hbbr）只说 RustDesk 自己的协议，不给 HTTP 转发；能复用的是为
 
 **2026-12-27 起开发机的 IPv6 关了**（用户关的，路由恢复之后）：本机没有全球 IPv6 地址，直连
 入口不通，出门只剩隧道。壳里的直连基底没动——IPv6 回来就自动接上，不通时只让远端冷开多等
-一个 400 毫秒的直连宽限。**连带的一件事**：`setup-mobile-cert.ps1 -Cron` 把 acme.sh 的 curl
+一个 400 毫秒的直连宽限。**去留口径（同日定）**：留着——在家零影响（局域网几十毫秒先回音
+即定），出门冷开 / 换网最多多等 0.4 秒（AAAA 仍挂旧地址，`directGraceMs`＝400）；IPv6 长期关
+才去掉，手机更新之前发新版则只更新一次。**去掉不是删一行常量**：两壳的基底表与候选表、
+`check-mobile-entry` 第 6 / 7 / 8 / 10 / 11 条钉、宿主侧 `direct` 段 / `setup-mobile-direct.ps1` /
+`setup-mobile-cert.ps1` / 启动器的 caddy 保活段要一起动（清单在 `.gaea/todos.md`「直连基底
+去留」行）。零发版的减法：清掉域名的 AAAA 记录，探测在 DNS 阶段就失败、连宽限都不等
+（那是 wuDesk 的 DDNS 在管）。**连带的一件事**：`setup-mobile-cert.ps1 -Cron` 把 acme.sh 的 curl
 钉在 IPv6 直连上（DNS-01 要写 dynv6），IPv6 关着期间续不了期——续期窗口 2027-02-19 起、
 证书 2027-03-21 到期，到时候还关着就在重开 IPv6 后手动跑一次 `-Cron`（或 `-Renew`）。
 
