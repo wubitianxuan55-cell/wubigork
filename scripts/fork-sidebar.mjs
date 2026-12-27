@@ -3,6 +3,8 @@
 // package. Phased surgical patches, each idempotent by marker.
 //   Fork-1 re-id；Fork-2 unpinned seed；Fork-3 chatStart；Fork-4 rail wrap；
 //   Fork-5 board 工作区切换；Fork-6 会话桥；Fork-7 板块预设建档。
+// 2026-12-27 用户令：DSH 面板（插件 / 插件市场 / 自动化任务 / 上下文洞察）回到左列官方面板清单的
+// 原位（工作区列表上方），不再常驻导轨（收起态除外）；Gaea 自己的面板与首页不钉。导轨照旧在左侧。
 // 2026-12-19 审计删两件调试残留：__GAEA_PANEL_IDS__ 面板清单 dump（原 Fork-1b）与
 // __GAEA_DUMP__/__gaeaSvc 服务形状 dump（原 Fork-3a）——运行面与冒烟零引用。
 import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs'
@@ -24,23 +26,26 @@ if (!js.includes(`id:\`gaea-sidebar\``)) {
   patchCount.push('re-id')
 }
 
-// Fork-2: seed the in-memory unpinned list with non-Gaea panels so the
-// first-level rail shows only the Gaea boards (DSH panels stay reachable in
-// the More menu; `plugins` is FIXED and always shows regardless).
+// Fork-2: seed the in-memory unpinned list. 2026-12-27 起反过来钉：DSH 面板（插件 / 插件市场 /
+// 自动化任务 / 上下文洞察）钉着——它们回到左列里官方面板清单的原位（工作区列表上方，用户令）；
+// 不钉的是 Gaea 自己的面板与首页：入口在一级导轨上，列里再列一遍是重复（留在「更多」里）。
+// `plugins` 是 FIXED，钉不钉都显示。
 if (!js.includes('__GAEA_UNPINNED_SEED__')) {
   const anchor = 'const NO_PANELS=[]'
   if (!js.includes(anchor)) throw new Error('NO_PANELS anchor not found')
   js = js.replace(
     anchor,
-    'const NO_PANELS=[`dsh-market`,`schedules`,`dsh-context`,`gaea-home`]/*__GAEA_UNPINNED_SEED__*/',
+    'const NO_PANELS=[`gaea-home`,`gaea-cost`,`gaea-proposal`,`gaea-wenxue`,`gaea-dream`,`gaea-modelcenter`,`gaea-toolbox`,`gaea-memory`,`gaea-pantheon`]/*__GAEA_UNPINNED_SEED__*/',
   )
   patchCount.push('unpinned seed')
 }
 
 // Fork-4a: wrap the registered component — same slot, same props; official
 // SidebarRoot stays the sole filler with its full runtime/injected props.
-// Wide mode renders [Gaea icon rail | official column]; collapsed mode renders
-// official's own rail untouched (unpinned DSH panels live in its More menu).
+// Wide and collapsed modes both render [Gaea icon rail | official column] (the
+// column narrows to nothing when collapsed; the rail stays). DSH panels sit in
+// the official panel list above the workspace tree, and on the rail only when
+// collapsed (2026-12-27).
 if (!js.includes('__GAEA_RAIL_REG__')) {
   const a1 = 'inject:injectProps},SidebarRoot)'
   if (!js.includes(a1)) throw new Error('registration component anchor not found')
@@ -119,8 +124,10 @@ if (!js.includes('createPresetIn:')) {
 }
 
 
-// Fork-4d v4: wrap = [56px 图标轨 | 官方列(隐藏面板行)]；全面板挂出（无新建/无更多）；
+// Fork-4d v5: wrap = [56px 图标轨 | 官方列(官方面板清单在工作区树上方，2026-12-27 起)]；全面板挂出（无新建/无更多）；
 // 板点击=switchBoard 切工作区+开板面板；工作区树由 5c 过滤为当前板（只见自己的工作空间）。
+// 收起态在桌面壳（标题栏覆盖条模式）下上游把这一列做成 0 宽、导轨会被夹没——组件尾部有
+// MutationObserver 把第一列改回 56px（只在 html[data-windows-titlebar] 下生效，浏览器不受影响）。
 if (!js.includes('function GaeaRailWrap(')) {
   const d1 = 'exports.inject=inject;return module.exports}'
   if (!js.includes(d1)) throw new Error('module tail anchor not found')
@@ -278,6 +285,30 @@ function GaeaRailWrap(props){
   // 与 gaea-open-session 两个监听无任何派发方，删（2026-12-19 审计）。
   react.useEffect(()=>{const onOpen=e=>{const label=e&&e.detail&&e.detail.label;const target=RAIL.find(b=>b.label===label);if(target){void openBoardRef.current(target);return}const tool=DSH.find(p=>p.label===label);if(tool)selectPanel(tool.id)};window.addEventListener("gaea-open-board",onOpen);return()=>{window.removeEventListener("gaea-open-board",onOpen)}},[]);
   const allowedWorkspaceKey=Array.from(allowedWorkspaceIds).sort().join("|");
+  // 导轨常驻左侧不隐藏（2026-12-27 用户令）。根因：上游在标题栏覆盖条模式（桌面壳的
+  // html[data-windows-titlebar]）下把「收起的侧栏」做成整列 0 宽——
+  //   const collapsedWidth=!sidebarOccupied||drawer||darwin||windowsTitlebar?0:56
+  // 官方靠标题栏上一枚切换钮代替收起态的窄条；我们的一级导轨住在那一列里，列一收（开入口面板、
+  // 全幅面板自动收起、用户手动收起）就被 overflow:hidden 夹没了。这里盯着布局框的行内列宽：
+  // 标题栏模式下只要处于收起态，就把第一列改回导轨的 56px。上游每次渲染都会把列宽写回去，
+  // 所以用 MutationObserver 盯 style 属性；自己的写回不会再触发改写（只认开头的 0px），不成环。
+  react.useEffect(()=>{
+    const RAIL=56;
+    const apply=()=>{
+      if(!document.documentElement.hasAttribute("data-windows-titlebar"))return;
+      const frame=document.querySelector('[class*="_frame"][data-sidebar-collapsed="true"]');
+      if(!frame)return;
+      const cols=frame.style.gridTemplateColumns;
+      if(cols&&/^0px\\s/.test(cols))frame.style.gridTemplateColumns=RAIL+"px"+cols.slice(3);
+      if(frame.style.getPropertyValue("--dsh-windows-sidebar-width")==="0px")frame.style.setProperty("--dsh-windows-sidebar-width",RAIL+"px");
+    };
+    apply();
+    const observer=new MutationObserver(apply);
+    // 只盯布局框自己的 style / data-sidebar-collapsed（挂载时它还没出现才退回整棵子树）
+    const frame=document.querySelector('[class*="_frame"]');
+    observer.observe(frame||document.body,{attributes:true,subtree:!frame,attributeFilter:["style","data-sidebar-collapsed"]});
+    return()=>observer.disconnect();
+  },[]);
   const allowedSessionKey=Array.from(allowedSessionIds).sort().join("|");
   // ── 工作区树列过滤器 ──CSS 规则表方案（不是逐行改 style——那要在渲染后跑，
   // 官方树重绘也会冲掉内联隐藏）。规则按 data-row-key 生成进常驻 <style>：行一
@@ -462,15 +493,17 @@ function GaeaRailWrap(props){
     document.addEventListener("click",onNewbookClick,true);
     return()=>{observer.disconnect();root.removeEventListener("click",onNewSessionClick,true);root.removeEventListener("click",onAddWorkspaceClick,true);document.removeEventListener("click",onNewbookClick,true);};
   },[board,boardMode,allowedWorkspaceKey,allowedSessionKey]);
-  const styles=(0,react_jsx_runtime.jsx)("style",{children:"[data-gaea-rail]{position:relative;background:linear-gradient(180deg,color-mix(in srgb,var(--dsw-alias-bg-layer-2) 68%,transparent),color-mix(in srgb,var(--dsw-alias-bg-base) 92%,transparent));box-shadow:inset -1px 0 0 color-mix(in srgb,var(--dsw-alias-label-primary) 5%,transparent);}[data-gaea-rail-home]{transition:background-color 240ms cubic-bezier(.22,.78,.22,1),transform 220ms cubic-bezier(.22,.78,.22,1),box-shadow 260ms cubic-bezier(.22,.78,.22,1);}[data-gaea-rail-home]:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 6%,var(--dsw-alias-bg-layer-1))!important;transform:translateY(-1px);}[data-gaea-rail-home]:active{transform:scale(.94);}[data-gaea-rail-item]{transition:background-color 240ms cubic-bezier(.22,.78,.22,1),color 200ms cubic-bezier(.22,.78,.22,1),transform 220ms cubic-bezier(.22,.78,.22,1),box-shadow 260ms cubic-bezier(.22,.78,.22,1);}[data-gaea-rail-item] svg{display:block;transition:transform 320ms cubic-bezier(.22,.78,.22,1),opacity 220ms cubic-bezier(.22,.78,.22,1);}[data-gaea-rail-item]:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 5.5%,transparent)!important;color:var(--dsw-alias-label-primary)!important;}[data-gaea-rail-item]:hover svg{transform:translateY(-1px) scale(1.045);}[data-gaea-rail-item]:active{transform:scale(.94);}[data-gaea-rail-item]:focus-visible,[data-gaea-rail-home]:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px;}[data-gaea-rail-item][data-gaea-rail-active=true]{color:var(--dsw-alias-label-primary)!important;}[data-gaea-rail-item][data-gaea-rail-active=true]:hover{background:color-mix(in srgb,var(--dsw-alias-state-business-primary) 14%,var(--dsw-alias-bg-layer-1))!important;}[data-gaea-rail-item][data-gaea-rail-active=true] svg{transform:scale(1.035);}[data-gaea-rail-divider]{height:1px;width:24px;background:linear-gradient(90deg,transparent,var(--dsw-alias-border-l2) 24%,var(--dsw-alias-border-l2) 76%,transparent);margin:6px 0;flex:none;}[data-gaea-board-header]{border-bottom:1px solid var(--dsw-alias-border-l2);background:linear-gradient(180deg,color-mix(in srgb,var(--dsw-alias-bg-layer-2) 38%,transparent),transparent);}[data-gaea-board-header-button]:hover,[data-gaea-new-session]:hover{background:var(--dsw-alias-interactive-bg-hover)!important;}[data-gaea-new-session]{transition:background-color 140ms ease,transform 140ms ease;}[data-gaea-new-session]:active{transform:scale(.985);}[data-gaea-official-workspace] [class*=_panelList]{display:none!important;}@media (prefers-reduced-motion:reduce){[data-gaea-rail-home],[data-gaea-rail-item],[data-gaea-rail-item] svg,[data-gaea-new-session]{transition:none!important;}}[data-gaea-assign-toggle]:hover,[data-gaea-assign-option]:hover{background:var(--dsw-alias-interactive-bg-hover)!important;}[data-gaea-assign-option]:hover{color:var(--dsw-alias-label-primary)!important;}[data-gaea-assign-select][aria-expanded=true]{background:var(--dsw-alias-bg-layer-2)!important;box-shadow:inset 0 0 0 .5px var(--dsw-alias-border-l2);}[data-gaea-assign-toggle][aria-expanded=true]{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);}[data-gaea-assign-panel]::-webkit-scrollbar{width:6px}[data-gaea-assign-panel]::-webkit-scrollbar-thumb{background:var(--dsw-alias-scrollbar-bg-l2);border-radius:3px}[data-gaea-rail] div:has(>[data-slot='settings.launcher']){flex-direction:column;height:auto;width:56px;align-items:center;gap:8px;padding:6px 0 8px;}[data-gaea-rail] [data-dshm-footer-group]{flex-direction:column;height:auto;width:auto;gap:8px;align-items:center;}"});
+  const styles=(0,react_jsx_runtime.jsx)("style",{children:"[data-gaea-rail]{position:relative;background:linear-gradient(180deg,color-mix(in srgb,var(--dsw-alias-bg-layer-2) 68%,transparent),color-mix(in srgb,var(--dsw-alias-bg-base) 92%,transparent));box-shadow:inset -1px 0 0 color-mix(in srgb,var(--dsw-alias-label-primary) 5%,transparent);}[data-gaea-rail-home]{transition:background-color 240ms cubic-bezier(.22,.78,.22,1),transform 220ms cubic-bezier(.22,.78,.22,1),box-shadow 260ms cubic-bezier(.22,.78,.22,1);}[data-gaea-rail-home]:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 6%,var(--dsw-alias-bg-layer-1))!important;transform:translateY(-1px);}[data-gaea-rail-home]:active{transform:scale(.94);}[data-gaea-rail-item]{transition:background-color 240ms cubic-bezier(.22,.78,.22,1),color 200ms cubic-bezier(.22,.78,.22,1),transform 220ms cubic-bezier(.22,.78,.22,1),box-shadow 260ms cubic-bezier(.22,.78,.22,1);}[data-gaea-rail-item] svg{display:block;transition:transform 320ms cubic-bezier(.22,.78,.22,1),opacity 220ms cubic-bezier(.22,.78,.22,1);}[data-gaea-rail-item]:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 5.5%,transparent)!important;color:var(--dsw-alias-label-primary)!important;}[data-gaea-rail-item]:hover svg{transform:translateY(-1px) scale(1.045);}[data-gaea-rail-item]:active{transform:scale(.94);}[data-gaea-rail-item]:focus-visible,[data-gaea-rail-home]:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px;}[data-gaea-rail-item][data-gaea-rail-active=true]{color:var(--dsw-alias-label-primary)!important;}[data-gaea-rail-item][data-gaea-rail-active=true]:hover{background:color-mix(in srgb,var(--dsw-alias-state-business-primary) 14%,var(--dsw-alias-bg-layer-1))!important;}[data-gaea-rail-item][data-gaea-rail-active=true] svg{transform:scale(1.035);}[data-gaea-rail-divider]{height:1px;width:24px;background:linear-gradient(90deg,transparent,var(--dsw-alias-border-l2) 24%,var(--dsw-alias-border-l2) 76%,transparent);margin:6px 0;flex:none;}[data-gaea-board-header]{border-bottom:1px solid var(--dsw-alias-border-l2);background:linear-gradient(180deg,color-mix(in srgb,var(--dsw-alias-bg-layer-2) 38%,transparent),transparent);}[data-gaea-board-header-button]:hover,[data-gaea-new-session]:hover{background:var(--dsw-alias-interactive-bg-hover)!important;}[data-gaea-new-session]{transition:background-color 140ms ease,transform 140ms ease;}[data-gaea-new-session]:active{transform:scale(.985);}@media (prefers-reduced-motion:reduce){[data-gaea-rail-home],[data-gaea-rail-item],[data-gaea-rail-item] svg,[data-gaea-new-session]{transition:none!important;}}[data-gaea-assign-toggle]:hover,[data-gaea-assign-option]:hover{background:var(--dsw-alias-interactive-bg-hover)!important;}[data-gaea-assign-option]:hover{color:var(--dsw-alias-label-primary)!important;}[data-gaea-assign-select][aria-expanded=true]{background:var(--dsw-alias-bg-layer-2)!important;box-shadow:inset 0 0 0 .5px var(--dsw-alias-border-l2);}[data-gaea-assign-toggle][aria-expanded=true]{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);}[data-gaea-assign-panel]::-webkit-scrollbar{width:6px}[data-gaea-assign-panel]::-webkit-scrollbar-thumb{background:var(--dsw-alias-scrollbar-bg-l2);border-radius:3px}[data-gaea-rail] div:has(>[data-slot='settings.launcher']){flex-direction:column;height:auto;width:56px;align-items:center;gap:8px;padding:6px 0 8px;}[data-gaea-rail] [data-dshm-footer-group]{flex-direction:column;height:auto;width:auto;gap:8px;align-items:center;}"});
   const fullCanvasStyle=(0,react_jsx_runtime.jsx)("style",{children:"html:is([data-gaea-cost-view=active],[data-gaea-proposal-view=active],[data-gaea-wenxue-view=active]) [data-conversation-content] [data-composer-seat]{display:none!important}"});
   const brand=renderSlot("sidebar.brand.mark",{size:24},{fallback:(0,react_jsx_runtime.jsx)("span",{style:{fontSize:17,fontWeight:700},children:"G"})});
   const rail=(0,react_jsx_runtime.jsxs)("div",{"data-gaea-rail":true,style:{width:56,flexShrink:0,display:"flex",flexDirection:"column",alignItems:"center",padding:"9px 0 10px",gap:2,overflowY:"auto",borderRight:"1px solid var(--dsw-alias-border-l2)",height:"100%",boxSizing:"border-box"},children:[
     collapsed&&railButton("sidebar-expand","展开侧边栏",(0,react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.IconPanelLeftOutlineRegular,{size:19}),false,toggleSidebar),
     (0,react_jsx_runtime.jsx)("button",{type:"button","data-gaea-rail-home":true,title:"Gaea 首页","aria-label":"Gaea 首页","aria-current":activePanelId==="gaea-home"?"page":void 0,"data-gaea-rail-active":activePanelId==="gaea-home"?"true":"false",onClick:()=>{selectPanel("gaea-home");if(!collapsed)toggleSidebar()},style:{width:42,height:42,margin:"0 auto 6px",display:"flex",alignItems:"center",justifyContent:"center",border:"none",borderRadius:14,background:activePanelId==="gaea-home"?"color-mix(in srgb,var(--dsw-alias-state-business-primary) 12%,var(--dsw-alias-bg-layer-1))":"color-mix(in srgb,var(--dsw-alias-bg-layer-1) 86%,transparent)",cursor:"pointer",color:"var(--dsw-alias-label-primary)",flexShrink:0,boxShadow:activePanelId==="gaea-home"?"inset 0 0 0 1px color-mix(in srgb,var(--dsw-alias-state-business-primary) 30%,var(--dsw-alias-border-l2)),0 12px 24px -20px color-mix(in srgb,var(--dsw-alias-state-business-primary) 72%,transparent)":"inset 0 0 0 1px var(--dsw-alias-border-l2),0 12px 24px -20px color-mix(in srgb,var(--dsw-alias-label-primary) 48%,transparent)"},children:brand}),
     RAIL.map(b=>railButton(b.id,b.label,icon(b.icon,21,b.id),activePanelId===b.id||board===b.label,()=>{void openBoard(b)})),
-    (0,react_jsx_runtime.jsx)("div",{"data-gaea-rail-divider":true,"aria-hidden":"true"}),
-    DSH.map(p=>railButton(p.id,p.label,icon(p.icon,21,p.id),activePanelId===p.id,()=>selectPanel(p.id))),
+    // DSH 面板（插件 / 插件市场 / 自动化任务 / 上下文洞察）2026-12-27 起回到左列里官方面板清单的
+    // 原位（工作区列表上方，用户令）。只在收起态——列里看不到那份清单——还留在导轨上。
+    collapsed&&(0,react_jsx_runtime.jsx)("div",{"data-gaea-rail-divider":true,"aria-hidden":"true"}),
+    collapsed&&DSH.map(p=>railButton(p.id,p.label,icon(p.icon,21,p.id),activePanelId===p.id,()=>selectPanel(p.id))),
     (0,react_jsx_runtime.jsx)("div",{style:{flex:1,minHeight:8}}),
     (0,react_jsx_runtime.jsx)("div",{style:{width:40,display:"flex",justifyContent:"center"},children:renderSlot("sidebar.settings",{})})
   ]});
@@ -491,6 +524,8 @@ function GaeaRailWrap(props){
     (0,react_jsx_runtime.jsx)("div",{style:{fontSize:12,lineHeight:1.6},children:board==="模型中心"?"管理预设模型、能力包模型与本地引擎。":board==="绘梦"?"进入图库与生成入口，直接开始图片创作。":"从这里打开 Gaea 的板块内容。"}),
     (0,react_jsx_runtime.jsx)("div",{style:{marginTop:2,padding:"9px 10px",borderRadius:8,background:"color-mix(in srgb,var(--dsw-alias-bg-layer-1) 72%,transparent)",fontSize:11,lineHeight:1.55,color:"var(--dsw-alias-label-tertiary)"},children:"此板块直接打开内容，不需要工作区。"})
   ]});
+  // 入口面板型板块的列里没有官方工作区树，也就没有官方面板清单：DSH 面板的入口在这里补一排
+  const toolRows=(0,react_jsx_runtime.jsx)("section",{"data-gaea-tool-rows":true,"aria-label":"工具",style:{flex:"none",padding:"6px 8px",display:"flex",flexDirection:"column",gap:2},children:DSH.map(p=>(0,react_jsx_runtime.jsxs)("button",{key:p.id,type:"button",title:p.label,"aria-label":p.label,onClick:()=>selectPanel(p.id),style:{height:32,border:"none",borderRadius:"var(--dsw-radius-md)",padding:"0 8px",display:"flex",alignItems:"center",gap:8,background:"transparent",color:"var(--dsw-alias-label-primary)",fontSize:13,cursor:"pointer",textAlign:"left"},children:[(0,react_jsx_runtime.jsx)("span",{"aria-hidden":"true",style:{display:"inline-flex",color:"var(--dsw-alias-label-secondary)"},children:icon(p.icon,17)}),p.label]},p.id))});
   const sidebarFoot=(0,react_jsx_runtime.jsxs)("div",{style:{flex:"none",borderTop:"1px solid var(--dsw-alias-border-l2)",padding:"4px 8px 6px"},children:[
     renderSlot("sidebar.footer.action",{wide:true}),
     renderSlot("sidebar.settings",{wide:true})
@@ -534,7 +569,7 @@ function GaeaRailWrap(props){
     const officialProps=Object.assign({},props,{width:Math.max(width-56,0),renderSlot:officialRenderSlot});
     return (0,react_jsx_runtime.jsxs)("div",{style:{height:"100%",width,display:"flex",boxSizing:"border-box",overflow:"hidden"},children:[styles,fullCanvasStyle,rail,(0,react_jsx_runtime.jsxs)("div",{"data-gaea-official-workspace":true,style:{flex:"1",minWidth:0,height:"100%",display:"flex",flexDirection:"column",overflow:"hidden"},children:[workspaceHeader,(0,react_jsx_runtime.jsx)("div",{style:{flex:"1",minHeight:0,overflow:"hidden"},children:(0,react_jsx_runtime.jsx)(SidebarRoot,officialProps)})]})]});
   }
-  return (0,react_jsx_runtime.jsxs)("div",{style:{height:"100%",width,display:"flex",boxSizing:"border-box",overflow:"hidden"},children:[styles,fullCanvasStyle,rail,(0,react_jsx_runtime.jsxs)("div",{"data-gaea-board-column":true,style:{flex:"1",minWidth:0,height:"100%",display:"flex",flexDirection:"column",background:"var(--dsw-specific-sidebar-fill)",overflow:"hidden"},children:[boardHeader,panelSection,sidebarFoot]})]});
+  return (0,react_jsx_runtime.jsxs)("div",{style:{height:"100%",width,display:"flex",boxSizing:"border-box",overflow:"hidden"},children:[styles,fullCanvasStyle,rail,(0,react_jsx_runtime.jsxs)("div",{"data-gaea-board-column":true,style:{flex:"1",minWidth:0,height:"100%",display:"flex",flexDirection:"column",background:"var(--dsw-specific-sidebar-fill)",overflow:"hidden"},children:[boardHeader,panelSection,toolRows,sidebarFoot]})]});
 }
 exports.inject=inject;return module.exports}`
   js = js.replace(d1, rail)

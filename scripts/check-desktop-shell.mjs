@@ -38,6 +38,8 @@ const build = read(`${SHELL}/build.mjs`)
 const shellPkg = read(`${SHELL}/package.json`)
 const bridge = read('plugins/gaea-desktop/client/mobile/shellBridge.ts')
 const boardHomes = read('plugins/gaea-desktop/client/boardHomes.tsx')
+// 侧栏 fork 的生成物（scripts/fork-sidebar.mjs 产出）：导轨常驻与面板清单位置两条契约钉在它身上
+const sidebarFork = read('plugins/gaea-sidebar/lib/client.js')
 
 const CHECKS = [
   // ---- 1. 启动器接线 ----
@@ -132,6 +134,29 @@ const CHECKS = [
     },
     fail: '壳的板块目录（src\\boards.js）必须与网页首页目录 LAUNCHER_BOARDS 逐项一致（id / 名称 / 分组）——跳转列表与 gaea:// 靠它对上' },
 
+  // ---- 4b. 左列与导轨（2026-12-27 用户令：导轨常驻左侧不隐藏；插件 / 插件市场回到工作区列表上方） ----
+  { id: 'rail-resident-titlebar', group: '左列与导轨', text: () => sidebarFork,
+    ok: (t) => /if\(!document\.documentElement\.hasAttribute\("data-windows-titlebar"\)\)return;\s*const frame=document\.querySelector\('\[class\*="_frame"\]\[data-sidebar-collapsed="true"\]'\);/.test(t)
+      && /if\(cols&&\/\^0px\\s\/\.test\(cols\)\)frame\.style\.gridTemplateColumns=RAIL\+"px"\+cols\.slice\(3\);/.test(t)
+      && /frame\.style\.setProperty\("--dsh-windows-sidebar-width",RAIL\+"px"\)/.test(t)
+      && /observer\.observe\(frame\|\|document\.body,\{attributes:true,subtree:!frame,attributeFilter:\["style","data-sidebar-collapsed"\]\}\)/.test(t),
+    fail: '桌面壳（标题栏覆盖条模式）下上游把收起的侧栏做成整列 0 宽，一级导轨会被夹没：fork 必须在该模式的收起态把布局框第一列改回 56px（盯 style 属性），导轨才常驻左侧' },
+  { id: 'panels-above-workspaces', group: '左列与导轨', text: () => sidebarFork,
+    ok: (t) => {
+      const seed = /const NO_PANELS=\[([^\]]*)\]/.exec(t)
+      if (!seed) return false
+      const unpinned = seed[1].split(',').map((x) => x.replace(/`/g, ''))
+      return ['dsh-market', 'schedules', 'dsh-context', 'plugins'].every((id) => !unpinned.includes(id))
+        && ['gaea-home', 'gaea-cost', 'gaea-proposal', 'gaea-wenxue', 'gaea-dream', 'gaea-modelcenter', 'gaea-toolbox', 'gaea-memory', 'gaea-pantheon'].every((id) => unpinned.includes(id))
+        && !t.includes('[data-gaea-official-workspace] [class*=_panelList]{display:none')
+        && /collapsed&&DSH\.map\(p=>railButton\(p\.id,p\.label/.test(t)
+        && /"data-gaea-tool-rows":true/.test(t) && /children:\[boardHeader,panelSection,toolRows,sidebarFoot\]/.test(t)
+    },
+    fail: '插件 / 插件市场 / 自动化任务 / 上下文洞察在左列官方面板清单里（工作区列表上方，钉住、清单不再被 CSS 藏掉）；导轨只在收起态保留它们；Gaea 自己的面板与首页不钉（入口在导轨）' },
+  { id: 'shell-min-width', group: '左列与导轨', text: () => read(`${SHELL}/src/window-state.js`),
+    ok: (t) => /export const MIN_SIZE = \{ width: 1024, height: 600 \}/.test(t),
+    fail: '桌面壳最小宽度必须是 1024：上游布局 SIDEBAR_AUTO_COLLAPSE = 1024，窗口窄过它整个侧栏连同导轨会被收进抽屉' },
+
   // ---- 5. 官方桌面同款 ----
   { id: 'caption-official', group: '官方对齐', text: () => main + preload + caption,
     ok: (t) => /titleBarStyle: 'hidden'/.test(t) && /titleBarOverlay: \{ height: CAPTION_HEIGHT, color:/.test(t)
@@ -203,6 +228,9 @@ const BREAKS = {
   'fonts-mobile-only': (t) => t.replace("const SHELL_UA_MARK = 'GaeaShell'", "const SHELL_UA_MARK = 'GaeaDesktop'"),
   'bridge-board-command': (t) => t.replace("window.dispatchEvent(new CustomEvent('gaea-open-board', { detail: { label: board.label } }))", 'location.hash = board.id'),
   'boards-match-web': (t) => t.replace("label: '造价', group: 'core'", "label: '成本', group: 'core'"),
+  'rail-resident-titlebar': (t) => t.replace('frame.style.gridTemplateColumns=RAIL+"px"+cols.slice(3);', ''),
+  'panels-above-workspaces': (t) => t.replace('const NO_PANELS=[`gaea-home`,', 'const NO_PANELS=[`dsh-market`,`gaea-home`,'),
+  'shell-min-width': (t) => t.replace('width: 1024, height: 600', 'width: 900, height: 600'),
   'caption-official': (t) => t.replace("titleBarStyle: 'hidden'", "titleBarStyle: 'default'"),
   'no-platform-mark': (t) => t.replace("root.dataset.windowsTitlebar = ''", "root.dataset.windowsTitlebar = ''; root.dataset.platform = 'win32'"),
   'menu-hidden-accelerators': (t) => t.replace("{ label: '页内查找…', visible: false, accelerator: 'CmdOrCtrl+F'", "{ label: '页内查找…', accelerator: 'CmdOrCtrl+F'"),
@@ -236,5 +264,5 @@ for (const check of CHECKS) {
   try { alive = check.ok(check.text()) } catch { alive = false }
   if (!alive) { fail(check.fail); groups.add(check.group) }
 }
-console.log(bad ? `desktop shell guard FAILED（${bad}/${CHECKS.length}）` : `desktop shell guard OK（${CHECKS.length} 条：启动器接线 / 安全面 / 宿主边界 / 标记契约 / 官方对齐 / Windows 集成 / 出包清单）`)
+console.log(bad ? `desktop shell guard FAILED（${bad}/${CHECKS.length}）` : `desktop shell guard OK（${CHECKS.length} 条：启动器接线 / 安全面 / 宿主边界 / 标记契约 / 左列与导轨 / 官方对齐 / Windows 集成 / 出包清单）`)
 process.exit(bad ? 1 : 0)
