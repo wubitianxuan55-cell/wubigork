@@ -9,8 +9,9 @@ import { BusinessError } from '@kit.BasicServicesKit'
 // 探测对象用 gaea-desktop 的匿名图标路由——任何 HTTP 应答（200/401）都算
 // 「宿主活着」，连接层失败才算不可达。
 //
-//   局域网  开发机的内网地址（2026-12-20 路由器改 AP 后是 192.168.100.24，光猫上
-//           做了静态绑定）。当前默认网络是纯蜂窝时不探——根本不可达（实测白等）。
+//   局域网  开发机的内网地址（2026-12-27 路由器恢复路由模式后是 192.168.2.71，DHCP
+//           分配的；地址再变要重出包）。当前默认网络是纯蜂窝时不探——根本不可达
+//           （实测白等）。
 //   直连    开发机的公网 IPv6 + 动态域名，家里自己开的入口，HTTPS 由开发机上的
 //           Caddy 终止（2026-12-21 起）。所在网络得有 IPv6：手机蜂窝基本都有，
 //           外面的 Wi-Fi 很多没有。不再经第三方，也不吃隧道的限速。
@@ -41,7 +42,7 @@ interface Candidate {
 // 地址是编译期常量，改这里重出包（原先的 rawfile/shell-config.json 从没被代码
 // 读过，是死文件，已删——别再照旧手册去改它）。
 export class ShellConfig {
-  lanBaseUrl: string = 'http://192.168.100.24:3094'
+  lanBaseUrl: string = 'http://192.168.2.71:3094'
   // 带端口：这条线路上游封了入站的 80 / 443（2026-12-21 抓包钉死），非标准端口放行；
   // 端口要与 home\mobile\channel.json 里 direct.publicPort 一致
   wanBaseUrl: string = 'https://wudesk.dns.army:8443'

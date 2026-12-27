@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit;
  */
 public final class GaeaNet {
   /** The host's LAN entry (portproxy on the dev machine; changes when the machine's address does). */
-  public static final String LAN = "http://192.168.100.24:3094";
+  public static final String LAN = "http://192.168.2.71:3094";
   /** Public IPv6 direct entry (Caddy on the dev machine terminates HTTPS; upstream blocks 80/443). */
   public static final String DIRECT = "https://wudesk.dns.army:8443";
   /** The natapp tunnel: the fallback that works from any network. */

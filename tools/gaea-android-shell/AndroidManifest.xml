@@ -5,8 +5,8 @@
      Mate 70 Pro+, 2026-12-21). The Java package below stays com.gaea.shell. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.gaea.shell.android"
-    android:versionCode="1000012"
-    android:versionName="1.5.2-android">
+    android:versionCode="1000013"
+    android:versionName="1.5.3-android">
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="33" />
 
