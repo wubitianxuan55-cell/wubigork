@@ -1,0 +1,257 @@
+{
+  "server": {
+    "name": "gaea-cost-sidecar",
+    "version": "0.6.0"
+  },
+  "tools": [
+    {
+      "annotations": {
+        "idempotentHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Run a command in Git Bash on Windows (this workspace's shell; use bash syntax, not PowerShell). Pass the whole command as one `cmd` string and prefer absolute paths. Pass `cwd` set to the session working directory (an absolute Windows path like D:/proj/ws or C:/dir); without it the command runs in the sidecar's startup root (the host repository root — NOT the session workspace). Commands over 6000 chars are written to a temp .sh script and executed automatically. Merged stdout+stderr is capped at 128KB while running (keeps a 16KB head plus the last 112KB with an elision marker); non-UTF-8 output is decoded as GB18030. Timeout defaults to 300s (max 600s); on timeout or on return the whole process tree is reaped (Windows Job Object), so background children do not survive the call. NO sandbox and NO write-scope confinement: commands run with this process's full permissions. Recursive deletes (rm -rf / rm -r / find -delete style) are hard-blocked by a static classifier (not an OS sandbox): targeting a drive/volume root, the user home itself, the cwd or its ancestors, or anything INSIDE the cwd is refused without execution — clean temp dirs outside the cwd, or delete files individually; non-recursive rm of literal files is allowed; targets with variables/globs are fail-closed refused. An unterminated heredoc (rc=0 with bash's 'here-document ... delimited by end-of-file' warning) is escalated to a hard failure, never reported as success.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cmd": {
+            "type": "string",
+            "description": "命令行（Git Bash 语法：ls/cat/grep/find 等；绝对路径建议）"
+          },
+          "cwd": {
+            "type": "string",
+            "description": "建议带 cwd=<会话工作目录的绝对路径>；不给时命令在旁车启动根（宿主仓库根，不是会话工作区）执行。POSIX 根锚定路径（/tmp、/foo）会被拒——传盘符绝对路径（D:/... 或 C:/...）或 MSYS 形态（/d/foo）"
+          },
+          "timeout_ms": {
+            "type": "integer",
+            "description": "可选：超时毫秒（默认 300000，上限 600000）；超时后整棵进程树收尾"
+          }
+        },
+        "required": [
+          "cmd"
+        ]
+      },
+      "name": "bash"
+    },
+    {
+      "annotations": {
+        "idempotentHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Replace an exact old_string with new_string in a file through JSON arguments, with no shell involved. Use this instead of bash heredocs/python -c when the replacement contains nested quotes, backslashes, literal \\n or \\t: those bytes arrive verbatim because the shell never interprets them. new_string may be empty to delete. Fails when old_string is missing or matches more than once (pass replace_all:true for all occurrences); when old_string is not found verbatim the error names the closest candidate lines. mode=insert_before/insert_after inserts new_string at a unique anchor (anchor kept); mode=append_end appends to the end of the file. Encoding (GB18030/UTF-16) and file permissions are preserved; inserted text takes the file's line-ending style. Binary files are refused.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "File path"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "replace",
+              "insert_before",
+              "insert_after",
+              "append_end"
+            ],
+            "description": "replace=把 old_string 换成 new_string（默认）；insert_before/insert_after=以 old_string 为锚点，把 new_string 整段插到锚点之前/之后（锚点本身保留，须唯一）；append_end=把 new_string 追加到文件末尾（old_string 不需要）"
+          },
+          "old_string": {
+            "type": "string",
+            "description": "Exact text to replace (must be non-empty and unique unless replace_all). mode=insert_* 时作为锚点（同样须唯一）；mode=append_end 时忽略"
+          },
+          "new_string": {
+            "type": "string",
+            "description": "Replacement text (empty string deletes old_string). mode=append_end 时为追加内容"
+          },
+          "replace_all": {
+            "type": "boolean",
+            "description": "Replace every occurrence (default false)"
+          },
+          "expected_revision": {
+            "type": "string",
+            "description": "Optional CAS guard: sha256 from the read_file trailer. Mismatch = REVISION_CONFLICT (file changed since you read it)."
+          }
+        },
+        "required": [
+          "path",
+          "new_string"
+        ]
+      },
+      "name": "edit_file"
+    },
+    {
+      "annotations": {
+        "idempotentHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Full-text search across given files and directories (case-insensitive literal match; read-only). Text files (.md/.txt/.json/.csv/code…; UTF-8/GB18030/UTF-16 decoded) are searched directly, .docx is converted to text and searched, .pdf uses its text layer (scanned PDFs are reported as unsearched); spreadsheets/pptx/binary/oversized files are skipped and named in the receipt. 跨模式工作空间里检索造价交付的清单整理表、方案章节等就用它——比 bash grep 多结构化行号与多文件汇总；要正则用 bash grep。Hits are capped (default 50); the receipt says so only when more matches exist. Non-existent paths are listed, never silently dropped.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "文件或目录路径（建议绝对路径；目录递归走，.git/node_modules 等噪音目录自动跳过；不存在的路径会在回执里点名）"
+          },
+          "query": {
+            "type": "string",
+            "description": "检索词（字面量，大小写不敏感；不给正则——正则用 bash grep）"
+          },
+          "max_hits": {
+            "type": "integer",
+            "description": "最多返回多少条命中（默认 50）；确实还有更多命中时回执会写明"
+          },
+          "workspace": {
+            "type": "string",
+            "description": "可选：会话工作目录的绝对路径——相对路径用它作锚"
+          }
+        },
+        "required": [
+          "paths",
+          "query"
+        ]
+      },
+      "name": "file_search"
+    },
+    {
+      "annotations": {
+        "idempotentHint": false,
+        "readOnlyHint": true
+      },
+      "description": "List files and directories under a path (deterministic, read-only; recurses into subdirectories). Directories are listed too (marked with /), so existence checks for asset folders go here instead of glob. pattern is a glob relative to path with / as separator — `图件/*.png` matches one level down, `图纸/明细/*.md` matches a multi-level path, `**/*.png` matches at any depth, `方案/**` takes the whole subtree, `*assets*` (no slash) matches entry names at any depth; matching ignores case. include_dirs only controls whether directories are listed (default true) — files are always listed. Output is capped at 500 entries (narrow the pattern or the path). Prefer absolute paths.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "目录路径（建议绝对路径）：列出其下的文件与子目录（递归）"
+          },
+          "pattern": {
+            "type": "string",
+            "description": "可选 glob（/ 分隔，不分大小写）：含 / 时相对 path 匹配——图件/*.png 单层、图纸/明细/*.md 多层、**/*.png 任意深度、方案/** 整棵子树；不含 / 时匹配条目名（如 *assets*，任意深度）。不给=全部"
+          },
+          "include_dirs": {
+            "type": "boolean",
+            "description": "是否列出目录（默认 true；只影响目录，文件照常列出）"
+          },
+          "workspace": {
+            "type": "string",
+            "description": "可选：会话工作目录的绝对路径——path 写相对路径时用它作锚"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "name": "list_files"
+    },
+    {
+      "annotations": {
+        "idempotentHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Move or rename a file. Creates the destination's parent directories as needed. Fails when the destination exists unless overwrite:true is passed. Works across volumes (falls back to copy+remove when rename can't). 覆盖的是正式交付面的 Office 件（docx/xlsx/pptx）时，旧文件会留一份快照到 .gaea/versions/ 下（按原相对路径分目录、文件名是旧文件的修改时间），回执给快照路径——同名文件反复交付也有版本可回退。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "Path of the file to move（建议绝对路径；系统临时目录内的源允许移入工作区）"
+          },
+          "destination": {
+            "type": "string",
+            "description": "New path for the file（建议绝对路径）"
+          },
+          "overwrite": {
+            "type": "boolean",
+            "description": "Replace the destination if it exists (default false)"
+          }
+        },
+        "required": [
+          "source",
+          "destination"
+        ]
+      },
+      "name": "move_file"
+    },
+    {
+      "annotations": {
+        "idempotentHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Read a text file with optional line offset/limit. By default each line is prefixed with its absolute 1-based line number (e.g. `   42→...`). Use a non-negative offset for forward pagination, or a negative offset to start from the end (`offset=-30` returns lines from 30 lines before EOF); `limit` still caps returned lines. Set line_numbers=false for raw text. For Markdown files, pass `section` (heading number or text, e.g. \"3.2\" or \"风险评估\") to return that whole section structurally — no sampling, exact numbers — instead of paging; offset (non-negative) then pages within the section. When no heading matches, the error lists all headings with line numbers so one call reveals the document outline.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "File path"
+          },
+          "offset": {
+            "type": "integer",
+            "description": "0-based forward line offset (default 0). Negative values start that many lines before EOF, e.g. -30 reads the final 30-line window (magnitude ≤ 10000)."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum lines to return (default 2000, max 10000; ≤0 = default). Single output is capped at 96KB — the trailer gives the offset to continue."
+          },
+          "line_numbers": {
+            "type": "boolean",
+            "description": "Prefix each line with its 1-based line number (default true). Set false for raw text."
+          },
+          "section": {
+            "type": "string",
+            "description": "Markdown heading selector: substring (case-insensitive) matched against heading text, e.g. \"3.2\" or \"风险评估\". Returns the whole section (heading line through just before the next same-or-higher level heading) with exact line numbers — for precise number-checking reads of long documents. Non-negative offset pages within the section. Non-Markdown or oversized files fall back with a clear error."
+          },
+          "byte_offset": {
+            "type": "integer",
+            "description": "Byte-window start (0-based, in decoded text). Use with max_bytes to page through a very long single line (e.g. one-line JSON) — strict byte paging, no sampling. Exclusive with offset/section."
+          },
+          "max_bytes": {
+            "type": "integer",
+            "description": "Byte-window length (default 16384, max 24576)."
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "name": "read_file"
+    },
+    {
+      "annotations": {
+        "idempotentHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Write content to a file at the given path (overwriting existing content). Creates parent directories as needed. Pass expected_revision (the sha256 from a read_file trailer, or \"absent\" for create-only) to refuse the write when the file changed since it was read; when overwriting an existing file its encoding (GB18030/UTF-16) is preserved. Repeated-line degenerate output is refused unless allow_repeats:true (lyrics/refrains).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "File path"
+          },
+          "content": {
+            "type": "string",
+            "description": "Full content to write"
+          },
+          "expected_revision": {
+            "type": "string",
+            "description": "Optional CAS guard: sha256 from read_file trailer, or \"absent\" to require the file does not exist (create-only). Mismatch = REVISION_CONFLICT."
+          },
+          "allow_repeats": {
+            "type": "boolean",
+            "description": "内容确有相邻重复行（歌词/台词复沓等）时声明：跳过退化内容硬拦"
+          }
+        },
+        "required": [
+          "path",
+          "content"
+        ]
+      },
+      "name": "write_file"
+    }
+  ]
+}
