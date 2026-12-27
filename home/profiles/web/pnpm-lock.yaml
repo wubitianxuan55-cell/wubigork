@@ -33,8 +33,8 @@ importers:
         specifier: 2.16.21
         version: 2.16.21
       dsh-context:
-        specifier: 0.100.1
-        version: 0.100.1(@deepseek-ai/schemastery@3.20.1)
+        specifier: 0.101.0
+        version: 0.101.0(@deepseek-ai/schemastery@3.20.1)
       dsh-unlag:
         specifier: 1.17.20
         version: 1.17.20
@@ -48,8 +48,8 @@ importers:
         specifier: link:C:/AI/Gaea/plugins/dsh-wubi
         version: link:../../../plugins/dsh-wubi
       dsh-xai-oauth:
-        specifier: ^0.1.6
-        version: 0.1.6
+        specifier: ^0.1.8
+        version: 0.1.8(@deepseek-ai/schemastery@3.20.1)
       dshmarket:
         specifier: 1.88.11
         version: 1.88.11(@deepseek-ai/schemastery@3.20.1)
@@ -188,12 +188,6 @@ packages:
 
   '@deepseek-ai/cosmokit@1.10.1':
     resolution: {integrity: sha512-Bt+qKeTm3T+07KAgycJ4CovtSOBeb3XVxqDGa6tKj/UR7qaw2qFeXvGEzdfziQ2pBNSEO21myoREMI6Yy4XyxA==}
-
-  '@deepseek-ai/cosmokit@1.9.0':
-    resolution: {integrity: sha512-5O1S53mZiJyZYcvxxD0Qv1EY7qFPSxbGyD8CbVK6gw7W9FvcXZj2YIX1ZkOqyQQ3Xt2rFkZDHJv0+V3Zmmp8CA==}
-
-  '@deepseek-ai/schemastery@3.19.0':
-    resolution: {integrity: sha512-bDXoYQa7ghAhmdYD5VPlzKxEzJV/aKkz5l4V5h1u06z8GAPN1ROewSjvR9WiXhpa52E9fng8lpH5QdCRIQgnyQ==}
 
   '@deepseek-ai/schemastery@3.20.1':
     resolution: {integrity: sha512-VO/7ZNkNYFUgyZu/ncJBvBmSI6K9WIdUbPByaFxHHANPS+89XTOYBNffU3MWJv6V9ZT0LfmaQDHzW8G8zrxZOQ==}
@@ -1386,14 +1380,14 @@ packages:
     resolution: {integrity: sha512-JjkJ0hGlxEQJj4+CHPX4+k+kgYdLVKBzgViaWOUrnXBXhXUs3dxjWPy7570mL2RQLLeufFxX0gE/a0H5toWeGA==}
     engines: {node: '>=20'}
 
-  dsh-context@0.100.1:
-    resolution: {integrity: sha512-bJyMJsG9acc3DE+J2UR/S0uU0a6lbWyCFqaJGTXDHGN2RhW63+c/+wP0vLKdR4AWlEETAFq4QTmQMJAjRlHsiA==}
-    engines: {dsh: '>=0.2.0-rc.2 || >=0.2.1-rc.2 || >=0.2.2-rc.1 || >=0.3.0-rc.5 || >=0.4.0-alpha.1', node: ^22.19.0 || >=24.0.0}
+  dsh-context@0.101.0:
+    resolution: {integrity: sha512-hFZLJ26VI/W0KMbVJc7nZYVj6aSaLquXRmEX1k55EdCkqNVUVfuU/tYeeoTDlYQ9yYXh9p3qwWq2TNx6l+lyJQ==}
+    engines: {dsh: '>=0.2.0-rc.2 || >=0.2.1-rc.2 || >=0.2.2-rc.1 || >=0.3.0-rc.5 || >=0.4.0-rc.1', node: ^22.19.0 || >=24.0.0}
     peerDependencies:
-      '@deepseek-ai/cordis': ^4.0.4 || >=4.0.6-alpha.2 <5.0.0
-      '@deepseek-ai/dsh-client-ui-primitives': '>=0.2.0-rc.2 || >=0.2.1-rc.2 || >=0.2.2-rc.1 || >=0.3.0-rc.5 || >=0.4.0-alpha.1'
-      '@deepseek-ai/dsh-session': '>=0.2.0-rc.2 || >=0.2.1-rc.2 || >=0.2.2-rc.1 || >=0.3.0-rc.5 || >=0.4.0-alpha.1'
-      '@deepseek-ai/schemastery': ^3.18.2 || >=3.18.6-alpha.2 <4.0.0
+      '@deepseek-ai/cordis': ^4.0.4
+      '@deepseek-ai/dsh-client-ui-primitives': '>=0.2.0-rc.2 || >=0.2.1-rc.2 || >=0.2.2-rc.1 || >=0.3.0-rc.5 || >=0.4.0-rc.1'
+      '@deepseek-ai/dsh-session': '>=0.2.0-rc.2 || >=0.2.1-rc.2 || >=0.2.2-rc.1 || >=0.3.0-rc.5 || >=0.4.0-rc.1'
+      '@deepseek-ai/schemastery': ^3.18.2
       react: ^18.3.1 || ^19.3.1
       react-dom: ^18.3.1 || ^19.3.1
     peerDependenciesMeta:
@@ -1420,14 +1414,15 @@ packages:
       '@deepseek-ai/dsh-client-locale': '>=0.1.7-rc.2 <0.4.0-0'
       '@deepseek-ai/dsh-client-ui-theme': '>=0.1.7-rc.2 <0.4.0-0'
 
-  dsh-xai-oauth@0.1.6:
-    resolution: {integrity: sha512-NszsvRh2ydZhswSPsvXOucQ5O3rRUfdDFB90N/k0ayvlMJ4uFi8RSOy2BbA6KhFy/xGowgnlWBeKmC2/GOeNMA==}
-    engines: {dsh: '>=0.2.0-rc.1 <0.4.0-0'}
+  dsh-xai-oauth@0.1.8:
+    resolution: {integrity: sha512-porbP8BhZCIjE7On8CJZzz6HWQ0tikHuHqF0W6unPPKKaOs/KggF0ygAyS2eMU/ZLIXHmg4LHoYPUcLu/At+6w==}
+    engines: {dsh: '>=0.2.0-rc.1 <0.5.0-0'}
     peerDependencies:
       '@deepseek-ai/cordis': ^4.0.1
-      '@deepseek-ai/dsh-atomic-write': ^0.1.0-rc.5 || ^0.2.0-rc.1 || ^0.3.0-rc.1
-      '@deepseek-ai/dsh-credentials': ^0.1.0-rc.5 || ^0.2.0-rc.1 || ^0.3.0-rc.1
-      '@deepseek-ai/dsh-home-paths': ^0.1.0-rc.5 || ^0.2.0-rc.1 || ^0.3.0-rc.1
+      '@deepseek-ai/dsh-atomic-write': ^0.1.0-rc.5 || ^0.2.0-rc.1 || ^0.3.0-rc.1 || ^0.4.0-rc.1
+      '@deepseek-ai/dsh-credentials': ^0.1.0-rc.5 || ^0.2.0-rc.1 || ^0.3.0-rc.1 || ^0.4.0-rc.1
+      '@deepseek-ai/dsh-home-paths': ^0.1.0-rc.5 || ^0.2.0-rc.1 || ^0.3.0-rc.1 || ^0.4.0-rc.1
+      '@deepseek-ai/schemastery': ^3.18.1
 
   dshmarket@1.88.11:
     resolution: {integrity: sha512-+XKFDwDvEc+pidRxedVB+DMb8+KXeHZ13Te1w9Jzrh+930KBpdZbAB1XvMQKuQ+VVkeF6w9e5npIfc696rgKjw==}
@@ -1938,13 +1933,6 @@ snapshots:
       - supports-color
 
   '@deepseek-ai/cosmokit@1.10.1': {}
-
-  '@deepseek-ai/cosmokit@1.9.0': {}
-
-  '@deepseek-ai/schemastery@3.19.0':
-    dependencies:
-      '@deepseek-ai/cosmokit': 1.9.0
-      '@standard-schema/spec': 1.1.0
 
   '@deepseek-ai/schemastery@3.20.1':
     dependencies:
@@ -3718,7 +3706,7 @@ snapshots:
 
   dsh-boot-suite@2.16.21: {}
 
-  dsh-context@0.100.1(@deepseek-ai/schemastery@3.20.1):
+  dsh-context@0.101.0(@deepseek-ai/schemastery@3.20.1):
     dependencies:
       '@deepseek-ai/schemastery': 3.20.1
       zod: 4.6.7
@@ -3729,9 +3717,9 @@ snapshots:
 
   dsh-visio@1.24.16: {}
 
-  dsh-xai-oauth@0.1.6:
+  dsh-xai-oauth@0.1.8(@deepseek-ai/schemastery@3.20.1):
     dependencies:
-      '@deepseek-ai/schemastery': 3.19.0
+      '@deepseek-ai/schemastery': 3.20.1
 
   dshmarket@1.88.11(@deepseek-ai/schemastery@3.20.1):
     dependencies:

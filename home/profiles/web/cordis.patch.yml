@@ -1379,7 +1379,7 @@
 - id: ui-theme
   name: "@deepseek-ai/dsh-client-ui-theme"
   config:
-    preference: light
+    preference: system
 
 # 本地/云端引擎进对话路由（pi-ai 自托管/目录路由，README「Add a route from
 # another composition layer」款）。insert 行按路由键合并、不覆盖 dsh-xai-oauth
