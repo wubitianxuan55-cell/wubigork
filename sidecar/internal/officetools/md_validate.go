@@ -341,7 +341,7 @@ func mdvCheckTone(file string, lines []string, allowTone []string) []mdvIssue {
 			// 「安全管理全过程资料」这类跨词边界子串）——命中嵌在更长中文串
 			// 里时加疑似误伤标注供人工确认，不降级（真命中也常嵌在长串里）。
 			if mdvEmbeddedInHan(ln, word) {
-				summary += "（注意：命中嵌于更长中文串中，可能是跨词边界误伤——如「安全管理全过程资料」含「过程资料」——人工确认）"
+				summary += "（疑似跨词边界误伤——人工确认）"
 			}
 			out = append(out, mdvIssue{kind: "tone", file: file, line: i + 1, severity: mdvHard,
 				key:     "tone:" + word + ":" + strings.TrimSpace(ln),
