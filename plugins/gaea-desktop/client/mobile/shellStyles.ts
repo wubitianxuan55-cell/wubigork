@@ -37,9 +37,8 @@ export const PHONE_CSS = `
   [data-sidebar-scrollport] [role="treeitem"] button[aria-label]:not([data-row-key]) {
     min-width: 36px; min-height: 36px; margin: -6px;
   }
-  /* 抽屉「工作区」行的小钮（搜索 / 视图选项 / 添加工作区）与板头「归属」钮：同样放大 */
+  /* 抽屉「工作区」行的小钮（搜索 / 视图选项 / 添加工作区）：同样放大 */
   [data-sidebar-workspace-header] button { min-width: 36px; min-height: 36px; margin: -4px; }
-  [data-gaea-assign-toggle] { min-height: 32px; margin-top: -3px; margin-bottom: -3px; }
 
   /* ── 会话页 ─────────────────────────────────────────────────── */
   /* 页头：标题拿到剩余宽度；工具钮命中区 44px */

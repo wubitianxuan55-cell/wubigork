@@ -19,6 +19,8 @@
 //     外壳样式（抽屉横条、顶栏座命中区、会话页头）；桌面端不渲染。
 //   壳的任务提醒桥（client/mobile/shellBridge.ts，只在鸿蒙壳里装）：把在跑的会话数、
 //     一轮答完 / 开始等确认报给壳，壳在后台发本地通知；点通知回来打开那个会话。
+//   工作区归属面板（client/workspaceAssign.tsx，2026-12-27）：主区面板 gaea-assign，整面管理
+//     工作区 ↔ 板块的归属，与左列工作区树同一份数据；入口在一级导轨（fork-sidebar）。
 //
 // 开机动画归独立上游件 dsh-boot-suite（2026-12-18 起；现 2.16.20，钉版以 check-patch-yaml
 // 为准），旧 dsh-boot-video 已退场
@@ -30,6 +32,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { IconEditOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { MARK_DATA_URL } from './mark.ts'
 import { GaeaFrame as BoardConversationFrame, GaeaHomePanel as BoardLauncherHome } from './boardHomes.tsx'
+import { ASSIGN_PANEL_ID, AssignPanelIcon, WorkspaceAssignPanel } from './workspaceAssign.tsx'
 import { phoneApply } from './mobile/PhoneShell.tsx'
 import { shellBridgeApply } from './mobile/shellBridge.ts'
 
@@ -152,6 +155,21 @@ function brandApply(ctx: any): void {
     ctx.slots.register(
       { name: 'sidebar.panellist', id: PANEL_ID, order: 50, label: 'Gaea 首页' },
       GaeaPanelIcon,
+    ),
+  )
+}
+
+// 工作区归属面板（2026-12-27，用户令「像工具箱这种一样做成一个面板」）：与工具箱同构——
+// main 槽按板块 id 登记 + sidebar.panellist 登记；入口在一级导轨（fork-sidebar 的 RAIL），
+// 归属数据与左列工作区树同一份（见 workspaceAssign.tsx 头注）。
+function workspaceAssignApply(ctx: any): void {
+  ctx.slots.inject('main', () =>
+    ctx.slots.register({ name: 'main', key: ASSIGN_PANEL_ID }, WorkspaceAssignPanel),
+  )
+  ctx.slots.inject('sidebar.panellist', () =>
+    ctx.slots.register(
+      { name: 'sidebar.panellist', id: ASSIGN_PANEL_ID, order: 59, label: '工作区归属' },
+      AssignPanelIcon,
     ),
   )
 }
@@ -497,6 +515,7 @@ function titlebarStart() {
 
 export function apply(ctx: any): void {
   brandApply(ctx)
+  workspaceAssignApply(ctx)
   openHomeOnLaunch(ctx)
   feedbackApply(ctx)
   titlebarStart()

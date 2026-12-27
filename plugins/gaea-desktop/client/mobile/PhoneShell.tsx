@@ -32,6 +32,7 @@ const PANEL_OF_BOARD: Record<string, string> = {
   模型中心: 'gaea-modelcenter',
   工具箱: 'gaea-toolbox',
   记忆库: 'gaea-memory',
+  工作区归属: 'gaea-assign',
 }
 const SYSTEM_LABELS = ['插件', '插件市场', '自动化任务', '上下文洞察']
 const BOARD_CATALOG = LAUNCHER_BOARDS.filter((board) => !SYSTEM_LABELS.includes(board.label))

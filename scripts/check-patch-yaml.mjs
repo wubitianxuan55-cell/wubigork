@@ -588,7 +588,8 @@ for (const id of ['delegation', 'present', 'tool-pwsh', 'compaction']) {
   // 有按钮、导轨上没画）。gaea-memory 是自建面板，照 gaea-toolbox 进 RAIL 并登记 board meta。
   if (!/\{id:"gaea-memory",label:"记忆库",board:"记忆库",workspace:true,icon:__GAEA_BOARD_META\["记忆库"\]\.icon\}/.test(forkSrc)
     || !/"记忆库":\{label:"记忆库",mode:"panel",icon:__GAEA_RAIL_GLYPHS\.memory\}/.test(forkSrc)
-    || !/"工具箱","记忆库"\]\.includes\(__gaeaSaved\)/.test(forkSrc)) {
+    // 可恢复的板块标签清单（尾部）：记忆库之后 2026-12-27 起还有「工作区归属」面板（gaea-assign）
+    || !/"工具箱","记忆库","工作区归属"\]\.includes\(__gaeaSaved\)/.test(forkSrc)) {
     console.error('FAIL: fork-sidebar 必须把 gaea-memory（记忆库）列进 RAIL 并登记 board meta，否则记忆库入口不在一级导轨上')
     process.exit(1)
   }

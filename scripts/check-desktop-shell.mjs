@@ -40,6 +40,10 @@ const bridge = read('plugins/gaea-desktop/client/mobile/shellBridge.ts')
 const boardHomes = read('plugins/gaea-desktop/client/boardHomes.tsx')
 // 侧栏 fork 的生成物（scripts/fork-sidebar.mjs 产出）：导轨常驻与面板清单位置两条契约钉在它身上
 const sidebarFork = read('plugins/gaea-sidebar/lib/client.js')
+// 工作区归属面板（gaea-desktop 客户端）与它的三处入口：归属键 / 事件名要和 fork 逐字一致
+const assignPanel = read('plugins/gaea-desktop/client/workspaceAssign.tsx') + read('plugins/gaea-desktop/client/index.tsx') + read(`${SHELL}/src/boards.js`)
+// 归属键有三处写入（fork 侧栏 / 工作区归属面板 / 众神殿客户端），每一处都必须带上 settled
+const pantheonClient = read('plugins/gaea-pantheon/client/index.tsx')
 
 const CHECKS = [
   // ---- 1. 启动器接线 ----
@@ -147,7 +151,7 @@ const CHECKS = [
       if (!seed) return false
       const unpinned = seed[1].split(',').map((x) => x.replace(/`/g, ''))
       return ['dsh-market', 'schedules', 'dsh-context', 'plugins'].every((id) => !unpinned.includes(id))
-        && ['gaea-home', 'gaea-cost', 'gaea-proposal', 'gaea-wenxue', 'gaea-dream', 'gaea-modelcenter', 'gaea-toolbox', 'gaea-memory', 'gaea-pantheon'].every((id) => unpinned.includes(id))
+        && ['gaea-home', 'gaea-cost', 'gaea-proposal', 'gaea-wenxue', 'gaea-dream', 'gaea-modelcenter', 'gaea-toolbox', 'gaea-memory', 'gaea-pantheon', 'gaea-assign'].every((id) => unpinned.includes(id))
         && !t.includes('[data-gaea-official-workspace] [class*=_panelList]{display:none')
         && /collapsed&&DSH\.map\(p=>railButton\(p\.id,p\.label/.test(t)
         && /"data-gaea-tool-rows":true/.test(t) && /children:\[boardHeader,panelSection,toolRows,sidebarFoot\]/.test(t)
@@ -156,6 +160,23 @@ const CHECKS = [
   { id: 'shell-min-width', group: '左列与导轨', text: () => read(`${SHELL}/src/window-state.js`),
     ok: (t) => /export const MIN_SIZE = \{ width: 1024, height: 600 \}/.test(t),
     fail: '桌面壳最小宽度必须是 1024：上游布局 SIDEBAR_AUTO_COLLAPSE = 1024，窗口窄过它整个侧栏连同导轨会被收进抽屉' },
+  { id: 'workspace-assign-panel', group: '左列与导轨', text: () => sidebarFork + assignPanel,
+    ok: (t) => /\{id:"gaea-assign",label:"工作区归属",icon:__GAEA_RAIL_GLYPHS\.assign\}/.test(t)
+      && /"工作区归属":\{label:"工作区归属",mode:"panel",icon:__GAEA_RAIL_GLYPHS\.assign\}/.test(t)
+      && /__GAEA_ASSIGNMENTS_KEY="gaea\.board-workspaces\.v1"/.test(t) && /ASSIGN_STORAGE_KEY = 'gaea\.board-workspaces\.v1'/.test(t)
+      && /"gaea-board-assignments-changed"/.test(t) && /ASSIGN_CHANGED_EVENT = 'gaea-board-assignments-changed'/.test(t)
+      && /ctx\.slots\.register\(\{ name: 'main', key: ASSIGN_PANEL_ID \}, WorkspaceAssignPanel\)/.test(t)
+      && /\{ name: 'sidebar\.panellist', id: ASSIGN_PANEL_ID, order: \d+, label: '工作区归属' \}/.test(t)
+      && /\{ id: 'assign', label: '工作区归属', group: 'studio' \}/.test(t)
+      && !/data-gaea-assign-(toggle|select|option|menu)/.test(t),
+    fail: '工作区归属是主区面板（用户令「像工具箱这种一样做成一个面板」）：导轨有 gaea-assign 入口与板块元数据、gaea-desktop 登记 main 槽 + panellist、壳的跳转列表有同一项；面板与左列必须读写同一个归属键并广播同一个事件名，列头弹窗不许回潮' },
+  { id: 'workspace-assign-settled', group: '左列与导轨', text: () => sidebarFork + assignPanel + pantheonClient,
+    ok: (t) => /function __gaeaSaveAssignments\(assignments,settled\)/.test(t) && /function __gaeaLoadSettled\(\)/.test(t)
+      && /settled: next\.settled \}\)\)/.test(t) && /JSON\.stringify\(\{ version: 2, assignments, settled \}\)/.test(t)
+      && !/JSON\.stringify\(\{ version: 2, assignments \}\)/.test(t) && !/JSON\.stringify\(\{version:2,assignments\}\)/.test(t)
+      && /mergeAssignments\(additions,items\.map\(w=>w\.workspaceId\)\)/.test(t)
+      && /if\(\(settledRef\.current\|\|\{\}\)\[currentWorkspace\.workspaceId\]\)return;/.test(t),
+    fail: '归属键里的 settled（哪些工作区的归属已定过）必须跟着每次写入走：fork 侧栏、工作区归属面板、众神殿客户端三处写入都要带上，启动时的自动归入只认没定过的工作区——漏一处，用户取消掉的归属重启就被扫回当前板块（2026-12-27 用户抓到）' },
 
   // ---- 5. 官方桌面同款 ----
   { id: 'caption-official', group: '官方对齐', text: () => main + preload + caption,
@@ -231,6 +252,8 @@ const BREAKS = {
   'rail-resident-titlebar': (t) => t.replace('frame.style.gridTemplateColumns=RAIL+"px"+cols.slice(3);', ''),
   'panels-above-workspaces': (t) => t.replace('const NO_PANELS=[`gaea-home`,', 'const NO_PANELS=[`dsh-market`,`gaea-home`,'),
   'shell-min-width': (t) => t.replace('width: 1024, height: 600', 'width: 900, height: 600'),
+  'workspace-assign-panel': (t) => t.replace("ASSIGN_STORAGE_KEY = 'gaea.board-workspaces.v1'", "ASSIGN_STORAGE_KEY = 'gaea.board-workspaces.v3'"),
+  'workspace-assign-settled': (t) => t.replace('JSON.stringify({ version: 2, assignments, settled })', 'JSON.stringify({ version: 2, assignments })'),
   'caption-official': (t) => t.replace("titleBarStyle: 'hidden'", "titleBarStyle: 'default'"),
   'no-platform-mark': (t) => t.replace("root.dataset.windowsTitlebar = ''", "root.dataset.windowsTitlebar = ''; root.dataset.platform = 'win32'"),
   'menu-hidden-accelerators': (t) => t.replace("{ label: '页内查找…', visible: false, accelerator: 'CmdOrCtrl+F'", "{ label: '页内查找…', accelerator: 'CmdOrCtrl+F'"),

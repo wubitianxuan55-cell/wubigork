@@ -36,7 +36,8 @@ function dirSize(dir) {
   return total
 }
 
-// 删掉旧目录：能删的删，被运行中的壳占着的文件改名让路（下次构建再清）
+// 删掉旧目录：能删的删，被运行中的壳占着的文件改名让路（下次构建再清）。
+// 上次让路留下的 <名>~：还占着就原样留着——再改名会叠成 ~~，而且照样删不掉。
 function sweep(dir, renames) {
   if (!existsSync(dir)) return
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -44,6 +45,8 @@ function sweep(dir, renames) {
     if (entry.isDirectory()) {
       sweep(full, renames)
       try { rmSync(full, { recursive: true, force: true }) } catch { /* 还有占用的子项 */ }
+    } else if (entry.name.endsWith('~')) {
+      try { unlinkSync(full) } catch { /* 运行中的壳还占着 */ }
     } else {
       try {
         unlinkSync(full)
@@ -143,7 +146,8 @@ try {
   rmSync(staging, { recursive: true, force: true })
 }
 for (const file of existsSync(outDir) ? readdirSync(outDir) : []) {
-  if (file.endsWith('~')) rmSync(join(outDir, file), { force: true })
+  if (!file.endsWith('~')) continue
+  try { rmSync(join(outDir, file), { force: true }) } catch { /* 运行中的壳还占着：下次启动 / 构建再清 */ }
 }
 
 console.log(`desktop shell built: ${join(outDir, 'Gaea.exe')}`)

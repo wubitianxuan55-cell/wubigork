@@ -77,7 +77,8 @@ export default {
     const more = qa('[data-gaea-phone-tab]').find((el) => el.getAttribute('data-gaea-phone-tab') === '更多')
     await click(more)
     t('「更多」面板打开', !!doc.querySelector('[data-gaea-phone-sheet]'))
-    t('「更多」改为两列说明卡并显示入口总数', qa('.gph-board small').length === 10 && /15 个入口/.test(text()))
+    // 2026-12-27 起「更多」多一张「工作区归属」卡：非系统面板 11 张，总入口 16
+    t('「更多」改为两列说明卡并显示入口总数', qa('.gph-board small').length === 11 && /16 个入口/.test(text()))
     t('「更多」占一条历史记录', !!(window.history.state && window.history.state.gaeaPhoneSheet), JSON.stringify(window.history.state))
     const before = JSON.parse(window.localStorage.getItem(PINS_KEY) || 'null')
     const pin = doc.querySelector('.gph-pin')

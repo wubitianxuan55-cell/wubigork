@@ -199,6 +199,15 @@ export const LAUNCHER_BOARDS: LauncherBoard[] = [
     icon: 'M14.2 4.4l5.4 5.4-9.9 9.9H4.3v-5.4l9.9-9.9Z M11.6 7l5.4 5.4',
     group: 'studio',
   },
+  // 工作区归属（2026-12-27）：面板在 workspaceAssign.tsx；导轨项 / 手机 PANEL_OF_BOARD / 壳的跳转列表同一条
+  {
+    id: 'assign',
+    label: '工作区归属',
+    title: '把工作区归对板块',
+    copy: '工作区按归属列在各板块下，未归属的不出现在任何板块里。',
+    icon: 'M3.6 17.4V7.6a2 2 0 0 1 2-2h3.9l1.9 2.1h6.9a2 2 0 0 1 2 2v7.7a2 2 0 0 1-2 2H5.6a2 2 0 0 1-2-2Z M8.9 13.7l2.1 2.1 4-4.3',
+    group: 'studio',
+  },
   {
     id: 'memory',
     label: '记忆库',

@@ -129,20 +129,29 @@ var assignPantheonWorkspaces = (workspaceIds) => {
   try {
     const raw = JSON.parse(window.localStorage.getItem(pantheonBoardAssignmentsKey) || "{}");
     const source = raw && raw.assignments && typeof raw.assignments === "object" ? raw.assignments : {};
+    const sourceSettled = raw && raw.settled && typeof raw.settled === "object" ? raw.settled : {};
     const assignments = {};
-    let changed = false;
+    const settled = {};
     for (const [id, value] of Object.entries(source)) {
       const list = Array.isArray(value) ? value.map(String).filter(Boolean) : [];
       assignments[id] = list;
     }
+    for (const [id, flag] of Object.entries(sourceSettled)) {
+      if (flag) settled[id] = true;
+    }
+    let changed = false;
     for (const id of ids) {
+      if (!settled[id]) {
+        settled[id] = true;
+        changed = true;
+      }
       const list = assignments[id] || [];
       if (list.includes(pantheonBoardLabel)) continue;
       assignments[id] = [...list, pantheonBoardLabel];
       changed = true;
     }
     if (!changed) return;
-    window.localStorage.setItem(pantheonBoardAssignmentsKey, JSON.stringify({ version: 2, assignments }));
+    window.localStorage.setItem(pantheonBoardAssignmentsKey, JSON.stringify({ version: 2, assignments, settled }));
     window.dispatchEvent(new CustomEvent("gaea-board-assignments-changed"));
   } catch {
   }

@@ -29,7 +29,7 @@ __export(index_exports, {
   inject: () => inject
 });
 module.exports = __toCommonJS(index_exports);
-var import_react4 = require("react");
+var import_react5 = require("react");
 var import_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
 
 // plugins/gaea-desktop/client/mark.ts
@@ -1437,6 +1437,15 @@ var LAUNCHER_BOARDS = [
     icon: "M14.2 4.4l5.4 5.4-9.9 9.9H4.3v-5.4l9.9-9.9Z M11.6 7l5.4 5.4",
     group: "studio"
   },
+  // 工作区归属（2026-12-27）：面板在 workspaceAssign.tsx；导轨项 / 手机 PANEL_OF_BOARD / 壳的跳转列表同一条
+  {
+    id: "assign",
+    label: "\u5DE5\u4F5C\u533A\u5F52\u5C5E",
+    title: "\u628A\u5DE5\u4F5C\u533A\u5F52\u5BF9\u677F\u5757",
+    copy: "\u5DE5\u4F5C\u533A\u6309\u5F52\u5C5E\u5217\u5728\u5404\u677F\u5757\u4E0B\uFF0C\u672A\u5F52\u5C5E\u7684\u4E0D\u51FA\u73B0\u5728\u4EFB\u4F55\u677F\u5757\u91CC\u3002",
+    icon: "M3.6 17.4V7.6a2 2 0 0 1 2-2h3.9l1.9 2.1h6.9a2 2 0 0 1 2 2v7.7a2 2 0 0 1-2 2H5.6a2 2 0 0 1-2-2Z M8.9 13.7l2.1 2.1 4-4.3",
+    group: "studio"
+  },
   {
     id: "memory",
     label: "\u8BB0\u5FC6\u5E93",
@@ -2059,8 +2068,265 @@ var CONVERSATION_HOME_CSS = `
 }
 `;
 
-// plugins/gaea-desktop/client/mobile/PhoneShell.tsx
+// plugins/gaea-desktop/client/workspaceAssign.tsx
 var import_react3 = require("react");
+var import_jsx_runtime4 = require("react/jsx-runtime");
+var ASSIGN_PANEL_ID = "gaea-assign";
+var ASSIGN_STORAGE_KEY = "gaea.board-workspaces.v1";
+var ASSIGN_CHANGED_EVENT = "gaea-board-assignments-changed";
+var ASSIGN_BOARD_LABELS = ["\u7F16\u7A0B", "\u9020\u4EF7", "\u65B9\u6848", "\u6587\u5B66", "\u4F17\u795E\u6BBF"];
+var LIBRARY_ROOT = "c:/ai/tuwen";
+function normalizePath(value) {
+  let p = String(value || "").replace(/\\/g, "/").toLowerCase();
+  while (p.endsWith("/")) p = p.slice(0, -1);
+  return p;
+}
+function loadStore() {
+  const empty = { assignments: {}, settled: {} };
+  try {
+    const raw = JSON.parse(localStorage.getItem(ASSIGN_STORAGE_KEY) || "{}");
+    const src = raw?.assignments && typeof raw.assignments === "object" ? raw.assignments : {};
+    const assignments = {};
+    for (const id of Object.keys(src)) {
+      const v = src[id];
+      const list = Array.isArray(v) ? v.filter((x) => typeof x === "string") : typeof v === "string" ? [v] : [];
+      if (list.length) assignments[id] = list;
+    }
+    const settled = {};
+    const st = raw?.settled && typeof raw.settled === "object" ? raw.settled : {};
+    for (const id of Object.keys(st)) if (st[id]) settled[id] = true;
+    return { assignments, settled };
+  } catch {
+    return empty;
+  }
+}
+function saveStore(next) {
+  try {
+    localStorage.setItem(ASSIGN_STORAGE_KEY, JSON.stringify({ version: 2, assignments: next.assignments, settled: next.settled }));
+    window.dispatchEvent(new CustomEvent(ASSIGN_CHANGED_EVENT));
+  } catch {
+  }
+}
+function libraryFixed(item) {
+  const np = normalizePath(item.path);
+  return np === LIBRARY_ROOT || np.startsWith(LIBRARY_ROOT + "/") || String(item.title || "").trim() === "\u6587\u5B66";
+}
+var CSS = `
+.gwa-root {
+  --gwa-text: var(--dsw-alias-label-primary);
+  --gwa-copy: var(--dsw-alias-label-secondary);
+  --gwa-muted: var(--dsw-alias-label-tertiary);
+  --gwa-line: color-mix(in srgb, var(--gwa-text) 10%, transparent);
+  --gwa-accent: var(--dsw-alias-state-business-primary);
+  --gwa-layer: var(--dsw-alias-bg-layer-1);
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  padding: 28px 32px 40px;
+  color: var(--gwa-text);
+  font-family: "Noto Sans SC", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  font-variant-numeric: tabular-nums;
+  scrollbar-width: thin;
+}
+.gwa-page { max-width: 1040px; margin: 0 auto; }
+.gwa-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 24px; margin-bottom: 18px; }
+.gwa-head h1 { margin: 0 0 6px; font-size: 20px; font-weight: 650; letter-spacing: .01em; }
+.gwa-head p { margin: 0; font-size: 13px; line-height: 1.6; color: var(--gwa-copy); }
+.gwa-stat { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--gwa-copy); white-space: nowrap; }
+.gwa-stat b { font-weight: 650; color: var(--gwa-text); }
+.gwa-stat .gwa-stat-warn { color: var(--gwa-accent); }
+.gwa-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0 12px; border-bottom: 1px solid var(--gwa-line); margin-bottom: 6px; }
+.gwa-filter { display: flex; flex-wrap: wrap; gap: 4px; }
+.gwa-filter button {
+  height: 28px; padding: 0 11px; border: none; border-radius: 999px; cursor: pointer;
+  background: transparent; color: var(--gwa-copy); font-size: 12.5px; font-family: inherit;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.gwa-filter button:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--gwa-text); }
+.gwa-filter button[aria-pressed="true"] { background: var(--gwa-layer); color: var(--gwa-text); font-weight: 600; box-shadow: inset 0 0 0 .5px var(--gwa-line); }
+.gwa-search { margin-left: auto; }
+.gwa-search input {
+  box-sizing: border-box; width: 220px; height: 28px; padding: 0 11px; border: none; border-radius: 8px;
+  background: var(--gwa-layer); color: var(--gwa-text); font-size: 12.5px; font-family: inherit;
+  box-shadow: inset 0 0 0 .5px var(--gwa-line); outline: none;
+}
+.gwa-search input:focus { box-shadow: inset 0 0 0 .5px var(--gwa-accent); }
+.gwa-list { display: flex; flex-direction: column; }
+.gwa-row {
+  display: grid; grid-template-columns: minmax(220px, 1fr) auto; align-items: center; gap: 16px;
+  padding: 11px 10px; border-bottom: 1px solid color-mix(in srgb, var(--gwa-text) 5%, transparent);
+  border-radius: 8px; transition: background-color 140ms ease;
+}
+.gwa-row:hover { background: color-mix(in srgb, var(--gwa-layer) 55%, transparent); }
+.gwa-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.gwa-name strong { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gwa-name span { font-size: 11.5px; color: var(--gwa-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gwa-row[data-unassigned="true"] .gwa-name strong::after {
+  content: "\u672A\u5F52\u5C5E"; margin-left: 8px; padding: 1px 7px; border-radius: 999px; vertical-align: 1px;
+  font-size: 10.5px; font-weight: 600; color: var(--gwa-accent); background: color-mix(in srgb, var(--gwa-accent) 10%, transparent);
+}
+.gwa-boards { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.gwa-chip {
+  display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px 0 8px; cursor: pointer;
+  border: none; border-radius: 8px; background: transparent; color: var(--gwa-muted); font-size: 12.5px; font-family: inherit;
+  box-shadow: inset 0 0 0 .5px var(--gwa-line);
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+.gwa-chip svg { opacity: .8; }
+.gwa-chip:hover { color: var(--gwa-text); background: var(--dsw-alias-interactive-bg-hover); }
+.gwa-chip[aria-pressed="true"] {
+  color: var(--gwa-text); font-weight: 600;
+  background: color-mix(in srgb, var(--gwa-accent) 11%, transparent);
+  box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--gwa-accent) 45%, transparent);
+}
+.gwa-chip[aria-pressed="true"] svg { color: var(--gwa-accent); opacity: 1; }
+.gwa-chip:disabled { cursor: default; opacity: .75; }
+.gwa-chip:disabled:hover { background: color-mix(in srgb, var(--gwa-accent) 11%, transparent); color: var(--gwa-text); }
+.gwa-chip:focus-visible, .gwa-filter button:focus-visible { outline: 2px solid var(--gwa-accent); outline-offset: 1px; }
+.gwa-empty { padding: 36px 10px; font-size: 13px; color: var(--gwa-muted); text-align: center; }
+.gwa-foot { margin-top: 16px; font-size: 11.5px; line-height: 1.6; color: var(--gwa-muted); }
+.gwa-foot kbd { font-family: inherit; }
+@media (max-width: 768px) {
+  .gwa-root { padding: 16px 14px 28px; }
+  .gwa-row { grid-template-columns: 1fr; gap: 8px; padding: 12px 6px; }
+  .gwa-boards { justify-content: flex-start; }
+  .gwa-chip, .gwa-filter button { height: 36px; }
+  .gwa-search { margin-left: 0; width: 100%; }
+  .gwa-search input { width: 100%; height: 36px; }
+}
+@media (prefers-reduced-motion: reduce) { .gwa-row, .gwa-chip, .gwa-filter button { transition: none; } }
+`;
+function WorkspaceAssignPanel(props) {
+  const items = typeof props.useWorkspaces === "function" ? (props.useWorkspaces((s) => s?.items) || []).filter((w) => w && typeof w.workspaceId === "string") : [];
+  const [store, setStore] = (0, import_react3.useState)(loadStore);
+  const assignments = store.assignments;
+  const [filter, setFilter] = (0, import_react3.useState)("all");
+  const [query, setQuery] = (0, import_react3.useState)("");
+  (0, import_react3.useEffect)(() => {
+    const sync = () => setStore(loadStore());
+    window.addEventListener(ASSIGN_CHANGED_EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener(ASSIGN_CHANGED_EVENT, sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
+  const boards = (0, import_react3.useMemo)(
+    () => LAUNCHER_BOARDS.filter((board) => ASSIGN_BOARD_LABELS.includes(board.label)),
+    []
+  );
+  const managed = (0, import_react3.useMemo)(
+    () => items.filter((w) => !(assignments[w.workspaceId] || []).includes("\u804A\u5929")),
+    [items, assignments]
+  );
+  const rows = (0, import_react3.useMemo)(() => {
+    const q = query.trim().toLowerCase();
+    return managed.map((w) => {
+      const assigned = assignments[w.workspaceId] || [];
+      const fixed = libraryFixed(w) && !assigned.includes("\u6587\u5B66");
+      const effective = fixed ? assigned.concat("\u6587\u5B66") : assigned;
+      return { w, fixed, effective };
+    }).filter(({ w, effective }) => {
+      if (filter === "unassigned") return effective.length === 0;
+      if (filter !== "all" && !effective.includes(filter)) return false;
+      if (!q) return true;
+      return String(w.title || "").toLowerCase().includes(q) || String(w.path || "").toLowerCase().includes(q);
+    });
+  }, [managed, assignments, filter, query]);
+  const unassigned = (0, import_react3.useMemo)(
+    () => managed.filter((w) => (assignments[w.workspaceId] || []).length === 0 && !libraryFixed(w)).length,
+    [managed, assignments]
+  );
+  const toggle = (workspaceId, board) => {
+    const cur = assignments[workspaceId] || [];
+    const next = cur.includes(board) ? cur.filter((b) => b !== board) : cur.concat([board]);
+    const out = { ...assignments };
+    if (next.length) out[workspaceId] = next;
+    else delete out[workspaceId];
+    const nextStore = { assignments: out, settled: { ...store.settled, [workspaceId]: true } };
+    setStore(nextStore);
+    saveStore(nextStore);
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "gwa-root", "data-gaea-assign-panel": "", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("style", { children: CSS }),
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "gwa-page", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("header", { className: "gwa-head", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("h1", { children: "\u5DE5\u4F5C\u533A\u5F52\u5C5E" }),
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("p", { children: "\u5DE5\u4F5C\u533A\u6309\u5F52\u5C5E\u5217\u5728\u5404\u677F\u5757\u5DE6\u4FA7\u7684\u5DE5\u4F5C\u533A\u6811\u91CC\uFF1B\u672A\u5F52\u5C5E\u7684\u5DE5\u4F5C\u533A\u4E0D\u51FA\u73B0\u5728\u4EFB\u4F55\u677F\u5757\u4E0B\u3002\u70B9\u6807\u7B7E\u52FE\u9009\u6216\u53D6\u6D88\uFF0C\u53EF\u5F52\u5165\u591A\u4E2A\u677F\u5757\u3002" })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "gwa-stat", "aria-live": "polite", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("b", { children: managed.length }),
+            " \u4E2A\u5DE5\u4F5C\u533A"
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { children: "\xB7" }),
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: unassigned > 0 ? "gwa-stat-warn" : void 0, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("b", { children: unassigned }),
+            " \u4E2A\u672A\u5F52\u5C5E"
+          ] })
+        ] })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "gwa-bar", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("nav", { className: "gwa-filter", "aria-label": "\u7B5B\u9009", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { type: "button", "aria-pressed": filter === "all", onClick: () => setFilter("all"), children: "\u5168\u90E8" }),
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { type: "button", "aria-pressed": filter === "unassigned", onClick: () => setFilter("unassigned"), children: "\u672A\u5F52\u5C5E" }),
+          boards.map((board) => /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { type: "button", "aria-pressed": filter === board.label, onClick: () => setFilter(board.label), children: board.label }, board.label))
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("label", { className: "gwa-search", children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          "input",
+          {
+            type: "search",
+            value: query,
+            placeholder: "\u641C\u7D22\u5DE5\u4F5C\u533A",
+            "aria-label": "\u641C\u7D22\u5DE5\u4F5C\u533A",
+            onChange: (event) => setQuery(event.target.value)
+          }
+        ) })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("section", { className: "gwa-list", "aria-label": "\u5DE5\u4F5C\u533A", children: [
+        managed.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "gwa-empty", children: "\u8FD8\u6CA1\u6709\u5DE5\u4F5C\u533A\u3002" }) : null,
+        managed.length > 0 && rows.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "gwa-empty", children: "\u6CA1\u6709\u7B26\u5408\u6761\u4EF6\u7684\u5DE5\u4F5C\u533A\u3002" }) : null,
+        rows.map(({ w, fixed, effective }) => /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("article", { className: "gwa-row", "data-unassigned": effective.length === 0 ? "true" : "false", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "gwa-name", title: w.path, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("strong", { children: w.title || w.workspaceId }),
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { children: w.path || w.workspaceId })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "gwa-boards", children: boards.map((board) => {
+            const on = effective.includes(board.label);
+            const locked = fixed && board.label === "\u6587\u5B66";
+            return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+              "button",
+              {
+                type: "button",
+                className: "gwa-chip",
+                "aria-pressed": on,
+                "aria-label": `${on ? "\u53D6\u6D88" : "\u628A"}\u300C${w.title || w.workspaceId}\u300D${on ? "\u79FB\u51FA" : "\u5F52\u5165"}\u300C${board.label}\u300D`,
+                disabled: locked,
+                title: locked ? "\u4E66\u5E93\u5DE5\u4F5C\u533A\u56FA\u5B9A\u5217\u5728\u300C\u6587\u5B66\u300D\u4E0B" : void 0,
+                onClick: () => toggle(w.workspaceId, board.label),
+                children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(BoardGlyph, { path: board.icon, size: 14 }),
+                  board.label
+                ]
+              },
+              board.label
+            );
+          }) })
+        ] }, w.workspaceId))
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("p", { className: "gwa-foot", children: "\u5F52\u5C5E\u4FDD\u5B58\u5728\u672C\u673A\u5F53\u524D\u6D4F\u89C8\u5668\uFF08\u684C\u9762\u58F3\u4E0E\u6D4F\u89C8\u5668\u5404\u5B58\u4E00\u4EFD\uFF09\u3002\u300C\u804A\u5929\u300D\u56FA\u5B9A\u4F7F\u7528 default-workspace\uFF0C\u4E0D\u5728\u8FD9\u91CC\u7BA1\u7406\u3002" })
+    ] })
+  ] });
+}
+var ASSIGN_GLYPH = "M3.6 17.4V7.6a2 2 0 0 1 2-2h3.9l1.9 2.1h6.9a2 2 0 0 1 2 2v7.7a2 2 0 0 1-2 2H5.6a2 2 0 0 1-2-2Z M8.9 13.7l2.1 2.1 4-4.3";
+function AssignPanelIcon() {
+  return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(BoardGlyph, { path: ASSIGN_GLYPH, size: 18 });
+}
+
+// plugins/gaea-desktop/client/mobile/PhoneShell.tsx
+var import_react4 = require("react");
 
 // plugins/gaea-desktop/client/mobile/panelStyles.ts
 var MOBILE_PANEL_CSS = `
@@ -2733,9 +2999,8 @@ var PHONE_CSS = `
   [data-sidebar-scrollport] [role="treeitem"] button[aria-label]:not([data-row-key]) {
     min-width: 36px; min-height: 36px; margin: -6px;
   }
-  /* \u62BD\u5C49\u300C\u5DE5\u4F5C\u533A\u300D\u884C\u7684\u5C0F\u94AE\uFF08\u641C\u7D22 / \u89C6\u56FE\u9009\u9879 / \u6DFB\u52A0\u5DE5\u4F5C\u533A\uFF09\u4E0E\u677F\u5934\u300C\u5F52\u5C5E\u300D\u94AE\uFF1A\u540C\u6837\u653E\u5927 */
+  /* \u62BD\u5C49\u300C\u5DE5\u4F5C\u533A\u300D\u884C\u7684\u5C0F\u94AE\uFF08\u641C\u7D22 / \u89C6\u56FE\u9009\u9879 / \u6DFB\u52A0\u5DE5\u4F5C\u533A\uFF09\uFF1A\u540C\u6837\u653E\u5927 */
   [data-sidebar-workspace-header] button { min-width: 36px; min-height: 36px; margin: -4px; }
-  [data-gaea-assign-toggle] { min-height: 32px; margin-top: -3px; margin-bottom: -3px; }
 
   /* \u2500\u2500 \u4F1A\u8BDD\u9875 \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
   /* \u9875\u5934\uFF1A\u6807\u9898\u62FF\u5230\u5269\u4F59\u5BBD\u5EA6\uFF1B\u5DE5\u5177\u94AE\u547D\u4E2D\u533A 44px */
@@ -2988,14 +3253,15 @@ var PHONE_BAR_CSS = `
 `;
 
 // plugins/gaea-desktop/client/mobile/PhoneShell.tsx
-var import_jsx_runtime4 = require("react/jsx-runtime");
+var import_jsx_runtime5 = require("react/jsx-runtime");
 var HOME_LABEL = "Gaea \u9996\u9875";
 var HOME_PANEL = "gaea-home";
 var PANEL_OF_BOARD = {
   \u7ED8\u68A6: "gaea-dream",
   \u6A21\u578B\u4E2D\u5FC3: "gaea-modelcenter",
   \u5DE5\u5177\u7BB1: "gaea-toolbox",
-  \u8BB0\u5FC6\u5E93: "gaea-memory"
+  \u8BB0\u5FC6\u5E93: "gaea-memory",
+  \u5DE5\u4F5C\u533A\u5F52\u5C5E: "gaea-assign"
 };
 var SYSTEM_LABELS = ["\u63D2\u4EF6", "\u63D2\u4EF6\u5E02\u573A", "\u81EA\u52A8\u5316\u4EFB\u52A1", "\u4E0A\u4E0B\u6587\u6D1E\u5BDF"];
 var BOARD_CATALOG = LAUNCHER_BOARDS.filter((board) => !SYSTEM_LABELS.includes(board.label));
@@ -3011,7 +3277,7 @@ var SHEET_HISTORY_KEY = "gaeaPhoneSheet";
 var IMMERSE_EVENT = "gaea-immerse";
 function Glyph({ spec, size = 22 }) {
   const [line, accent] = spec.split("|");
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
     "svg",
     {
       width: size,
@@ -3024,8 +3290,8 @@ function Glyph({ spec, size = 22 }) {
       strokeLinejoin: "round",
       "aria-hidden": "true",
       children: [
-        line ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("path", { d: line }) : null,
-        accent ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("path", { d: accent, fill: "currentColor", stroke: "none" }) : null
+        line ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { d: line }) : null,
+        accent ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { d: accent, fill: "currentColor", stroke: "none" }) : null
       ]
     }
   );
@@ -3039,8 +3305,8 @@ function readLayout(ctx) {
   }
 }
 function useLayoutService(ctx) {
-  const [layout, setLayout] = (0, import_react3.useState)(() => readLayout(ctx));
-  (0, import_react3.useEffect)(() => {
+  const [layout, setLayout] = (0, import_react4.useState)(() => readLayout(ctx));
+  (0, import_react4.useEffect)(() => {
     if (layout) return;
     let tries = 0;
     const timer = setInterval(() => {
@@ -3054,21 +3320,21 @@ function useLayoutService(ctx) {
 }
 function useActivePanel(layout) {
   const info = layout ? layout.panelInfo : null;
-  const subscribe = (0, import_react3.useCallback)((listener) => {
+  const subscribe = (0, import_react4.useCallback)((listener) => {
     if (!info || typeof info.subscribe !== "function") return () => {
     };
     const stop = info.subscribe(listener);
     return typeof stop === "function" ? stop : () => {
     };
   }, [info]);
-  const getSnapshot = (0, import_react3.useCallback)(() => {
+  const getSnapshot = (0, import_react4.useCallback)(() => {
     try {
       return String(info && info.getSnapshot().activePanelId || "");
     } catch {
       return "";
     }
   }, [info]);
-  return (0, import_react3.useSyncExternalStore)(subscribe, getSnapshot, getSnapshot);
+  return (0, import_react4.useSyncExternalStore)(subscribe, getSnapshot, getSnapshot);
 }
 function loadPins() {
   try {
@@ -3117,21 +3383,21 @@ function PhoneBar(props) {
   const board = useActiveBoard();
   const layout = useLayoutService(ctx);
   const activePanel = useActivePanel(layout);
-  const [pins, setPins] = (0, import_react3.useState)(loadPins);
-  const [sheet, setSheet] = (0, import_react3.useState)(false);
-  const [keyboard, setKeyboard] = (0, import_react3.useState)(false);
-  const [immerse, setImmerse] = (0, import_react3.useState)(null);
-  const activePanelRef = (0, import_react3.useRef)(activePanel);
-  (0, import_react3.useEffect)(() => {
+  const [pins, setPins] = (0, import_react4.useState)(loadPins);
+  const [sheet, setSheet] = (0, import_react4.useState)(false);
+  const [keyboard, setKeyboard] = (0, import_react4.useState)(false);
+  const [immerse, setImmerse] = (0, import_react4.useState)(null);
+  const activePanelRef = (0, import_react4.useRef)(activePanel);
+  (0, import_react4.useEffect)(() => {
     activePanelRef.current = activePanel;
   }, [activePanel]);
   const immersed = phone && !!immerse && immerse.panel === activePanel;
-  (0, import_react3.useEffect)(() => {
+  (0, import_react4.useEffect)(() => {
     if (immersed) document.documentElement.setAttribute("data-gaea-immersive", immerse?.chrome || "top");
     else document.documentElement.removeAttribute("data-gaea-immersive");
     return () => document.documentElement.removeAttribute("data-gaea-immersive");
   }, [immersed, immerse?.chrome]);
-  (0, import_react3.useEffect)(() => {
+  (0, import_react4.useEffect)(() => {
     if (!phone) return;
     const onImmerse = (event) => {
       const detail = event.detail;
@@ -3146,13 +3412,13 @@ function PhoneBar(props) {
     window.addEventListener(IMMERSE_EVENT, onImmerse);
     return () => window.removeEventListener(IMMERSE_EVENT, onImmerse);
   }, [phone]);
-  (0, import_react3.useEffect)(() => {
+  (0, import_react4.useEffect)(() => {
     if (!phone) return;
     const onBoard = () => ensureDrawerClosed();
     window.addEventListener("gaea-board-changed", onBoard);
     return () => window.removeEventListener("gaea-board-changed", onBoard);
   }, [phone]);
-  (0, import_react3.useEffect)(() => {
+  (0, import_react4.useEffect)(() => {
     const viewport = window.visualViewport;
     let tallest = 0;
     let lastWidth = window.innerWidth;
@@ -3173,12 +3439,12 @@ function PhoneBar(props) {
       if (viewport) viewport.removeEventListener("resize", measure);
     };
   }, []);
-  (0, import_react3.useEffect)(() => {
+  (0, import_react4.useEffect)(() => {
     const onPop = () => setSheet(!!(history.state && history.state[SHEET_HISTORY_KEY]));
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
-  const dismissSheet = (0, import_react3.useCallback)(() => {
+  const dismissSheet = (0, import_react4.useCallback)(() => {
     setSheet(false);
     try {
       if (history.state && history.state[SHEET_HISTORY_KEY]) history.back();
@@ -3192,12 +3458,12 @@ function PhoneBar(props) {
     const panelBoard = Object.keys(PANEL_OF_BOARD).find((label) => PANEL_OF_BOARD[label] === activePanel);
     return panelBoard || board;
   })();
-  const openBoard2 = (0, import_react3.useCallback)((label) => {
+  const openBoard2 = (0, import_react4.useCallback)((label) => {
     dismissSheet();
     window.dispatchEvent(new CustomEvent("gaea-open-board", { detail: { label } }));
     ensureDrawerClosed();
   }, [dismissSheet]);
-  const openHome = (0, import_react3.useCallback)(() => {
+  const openHome = (0, import_react4.useCallback)(() => {
     dismissSheet();
     if (layout && typeof layout.selectPanel === "function") {
       try {
@@ -3208,7 +3474,7 @@ function PhoneBar(props) {
     }
     ensureDrawerClosed();
   }, [dismissSheet, layout]);
-  const togglePin = (0, import_react3.useCallback)((label) => {
+  const togglePin = (0, import_react4.useCallback)((label) => {
     setPins((prev) => {
       const next = prev.includes(label) ? prev.filter((x) => x !== label) : [...prev, label].slice(-PIN_MAX);
       savePins(next);
@@ -3222,7 +3488,7 @@ function PhoneBar(props) {
     } catch {
     }
   };
-  const openSettings = (0, import_react3.useCallback)(() => {
+  const openSettings = (0, import_react4.useCallback)(() => {
     dismissSheet();
     openDrawer();
     const deadline = performance.now() + 2e3;
@@ -3262,18 +3528,18 @@ function PhoneBar(props) {
     })
   ];
   const moreActive = activeKey !== HOME_LABEL && !tabs.some((tab) => tab.key === activeKey);
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("style", { children: PHONE_CSS }),
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("style", { children: PHONE_BAR_CSS }),
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("style", { children: MOBILE_PANEL_CSS }),
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("style", { children: PHONE_CSS }),
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("style", { children: PHONE_BAR_CSS }),
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("style", { children: MOBILE_PANEL_CSS }),
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
       "nav",
       {
         className: `gph-bar${keyboard ? " is-kb" : ""}${immersed && immerse.chrome === "all" ? " is-immersive" : ""}`,
         "data-gaea-phone-bar": "",
         "aria-label": "\u677F\u5757\u5BFC\u822A",
         children: [
-          tabs.map((tab) => /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+          tabs.map((tab) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
             "button",
             {
               type: "button",
@@ -3282,13 +3548,13 @@ function PhoneBar(props) {
               "aria-current": tab.active ? "page" : void 0,
               onClick: tab.onClick,
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "gph-tab-ico", children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Glyph, { spec: tab.icon }) }),
-                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { children: tab.label })
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "gph-tab-ico", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Glyph, { spec: tab.icon }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: tab.label })
               ]
             },
             tab.key
           )),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
             "button",
             {
               type: "button",
@@ -3299,32 +3565,32 @@ function PhoneBar(props) {
               "aria-current": moreActive ? "page" : void 0,
               onClick: openSheet,
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "gph-tab-ico", children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Glyph, { spec: MORE_GLYPH }) }),
-                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { children: "\u66F4\u591A" })
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "gph-tab-ico", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Glyph, { spec: MORE_GLYPH }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: "\u66F4\u591A" })
               ]
             }
           )
         ]
       }
     ),
-    sheet ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "gph-layer", "data-gaea-phone-sheet": "", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "gph-scrim", onClick: dismissSheet }),
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "gph-sheet", role: "dialog", "aria-modal": "true", "aria-label": "\u5168\u90E8\u677F\u5757", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "gph-grab", "aria-hidden": "true" }),
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("header", { className: "gph-sheet-head", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("strong", { children: "\u5168\u90E8\u677F\u5757" }),
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { children: "\u70B9\u53F3\u4FA7\u56FE\u9489\uFF0C\u56FA\u5B9A\u5230\u4E0B\u65B9\u5BFC\u822A" })
+    sheet ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gph-layer", "data-gaea-phone-sheet": "", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "gph-scrim", onClick: dismissSheet }),
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gph-sheet", role: "dialog", "aria-modal": "true", "aria-label": "\u5168\u90E8\u677F\u5757", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "gph-grab", "aria-hidden": "true" }),
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("header", { className: "gph-sheet-head", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("strong", { children: "\u5168\u90E8\u677F\u5757" }),
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: "\u70B9\u53F3\u4FA7\u56FE\u9489\uFF0C\u56FA\u5B9A\u5230\u4E0B\u65B9\u5BFC\u822A" })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "gph-sheet-count", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "gph-sheet-count", children: [
             BOARD_CATALOG.length + SYSTEM_BOARDS.length + 1,
             " \u4E2A\u5165\u53E3"
           ] })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "gph-grid", children: BOARD_CATALOG.map((item) => {
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "gph-grid", children: BOARD_CATALOG.map((item) => {
           const pinned = pins.includes(item.label);
-          return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: `gph-cell${activeKey === item.label ? " is-active" : ""}`, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+          return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: `gph-cell${activeKey === item.label ? " is-active" : ""}`, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
               "button",
               {
                 type: "button",
@@ -3333,15 +3599,15 @@ function PhoneBar(props) {
                 "aria-current": activeKey === item.label ? "page" : void 0,
                 onClick: () => openBoard2(item.label),
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "gph-board-ico", children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(BoardGlyph, { path: item.icon, size: 22 }) }),
-                  /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "gph-board-copy", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("strong", { children: item.label }),
-                    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("small", { children: item.title })
+                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "gph-board-ico", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(BoardGlyph, { path: item.icon, size: 22 }) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "gph-board-copy", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("strong", { children: item.label }),
+                    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("small", { children: item.title })
                   ] })
                 ]
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
               "button",
               {
                 type: "button",
@@ -3349,14 +3615,14 @@ function PhoneBar(props) {
                 "aria-pressed": pinned,
                 "aria-label": `${pinned ? "\u53D6\u6D88\u56FA\u5B9A" : "\u56FA\u5B9A\u5230\u5E95\u680F"}\uFF1A${item.label}`,
                 onClick: () => togglePin(item.label),
-                children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Glyph, { spec: PIN_GLYPH, size: 16 })
+                children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Glyph, { spec: PIN_GLYPH, size: 16 })
               }
             )
           ] }, item.id);
         }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("header", { className: "gph-sheet-sub", children: "\u7CFB\u7EDF" }),
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "gph-tools", children: [
-          SYSTEM_BOARDS.map((item) => /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("header", { className: "gph-sheet-sub", children: "\u7CFB\u7EDF" }),
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gph-tools", children: [
+          SYSTEM_BOARDS.map((item) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
             "button",
             {
               type: "button",
@@ -3364,13 +3630,13 @@ function PhoneBar(props) {
               "data-gaea-phone-board": item.label,
               onClick: () => openBoard2(item.label),
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(BoardGlyph, { path: item.icon, size: 19 }),
-                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { children: item.label })
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(BoardGlyph, { path: item.icon, size: 19 }),
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: item.label })
               ]
             },
             item.id
           )),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
             "button",
             {
               type: "button",
@@ -3378,8 +3644,8 @@ function PhoneBar(props) {
               "data-gaea-phone-tool": "settings",
               onClick: openSettings,
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Glyph, { spec: SETTINGS_GLYPH, size: 19 }),
-                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { children: "\u8BBE\u7F6E" })
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Glyph, { spec: SETTINGS_GLYPH, size: 19 }),
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: "\u8BBE\u7F6E" })
               ]
             }
           )
@@ -3393,7 +3659,7 @@ function phoneApply(ctx) {
     ctx.slots.inject(
       "shell.bottom",
       () => ctx.slots.register({ name: "shell.bottom", id: "gaea-phone-bar" }, function PhoneBarSlot() {
-        return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(PhoneBar, { ctx });
+        return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(PhoneBar, { ctx });
       })
     );
   } catch (error) {
@@ -3577,12 +3843,12 @@ function shellBridgeApply(ctx) {
 }
 
 // plugins/gaea-desktop/client/index.tsx
-var import_jsx_runtime5 = require("react/jsx-runtime");
+var import_jsx_runtime6 = require("react/jsx-runtime");
 var inject = ["slots", "sidebarRightTabs"];
 var PANEL_ID = "gaea-home";
 function GaeaMark(props) {
   const size = props.size ?? 22;
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
     "img",
     {
       src: MARK_DATA_URL,
@@ -3595,7 +3861,7 @@ function GaeaMark(props) {
   );
 }
 function GaeaName() {
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
     "span",
     {
       style: {
@@ -3611,10 +3877,10 @@ function GaeaName() {
 }
 function GaeaHeroMark(props) {
   const size = props?.size ?? 40;
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(GaeaMark, { size });
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(GaeaMark, { size });
 }
 function GaeaPanelIcon() {
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(GaeaMark, { size: 18 });
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(GaeaMark, { size: 18 });
 }
 function openHomeOnLaunch(ctx) {
   let stopped = false;
@@ -3685,6 +3951,19 @@ function brandApply(ctx) {
     )
   );
 }
+function workspaceAssignApply(ctx) {
+  ctx.slots.inject(
+    "main",
+    () => ctx.slots.register({ name: "main", key: ASSIGN_PANEL_ID }, WorkspaceAssignPanel)
+  );
+  ctx.slots.inject(
+    "sidebar.panellist",
+    () => ctx.slots.register(
+      { name: "sidebar.panellist", id: ASSIGN_PANEL_ID, order: 59, label: "\u5DE5\u4F5C\u533A\u5F52\u5C5E" },
+      AssignPanelIcon
+    )
+  );
+}
 var FEEDBACK_KIND = "gaea-feedback";
 var FEEDBACK_TAB_ID = `gaea-feedback/feedback`;
 var FEEDBACK_API = "/api/gaea-feedback";
@@ -3733,7 +4012,7 @@ var feedbackFormatTime = (ts) => {
 function FeedbackTab(props) {
   const sessionId = typeof props?.sessionId === "string" ? props.sessionId : "";
   const useSessions = props?.useSessions;
-  const preset = (0, import_react4.useRef)("");
+  const preset = (0, import_react5.useRef)("");
   if (typeof useSessions === "function") {
     preset.current = useSessions((state) => {
       const row = sessionId && state && state.byId ? state.byId[sessionId] : void 0;
@@ -3741,15 +4020,15 @@ function FeedbackTab(props) {
       return values && typeof values.agentPreset === "string" ? values.agentPreset : "";
     });
   }
-  const [type, setType] = (0, import_react4.useState)("suggestion");
-  const [text, setText] = (0, import_react4.useState)("");
-  const [attach, setAttach] = (0, import_react4.useState)(false);
-  const [items, setItems] = (0, import_react4.useState)([]);
-  const [selected, setSelected] = (0, import_react4.useState)(() => /* @__PURE__ */ new Set());
-  const [notice, setNotice] = (0, import_react4.useState)("");
-  const [noticeError, setNoticeError] = (0, import_react4.useState)(false);
-  const [busy, setBusy] = (0, import_react4.useState)(false);
-  const refresh = (0, import_react4.useCallback)(async () => {
+  const [type, setType] = (0, import_react5.useState)("suggestion");
+  const [text, setText] = (0, import_react5.useState)("");
+  const [attach, setAttach] = (0, import_react5.useState)(false);
+  const [items, setItems] = (0, import_react5.useState)([]);
+  const [selected, setSelected] = (0, import_react5.useState)(() => /* @__PURE__ */ new Set());
+  const [notice, setNotice] = (0, import_react5.useState)("");
+  const [noticeError, setNoticeError] = (0, import_react5.useState)(false);
+  const [busy, setBusy] = (0, import_react5.useState)(false);
+  const refresh = (0, import_react5.useCallback)(async () => {
     try {
       const res = await fetch(`${FEEDBACK_API}`, { headers: { accept: "application/json" } });
       const doc = await res.json();
@@ -3764,10 +4043,10 @@ function FeedbackTab(props) {
     } catch {
     }
   }, []);
-  (0, import_react4.useEffect)(() => {
+  (0, import_react5.useEffect)(() => {
     void refresh();
   }, [refresh]);
-  const submit = (0, import_react4.useCallback)(async () => {
+  const submit = (0, import_react5.useCallback)(async () => {
     const trimmed = text.trim();
     if (!trimmed || busy) return;
     setBusy(true);
@@ -3798,7 +4077,7 @@ function FeedbackTab(props) {
       setBusy(false);
     }
   }, [attach, busy, preset, refresh, sessionId, text, type]);
-  const withdraw = (0, import_react4.useCallback)(async (id) => {
+  const withdraw = (0, import_react5.useCallback)(async (id) => {
     if (!window.confirm("\u64A4\u56DE\u8FD9\u6761\u53CD\u9988\uFF1F")) return;
     try {
       const res = await fetch(`${FEEDBACK_API}?id=${encodeURIComponent(id)}`, { method: "DELETE" });
@@ -3815,7 +4094,7 @@ function FeedbackTab(props) {
       setNotice(`\u64A4\u56DE\u5931\u8D25\uFF1A${String(error && error.message || error)}`);
     }
   }, [refresh]);
-  const toggleOne = (0, import_react4.useCallback)((id, on) => {
+  const toggleOne = (0, import_react5.useCallback)((id, on) => {
     setSelected((prev) => {
       const next = new Set(prev);
       if (on) next.add(id);
@@ -3823,10 +4102,10 @@ function FeedbackTab(props) {
       return next;
     });
   }, []);
-  const toggleAll = (0, import_react4.useCallback)((on) => {
+  const toggleAll = (0, import_react5.useCallback)((on) => {
     setSelected(on ? new Set(items.map((x) => x.id)) : /* @__PURE__ */ new Set());
   }, [items]);
-  const exportSelected = (0, import_react4.useCallback)(async () => {
+  const exportSelected = (0, import_react5.useCallback)(async () => {
     const ids = [...selected];
     if (ids.length === 0 || busy) return;
     setBusy(true);
@@ -3855,12 +4134,12 @@ function FeedbackTab(props) {
   }, [busy, refresh, selected, sessionId]);
   const canSubmit = text.trim().length > 0 && !busy;
   const allSelected = items.length > 0 && items.every((x) => selected.has(x.id));
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gfb-root", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("style", { children: FEEDBACK_CSS }),
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gfb-form", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gfb-row", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "gfb-label", children: "\u7C7B\u578B" }),
-        FEEDBACK_TYPES.map((t) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "gfb-root", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("style", { children: FEEDBACK_CSS }),
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "gfb-form", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "gfb-row", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "gfb-label", children: "\u7C7B\u578B" }),
+        FEEDBACK_TYPES.map((t) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           "button",
           {
             type: "button",
@@ -3871,7 +4150,7 @@ function FeedbackTab(props) {
           t.value
         ))
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
         "textarea",
         {
           className: "gfb-text",
@@ -3882,13 +4161,13 @@ function FeedbackTab(props) {
           onChange: (e) => setText(e.target.value)
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gfb-counter", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "gfb-counter", children: [
         text.length,
         " / ",
         MAX_TEXT
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "gfb-row", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("label", { className: "gfb-row", style: { gap: 5 }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "gfb-row", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "gfb-row", style: { gap: 5 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           "input",
           {
             type: "checkbox",
@@ -3898,23 +4177,23 @@ function FeedbackTab(props) {
             onChange: (e) => setAttach(e.target.checked)
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "gfb-label", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "gfb-label", children: [
           "\u9644\u5E26\u5F53\u524D\u4F1A\u8BDD",
           sessionId ? "" : "\uFF08\u5F53\u524D\u6CA1\u6709\u4F1A\u8BDD\uFF09"
         ] })
       ] }) }),
-      notice ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: `gfb-notice${noticeError ? " is-error" : ""}`, role: noticeError ? "alert" : "status", children: notice }) : null,
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("button", { type: "button", className: "gfb-submit", disabled: !canSubmit, onClick: submit, children: busy ? "\u63D0\u4EA4\u4E2D\u2026" : "\u63D0\u4EA4\u53CD\u9988" })
+      notice ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: `gfb-notice${noticeError ? " is-error" : ""}`, role: noticeError ? "alert" : "status", children: notice }) : null,
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("button", { type: "button", className: "gfb-submit", disabled: !canSubmit, onClick: submit, children: busy ? "\u63D0\u4EA4\u4E2D\u2026" : "\u63D0\u4EA4\u53CD\u9988" })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gfb-list", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gfb-row", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "gfb-label", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "gfb-list", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "gfb-row", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "gfb-label", children: [
           "\u6211\u7684\u53CD\u9988\uFF08",
           items.length,
           "\uFF09"
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("label", { className: "gfb-row", style: { gap: 4 }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "gfb-row", style: { gap: 4 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
             "input",
             {
               type: "checkbox",
@@ -3925,9 +4204,9 @@ function FeedbackTab(props) {
               onChange: (e) => toggleAll(e.target.checked)
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "gfb-label", children: "\u5168\u9009" })
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "gfb-label", children: "\u5168\u9009" })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
           "button",
           {
             type: "button",
@@ -3942,11 +4221,11 @@ function FeedbackTab(props) {
             ]
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("button", { type: "button", className: "gfb-withdraw", "aria-label": "\u5237\u65B0\u53CD\u9988", onClick: refresh, children: "\u5237\u65B0" })
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("button", { type: "button", className: "gfb-withdraw", "aria-label": "\u5237\u65B0\u53CD\u9988", onClick: refresh, children: "\u5237\u65B0" })
       ] }),
-      items.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "gfb-empty", children: "\u8FD8\u6CA1\u6709\u53CD\u9988\u8BB0\u5F55\u3002\u5199\u4E0B\u7B2C\u4E00\u6761\u5427\u3002" }) : items.map((item) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gfb-item", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gfb-item-head", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+      items.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "gfb-empty", children: "\u8FD8\u6CA1\u6709\u53CD\u9988\u8BB0\u5F55\u3002\u5199\u4E0B\u7B2C\u4E00\u6761\u5427\u3002" }) : items.map((item) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "gfb-item", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "gfb-item-head", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
             "input",
             {
               type: "checkbox",
@@ -3956,14 +4235,14 @@ function FeedbackTab(props) {
               onChange: (e) => toggleOne(item.id, e.target.checked)
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "gfb-badge", children: feedbackTypeLabel(item.type) }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "gfb-time", children: feedbackFormatTime(item.ts) }),
-          item.preset ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "gfb-meta", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "gfb-badge", children: feedbackTypeLabel(item.type) }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "gfb-time", children: feedbackFormatTime(item.ts) }),
+          item.preset ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "gfb-meta", children: [
             "\u6765\u81EA ",
             item.preset,
             " \u4F1A\u8BDD"
           ] }) : null,
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
             "button",
             {
               type: "button",
@@ -3974,7 +4253,7 @@ function FeedbackTab(props) {
             }
           )
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "gfb-text-view", children: item.text })
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "gfb-text-view", children: item.text })
       ] }, item.id))
     ] })
   ] });
@@ -4015,6 +4294,7 @@ function titlebarStart() {
 }
 function apply(ctx) {
   brandApply(ctx);
+  workspaceAssignApply(ctx);
   openHomeOnLaunch(ctx);
   feedbackApply(ctx);
   titlebarStart();

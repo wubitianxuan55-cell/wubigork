@@ -395,29 +395,42 @@ const readPantheonWorkspaces = (): PantheonWorkspace[] => {
 const pantheonBoardAssignmentsKey = 'gaea.board-workspaces.v1'
 const pantheonBoardLabel = '众神殿'
 
-/** 把议题使用的工作空间归入「众神殿」板块，原生工作空间栏才会显示这些会话。 */
+/**
+ * 把议题使用的工作空间归入「众神殿」板块，原生工作空间栏才会显示这些会话。
+ * 同一个键里还有一栏 settled（哪些工作区的归属已定过——fork-sidebar 与 gaea-desktop 的工作区归属面板
+ * 都靠它让启动时的自动归入不去改用户设的归属）：写回时必须原样带上，归入的这几个也记成已定。
+ */
 const assignPantheonWorkspaces = (workspaceIds: string[]): void => {
   const ids = [...new Set(workspaceIds.map((id) => String(id || '').trim()).filter(Boolean))]
   if (!ids.length) return
   try {
     const raw = JSON.parse(window.localStorage.getItem(pantheonBoardAssignmentsKey) || '{}')
     const source = raw && raw.assignments && typeof raw.assignments === 'object' ? raw.assignments : {}
+    const sourceSettled = raw && raw.settled && typeof raw.settled === 'object' ? raw.settled : {}
     const assignments: Record<string, string[]> = {}
-    let changed = false
+    const settled: Record<string, true> = {}
     for (const [id, value] of Object.entries(source)) {
       const list = Array.isArray(value) ? value.map(String).filter(Boolean) : []
       assignments[id] = list
     }
+    for (const [id, flag] of Object.entries(sourceSettled)) {
+      if (flag) settled[id] = true
+    }
+    let changed = false
     for (const id of ids) {
+      if (!settled[id]) {
+        settled[id] = true
+        changed = true
+      }
       const list = assignments[id] || []
       if (list.includes(pantheonBoardLabel)) continue
       assignments[id] = [...list, pantheonBoardLabel]
       changed = true
     }
     if (!changed) return
-    window.localStorage.setItem(pantheonBoardAssignmentsKey, JSON.stringify({ version: 2, assignments }))
+    window.localStorage.setItem(pantheonBoardAssignmentsKey, JSON.stringify({ version: 2, assignments, settled }))
     window.dispatchEvent(new CustomEvent('gaea-board-assignments-changed'))
-  } catch { /* 无 localStorage（隐私模式）时原生树退化为未归属状态 */ }
+  } catch { /* 无 localStorage（隐私模式）时原生工作空间栏退化为未归属状态 */ }
 }
 
 type ConversationPurpose = 'opening' | 'discussion' | 'moderation' | 'verdict'

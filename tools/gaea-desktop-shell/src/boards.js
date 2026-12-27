@@ -13,6 +13,7 @@ export const BOARDS = [
   { id: 'pantheon', label: '众神殿', group: 'core' },
   { id: 'modelcenter', label: '模型中心', group: 'studio' },
   { id: 'toolbox', label: '工具箱', group: 'studio' },
+  { id: 'assign', label: '工作区归属', group: 'studio' },
   { id: 'memory', label: '记忆库', group: 'system' },
   { id: 'plugins', label: '插件', group: 'system' },
   { id: 'market', label: '插件市场', group: 'system' },
