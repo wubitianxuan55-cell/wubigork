@@ -554,6 +554,28 @@ for (const id of ['delegation', 'present', 'tool-pwsh', 'compaction']) {
     console.error('FAIL: fork-sidebar 不得再挂社区件的 dsh-memory-explorer（记忆库入口只留 gaea-memory）')
     process.exit(1)
   }
+  // 新建书籍链（2026-12-26 真机修复回归）：createBookWorkspace 必须回 workspaceId
+  // 字符串（回执 value.workspace 是 WorkspaceView 对象——整对象往下传会让
+  // openWorkspace 的 connectBlank 撞「unknown workspace [object Object]」，书骨架
+  // 落了盘、工作区注册了却打不开）；弹框文案的 C:\AI\tuwen 在组件模板串里要写
+  // 四道反斜杠（两层转义：模板串一层、bundle 单引号串一层），少一层运行时就被
+  // \A/\t 吃掉（真机见过「C:AI uwen」）；打开新书必须带 wenxue 板块预设。
+  if (!/const ws=made\.value&&made\.value\.workspace;const wid=typeof ws===`string`\?ws:\(ws&&ws\.workspaceId\)\|\|``;/.test(forkSrc)
+    || !/return wid\}catch\(e\)\{console\.warn\(`gaea-sidebar createBookWorkspace failed`/.test(forkSrc)
+    || /return made\.value\.workspace\}/.test(forkSrc)) {
+    console.error('FAIL: fork-sidebar createBookWorkspace 必须回 workspaceId 字符串（整对象传 openWorkspace 会撞 unknown workspace [object Object]）')
+    process.exit(1)
+  }
+  // String.raw：源码里是四道反斜杠字面量（模板串→bundle 单引号串两层转义）
+  if (!forkSrc.includes(String.raw`新书名（将建在 C:\\\\AI\\\\tuwen 下）`)) {
+    console.error('FAIL: fork-sidebar 新建书弹框的 C:\\AI\\tuwen 文案要写四道反斜杠（两层转义），少一层运行时显示就烂')
+    process.exit(1)
+  }
+  if (!/openBoardWorkspace:async\(id,preset\)=>\{await workspaceNavigation\.openWorkspace\(id,void 0,preset\?\{agentPreset:preset\}:void 0\)\}/.test(forkSrc)
+    || !/await openWorkspace\(wid,"wenxue"\)/.test(forkSrc)) {
+    console.error('FAIL: fork-sidebar 新建书链打开新书必须经 openBoardWorkspace 带 wenxue 板块预设（GaeaRailWrap 工厂作用域没有 ctx，不许直摸 workspaceNavigation；不带预设会落默认档会话进书工作区）')
+    process.exit(1)
+  }
 }
 // 记忆件登记（2026-12-15）：记忆只此一件 = 自建 gaea-memory（link 依赖 + bundle；锁文件与链接由
 // 下方「自建包登记一致性」一并守）。记忆类社区件（星云两件套、dsh-prime-memory、memento 等）不得
