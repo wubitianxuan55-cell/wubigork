@@ -1,4 +1,7 @@
-// wenxuefunnel.go — 回写警告/漏斗账本（V4 wenxue_funnel.go 逐字拷贝，包名改写）。
+// wenxuefunnel.go — 回写警告/漏斗账本（V4 wenxue_funnel.go 拷贝、包名改写；**不含** V4
+// 文件尾的漏斗指标计算半边 wenxueFunnelCompute / wenxueFunnelReport〔M1–M6〕——V4 全仓
+// 只有它自己的测试引用、零工具消费方，V5 瘦版不搬；2026-12-27 测试移植对账时核过，
+// 其测试 TestWenxueFunnelMetrics 在 sidecar/v4-test-ledger.d/wenxues.json 登 na）。
 package wenxues
 
 // wenxue_funnel.go — 文学板块回写警告回执 + 最小事件账本 + 漏斗指标

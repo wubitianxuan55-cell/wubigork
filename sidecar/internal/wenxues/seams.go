@@ -160,8 +160,12 @@ func randomSuffix(n int) string {
 //   - 绝对路径=显式意图直通（书目录=文学会话工作区，随项目任意；旁车进程 cwd
 //     防不住也不该防——M4.2 实机：DSH 起旁车 cwd=宿主根，严格式会把书外路径
 //     全拒）；
-//   - 相对路径锚 workRoot 兜底（.. 穿越仍由 filepath.Join+Clean 后调用方
-//     Within 判定兜住——与 V4 相对路径语义一致）。
+//   - 相对路径锚 workRoot 兜底，.. 穿越越出 root 即拒（与 V4 相对路径语义一致）。
+//     2026-12-27 审计补上：此前这里写的是「.. 穿越由调用方 Within 判定兜住」，而
+//     chapter_write / chapter_patch / character_write / timeline_append 四个写入点与
+//     读入口实际都没判——`{"path":"../逃逸.md"}` 会落到书目录之外（V4 回归
+//     TestWenxueToolsRejectPathEscape 随测试移植回来才钉出来）。收在这里而不是
+//     散在各调用点：产品代码里没有任何合法的 `../` 相对用法（书锚另有同款拒绝）。
 func wxResolve(root, want string) (string, error) {
 	slashed := filepath.FromSlash(strings.TrimSpace(want))
 	if filepath.IsAbs(slashed) {
@@ -174,7 +178,11 @@ func wxResolve(root, want string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("根目录解析失败 %q: %w", root, err)
 	}
-	return filepath.Clean(filepath.Join(absRoot, slashed)), nil
+	abs := filepath.Clean(filepath.Join(absRoot, slashed))
+	if r, rerr := filepath.Rel(absRoot, abs); rerr != nil || r == ".." || strings.HasPrefix(r, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("相对路径越出工作区根（.. 穿越被拒）: %s——只接受书目录内的相对路径或绝对路径", want)
+	}
+	return abs, nil
 }
 
 // ── 书库根多书锚（V5 偏离：书库根=tuwen，书=子目录；取代 V4「当前书」选择）──

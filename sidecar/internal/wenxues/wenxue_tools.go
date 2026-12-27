@@ -568,7 +568,7 @@ func wenxueJSON(v any) (string, error) {
 func wenxueReadBody(root, rel string) (string, os.FileInfo, error) {
 	abs, err := wxResolve(root, rel)
 	if err != nil {
-		return "", nil, fmt.Errorf("非法工作区相对路径: %s", rel)
+		return "", nil, fmt.Errorf("非法工作区相对路径 %s: %v", rel, err)
 	}
 	if sessionFenceHit(abs) {
 		return "", nil, sessionFenceErr("图文读族工具读取", rel)
@@ -951,7 +951,7 @@ func wenxueChapterWriteTool() *wenxueTool {
 			}
 			abs, err := wxResolve(root, rel)
 			if err != nil {
-				return "", fmt.Errorf("仅接受工作区相对路径（如 章节/xxx.md），无法解析入参: %s", rel)
+				return "", fmt.Errorf("仅接受工作区相对路径（如 章节/xxx.md），无法解析入参 %s: %v", rel, err)
 			}
 			if ferr := wenxueWriteFence("wenxue_chapter_write", abs); ferr != nil {
 				return "", ferr
@@ -2252,7 +2252,7 @@ func wenxueCharacterWriteTool() *wenxueTool {
 			}
 			abs, err := wxResolve(root, rel)
 			if err != nil {
-				return "", fmt.Errorf("非法工作区相对路径: %s", rel)
+				return "", fmt.Errorf("非法工作区相对路径 %s: %v", rel, err)
 			}
 			if ferr := wenxueWriteFence("wenxue_character_write", abs); ferr != nil {
 				return "", ferr
@@ -2417,7 +2417,7 @@ func wenxueCharacterImportTool() *wenxueTool {
 			rel := wenxueEnsureDir(root, "characters") + "/" + sanitizeFileName(c.Name) + ".md"
 			abs, err := wxResolve(root, rel)
 			if err != nil {
-				return "", fmt.Errorf("非法工作区相对路径: %s", rel)
+				return "", fmt.Errorf("非法工作区相对路径 %s: %v", rel, err)
 			}
 			if info, err := os.Stat(abs); err == nil && !in.Overwrite {
 				return "", fmt.Errorf("角色卡已存在（%s，%d 字节）；确认整卡覆盖请传 overwrite=true（「当前状态」章节演进内容会丢）", rel, info.Size())
@@ -2622,7 +2622,7 @@ func wenxueTimelineAppendTool() *wenxueTool {
 			}
 			abs, err := wxResolve(root, rel)
 			if err != nil {
-				return "", fmt.Errorf("非法工作区相对路径: %s", rel)
+				return "", fmt.Errorf("非法工作区相对路径 %s: %v", rel, err)
 			}
 			if ferr := wenxueWriteFence("wenxue_timeline_append", abs); ferr != nil {
 				return "", ferr
