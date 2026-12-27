@@ -1,3 +1,14 @@
+
+## 2026-12-27 深夜 造价/方案文件工具切换 V4 同类工具族（用户令「有缺陷的这些工具切换到我们V4的同类工具上，上游工具屏蔽，包括pwsh改成我们的bash更加适配Windows」；范围钉死=只动造价/方案两预设）
+
+- **背景**：自我进化第二夜池爆量 39 条后剩 13 条 blocked（上游件×8+真设计件×5），用户先令「等我确定」、随后对 A 组上游 8 条给出路线=不改上游，**切换 V4 同类工具+屏蔽上游**（含 pwsh→bash）。
+- **预设层**（home/profiles/web/cordis.patch.yml，需冷重启生效）：cost/proposal 两预设的 `tool-fs`（上游 read/edit/write/glob——中文路径缺陷族）与 `tool-pwsh` 行 `disabled: true`（各带用户令注释）；`tool-bash` 行维持上游 Windows 禁用原状（bash 由旁车提供）；standard/code/wenxue/redteam/redteam-worker 五预设同款行未动（范围外）。屏蔽机制实证：这族工具在预设里是**按族插件行**（tool-fs/tool-pwsh/tool-bash/tool-fs-search），删行/禁行即屏蔽——最初设想的 tool-registry-native allow 白名单方案作废（它只支持白名单无 deny，且枚举脆、新上游工具会漏进 allow 的坑已有两次前科）。
+- **旁车层**（新包 `sidecar/internal/filetools`，V4 同类工具移植 22 件 2989 行【施工代理逐字移植】+ 主线新写 2 件）：read_file（分页/续读游标/byte 窗口/标题锚定节读/GB18030-UTF-16 编码保持）、edit_file（精确替换+**三档行匹配兜底**+**未命中给最接近候选行号**+replace_all 带计数+CRLF 换算+编码保持+expected_revision CAS+文件锁+凭据/会话围栏）、write_file、list_files（WalkDir 直走标准库，目录/文件都列，中文路径可靠——上游 glob 缺陷的替代口）、bash（Git Bash 加固瘦版：长命令>6000 字自动落临时脚本〔argv 限制，V4 同款〕、超时杀进程树、输出 128KB 封顶保尾、非 UTF-8 输出 GB18030 兜底、WSL bash 明确排除、hideBashWindow）。注册进 cost（sidecar/main.go）与 proposal（cmd/gaea-proposal/main.go）两旁车——MCP 名 mcp__gaea-cost__read_file 等。
+- **映射关系**：glob×3→list_files+bash；edit 锚点/候选→edit_file（三档匹配+最接近候选）；replace_all 计数→edit_file 回执；read 截断/尾读→read_file 游标；em43r file-changed→edit_file 独立读态缓解；pwsh→旁车 bash。apply_patch 差异定位无 V4 对应——保持 blocked（上游件）。
+- **验证门**：go vet ./... 清；全套 go test 25 包 ok（filetools 移植测试 26 PASS+1 SKIP【POSIX 权限位 Windows 按原样 Skip】+ 新增 Words/Images/Headings/CaptionOrderAndIndex/RefGuards/ToneIndustryTerms/fig_inventory）；check-patch-yaml OK；三 exe 重建。**生效=冷重启 3094**（预设行+新 exe），待用户口令。
+- **范围内未做**：edit 的 insert_before/append 专属模式（V4 也无——插入用 replace 语义+候选提示兜底）；表格编号顺移辅助（低优先记档）。**blocked 剩 6 条**：apply_patch 差异定位（上游）+ 投标三连/页码溯源/跨模式检索口（各缺输入，见晨报与条目 resolution）。
+- 教训对账：①切回主线分支会撤掉工作树夜间修复（第二夜收尾已改为留在 selfevo 分支）；②闭包参数遮蔽外层结构体变量（`p` 路径参数遮 `p` 参数结构）——vet 会抓，别靠肉眼；③量具夹具的期望值先逐字点数再写死（汉字数 21→23 现场翻车一次）。
+
 ## 2026-12-27 上午 众神殿同室续议（用户报「结论出来以后想在此基础上续议论下一个问题，结果无法继续」）
 
 - **根因是设计口子，不是偶发**：场次一收口就封档，`completed` 后点名一律拒（「本场已结束，不能再点名」）；现有「续议承接」只能走 `start` 带 `parentId` 另开一场——换新主席根、换新四席会话、只带 800 字结论摘要，而且面板上根本没有承接入口（`parentId` 只剩类型声明）。真机 `pan_my54zodgalgh`（08:55 开、09:08 收口）：用户 09:15 问「下一步优化方向」主席自己答了；09:18 说「各席论证后你在回答」，主席当第 3 轮点名被拒，只能让用户去面板另开一场并手粘承接说明。日志取证：`node scripts/session-log-scan.mjs` + 按 sessionId 解 `session.v4.jsonl.zstd` 看 `pantheon_chair_dispatch` 的 tool/result。
