@@ -35,6 +35,7 @@ import (
 
 	"gaea-sidecar/internal/costlib"
 	"gaea-sidecar/internal/evidence"
+	"gaea-sidecar/internal/filetools"
 	"gaea-sidecar/internal/memcap"
 	"gaea-sidecar/internal/officetools"
 	"gaea-sidecar/internal/costtools"
@@ -189,6 +190,21 @@ func main() {
 	reg(xlsxApplyTool.Name(), xlsxApplyTool.Description(), json.RawMessage(xlsxApplyTool.Schema()), false, xlsxApplyTool.Execute)
 	reg(xlsxRecalcTool.Name(), xlsxRecalcTool.Description(), json.RawMessage(xlsxRecalcTool.Schema()), false, xlsxRecalcTool.Execute)
 	reg(xlsxAuditTool.Name(), xlsxAuditTool.Description(), json.RawMessage(xlsxAuditTool.Schema()), true, xlsxAuditTool.Execute)
+
+	// 文件工具族（2026-12-27 用户令：造价/方案屏蔽上游 read/edit/write/glob/pwsh
+	// 后的替换口——V4 同类工具移植，见 internal/filetools）：read_file（分页/
+	// 续读游标/编码保持）、edit_file（三档匹配+最接近候选+replace_all 计数）、
+	// write_file、list_files（目录与文件列举，中文路径可靠）、bash（Git Bash 加固）。
+	readFileTool := filetools.NewReadFileTool(workRoot)
+	reg(readFileTool.Name(), readFileTool.Description(), json.RawMessage(readFileTool.Schema()), true, readFileTool.Execute)
+	editFileTool := filetools.NewEditFileTool(workRoot)
+	reg(editFileTool.Name(), editFileTool.Description(), json.RawMessage(editFileTool.Schema()), false, editFileTool.Execute)
+	writeFileTool := filetools.NewWriteFileTool(workRoot)
+	reg(writeFileTool.Name(), writeFileTool.Description(), json.RawMessage(writeFileTool.Schema()), false, writeFileTool.Execute)
+	listFilesTool := filetools.NewListFilesTool(workRoot)
+	reg(listFilesTool.Name(), listFilesTool.Description(), json.RawMessage(listFilesTool.Schema()), true, listFilesTool.Execute)
+	bashTool := filetools.NewBashTool(workRoot)
+	reg(bashTool.Name(), bashTool.Description(), json.RawMessage(bashTool.Schema()), false, bashTool.Execute)
 
 	// 办公文档族（2026-12-14，V4 对齐·文档工具族整族迁入；与方案旁车同族，
 	// 造价侧同样需要 office_generate 测算说明 / docx_apply 报告修订 / 扫描件 OCR）：

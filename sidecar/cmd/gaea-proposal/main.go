@@ -37,6 +37,7 @@ import (
 	"gaea-sidecar/internal/evidence"
 	"gaea-sidecar/internal/longdocs"
 	"gaea-sidecar/internal/memcap"
+	"gaea-sidecar/internal/filetools"
 	"gaea-sidecar/internal/officetools"
 	"gaea-sidecar/internal/mcconfig"
 	"gaea-sidecar/internal/proposal"
@@ -239,6 +240,18 @@ func main() {
 	// md 的图题注×图引用逐图对账（存在性/像素/相对路径），并行分章插图核验用。
 	figInvTool := officetools.NewFigInventoryTool(workRoot)
 	reg(figInvTool.Name(), figInvTool.Description(), json.RawMessage(figInvTool.Schema()), true, figInvTool.Execute)
+	// 文件工具族（2026-12-27 用户令：方案屏蔽上游 read/edit/write/glob/pwsh 后的
+	// 替换口——V4 同类工具移植，见 internal/filetools；说明见 persona 文件工具族段）。
+	readFileTool := filetools.NewReadFileTool(workRoot)
+	reg(readFileTool.Name(), readFileTool.Description(), json.RawMessage(readFileTool.Schema()), true, readFileTool.Execute)
+	editFileTool := filetools.NewEditFileTool(workRoot)
+	reg(editFileTool.Name(), editFileTool.Description(), json.RawMessage(editFileTool.Schema()), false, editFileTool.Execute)
+	writeFileTool := filetools.NewWriteFileTool(workRoot)
+	reg(writeFileTool.Name(), writeFileTool.Description(), json.RawMessage(writeFileTool.Schema()), false, writeFileTool.Execute)
+	listFilesTool := filetools.NewListFilesTool(workRoot)
+	reg(listFilesTool.Name(), listFilesTool.Description(), json.RawMessage(listFilesTool.Schema()), true, listFilesTool.Execute)
+	bashTool := filetools.NewBashTool(workRoot)
+	reg(bashTool.Name(), bashTool.Description(), json.RawMessage(bashTool.Schema()), false, bashTool.Execute)
 	ocrTool := officetools.NewOcrTool(workRoot)
 	reg(ocrTool.Name(), ocrTool.Description(), json.RawMessage(ocrTool.Schema()), true, ocrTool.Execute)
 	visionTool := officetools.NewVisionTool(workRoot)
