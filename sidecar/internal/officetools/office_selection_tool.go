@@ -32,7 +32,8 @@ func (officeComSelectionTool) Schema() json.RawMessage {
 	return json.RawMessage(`{
   "type":"object",
   "properties":{
-    "doc":{"type":"string","description":"文档路径或窗口名；缺省=最近 open/read/edit 过的文档"},
+    "doc":{"type":"string","description":"` + comPathNote + `"},
+    ` + comWorkspaceProp + `,
     "app":{"type":"string","enum":["word","excel","ppt"],"description":"仅在 doc 无扩展名或要读另一应用的活动文档时需要"},
     "context":{"type":"integer","description":"Word：选区前后各取多少字符（缺省 200，最大 2000）"}
   }
@@ -76,12 +77,13 @@ func (t officeComSelectionTool) execute(ctx context.Context, args json.RawMessag
 	}
 	doc, _ := in["doc"].(string)
 	appNameArg, _ := in["app"].(string)
-	kind, targetDoc, err := officeCom.target(appNameArg, doc)
+	kind, targetDoc, err := officeCom.target(appNameArg, doc, args)
 	if err != nil {
 		return "", err
 	}
 	delete(in, "doc")
 	delete(in, "app")
+	stripWorkspaceArg(in) // 锚已消费；helper 不认未知字段
 	in["app"] = kind
 	if targetDoc != "" && officeComAbsRe.MatchString(targetDoc) {
 		in["doc"] = targetDoc

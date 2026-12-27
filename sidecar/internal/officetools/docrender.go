@@ -48,11 +48,18 @@ func (t *DocRenderTool) Schema() json.RawMessage {
   "path":{"type":"string","description":"文档路径（建议绝对路径）：docx/pptx/xlsx/pdf。相对路径只在带 workspace、或本次调用有能推出会话工作区的绝对路径参数时才按会话工作区解析，否则按旁车启动根解析（通常找不到）"},
   "workspace":{"type":"string","description":"可选：会话工作目录的绝对路径——path 写相对路径时用它作锚"},
   "pages":{"type":"string","description":"可选页区间：\"3\" / \"2-5\" / \"1-3,10,46\"（1-based 含端点，逗号分段），缺省渲染全部页"},
-  "dpi":{"type":"integer","description":"可选渲染分辨率，缺省 110（视觉验收够用，越高越慢）"}
+  "dpi":{"type":"integer","description":"可选渲染分辨率，缺省 110，最高 400（视觉验收够用，越高越慢；超过 400 按 400 处理并在回执注明）"}
 },
 "required":["path"]
 }`)
 }
+
+// docRenderDefaultDPI / docRenderMaxDPI 渲染分辨率的缺省与上限（口径与 schema
+// 一致；2026-12-27 工具自测反馈：dpi=401 此前既不拒也不钳，回执原样回 401）。
+const (
+	docRenderDefaultDPI = 110
+	docRenderMaxDPI     = 400
+)
 
 var renderableExts = map[string]bool{
 	".docx": true, ".pptx": true, ".xlsx": true, ".pdf": true,
@@ -179,9 +186,16 @@ func (t *DocRenderTool) Execute(ctx context.Context, args json.RawMessage) (stri
 		pdfPath = cached
 	}
 
+	// dpi 越界钳制（2026-12-27 工具自测反馈）：超上限此前静默放行，pdftoppm
+	// 按 401dpi 真渲、回执也写 401——描述与实现脱节。现在钳到上限并在回执
+	// clamp_notes 明示 from→to；≤0 走缺省不算钳制、不提示。
+	var clampNotes []string
 	dpi := p.DPI
 	if dpi <= 0 {
-		dpi = 110
+		dpi = docRenderDefaultDPI
+	} else if dpi > docRenderMaxDPI {
+		clampNotes = append(clampNotes, fmt.Sprintf("⚠ 参数已钳制：dpi %d→%d", dpi, docRenderMaxDPI))
+		dpi = docRenderMaxDPI
 	}
 	pagesDir := filepath.Join(rendersDir, stem)
 	if err := os.MkdirAll(pagesDir, 0o755); err != nil {
@@ -238,6 +252,9 @@ func (t *DocRenderTool) Execute(ctx context.Context, args json.RawMessage) (stri
 		resp["total_pages"] = total
 	} else {
 		resp["note"] = "total_pages 未知（本机无 pdfinfo 且指定了页区间）；不传 pages 全档渲染即可得总页数"
+	}
+	if len(clampNotes) > 0 {
+		resp["clamp_notes"] = clampNotes
 	}
 	// 每页内容索引（2026-12-09 反馈 fb1796284340323875500-3：vision 核对页码
 	// 靠猜，一次任务多烧 2~3 次调用）。pdftotext 可用且文档有文字层时给每页

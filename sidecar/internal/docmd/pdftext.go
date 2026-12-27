@@ -8,10 +8,12 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -76,6 +78,36 @@ func runPopplerTracked(exe string, args ...string) (string, error) {
 		}
 	}
 	return out.String(), nil
+}
+
+// pdfTextLayerPoppler 文字层第二读法（2026-12-27 四板块自测批 B4）。自写提取只认
+// (…)Tj / […]TJ 字面字符串；Word / LibreOffice / WPS 导出的 PDF 正文多是十六进制字形串
+// + ToUnicode 映射，自写路径整本读空——format_convert 口径（WPS 优先）下这类**文字型**
+// PDF 此前被当成「提取不到文字」送去 WPS 在线 OCR（按页计费，造价场实测 20 页 78.6 秒）
+// 或本地 OCR；检索索引 / 内容对账那条快速通道则直接报「没有可用的文字层」。poppler 的
+// pdftotext 认 ToUnicode，毫秒级。只读 effSpec 覆盖的页（-f / -l）；找不到 pdftotext、
+// 执行失败、读空一律返回空串，调用方照旧走原有兜底。
+func pdfTextLayerPoppler(path, effSpec string, totalPages int) string {
+	exe := pdftotextLookup()
+	if exe == "" {
+		return ""
+	}
+	first, last := pageBounds(effSpec, totalPages)
+	if last < first {
+		last = first
+	}
+	out, err := runPopplerTracked(exe, "-enc", "UTF-8", "-f", strconv.Itoa(first), "-l", strconv.Itoa(last), path, "-")
+	if err != nil {
+		slog.Debug("docmd: pdftotext 读文字层失败，按原兜底走", "path", path, "err", err.Error())
+		return ""
+	}
+	var pages []string
+	for _, p := range strings.Split(out, "\f") {
+		if p = strings.TrimSpace(p); p != "" {
+			pages = append(pages, p)
+		}
+	}
+	return strings.Join(pages, "\n")
 }
 
 // PDFPageTexts 抽取 PDF 每页文本（pdftotext stdout 以 \f 分页）。返回切片

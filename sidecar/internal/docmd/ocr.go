@@ -9,6 +9,7 @@ package docmd
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -221,7 +222,14 @@ func OCRImageText(path string) (string, error) {
 }
 
 // ocrImageTextUncached OCRImageText 的引擎链本体（缓存未命中时执行）。
+//
+// 真实原因不折叠（2026-12-27 造价场自测 fbmy5gvyfi-0）：此前引擎在跑却识别失败
+// （输出被截断 / 超时 / 空输出）与「引擎没起来」一律折叠成「本地 OCR 不可用（未
+// 安装或服务无法拉起）」——6.5 MB 图纸让模型生成到 max_tokens 上限、94 秒后被报成
+// 「未安装」，把人引去装东西。现在两类分开：引擎没起来才是「不可用」；引擎在跑
+// 而失败，把引擎给的原因原样带出来。
 func ocrImageTextUncached(path string, kinds []string) (string, error) {
+	var legErrs []string
 	for _, kind := range kinds {
 		p, perr := NewOCRProvider(kind)
 		if perr != nil {
@@ -229,15 +237,53 @@ func ocrImageTextUncached(path string, kinds []string) (string, error) {
 		}
 		// 进度事件：引擎拉起（uocr2 冷启动可达分钟级，进度价值最大的阶段）。
 		emitOCRProgress(OCRProgressEvent{Path: path, Engine: kind, Stage: OCRStageEngineStart, Total: 1})
-		if text, err := p.ExtractImage(path); err == nil && strings.TrimSpace(text) != "" {
+		text, err := p.ExtractImage(path)
+		if err == nil && strings.TrimSpace(text) != "" {
 			emitOCRDone(path, kind, utf8.RuneCountInString(text))
 			return text, nil
 		}
+		switch {
+		case errors.Is(err, errOCRServiceDown):
+			// 引擎没起来：不记原因，下面按「不可用」报。
+		case err != nil:
+			legErrs = append(legErrs, fmt.Sprintf("%s：%v", kind, err))
+		default:
+			legErrs = append(legErrs, fmt.Sprintf("%s：引擎返回空文本", kind))
+		}
 	}
-	unavailable := ocrUnavailableError(kinds)
+	var unavailable error
+	if len(legErrs) > 0 {
+		unavailable = fmt.Errorf("本地 OCR（%s）在跑，但没认出这张图——%s%s",
+			strings.Join(kinds, "/"), strings.Join(legErrs, "；"), ocrImageFailHint(legErrs))
+	} else {
+		unavailable = ocrUnavailableError(kinds)
+	}
 	emitOCRProgress(OCRProgressEvent{Path: path, Stage: OCRStageFailed, Total: 1, Err: unavailable.Error()})
 	return "", unavailable
 }
+
+// ocrImageFailHint 引擎在跑而失败时的出路：按原因分类给（截断 / 发散 / 超时 / 其它）。
+func ocrImageFailHint(legErrs []string) string {
+	joined := strings.Join(legErrs, "；")
+	switch {
+	case strings.Contains(joined, "发散"):
+		return "。这是模型对这类图（图纸 / 照片 / 大面积线条，字少图多）的已知失败形态，重试没用——裁出有文字的区域（标题栏 / 说明栏 / 表格）再 ocr，或换识图引擎（vision）读图；引擎本身是好的"
+	case strings.Contains(joined, errOCRTruncated.Error()):
+		return "。内容可能确实很长：把图裁成几块分别 ocr；引擎本身是好的"
+	case strings.Contains(joined, "超时") || strings.Contains(joined, "timed out"):
+		return "。图太大或机器正忙：裁小 / 降分辨率后重试；引擎本身是好的"
+	}
+	return "。引擎本身是好的，不是没装——按上面的原因处理"
+}
+
+// errOCRServiceDown / errOCRTruncated / errOCRDegenerate 引擎失败的三类哨兵：调用方
+// errors.Is 分类（「没起来」→ 报不可用；「输出被截断」→ 报内容太长或模型发散；
+// 「发散」= 流式读取时尾部原地重复被提前掐断）。
+var (
+	errOCRServiceDown = errors.New("服务不可用")
+	errOCRTruncated   = errors.New("输出被 max_tokens 截断")
+	errOCRDegenerate  = errors.New("模型在这张图上发散（重复输出）")
+)
 
 // OCRPDFText 强制走扫描件 OCR 管线（忽略文本层）：供「文本层提取成功但内容
 // 不可用」的兜底消费方调用（成本导入扫描件兜底等）——这种场景

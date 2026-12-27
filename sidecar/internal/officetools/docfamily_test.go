@@ -15,12 +15,14 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"gaea-sidecar/internal/comhelper"
+	"gaea-sidecar/internal/docmd"
 	"gaea-sidecar/internal/evidence"
 	"gaea-sidecar/internal/longdocs"
 )
@@ -258,13 +260,24 @@ func TestOfficeBatchStubbed(t *testing.T) {
 	src1 := writeFixture(t, root, "a.docx", docxWithText(t, "一。"))
 	src2 := writeFixture(t, root, "b.docx", docxWithText(t, "二。"))
 	src3 := writeFixture(t, root, "c.docx", docxWithText(t, "三。"))
-	prev := officeBatchConvert
-	defer func() { officeBatchConvert = prev }()
-	officeBatchConvert = func(src, outPath string) error {
-		if strings.Contains(src, "c.docx") {
-			return os.ErrNotExist
+	prev := officeBatchBatch
+	defer func() { officeBatchBatch = prev }()
+	// 批量 seam 桩：c.docx 转不了，其余出件（真 soffice 的分轮/二分在 docmd 包测）。
+	officeBatchBatch = func(items []docmd.PdfBatchItem) ([]docmd.PdfBatchItem, []docmd.PdfBatchFailure) {
+		var ok []docmd.PdfBatchItem
+		var fails []docmd.PdfBatchFailure
+		for _, it := range items {
+			if strings.Contains(it.Src, "c.docx") {
+				fails = append(fails, docmd.PdfBatchFailure{Src: it.Src, Dst: it.Dst, Err: os.ErrNotExist})
+				continue
+			}
+			if err := os.WriteFile(it.Dst, []byte("pdf"), 0o644); err != nil {
+				fails = append(fails, docmd.PdfBatchFailure{Src: it.Src, Dst: it.Dst, Err: err})
+				continue
+			}
+			ok = append(ok, it)
 		}
-		return os.WriteFile(outPath, []byte("pdf"), 0o644)
+		return ok, fails
 	}
 	tool := NewOfficeBatchTool(root)
 	// out_dir 相对路径的锚（2026-12-24）：显式 workspace（临时根没有 .gaea 特征，
@@ -277,6 +290,17 @@ func TestOfficeBatchStubbed(t *testing.T) {
 	if !strings.Contains(out, "2/3 成功") || !strings.Contains(out, "失败 1 个") || !strings.Contains(out, "c.docx") {
 		t.Fatalf("批转回执不对: %s", out)
 	}
+	// 回执自证（2026-12-27 B2：自测反馈怀疑「51 个路径被静默截成 50」）：收到几个
+	// 路径、耗时都写明白；重复路径去重并如实报数。
+	if !strings.Contains(out, "收到 3 个路径") || !strings.Contains(out, "耗时") {
+		t.Fatalf("批转回执应写明收到的路径数与耗时: %s", out)
+	}
+	dup := `{"files":[` + jsonMarshal(src1) + `,`+jsonMarshal(src2)+`,`+jsonMarshal(src1)+`,`+jsonMarshal(src1)+`],"out_dir":"pdf-out","workspace":` + jsonMarshal(root) + `}`
+	if out, err := tool.Execute(context.Background(), json.RawMessage(dup)); err != nil {
+		t.Fatalf("batch dup: %v", err)
+	} else if !strings.Contains(out, "2/2 成功") || !strings.Contains(out, "收到 4 个路径，去重后 2 个") {
+		t.Fatalf("重复路径应去重并如实报数: %s", out)
+	}
 	// 相对 out_dir 推不出会话工作区 → 拒（此前静默落到启动根）。
 	if _, err := tool.Execute(context.Background(), json.RawMessage(
 		`{"files":[` + jsonMarshal(src1) + `],"out_dir":"pdf-out"}`)); err == nil || !errors.Is(err, ErrNoWorkspace) {
@@ -288,13 +312,24 @@ func TestOfficeBatchStubbed(t *testing.T) {
 	if _, err := tool.Execute(context.Background(), json.RawMessage(`{"files":["a"],"out_dir":""}`)); err == nil || !strings.Contains(err.Error(), "缺少 out_dir") {
 		t.Fatal("缺 out_dir 应报错")
 	}
+	// 超上限：51 个不同路径 → 明确报错并点明收到的数量（不会静默截断——2026-12-27
+	// 自测反馈怀疑过这件事，回执与报错都要能自证）。
 	big := make([]string, OfficeBatchMaxFiles+1)
 	for i := range big {
-		big[i] = "f.docx"
+		big[i] = "f" + strconv.Itoa(i) + ".docx"
 	}
 	over, _ := json.Marshal(map[string]any{"files": big, "out_dir": "x"})
-	if _, err := tool.Execute(context.Background(), over); err == nil || !strings.Contains(err.Error(), "拆批") {
-		t.Fatal("超上限应报拆批")
+	if _, err := tool.Execute(context.Background(), over); err == nil ||
+		!strings.Contains(err.Error(), "拆批") || !strings.Contains(err.Error(), "收到 51 个路径") {
+		t.Fatalf("超上限应报拆批并点明收到的路径数: %v", err)
+	}
+	// 去重按去重后的数量计：51 个里只有 50 个不同 → 放行。
+	dups := append(append([]string{}, big[:OfficeBatchMaxFiles]...), big[0])
+	dupOver, _ := json.Marshal(map[string]any{"files": dups, "out_dir": "pdf-out", "workspace": root})
+	if out, err := tool.Execute(context.Background(), dupOver); err != nil {
+		t.Fatalf("去重后不超限应放行: %v", err)
+	} else if !strings.Contains(out, "50/50 成功") || !strings.Contains(out, "收到 51 个路径，去重后 50 个") {
+		t.Fatalf("去重回执不对: %s", out)
 	}
 }
 
@@ -410,8 +445,8 @@ func TestOfficeComBusyPassesThrough(t *testing.T) {
 		return nil, &comhelper.ComError{Code: "BUSY", Message: "user is typing"}
 	}})
 	edit := &OfficeComEditTool{}
-	_, err := edit.Execute(context.Background(), json.RawMessage(
-		`{"doc":` + jsonMarshal(src) + `,"ops":[{"op":"set_text","para":1,"expect":"正文。","text":"新"}]}`))
+	// V5 锚口径（2026-12-27 A2）：临时目录不是可识别的工作区，绝对路径带显式 workspace。
+	_, err := edit.Execute(context.Background(), withWs(root, `{"doc":`+jsonMarshal(src)+`,"ops":[{"op":"set_text","para":1,"expect":"正文。","text":"新"}]}`))
 	if err == nil {
 		t.Fatal("BUSY 应报错")
 	}
@@ -439,7 +474,8 @@ func TestOfficeComSaveEvidence(t *testing.T) {
 		}
 	}})
 	save := &OfficeComSaveTool{}
-	out, err := save.Execute(context.Background(), json.RawMessage(`{"doc":` + jsonMarshal(src) + `}`))
+	// V5 锚口径（2026-12-27 A2）：临时目录不是可识别的工作区，绝对路径带显式 workspace。
+	out, err := save.Execute(context.Background(), withWs(root, `{"doc":`+jsonMarshal(src)+`}`))
 	if err != nil {
 		t.Fatalf("save: %v", err)
 	}

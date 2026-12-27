@@ -46,6 +46,11 @@ func TestCapPageSpec(t *testing.T) {
 		{"spec over cap errors", "1-2000", 500, 1500, "", false, true},
 		{"comma spec over cap errors", "1-300,301-600,601-700", 500, 1500, "", false, true},
 		{"unparseable spec passes through", "abc", 500, 1500, "abc", false, false},
+		// 2026-12-27 造价场自测 fbmy5gvyf5-0：页数按规格字面计，不看文档实际页数。
+		{"request over cap on a short doc errors", "1-501", 500, 427, "", false, true},
+		{"open range over cap errors", "500-", 500, 1500, "", false, true},
+		{"late short segment within cap", "1401-1500", 500, 1500, "1401-1500", false, false},
+		{"exactly at cap on a longer doc", "1-500", 500, 1500, "1-500", false, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -56,6 +61,12 @@ func TestCapPageSpec(t *testing.T) {
 				}
 				if !strings.Contains(err.Error(), "超过单次上限 500 页") || !strings.Contains(err.Error(), "all_pages=true") {
 					t.Fatalf("超限报错应给出分段写法与 all_pages 出路：%v", err)
+				}
+				// 文档本身没超上限时，报错顺手给出整份转换的写法。
+				if c.total <= c.maxPages {
+					if !strings.Contains(err.Error(), fmt.Sprintf("这份 PDF 共 %d 页", c.total)) || !strings.Contains(err.Error(), fmt.Sprintf("pages=1-%d", c.total)) {
+						t.Fatalf("文档没超上限时应提示去掉 pages 或写 pages=1-%d：%v", c.total, err)
+					}
 				}
 				return
 			}

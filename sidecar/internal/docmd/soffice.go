@@ -104,6 +104,208 @@ func MoveOrCopyFile(src, dst string) error {
 	return out.Sync()
 }
 
+// ── 批量转 PDF（2026-12-27 四场工具自测 B2）────────────────────────────────
+//
+// office_batch 此前逐文件调 ConvertToPdfFile：每份都冷启动一次 LibreOffice
+// （独立 profile 初始化 + 进程启动），20 份 38 KB 的 docx 实测 132.6 秒、平均
+// 6.6 秒/份——瓶颈不在转换本身而在启动开销。soffice --convert-to 一次能收多个
+// 输入文件，这里把它包成批量口：一次进程转完整批，个别文件不出件再二分重跑
+// 把坏文件钉到单个、带上它自己的错误原因。
+
+// PdfBatchItem 批量转 PDF 里的一个文件：Src 源文档，Dst 目标 PDF 路径。
+type PdfBatchItem struct {
+	Src string
+	Dst string
+}
+
+// PdfBatchFailure 批量转 PDF 里失败的一个文件。
+type PdfBatchFailure struct {
+	Src string
+	Dst string
+	Err error
+}
+
+// 测试注入口（零值 = 真跑）。
+var (
+	pdfFindSoffice   = FindSoffice
+	pdfRunSoffice    = RunProcess
+	pdfSingleConvert = ConvertToPdfFile
+)
+
+const (
+	// pdfBatchBaseTimeout 单次 soffice 调用的基础超时（与单文件转换同口径）。
+	pdfBatchBaseTimeout = 180
+	// pdfBatchPerFileExtra 每多一个文件加的秒数（转换本身的时间）。
+	pdfBatchPerFileExtra = 20
+	// pdfBatchMaxTimeout 单次调用超时上限（旁车 MCP 行 toolCallTimeoutMs 600s 预算内）。
+	pdfBatchMaxTimeout = 540
+)
+
+// pdfBatchTimeout 一次批量调用的超时：基础 180 秒 + 每文件 20 秒，封顶 540。
+func pdfBatchTimeout(n int) int {
+	t := pdfBatchBaseTimeout + pdfBatchPerFileExtra*max(n-1, 0)
+	if t > pdfBatchMaxTimeout {
+		return pdfBatchMaxTimeout
+	}
+	return t
+}
+
+// ConvertToPdfBatch 用尽可能少的 soffice 进程把多个文档转成 PDF：同基名的
+// 文件分到不同轮（soffice 按源文件名出件，同一轮里会互相覆盖），其余一轮一个
+// 进程；一轮跑完没出件的文件二分重跑，直到钉到单个并带上它自己的错误。
+// 返回成功的清单与失败清单（两者合起来=入参，顺序按入参）。
+func ConvertToPdfBatch(items []PdfBatchItem) (ok []PdfBatchItem, fails []PdfBatchFailure) {
+	soffice := pdfFindSoffice()
+	if soffice == "" {
+		err := fmt.Errorf("未找到 LibreOffice（soffice），请安装 LibreOffice 后重试")
+		for _, it := range items {
+			fails = append(fails, PdfBatchFailure{Src: it.Src, Dst: it.Dst, Err: err})
+		}
+		return nil, fails
+	}
+	// 每个文件一格账，跑完按入参顺序归位。
+	slots := make([]pdfBatchSlot, len(items))
+	var run func([]pdfBatchJob)
+	run = func(round []pdfBatchJob) {
+		if len(round) == 0 {
+			return // 二分切出空半边：不空跑一次 soffice
+		}
+		if len(round) == 1 {
+			it := round[0].item
+			// 单文件口不自建目录（与 ConvertToPdfFile 契约一致）：这里先兜住。
+			slots[round[0].pos] = pdfBatchSlot{item: it, ok: true}
+			err := os.MkdirAll(filepath.Dir(it.Dst), 0o755)
+			if err == nil {
+				err = pdfSingleConvert(it.Src, it.Dst)
+			}
+			if err != nil {
+				slots[round[0].pos] = pdfBatchSlot{item: it, err: err}
+			}
+			return
+		}
+		missing := pdfBatchRound(soffice, round, slots)
+		if len(missing) == 0 {
+			return
+		}
+		if len(missing) == 1 {
+			run(missing)
+			return
+		}
+		half := (len(missing) + 1) / 2
+		run(missing[:half])
+		run(missing[half:])
+	}
+	for _, round := range pdfBatchRounds(items) {
+		run(round)
+	}
+	for i, s := range slots {
+		if s.ok {
+			ok = append(ok, s.item)
+		} else {
+			if s.err == nil {
+				s.err = fmt.Errorf("未处理（批量转换没走到这个文件）")
+			}
+			fails = append(fails, PdfBatchFailure{Src: items[i].Src, Dst: items[i].Dst, Err: s.err})
+		}
+	}
+	return ok, fails
+}
+
+// pdfBatchJob 带入参位次的文件（跑完按位次归位）。
+type pdfBatchJob struct {
+	item PdfBatchItem
+	pos  int
+}
+
+// pdfBatchSlot 一个文件的结局：ok=true 成功；否则 err 是它自己的失败原因。
+type pdfBatchSlot struct {
+	item PdfBatchItem
+	ok   bool
+	err  error
+}
+
+// pdfBatchStem 源文件去掉扩展名（soffice 出件名=它 + .pdf）。
+func pdfBatchStem(src string) string {
+	return strings.TrimSuffix(filepath.Base(src), filepath.Ext(src))
+}
+
+// pdfBatchRounds 按出件名分轮：同一轮里出件名（大小写不敏感——Windows 文件系统
+// 语义）互不相同，避免 soffice 在同一 outdir 里互相覆盖。
+func pdfBatchRounds(items []PdfBatchItem) [][]pdfBatchJob {
+	var rounds [][]pdfBatchJob
+	var seen []map[string]bool
+	for i, it := range items {
+		key := strings.ToLower(pdfBatchStem(it.Src))
+		placed := false
+		for r, used := range seen {
+			if !used[key] {
+				used[key] = true
+				rounds[r] = append(rounds[r], pdfBatchJob{item: it, pos: i})
+				placed = true
+				break
+			}
+		}
+		if !placed {
+			rounds = append(rounds, []pdfBatchJob{{item: it, pos: i}})
+			seen = append(seen, map[string]bool{key: true})
+		}
+	}
+	return rounds
+}
+
+// pdfBatchRound 跑一轮：一个 soffice 进程转 round 里全部文件；出了件的搬到各自
+// Dst 记成功，返回没出件的子集（调用方二分重跑）。
+func pdfBatchRound(soffice string, round []pdfBatchJob, slots []pdfBatchSlot) []pdfBatchJob {
+	failAll := func(err error) []pdfBatchJob {
+		for _, j := range round {
+			slots[j.pos] = pdfBatchSlot{item: j.item, err: err}
+		}
+		return nil
+	}
+	tmpOut, err := os.MkdirTemp("", "gaea-pdf-batch-*")
+	if err != nil {
+		return failAll(err)
+	}
+	defer func() { _ = os.RemoveAll(tmpOut) }()
+	profile, err := os.MkdirTemp("", "gaea-soffice-profile-*")
+	if err != nil {
+		return failAll(err)
+	}
+	defer func() { _ = os.RemoveAll(profile) }()
+	profileURL := "file:///" + strings.ReplaceAll(filepath.ToSlash(profile), " ", "%20")
+	args := []string{
+		"-env:UserInstallation=" + profileURL,
+		"--headless", "--norestore", "--nolockcheck", "--nologo",
+		"--convert-to", "pdf", "--outdir", tmpOut,
+	}
+	for _, j := range round {
+		args = append(args, j.item.Src)
+	}
+	// 进程级错误不直接判死：以「出没出件」为准——soffice 遇到单个坏文件时照常
+	// 转完其余的才退，退码也不可靠；没出件的交给调用方二分重跑归因。
+	_ = pdfRunSoffice(soffice, args, pdfBatchTimeout(len(round)))
+	var missing []pdfBatchJob
+	for _, j := range round {
+		produced := filepath.Join(tmpOut, pdfBatchStem(j.item.Src)+".pdf")
+		if _, serr := os.Stat(produced); serr != nil {
+			missing = append(missing, j)
+			continue
+		}
+		// 目标目录不存在就建（单文件口由调用方建；批量口自己兜，免得整批因
+		// 一个目录没建而全判失败）。
+		if derr := os.MkdirAll(filepath.Dir(j.item.Dst), 0o755); derr != nil {
+			slots[j.pos] = pdfBatchSlot{item: j.item, err: derr}
+			continue
+		}
+		if merr := MoveOrCopyFile(produced, j.item.Dst); merr != nil {
+			slots[j.pos] = pdfBatchSlot{item: j.item, err: merr}
+			continue
+		}
+		slots[j.pos] = pdfBatchSlot{item: j.item, ok: true}
+	}
+	return missing
+}
+
 // RunProcess 带超时地运行外部命令（stderr 合并进错误信息）。
 func RunProcess(exe string, args []string, timeoutSec int) error {
 	_, err := RunProcessOut(exe, args, timeoutSec)

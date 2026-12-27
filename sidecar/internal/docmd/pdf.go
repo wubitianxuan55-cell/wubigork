@@ -66,10 +66,27 @@ func PdfTextLayer(path string, maxPages int) (string, int, error) {
 		}
 	}
 	result := strings.TrimSpace(strings.Join(texts, "\n"))
-	if result == "" || stampNoiseText(result) {
+	if stampNoiseText(result) {
+		result = ""
+	}
+	hard, soft := false, false
+	if result != "" {
+		hard, soft = pdfTextGarbled(result)
+	}
+	if result == "" || hard || soft {
+		// 文字层第二读法（同 pdfToMarkdownLimitImages，2026-12-27 自测批 B4）：自写
+		// 提取读空 / 读成乱码的，让 pdftotext 再读一遍——它出的就是这里要的纯文字；
+		// 只接受读出来本身干净的结果。
+		if pt := pdfTextLayerPoppler(path, effSpec, totalPages); pt != "" && !stampNoiseText(pt) {
+			if h, s := pdfTextGarbled(pt); !h && !s {
+				result, hard = pt, false
+			}
+		}
+	}
+	if result == "" {
 		return "", totalPages, fmt.Errorf("PDF 没有可用的文字层（扫描件或空文本层）——内容对账需要带文字层的原件；扫描件请先 OCR 或换文字版原件")
 	}
-	if hard, _ := pdfTextGarbled(result); hard {
+	if hard {
 		return "", totalPages, fmt.Errorf("PDF 文字层无法解码（子集字体缺字体映射）——内容对账需要干净文字层；可用 WPS 转出的 md 作基准，或换文字版原件")
 	}
 	return result, totalPages, nil
@@ -132,14 +149,42 @@ func pdfToMarkdownLimitImages(path, pages string, maxPages int, progress func(do
 	if stampNoiseText(result) {
 		result = ""
 	}
-	// 文字层乱码闸：自写提取没有字体映射这一层，子集字体的字形号会被硬解成乱码
-	// （整本孟加拉文/天城文，见 wps.go）。检出的改走本机 WPS；指定了页范围而页对象又在
-	// 压缩对象流里的，自写提取分不清哪段文字属于哪一页，也交给 WPS。
+	// 文字层第二读法（2026-12-27 四板块自测批 B4）：自写提取读空（十六进制字形串 +
+	// ToUnicode 的文字型 PDF——Word / LibreOffice / WPS 导出的常态）或读成乱码（子集
+	// 字体缺映射）时，先让 poppler 的 pdftotext 读一遍（认 ToUnicode、毫秒级）。读到
+	// 干净文字层后 WPS 优先的照旧先经 WPS（表格是真表格），WPS 没成就直接用这层文字
+	// ——不再落 WPS 在线 OCR（按页计费，造价场实测 20 页 78.6 秒）与本地 OCR。只接受
+	// pdftotext 读出来本身干净的结果：泰文这类 legitimately 落 soft 的小语种件，两边读的
+	// 是同一段文字，保持原行为（有 WPS 就换，没有原样返回）。
+	popplerText := func() (string, bool) {
+		pt := pdfTextLayerPoppler(path, effSpec, totalPages)
+		if pt == "" || stampNoiseText(pt) {
+			return "", false
+		}
+		if h, s := pdfTextGarbled(pt); h || s {
+			return "", false
+		}
+		return pt, true
+	}
 	hard := false
 	var wpsErr error // WPS 这一轮没成的原因（成了就早退了）；兜底也失败时带给用户
+	if result == "" {
+		if pt, ok := popplerText(); ok {
+			result = pt
+		}
+	}
+	// 文字层乱码闸：自写提取没有字体映射这一层，子集字体的字形号会被硬解成乱码
+	// （整本孟加拉文/天城文，见 wps.go）。读成乱码的先让 pdftotext 重读，仍是乱码的改走
+	// 本机 WPS；指定了页范围而页对象又在压缩对象流里的，自写提取分不清哪段文字属于
+	// 哪一页，也交给 WPS。
 	if result != "" {
 		var soft bool
 		hard, soft = pdfTextGarbled(result)
+		if hard || soft {
+			if pt, ok := popplerText(); ok {
+				result, hard, soft = pt, false, false
+			}
+		}
 		// preferWPS：文字层干净也先经 WPS——表格是真表格、图片保留，自写提取只有
 		// 平铺文字（2026-11-26 拍板「转换解析优先用 WPS」）。
 		if hard || soft || (pages != "" && pagesHidden) || preferWPS {
@@ -450,16 +495,48 @@ func isPDFSpace(c byte) bool {
 	return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\f'
 }
 
+// pageTypeMarks 一次性扫出 content 里全部页对象声明的位置（升序）——
+// pdfPageTexts 的页对象游标用它，见那里的说明。
+func pageTypeMarks(content string) []int {
+	var marks []int
+	off := 0
+	for off < len(content) {
+		i := findPageType(content[off:])
+		if i < 0 {
+			break
+		}
+		off += i
+		marks = append(marks, off)
+		off++ // 与旧循环 pos += relPG + 1 同口径：从命中处后一个字节起再找
+	}
+	return marks
+}
+
 // pdfPageTexts 按页对象提取文本：扫描时每遇到一个 /Type /Page 声明就推进当前页码，
 // 其后出现的 BT..ET 块归入该页（页码由页对象决定，不再由 BT 块自增）。返回切片
 // 下标 = 页码-1；无文本的页对应空串；未声明页对象时文本归入第 1 页。
+//
+// 2026-12-27（造价场工具自测：file_search 全工作区检索 168 秒）：页对象位置改为
+// 一次扫出、游标推进（pageTypeMarks）。此前每遇到一个 BT..ET 块都从当前位置把
+// 余下全文重新扫一遍找页对象——扫描件膨胀后的图像数据里有大量「BT」「ET」字节
+// 对、又没有页对象，于是变成「块数 × 全文长度」的扫描：一份 12 MB 的扫描件要跑
+// 57 秒（实测：两份投标施工方案 + 一份 .gaea/versions 快照 = 168 秒）。输出逐字
+// 不变（同一串页对象位置、同一套归页规则），只是不再重复扫描。
 func pdfPageTexts(content string) []string {
 	pages := make([]string, 0, 16)
 	curPage := -1
 	pos := 0
+	marks := pageTypeMarks(content)
+	pg := 0
 	for {
 		relBT := strings.Index(content[pos:], "BT")
-		relPG := findPageType(content[pos:])
+		for pg < len(marks) && marks[pg] < pos {
+			pg++
+		}
+		relPG := -1
+		if pg < len(marks) {
+			relPG = marks[pg] - pos
+		}
 		// 页对象先于 BT 出现（或没有 BT）→ 推进页码后继续。
 		if relPG >= 0 && (relBT < 0 || relPG < relBT) {
 			curPage++

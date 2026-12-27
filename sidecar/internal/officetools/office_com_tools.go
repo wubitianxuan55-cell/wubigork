@@ -11,7 +11,8 @@ package officetools
 //
 // 与上游工具层的差异（协议层偏离见 comhelper/doc.go）：
 //   - path 参数接受工作区相对路径（上游仅绝对路径）——agent 更顺手，
-//     解析成绝对路径再发 helper。
+//     解析成绝对路径再发 helper。V5：相对路径的锚来自本次调用（显式 workspace
+//     或同调用里的绝对路径参数），见下文「工作区锚」。
 //   - 体验开关（上游设置页 9 项）：波1 曾硬编码，波3 上收为 gaea 配置
 //     [office_com] 段（internal/gaea/config OfficeComConfig，经
 //     officeComSettings 单点读取）：suite=auto, silent=false, follow=true,
@@ -34,8 +35,14 @@ package officetools
 //   - officeComWorkRoot/ga.cfg → officeComWorkRoot 包级缝（SetOfficeComWorkRoot 注入）
 //     与 GAEA_OFFICE_COM env JSON（suite/silent/follow/typing/render_width，
 //     缺省=上游 DEFAULTS 口径）；探测/收尾/证据卡等 App 缝见各节。
-//   - ContextualTool 的 SessionID 维度不迁：V5 旁车每会话一进程，told 记账
-//     用常量 comSession 即同语义（清单每进程发一次=每会话发一次）。
+//   - 工作区锚（2026-12-27 四场工具自测 A2）：V4 的 gaeaCwd() 是每会话进程的
+//     工作目录，V5 旁车是常驻单例拿不到它——七件的路径解析一律走「本次调用的
+//     锚」（officeComAnchor：显式 workspace > 同调用绝对路径推出；推不出即拒，
+//     不回落启动根；见 officeComResolvePath）。officeComWorkRoot 只剩渲染产物的
+//     兜底落位（文档不在任何工作区内时）。
+//   - ContextualTool 的 SessionID 维度不迁：told 记账用常量 comSession（清单每
+//     进程发一次；V5 旁车是常驻单例、同时服务多个会话，不是每会话一进程——
+//     会话级的清单/最近文档隔离在 V5 没有前提，currentDoc 是进程级状态）。
 //   - appendOfficeEvidence → V5 evidence.Recorder（OfficeComEvidence 注入；
 //     office_save 落卡、settle 静默收尾落卡，V5 Record 形状可回滚对账）。
 //   - 前端 gaea-event 事件（office_file_saved）不迁——旁车无前端通道。
@@ -61,7 +68,9 @@ import (
 // comSession told 记账的固定会话键（V5 旁车每会话一进程，见文件头缝注记）。
 const comSession = "sidecar"
 
-// officeComWorkRoot 工作区根缝（路径边界与渲染产物落位；装配方注入）。
+// officeComWorkRoot 启动根缝（装配方注入；生产=宿主仓库根，**不是**会话工作区）。
+// 2026-12-27 起不再当围栏根——围栏走每次调用的锚（officeComResolvePath）；它只剩
+// 渲染产物的兜底落位（文档不在任何工作区内时）。
 var officeComWorkRoot string
 
 // SetOfficeComWorkRoot 注入工作区根（probe 前设好）。
@@ -325,24 +334,56 @@ var officeComExts = map[string]string{
 
 var officeComAbsRe = regexp.MustCompile(`^[a-zA-Z]:[\\/]`)
 
-// officeComResolvePath 工作区相对路径 → 绝对路径（相对=ResolveRelWithin；
-// 绝对=必须在工作区内）。波1 口径：office 实时协同档只支持工作区内文档
-// （写边界由 WritePaths+AccessPolicy 强制，读边界在此单点收口——helper 能
-// 附着任意绝对路径，不在这一层挡住就绕过了读策略）。helper 只吃绝对路径。
-func officeComResolvePath(raw string) (string, error) {
+// officeComAnchor 一次 COM 调用的工作区锚：显式 workspace > 同调用里的绝对路径参数
+// （path / doc / template）向上推出。返回（锚；非法的 workspace 原值——调用方给了
+// workspace 却不是绝对路径时点名，不静默当成没给）。锚为空串=推不出，调用方按
+// 「推不出工作区」处理，不许回落启动根。
+func officeComAnchor(args json.RawMessage) (root, badWs string) {
+	return wspath.CallAnchor(args, "path", "doc", "template")
+}
+
+// officeComResolvePath 把文档路径解析成绝对路径。V5 口径（2026-12-27 四场工具
+// 自测，fbmy5exc7x-0 / fbmy5fbda4-0）：旁车是宿主开机拉起的常驻单例，拿不到会话
+// 工作目录——此前围栏拿启动时定死的启动根（=宿主仓库根）去比任何会话的路径，
+// 结果所有工作区内的文档都「在工作区外」，COM 实时档在任何会话里都不可用。
+// 现在锚只从本次调用的参数里推（officeComAnchor）：
+//   - 绝对路径：显式 workspace > 路径自身向上推出的工作区（wspath.InferWorkspace），
+//     必须在锚内；两头都推不出即拒；
+//   - 相对路径：必须有锚（显式 workspace，或同调用里的绝对路径参数）——不再按
+//     启动根解析（交互稿因此落进过 Gaea 安装目录）。
+//
+// 波1「只支持工作区内文档」的读边界口径不变；进程级不留「上次的工作区」（常驻
+// 单例同时服务多个会话，粘住上一次会把 B 会话的文件写进 A 会话的工作区）。
+func officeComResolvePath(args json.RawMessage, raw string) (string, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return "", fmt.Errorf("缺少参数 path（文档路径，工作区相对或绝对）")
 	}
+	root, badWs := officeComAnchor(args)
 	var p string
 	if filepath.IsAbs(raw) || officeComAbsRe.MatchString(raw) {
 		p = filepath.Clean(raw)
-		if !wspath.Within(officeComWorkRoot, p) {
-			return "", fmt.Errorf("office 实时协同档目前只支持工作区内文档：%s 在工作区外。把文件复制进工作区后重试", p)
+		if root == "" && badWs == "" {
+			root = wspath.InferWorkspace(p)
+		}
+		if root == "" {
+			if badWs != "" {
+				return "", fmt.Errorf("workspace 必须是会话工作目录的绝对路径，收到 %q", badWs)
+			}
+			return "", fmt.Errorf("推不出会话工作区：%s 不在任何可识别的工作区内（旁车拿不到会话工作目录）。文档在工作区里就传 workspace=<会话工作目录的绝对路径>", p)
+		}
+		if !wspath.Within(root, p) {
+			return "", fmt.Errorf("office 实时协同档目前只支持工作区内文档：%s 在工作区外（本次调用认的工作区是 %s）。把文件复制进工作区后重试", p, root)
 		}
 		return p, nil
 	}
-	resolved, err := wspath.ResolveRelWithin(officeComWorkRoot, raw)
+	if root == "" {
+		if badWs != "" {
+			return "", fmt.Errorf("workspace 必须是会话工作目录的绝对路径，收到 %q", badWs)
+		}
+		return "", fmt.Errorf("相对路径 %s 需要显式 workspace=<会话工作目录的绝对路径>（旁车拿不到会话工作目录，不再按它的启动根解析）", raw)
+	}
+	resolved, err := wspath.ResolveRelWithin(root, raw)
 	if err != nil {
 		return "", fmt.Errorf("非法工作区相对路径: %s", raw)
 	}
@@ -367,11 +408,20 @@ const officeComDefaultDirName = "交互文件"
 // 2026-11-13 二轮反馈修正：默认命名用 **title（任务主题语义名）**——时间戳
 // 命名用户无法按主题查找；title 也缺省才回退 Office-<kind>-<日期>.<ext>。
 // 同名已存在=接着用（office_open 附着语义），天然按主题续写。
-func officeComNormalizeOpenPath(raw, kind, title string) (string, bool, error) {
+// root=本次调用的工作区锚（officeComAnchor）：默认落点与相对路径都要它，
+// 推不出时如实拒绝（交互稿不再落进旁车启动根）。args 只用来取锚。
+func officeComNormalizeOpenPath(args json.RawMessage, raw, kind, title string) (string, bool, error) {
 	raw = strings.TrimSpace(raw)
+	root, badWs := officeComAnchor(args)
 	ext := map[string]string{"word": ".docx", "excel": ".xlsx", "ppt": ".pptx"}[kind]
 	defaultIn := func(name string) (string, bool, error) {
-		p, err := wspath.ResolveRelWithin(officeComWorkRoot, filepath.Join(officeComDefaultDirName, name))
+		if root == "" {
+			if badWs != "" {
+				return "", false, fmt.Errorf("workspace 必须是会话工作目录的绝对路径，收到 %q", badWs)
+			}
+			return "", false, fmt.Errorf("推不出会话工作区：不带 path 新建交互稿须传 workspace=<会话工作目录的绝对路径>（旁车拿不到会话工作目录，交互稿不会再落到它的启动根下）")
+		}
+		p, err := wspath.ResolveRelWithin(root, filepath.Join(officeComDefaultDirName, name))
 		if err != nil {
 			return "", false, err
 		}
@@ -385,7 +435,7 @@ func officeComNormalizeOpenPath(raw, kind, title string) (string, bool, error) {
 		return defaultIn(fmt.Sprintf("Office-%s-%s%s", kind, time.Now().Format("20060102"), ext))
 	}
 	if filepath.IsAbs(raw) || officeComAbsRe.MatchString(raw) {
-		p, err := officeComResolvePath(raw)
+		p, err := officeComResolvePath(args, raw)
 		return p, false, err
 	}
 	if !strings.ContainsAny(raw, `/\`) {
@@ -396,7 +446,7 @@ func officeComNormalizeOpenPath(raw, kind, title string) (string, bool, error) {
 		}
 		return defaultIn(name)
 	}
-	p, err := officeComResolvePath(raw)
+	p, err := officeComResolvePath(args, raw)
 	return p, false, err
 }
 
@@ -441,7 +491,8 @@ func officeComAppOf(app, path string) (string, error) {
 
 // officeComTarget 解析本次调用针对哪个文档：显式 app/doc 优先，否则复用
 // current；都没有则报错（上游 target() 同语义）。返回 kind 与绝对路径/窗口名。
-func (s *officeComState) target(app, doc string) (kind, target string, err error) {
+// args 只用来取本次调用的工作区锚（显式 workspace / 绝对路径推出）。
+func (s *officeComState) target(app, doc string, args json.RawMessage) (kind, target string, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if doc == "" && app == "" {
@@ -454,9 +505,11 @@ func (s *officeComState) target(app, doc string) (kind, target string, err error
 		if s.currentApp == app && s.currentDoc != "" {
 			return app, s.currentDoc, nil
 		}
-		return app, "", fmt.Errorf("只有 doc 没有路径时需要 app：当前没有 %s 文档", app)
+		// 2026-12-27 方案场自测（fbmy5f38nm-0）：旧文案「只有 doc 没有路径时需要 app」
+		// 与场景对不上——调用方给了 app，缺的是活动文档。
+		return app, "", fmt.Errorf("当前没有可操作的 %s 文档：不带 doc 时读的是活动文档——先用 office_open 打开工作区内的文档，或本次直接带 doc=路径", app)
 	}
-	abs, rerr := officeComResolvePath(doc)
+	abs, rerr := officeComResolvePath(args, doc)
 	if rerr != nil {
 		return "", "", rerr
 	}
@@ -487,7 +540,8 @@ func (officeComOpenTool) Schema() json.RawMessage {
 	return json.RawMessage(`{
   "type":"object",
   "properties":{
-    "path":{"type":"string","description":"文档路径（工作区相对或绝对，**必须位于当前工作区内**，越界会被拒绝）。路径不存在则新建该文件；省略则自动落到工作区「交互文件」目录并用 title 作文件名；只给文件名也会收编进该目录。同一文档继续编辑请沿用首次路径，不要换名另开副本"},
+    "path":{"type":"string","description":"文档路径：给绝对路径，或工作区相对路径（相对路径须带 workspace，或同调用里有 template 这类绝对路径参数）；**必须位于本次调用认的工作区内**，越界会被拒绝。路径不存在则新建该文件；省略则自动落到工作区「交互文件」目录并用 title 作文件名（此时须带 workspace）；只给文件名也会收编进该目录。同一文档继续编辑请沿用首次路径，不要换名另开副本"},
+    "workspace":{"type":"string","description":"会话工作目录的绝对路径。旁车拿不到会话工作目录——path 给的是相对路径、或省略 path（新建交互稿）时必带；path 是工作区内绝对路径时可省（从它推出）"},
     "title":{"type":"string","description":"任务主题语义名（如 季度总结/设计方案）——path 省略时作为默认文件名（交互文件/季度总结.docx），方便用户按主题查找文件"},
     "app":{"type":"string","enum":["word","excel","ppt"],"description":"仅在无 path 时必填，或 doc 无扩展名时用于挑选应用"},
     "template":{"type":"string","description":"模板/样例文档路径：复制到 path（path 必须不存在）后打开副本，原模板不动。用户给了模板要沿用其样式时用"},
@@ -495,6 +549,16 @@ func (officeComOpenTool) Schema() json.RawMessage {
   }
 }`)
 }
+
+// comPathNote 七件 doc/path 参数共用的路径口径说明（schema 描述用）。
+const comPathNote = "文档路径：给绝对路径，或工作区相对路径（相对路径须带 workspace，或同调用里另有绝对路径参数）。路径须在本次调用认的工作区内（越界会被拒绝）；缺省=最近 open/read/edit 过的文档"
+
+// comWorkspaceProp 七件共用的 workspace 参数描述。
+const comWorkspaceProp = `"workspace":{"type":"string","description":"会话工作目录的绝对路径。旁车拿不到会话工作目录——doc/path 给的是相对路径时必带；给的是工作区内绝对路径时可省（从它推出）"}`
+
+// stripWorkspaceArg 把 workspace 从透传给 helper 的参数里摘掉（helper 的
+// Bag.Unread 会点名拒绝未知字段；锚在 target()/路径解析阶段已经消费）。
+func stripWorkspaceArg(in map[string]any) { delete(in, "workspace") }
 
 // WritePaths 声明持久写：模板复制必然写盘；路径不存在的新建在保存时落盘。
 // 已存在文件的普通打开不声明（不写盘）。
@@ -515,7 +579,7 @@ func (t officeComOpenTool) WritePaths(args json.RawMessage) ([]string, error) {
 		if strings.TrimSpace(in.Path) == "" {
 			return nil, fmt.Errorf("用 template 时必须给 path（副本落点）")
 		}
-		p, err := officeComResolvePath(in.Path)
+		p, err := officeComResolvePath(args, in.Path)
 		if err != nil {
 			return nil, err
 		}
@@ -533,7 +597,7 @@ func (t officeComOpenTool) WritePaths(args json.RawMessage) ([]string, error) {
 		if len(args) > 0 {
 			_ = json.Unmarshal(args, &titleField)
 		}
-		p, _, nerr := officeComNormalizeOpenPath(in.Path, kind0, titleField.Title)
+		p, _, nerr := officeComNormalizeOpenPath(args, in.Path, kind0, titleField.Title)
 		if nerr != nil {
 			return nil, nerr
 		}
@@ -560,7 +624,7 @@ func (t officeComOpenTool) WritePaths(args json.RawMessage) ([]string, error) {
 	if len(args) > 0 {
 		_ = json.Unmarshal(args, &titleField2)
 	}
-	p, _, nerr := officeComNormalizeOpenPath("", kind0, titleField2.Title)
+	p, _, nerr := officeComNormalizeOpenPath(args, "", kind0, titleField2.Title)
 	if nerr != nil {
 		return nil, nerr
 	}
@@ -593,7 +657,7 @@ func (t officeComOpenTool) execute(ctx context.Context, session string, args jso
 		if kerr != nil {
 			return "", kerr
 		}
-		abs, normalized, err = officeComNormalizeOpenPath(in.Path, kind0, in.Title)
+		abs, normalized, err = officeComNormalizeOpenPath(args, in.Path, kind0, in.Title)
 		if err != nil {
 			return "", err
 		}
@@ -606,7 +670,7 @@ func (t officeComOpenTool) execute(ctx context.Context, session string, args jso
 		if abs == "" {
 			return "", fmt.Errorf("用 template 时必须给 path（副本落点）")
 		}
-		tplAbs, err := officeComResolvePath(in.Template)
+		tplAbs, err := officeComResolvePath(args, in.Template)
 		if err != nil {
 			return "", err
 		}
@@ -705,7 +769,8 @@ func (officeComReadTool) Schema() json.RawMessage {
 	return json.RawMessage(`{
   "type":"object",
   "properties":{
-    "doc":{"type":"string","description":"文档路径或窗口名（如 report.docx）。路径须在工作区内（越界会被拒绝）；缺省=最近 open/read/edit 过的文档"},
+    "doc":{"type":"string","description":"` + comPathNote + `"},
+    ` + comWorkspaceProp + `,
     "app":{"type":"string","enum":["word","excel","ppt"],"description":"仅在要读另一应用的活动文档、或 doc 无扩展名时需要"},
     "from":{"type":"integer","description":"Word：起始段落号（缺省 1）"},
     "count":{"type":"integer","description":"Word：读取段落数（缺省 120，最大 400）"},
@@ -745,13 +810,14 @@ func (t officeComReadTool) execute(ctx context.Context, session string, args jso
 	if helpOn {
 		return officeComHelpText(session, appNameArg)
 	}
-	kind, targetDoc, err := officeCom.target(appNameArg, doc)
+	kind, targetDoc, err := officeCom.target(appNameArg, doc, args)
 	if err != nil {
 		return "", err
 	}
-	// doc/app 已消费（target 归一），其余字段原样透传 helper。
+	// doc/app/workspace 已消费（target 归一），其余字段原样透传 helper。
 	delete(in, "doc")
 	delete(in, "app")
+	stripWorkspaceArg(in)
 	in["app"] = kind
 	if targetDoc != "" && officeComAbsRe.MatchString(targetDoc) {
 		in["doc"] = targetDoc
@@ -816,7 +882,8 @@ func (officeComEditTool) Schema() json.RawMessage {
   "type":"object",
   "required":["ops"],
   "properties":{
-    "doc":{"type":"string","description":"文档路径或窗口名。路径须在工作区内（越界会被拒绝）；缺省=最近 open/read/edit 过的文档"},
+    "doc":{"type":"string","description":"` + comPathNote + `"},
+    ` + comWorkspaceProp + `,
     "app":{"type":"string","enum":["word","excel","ppt"],"description":"仅在要编辑另一应用的活动文档、或 doc 无扩展名时需要"},
     "ops":{"type":"array","items":{"type":"object"},"description":"按序执行的操作，如 [{\"op\":\"set_text\",\"para\":3,\"expect\":\"原开头\",\"text\":\"新文本\"}]；单次最多 200 条"}
   }
@@ -842,7 +909,7 @@ func (t officeComEditTool) execute(ctx context.Context, session string, args jso
 	if len(in.Ops) > 200 {
 		return "", fmt.Errorf("单次最多 200 条操作")
 	}
-	kind, targetDoc, err := officeCom.target(in.App, in.Doc)
+	kind, targetDoc, err := officeCom.target(in.App, in.Doc, args)
 	if err != nil {
 		return "", err
 	}
@@ -1002,7 +1069,8 @@ func (officeComRenderTool) Schema() json.RawMessage {
 	return json.RawMessage(`{
   "type":"object",
   "properties":{
-    "doc":{"type":"string","description":"文档路径或窗口名。路径须在工作区内（越界会被拒绝）；缺省=最近 open/read/edit 过的文档"},
+    "doc":{"type":"string","description":"` + comPathNote + `"},
+    ` + comWorkspaceProp + `,
     "app":{"type":"string","enum":["word","excel","ppt"],"description":"仅在 doc 无扩展名时需要"},
     "page":{"type":"integer","description":"Word：页码（缺省 1）"},
     "slide":{"type":"integer","description":"PowerPoint：页码（overview 时可省）"},
@@ -1079,7 +1147,7 @@ func (t officeComRenderTool) Execute(ctx context.Context, args json.RawMessage) 
 	if err := json.Unmarshal(args, &in); err != nil {
 		return "", fmt.Errorf("office_render 参数解析失败: %w", err)
 	}
-	kind, targetDoc, err := officeCom.target(in.App, in.Doc)
+	kind, targetDoc, err := officeCom.target(in.App, in.Doc, args)
 	if err != nil {
 		return "", err
 	}
@@ -1089,13 +1157,14 @@ func (t officeComRenderTool) Execute(ctx context.Context, args json.RawMessage) 
 	if in.Width >= 600 && in.Width <= 2000 {
 		width = in.Width
 	}
-	// 渲染产物目录（doc_render 同款 .gaea/renders 约定，vision 读取需要路径存活）。
+	// 渲染产物目录（doc_render 同款 .gaea/renders 约定，vision 读取需要路径存活）：
+	// 文档所在的工作区（officeComRendersDir），落点跟文档走。
 	stem := "current"
 	if targetDoc != "" {
 		stem = strings.TrimSuffix(filepath.Base(targetDoc), filepath.Ext(targetDoc))
 	}
 	stem = regexp.MustCompile(`[^\w一-龥]+`).ReplaceAllString(stem, "-")
-	dir := filepath.Join(officeComWorkRoot, ".gaea", "renders", "office",
+	dir := filepath.Join(officeComRendersDir(targetDoc), "office",
 		fmt.Sprintf("%s-%d", stem, time.Now().UnixMilli()))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", fmt.Errorf("创建渲染目录失败: %w", err)
@@ -1235,17 +1304,17 @@ func (officeComSaveTool) Schema() json.RawMessage {
 	return json.RawMessage(`{
   "type":"object",
   "properties":{
-    "doc":{"type":"string","description":"文档路径或窗口名。路径须在工作区内（越界会被拒绝）；缺省=最近 open/read/edit 过的文档"},
+    "doc":{"type":"string","description":"` + comPathNote + `"},
+    ` + comWorkspaceProp + `,
     "app":{"type":"string","enum":["word","excel","ppt"],"description":"仅在 doc 无扩展名时需要"},
-    "path":{"type":"string","description":"另存为路径（工作区相对或绝对）；省略=原地保存"},
+    "path":{"type":"string","description":"另存为路径（绝对，或工作区相对——相对路径须带 workspace）；省略=原地保存"},
     "fill_gaps":{"type":"boolean","description":"保存前排版补空（默认 false 不补——补空改变分页会让目录页码失效；需补空时正确顺序：office_edit fill_gaps → update_fields → 本工具保存）"}
   }
 }`)
 }
 
 // WritePaths 声明落盘路径：显式 path 优先；doc 缺省时用当前文档路径
-// （从未保存过的新文档必须给 path）。checkToolAccess 在 Execute 前调用，
-// 会话态此刻可用（与 Execute 同序）。
+// （从未保存过的新文档必须给 path）。与 Execute 同序同判据（锚来自本次调用）。
 func (t officeComSaveTool) WritePaths(args json.RawMessage) ([]string, error) {
 	var in struct {
 		Doc  string `json:"doc"`
@@ -1257,14 +1326,14 @@ func (t officeComSaveTool) WritePaths(args json.RawMessage) ([]string, error) {
 		}
 	}
 	if strings.TrimSpace(in.Path) != "" {
-		p, err := officeComResolvePath(in.Path)
+		p, err := officeComResolvePath(args, in.Path)
 		if err != nil {
 			return nil, err
 		}
 		return []string{p}, nil
 	}
 	if strings.TrimSpace(in.Doc) != "" {
-		p, err := officeComResolvePath(in.Doc)
+		p, err := officeComResolvePath(args, in.Doc)
 		if err != nil {
 			return nil, err
 		}
@@ -1295,11 +1364,11 @@ func (t officeComSaveTool) Execute(ctx context.Context, args json.RawMessage) (s
 	var absSavePath string
 	if strings.TrimSpace(in.Path) != "" {
 		var err error
-		if absSavePath, err = officeComResolvePath(in.Path); err != nil {
+		if absSavePath, err = officeComResolvePath(args, in.Path); err != nil {
 			return "", err
 		}
 	}
-	kind, targetDoc, err := officeCom.target(in.App, in.Doc)
+	kind, targetDoc, err := officeCom.target(in.App, in.Doc, args)
 	if err != nil {
 		return "", err
 	}
@@ -1394,7 +1463,11 @@ func (t officeComSaveTool) Execute(ctx context.Context, args json.RawMessage) (s
 	if !wasUnseen || strings.EqualFold(filepath.Ext(absSavePath), ".pdf") {
 		return text + tidy, nil
 	}
-	checkDir := filepath.Join(officeComWorkRoot, ".gaea", "renders", "office",
+	checkDoc := saved.Path
+	if !officeComAbsRe.MatchString(checkDoc) {
+		checkDoc = targetDoc
+	}
+	checkDir := filepath.Join(officeComRendersDir(checkDoc), "office",
 		fmt.Sprintf("final-%d", time.Now().UnixMilli()))
 	if err := os.MkdirAll(checkDir, 0o755); err != nil {
 		return text + tidy, nil // 检查图失败不拦交付回执（保存已成功）
@@ -1426,21 +1499,33 @@ func (t officeComSaveTool) Execute(ctx context.Context, args json.RawMessage) (s
 	return text + tidy, nil
 }
 
+// officeComRendersDir COM 档渲染产物根（.gaea/renders）：文档所在的工作区
+// （wspath.InferWorkspace）；文档是窗口名或不在任何工作区内（散件）时退回启动根
+// officeComWorkRoot（docRenderRendersDir 同款口径）。只决定过程件落位，不是围栏。
+func officeComRendersDir(docAbs string) string {
+	ws := wspath.InferWorkspace(docAbs)
+	if ws == "" {
+		ws = officeComWorkRoot
+	}
+	return filepath.Join(ws, ".gaea", "renders")
+}
+
 // officeComJournalRel 绝对路径 → Journal 证据卡 target（工作区内=相对路径；
-// 区外=绝对路径如实落账）。
+// 区外=绝对路径如实落账）。工作区按文档自身向上推（InferWorkspace）——不再拿
+// 启动根当「工作区」（启动根是宿主仓库根，不是会话工作区）。
 func officeComJournalRel(abs string) string {
 	if abs == "" {
 		return ""
 	}
-	if rel, err := wspath.ResolveRelWithin(officeComWorkRoot, abs); err == nil {
-		return rel
+	ws := wspath.InferWorkspace(abs)
+	if ws == "" {
+		return abs
 	}
-	// ResolveRelWithin 只处理相对入参；绝对路径手工求工作区内相对。
-	cwd := officeComWorkRoot
-	if rel, err := filepath.Rel(cwd, abs); err == nil && !strings.HasPrefix(rel, "..") {
-		return filepath.ToSlash(rel)
+	rel, err := filepath.Rel(ws, abs)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return abs
 	}
-	return abs
+	return filepath.ToSlash(rel)
 }
 
 // ── office_close ─────────────────────────────────────────────────────────
@@ -1459,14 +1544,15 @@ func (officeComCloseTool) Schema() json.RawMessage {
 	return json.RawMessage(`{
   "type":"object",
   "properties":{
-    "doc":{"type":"string","description":"文档路径或窗口名。路径须在工作区内（越界会被拒绝）；缺省=最近 open/read/edit 过的文档"},
+    "doc":{"type":"string","description":"` + comPathNote + `"},
+    ` + comWorkspaceProp + `,
     "app":{"type":"string","enum":["word","excel","ppt"],"description":"仅在 doc 无扩展名时需要"},
     "save":{"type":"boolean","description":"true=保存并关闭；false=放弃未保存修改关闭；有未保存修改时必填"}
   }
 }`)
 }
 
-// WritePaths save=true 时声明落盘路径（关闭内含保存=持久写）。
+// WritePaths save=true 时声明落盘路径（关闭内含保存=持久写）。与 Execute 同判据。
 func (t officeComCloseTool) WritePaths(args json.RawMessage) ([]string, error) {
 	var in struct {
 		Doc  string `json:"doc"`
@@ -1481,7 +1567,7 @@ func (t officeComCloseTool) WritePaths(args json.RawMessage) ([]string, error) {
 		return nil, nil
 	}
 	if strings.TrimSpace(in.Doc) != "" {
-		p, err := officeComResolvePath(in.Doc)
+		p, err := officeComResolvePath(args, in.Doc)
 		if err != nil {
 			return nil, err
 		}
@@ -1505,7 +1591,7 @@ func (t officeComCloseTool) Execute(ctx context.Context, args json.RawMessage) (
 	if err := json.Unmarshal(args, &in); err != nil {
 		return "", fmt.Errorf("office_close 参数解析失败: %w", err)
 	}
-	kind, targetDoc, err := officeCom.target(in.App, in.Doc)
+	kind, targetDoc, err := officeCom.target(in.App, in.Doc, args)
 	if err != nil {
 		return "", err
 	}

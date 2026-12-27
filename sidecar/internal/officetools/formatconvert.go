@@ -37,9 +37,9 @@ func NewFormatConvertTool(workRoot string) *FormatConvertTool {
 // Name 工具名。
 func (t *FormatConvertTool) Name() string { return "format_convert" }
 
-// Description 与 V4 逐字一致。
+// Description V4 原文 + V5 修订：大结果落盘一句（2026-12-27）。
 func (t *FormatConvertTool) Description() string {
-	return "文档格式转换：将 docx/xlsx/pptx/pdf 文件转换为 Markdown。docx→md 带表格重建（脏 Word 自动展开合并网格、重拼折行、剔目录，回执带结构体检）；xlsx→md 生成表格；pptx→md 提取每页文本与备注。PDF 优先经本机 WPS 转换（需已登录 WPS 会员）：文字型 PDF 表格成真表格、图片保留；扫描件走 WPS 在线 OCR（174 页约 1 分钟），照片版 PDF 也能出真表格。WPS 不可用或失败时退回本地提取 / 本地 OCR（本地 OCR 一次最多 30 页，超限报错——用 pages 分段）。preserve_images=true 时保留内嵌图片到 Markdown 同目录的 -assets 子目录并改相对引用（必须同时给 output）；录方案库时建议开启。回执附标题/表格/图片计数，三项全 0 说明产物不可用。耗时数秒到数分钟，取决于页数（233 页经 WPS 约 1 分半）；不消耗主模型 token。to=xlsx：把 PDF（清单 / 定额表 / 报价单）或图片、装着图片的目录转成 Excel 真表格（金额是真数值，定额编码带前导零存文本），必须给 output（.xlsx）。文字型 PDF 走本地引擎（约 0.6 秒/页）；扫描件 / 照片走 WPS 在线识别，默认开 ai_fix（数字零丢改，约 14 秒/页，一次最多 20 页，超出用 pages 分一段连续页）；ai_fix=false 快 8 倍但实测约 5% 数字格会丢改，只能要快不能取数。scanned=true/false 强制路线；per_page_sheet=true 一页一个工作表。回执列出疑似缺格的行（在线识别实测会漏掉工程量为 1 的格子），须对照原件抽检。to=docx：PDF 转 Word（WPS pdf2word，必须给 output=.docx；scanned 同 to=xlsx）。录方案库的 PDF 源必经此路——直转 Markdown 表格散架；转出的 Word 再转 md 时自动表格重建（合并展开/折行重拼/目录剔除），一般无须手工修格式；错字仍须对照 PDF 原件抽检。PDF 转 Markdown 单次最多 500 页：不给 pages 时超限只转前 500 页（回执与文件头尾都会醒目标出缺了哪几页），pages 可指定任意区间（如 501-676）补转，或 all_pages=true 自动分段转完。path 支持工作区相对路径或绝对路径（建议绝对路径）。"
+	return "文档格式转换：将 docx/xlsx/pptx/pdf 文件转换为 Markdown。docx→md 带表格重建（脏 Word 自动展开合并网格、重拼折行、剔目录，回执带结构体检）；xlsx→md 生成表格；pptx→md 提取每页文本与备注。PDF 优先经本机 WPS 转换（需已登录 WPS 会员）：文字型 PDF 表格成真表格、图片保留；扫描件走 WPS 在线 OCR（174 页约 1 分钟），照片版 PDF 也能出真表格。WPS 不可用或失败时退回本地提取 / 本地 OCR（本地 OCR 一次最多 30 页，超限报错——用 pages 分段）。preserve_images=true 时保留内嵌图片到 Markdown 同目录的 -assets 子目录并改相对引用（必须同时给 output）；录方案库时建议开启。回执附标题/表格/图片计数，三项全 0 说明产物不可用。不给 output 时正文直接返回，超过 50 KB 自动落盘（工作区 .gaea/work/spill/，回执给路径、字数与开头预览——大文件要自选落点就给 output）。耗时数秒到数分钟，取决于页数（233 页经 WPS 约 1 分半）；不消耗主模型 token。to=xlsx：把 PDF（清单 / 定额表 / 报价单）或图片、装着图片的目录转成 Excel 真表格（金额是真数值，定额编码带前导零存文本），必须给 output（.xlsx）。文字型 PDF 走本地引擎（约 0.6 秒/页）；扫描件 / 照片走 WPS 在线识别，默认开 ai_fix（数字零丢改，约 14 秒/页，一次最多 20 页，超出用 pages 分一段连续页）；ai_fix=false 快 8 倍但实测约 5% 数字格会丢改，只能要快不能取数。scanned=true/false 强制路线；per_page_sheet=true 一页一个工作表。回执列出疑似缺格的行（在线识别实测会漏掉工程量为 1 的格子），须对照原件抽检。to=docx：PDF 转 Word（WPS pdf2word，必须给 output=.docx；scanned 同 to=xlsx）。录方案库的 PDF 源必经此路——直转 Markdown 表格散架；转出的 Word 再转 md 时自动表格重建（合并展开/折行重拼/目录剔除），一般无须手工修格式；错字仍须对照 PDF 原件抽检。PDF 转 Markdown 单次最多 500 页：不给 pages 时超限只转前 500 页（回执与文件头尾都会醒目标出缺了哪几页），pages 可指定任意区间（如 501-676）补转，或 all_pages=true 自动分段转完。path 支持工作区相对路径或绝对路径（建议绝对路径）。"
 }
 
 // Schema 入参 JSON Schema（V4 内容一致）。
@@ -48,7 +48,7 @@ func (t *FormatConvertTool) Schema() json.RawMessage {
 "type":"object",
 "properties":{
   "path":{"type":"string","description":"源文件路径（支持 .docx/.xlsx/.pptx/.pdf）"},
-  "output":{"type":"string","description":"输出文件路径：转 Markdown 时可省略（不指定则返回文本）；to=xlsx 时必填（.xlsx）；to=docx 时必填（.docx）"},
+  "output":{"type":"string","description":"输出文件路径：转 Markdown 时可省略（不指定则返回文本；正文超过 50 KB 时自动落盘到工作区 .gaea/work/spill/，只回路径、字数与开头预览）；to=xlsx 时必填（.xlsx）；to=docx 时必填（.docx）"},
   "pages":{"type":"string","description":"PDF 页码区间（如 1-500、501-676 或 1,3,5）：任意区间都行，单次最多 500 页；超限报错并给出分段写法（或改用 all_pages）。仅 PDF 有效；to=xlsx/to=docx 时只收一段连续页"},
   "all_pages":{"type":"boolean","description":"PDF 转 Markdown 时，超过单次上限（500 页）自动分段转完并拼接（须给 output，与 pages 互斥）；回执汇总总页数与各段页码"},
   "preserve_images":{"type":"boolean","description":"保留 DOCX/PPTX 内嵌图片：要求同时给 output，图片写入同名 -assets 目录，Markdown 改相对引用。录方案库时建议开启；不设则产物只含文字（图片不导出）"},
@@ -398,7 +398,90 @@ func (t *FormatConvertTool) Execute(ctx context.Context, args json.RawMessage) (
 	if pageLine != "" {
 		md += "\n\n---\n*转换回执" + pageLine + "*"
 	}
+	// 大结果落盘（2026-12-27 造价场自测 fbmy5gvyf5-0：427 页 PDF 不给 output，134 万
+	// 字节直接回给模型，被宿主截断后仍灌进来 100 KB+）。超过内联上限就不回正文，
+	// 落到会话工作区的 .gaea/work/spill/（推不出工作区落系统临时目录——旁车不往
+	// 用户目录里写），只回路径 + 字数 + 结构计数 + 开头预览；要自选落点带 output 重跑。
+	if len(md) > formatConvertInlineMaxBytes {
+		return t.spillLargeResult(md, p, pageLine, base)
+	}
 	return md, nil
+}
+
+// formatConvertInlineMaxBytes format_convert 不给 output 时内联回给模型的正文上限
+// （字节）。read_file 单次输出帽是 96KB、宿主对工具结果另有截断——50KB 以上的正文
+// 内联回去了也读不全。
+const formatConvertInlineMaxBytes = 50 << 10
+
+// spillLargeResult 不给 output 的大结果：落盘 + 短回执。落不了盘就如实说明并把正文
+// 照旧内联（宿主会截断），不装成成功。
+func (t *FormatConvertTool) spillLargeResult(md string, p fcInput, pageLine string, base pathBase) (string, error) {
+	runes := utf8.RuneCountInString(md)
+	st := docmd.CountStructure(md)
+	name := fmt.Sprintf("format-convert-%s-%d.md",
+		spillSafeName(strings.TrimSuffix(filepath.Base(p.Path), filepath.Ext(p.Path))), time.Now().UnixMilli())
+	var dir, where string
+	if base.ws != "" {
+		dir, where = filepath.Join(base.ws, ".gaea", "work", "spill"), "会话工作区的过程文件目录"
+	} else {
+		dir, where = filepath.Join(os.TempDir(), "gaea-spill"), "系统临时目录——源文件不在任何工作区内，旁车不往用户目录里写；要留在工作区请带 output=路径 重跑"
+	}
+	if err := os.MkdirAll(dir, 0o755); err == nil {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(md), 0o644); err == nil {
+			preview, lines := spillPreview(md, 30, 200, 2000)
+			return fmt.Sprintf("⚠ 转换结果 %d 字（%d 字节）超过内联上限 %d KB，本次没给 output——正文没有回给模型。\n"+
+				"已落盘：%s（%s）。\n标题 %d / 表格 %d / 图片 %d%s\n"+
+				"接着读：read_file 分页读这个文件；要自选落点：带 output=路径 重跑（同源转换有进程缓存，秒回）。\n\n"+
+				"---\n*以下为开头预览（前 %d 行）*\n\n%s",
+				runes, len(md), formatConvertInlineMaxBytes>>10, path, where, st.Headings, st.Tables, st.Images, pageLine, lines, preview), nil
+		}
+	}
+	return md + fmt.Sprintf("\n\n---\n*⚠ 结果 %d 字超过内联上限 %d KB，且自动落盘失败（%s 不可写）——正文照旧内联返回、可能被截断；请带 output=路径 重跑*",
+		runes, formatConvertInlineMaxBytes>>10, dir), nil
+}
+
+// spillPreview 正文开头预览：前 maxLines 行、单行不超过 lineRunes 字、总体不超过
+// totalRunes 字。返回预览与实际行数。
+func spillPreview(md string, maxLines, lineRunes, totalRunes int) (string, int) {
+	var b strings.Builder
+	n, used := 0, 0
+	for _, line := range strings.Split(md, "\n") {
+		r := []rune(line)
+		if len(r) > lineRunes {
+			line = string(r[:lineRunes]) + "…"
+			r = []rune(line)
+		}
+		if n >= maxLines || (n > 0 && used+len(r)+1 > totalRunes) {
+			break
+		}
+		b.WriteString(line)
+		b.WriteByte('\n')
+		n++
+		used += len(r) + 1
+	}
+	return strings.TrimRight(b.String(), "\n"), n
+}
+
+// spillSafeName 落盘文件名里的源文件名：去掉路径分隔符与 Windows 不许的字符，限长。
+func spillSafeName(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r < 0x20 || strings.ContainsRune(`<>:"/\|?*`, r):
+			b.WriteByte('_')
+		default:
+			b.WriteRune(r)
+		}
+		if b.Len() >= 120 { // 约 40 个汉字
+			break
+		}
+	}
+	out := strings.Trim(b.String(), " .")
+	if out == "" {
+		out = "result"
+	}
+	return out
 }
 
 // docxStructReport docx 结构完整性指标一行（沿江包1 复盘 P0-2）：直接回答「表格

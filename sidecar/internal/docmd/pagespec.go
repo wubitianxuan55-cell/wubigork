@@ -33,11 +33,56 @@ func capPageSpec(spec string, maxPages, total int) (string, bool, error) {
 	if !ok {
 		return spec, false, nil // 解析不了：原样交给下游，由下游报页码写法错误
 	}
-	if n := pageSpecCount(spec, total); n > maxPages {
-		return "", false, fmt.Errorf("请求的页数 %d（pages=%s）超过单次上限 %d 页：请分段转换（如 pages=%d-%d、%d-%d），或加 all_pages=true 一次转完",
-			n, spec, maxPages, f, f+maxPages-1, f+maxPages, l)
+	// 页数按**规格字面**计，不看文档实际有多少页：pages=1-501 对 427 页的文档也是
+	// 请求了 501 页——此前按实际页数计成 427 就放行了，与描述「超限报错」不符
+	// （2026-12-27 造价场自测 fbmy5gvyf5-0：427 页全转、回执照写 pages=1-501）。
+	if n := pageSpecRequestedCount(spec, total); n > maxPages {
+		hint := ""
+		if total > 0 && total <= maxPages {
+			hint = fmt.Sprintf("（这份 PDF 共 %d 页，没超上限——去掉 pages 或写 pages=1-%d 即可整份转换）", total, total)
+		}
+		return "", false, fmt.Errorf("请求的页数 %d（pages=%s）超过单次上限 %d 页%s：请分段转换（如 pages=%d-%d、%d-%d），或加 all_pages=true 一次转完",
+			n, spec, maxPages, hint, f, f+maxPages-1, f+maxPages, l)
 	}
 	return spec, false, nil
+}
+
+// pageSpecRequestedCount 规格字面请求的页数（不按文档实际页数裁）。开区间（如
+// 500-）的末端按文档总页数计；总页数未知（total<=0）时按超限处理。
+func pageSpecRequestedCount(spec string, total int) int {
+	n := 0
+	for _, part := range strings.Split(spec, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		if strings.Contains(part, "-") {
+			ps := strings.SplitN(part, "-", 2)
+			var s int
+			if _, err := fmt.Sscanf(ps[0], "%d", &s); err != nil {
+				continue
+			}
+			e := s
+			if len(ps) > 1 {
+				if _, err := fmt.Sscanf(ps[1], "%d", &e); err != nil {
+					if total > 0 {
+						e = total
+					} else {
+						e = 1 << 30
+					}
+				} else if e < s {
+					e = s
+				}
+			}
+			n += e - s + 1
+			continue
+		}
+		var p int
+		if _, err := fmt.Sscanf(part, "%d", &p); err == nil {
+			n++
+		}
+	}
+	return n
 }
 
 // pageSpecCount 规格在 total 页的文档里实际覆盖的页数（越界部分不计；total<=0

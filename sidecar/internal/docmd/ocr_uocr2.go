@@ -23,7 +23,9 @@ package docmd
 // 模型原始输出含 <PAGE>/<BLOCK>…<FORK> 结构标记，uocr2CleanText 在 Go 侧清洗。
 
 import (
+	"bufio"
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -38,6 +40,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"gaea-sidecar/internal/proc"
 )
@@ -270,6 +273,9 @@ func uocr2LlamaChat(base string, pngPaths []string) (string, error) {
 		} `json:"messages"`
 		MaxTokens   int     `json:"max_tokens"`
 		Temperature float64 `json:"temperature"`
+		// 流式：边收边看尾部有没有原地重复，有就掐断（ocrLoopTail）——非流式要等模型
+		// 撞满 max_tokens 才知道失败，图纸类大图白等 70 秒。
+		Stream bool `json:"stream"`
 	}{
 		Messages: []struct {
 			Role    string           `json:"role"`
@@ -277,6 +283,7 @@ func uocr2LlamaChat(base string, pngPaths []string) (string, error) {
 		}{{Role: "user", Content: uocr2LlamaChatContent(b64s)}},
 		MaxTokens:   uocr2PageMaxTokens * len(pngPaths),
 		Temperature: 0,
+		Stream:      true,
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {
@@ -285,7 +292,15 @@ func uocr2LlamaChat(base string, pngPaths []string) (string, error) {
 	// llama 实测 2~13s/请求（单页约 6s、15 页 106s）；批量超时公式（180s+120s/页）
 	// 留足裕量，冷路径（无 GPU 回退 CPU 约 20s/页）同样覆盖。
 	client := &http.Client{Timeout: uocr2BatchTimeout(len(pngPaths))}
-	resp, err := client.Post(base+"/v1/chat/completions", "application/json", bytes.NewReader(body))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel() // 提前终止时断开连接：llama-server 随即取消这一槽的生成
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/v1/chat/completions", bytes.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	started := time.Now()
+	resp, err := client.Do(req)
 	if err != nil {
 		return "", err
 	}
@@ -294,28 +309,170 @@ func uocr2LlamaChat(base string, pngPaths []string) (string, error) {
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 		return "", fmt.Errorf("Unlimited-OCR-2 llama 服务返回 %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
 	}
-	var out struct {
-		Choices []struct {
-			FinishReason string `json:"finish_reason"`
-			Message      struct {
-				Content string `json:"content"`
-			} `json:"message"`
-		} `json:"choices"`
+	var content, finish string
+	if strings.Contains(resp.Header.Get("Content-Type"), "text/event-stream") {
+		// 流式：边收边看尾部有没有开始原地重复（见 ocrLoopTail），有就掐断。
+		var loopHeader string
+		var loopN int
+		content, finish, err = ocrReadChatStream(resp.Body, func(soFar string) bool {
+			loopN, loopHeader = ocrLoopTail(soFar)
+			return loopN >= ocrLoopRepeat
+		})
+		if err != nil {
+			return "", err
+		}
+		if finish == ocrFinishAborted {
+			partial := uocr2CleanText(content)
+			return "", fmt.Errorf("%w：最近 %d 个块头一字不差地重复（%s），已提前终止（约 %.0f 秒，没等满 max_tokens）。"+
+				"发散前识别出 %d 字——不完整，仅供参考，别当全文：%s",
+				errOCRDegenerate, loopN, ocrFirstRunes(loopHeader, 80), time.Since(started).Seconds(),
+				utf8.RuneCountInString(partial), ocrFirstRunes(partial, 800))
+		}
+		if finish == "length" {
+			return "", ocrTruncatedError(content, uocr2PageMaxTokens*len(pngPaths), started)
+		}
+	} else {
+		// 非流式应答（旧服务 / 测试替身）：整段 JSON，沿用原解析。
+		var out struct {
+			Choices []struct {
+				FinishReason string `json:"finish_reason"`
+				Message      struct {
+					Content string `json:"content"`
+				} `json:"message"`
+			} `json:"choices"`
+		}
+		if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<20)).Decode(&out); err != nil {
+			return "", err
+		}
+		if len(out.Choices) == 0 {
+			return "", fmt.Errorf("Unlimited-OCR-2 llama 应答无 choices")
+		}
+		content, finish = out.Choices[0].Message.Content, out.Choices[0].FinishReason
+		if finish == "length" {
+			return "", ocrTruncatedError(content, uocr2PageMaxTokens*len(pngPaths), started)
+		}
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<20)).Decode(&out); err != nil {
-		return "", err
-	}
-	if len(out.Choices) == 0 {
-		return "", fmt.Errorf("Unlimited-OCR-2 llama 应答无 choices")
-	}
-	if out.Choices[0].FinishReason == "length" {
-		return "", fmt.Errorf("Unlimited-OCR-2 llama 输出被 max_tokens 截断（finish_reason=length），不把残缺文本当完整结果")
-	}
-	content := out.Choices[0].Message.Content
 	if strings.TrimSpace(content) == "" {
 		return "", fmt.Errorf("Unlimited-OCR-2 llama 空输出")
 	}
 	return content, nil
+}
+
+// ocrFinishAborted 客户端提前终止时 ocrReadChatStream 回的 finish 值（不是服务端的）。
+const ocrFinishAborted = "gaea-abort"
+
+// ocrLoopRepeat 尾部连续出现这么多个一字不差的块头，判模型发散、掐断请求。
+// 真实 OCR 每个块头的坐标都不同；图纸 / 照片类图上模型把能读的读完之后，会原样
+// 重复最后一个块直到 max_tokens（2026-12-27 活体探针：首 token 6.4 秒、30 秒时
+// 102 行已读全，此后 70 秒一直重复同一个块头，98.7 秒撞满 8000 token）。
+const ocrLoopRepeat = 5
+
+// ocrLoopTail 从尾部往前数最近的一串块头（<BLOCK>…<FORK>）：返回连续相同的个数
+// 与那个块头。最后一个块头还没吐完时跳过它，拿已吐完的比。
+func ocrLoopTail(content string) (n int, header string) {
+	end := len(content)
+	for end > 0 {
+		i := strings.LastIndex(content[:end], "<BLOCK>")
+		if i < 0 {
+			break
+		}
+		j := strings.Index(content[i:end], "<FORK>")
+		if j < 0 {
+			end = i // 正在生成的半个块头：不参与比较
+			continue
+		}
+		h := content[i : i+j+len("<FORK>")]
+		if n == 0 {
+			header, n = h, 1
+		} else if h == header {
+			n++
+		} else {
+			break
+		}
+		end = i
+		if n >= ocrLoopRepeat {
+			break
+		}
+	}
+	return n, header
+}
+
+// ocrReadChatStream 读 llama-server 的 SSE 流，拼 delta.content；每收到一段就调
+// onChunk(累计内容)，回 true 即提前终止（finish=ocrFinishAborted）。返回累计内容
+// 与服务端的 finish_reason（没有则空串）。
+func ocrReadChatStream(r io.Reader, onChunk func(string) bool) (content, finish string, err error) {
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 64<<10), 16<<20)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if !strings.HasPrefix(line, "data:") {
+			continue // 注释行 / 空行 / 事件名
+		}
+		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+		if data == "[DONE]" {
+			break
+		}
+		var ev struct {
+			Choices []struct {
+				Delta struct {
+					Content string `json:"content"`
+				} `json:"delta"`
+				FinishReason *string `json:"finish_reason"`
+			} `json:"choices"`
+		}
+		if json.Unmarshal([]byte(data), &ev) != nil || len(ev.Choices) == 0 {
+			continue // 用量统计帧 / 其它事件
+		}
+		if c := ev.Choices[0].Delta.Content; c != "" {
+			content += c
+			if onChunk != nil && onChunk(content) {
+				return content, ocrFinishAborted, nil
+			}
+		}
+		if ev.Choices[0].FinishReason != nil {
+			finish = *ev.Choices[0].FinishReason
+		}
+	}
+	return content, finish, sc.Err()
+}
+
+// ocrTruncatedError finish_reason=length 的 fail-closed：带「已生成部分」的证据回去
+// （2026-12-27 造价场自测 fbmy5gvyfi-0：原因此前被折叠成「引擎未安装」）。发散
+// （大段重复）与「内容确实长」分开说，出路不同。
+func ocrTruncatedError(raw string, maxTokens int, started time.Time) error {
+	partial := uocr2CleanText(raw)
+	if ocrLooksDegenerate(partial) {
+		return fmt.Errorf("%w（%d token，耗时约 %.0f 秒）：已生成的 %d 字里大段重复——模型在这张图上发散。开头一段：%s",
+			errOCRTruncated, maxTokens, time.Since(started).Seconds(), utf8.RuneCountInString(partial), ocrFirstRunes(partial, 120))
+	}
+	return fmt.Errorf("%w（%d token，耗时约 %.0f 秒）：已生成 %d 字、没有明显重复——内容可能确实很长。开头一段：%s",
+		errOCRTruncated, maxTokens, time.Since(started).Seconds(), utf8.RuneCountInString(partial), ocrFirstRunes(partial, 120))
+}
+
+// ocrLooksDegenerate 模型输出是否发散：整行级重复占多数（图纸 / 照片类图上 OCR
+// 模型的已知失败形态——同一个块坐标或同一行字反复吐，直到 max_tokens）。
+// 判据：非空行 ≥ 12 且去重后只剩不足 35%。
+func ocrLooksDegenerate(s string) bool {
+	total, seen := 0, map[string]bool{}
+	for _, line := range strings.Split(s, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		total++
+		seen[line] = true
+	}
+	return total >= 12 && float64(len(seen))/float64(total) < 0.35
+}
+
+// ocrFirstRunes 报错里引用的开头一段（换行折成空格，限长）。
+func ocrFirstRunes(s string, n int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	r := []rune(s)
+	if len(r) > n {
+		return string(r[:n]) + "…"
+	}
+	return s
 }
 
 // uocr2LlamaPageOCR 单页识别（输出清洗见 uocr2CleanText）。
@@ -370,7 +527,7 @@ func (p *uocr2OCRProvider) Available() bool { return p.resolveBase() != "" }
 func (p *uocr2OCRProvider) ExtractImage(path string) (string, error) {
 	base := p.resolveBase()
 	if base == "" {
-		return "", fmt.Errorf("Unlimited-OCR-2 服务不可用（未安装或无法拉起）")
+		return "", fmt.Errorf("Unlimited-OCR-2 %w（未安装或无法拉起）", errOCRServiceDown)
 	}
 	text, err := uocr2LlamaPageOCR(base, path)
 	if err != nil {
@@ -401,7 +558,7 @@ func (p *uocr2OCRProvider) ExtractPages(paths []string) ([]string, error) {
 	}
 	base := p.resolveBase()
 	if base == "" {
-		return nil, fmt.Errorf("Unlimited-OCR-2 服务不可用（未安装或无法拉起）")
+		return nil, fmt.Errorf("Unlimited-OCR-2 %w（未安装或无法拉起）", errOCRServiceDown)
 	}
 	texts, err := uocr2LlamaPagesOCR(base, paths)
 	if err != nil {
