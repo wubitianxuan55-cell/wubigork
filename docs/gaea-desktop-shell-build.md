@@ -1,4 +1,4 @@
-# Gaea 桌面壳手册（2026-12-27 建；壳 0.2.2）
+# Gaea 桌面壳手册（2026-12-27 建；壳 0.2.3）
 
 调研、方案定案与蒸馏清单见 `docs/gaea-desktop-app-research-2026-12-27.md`。本文只管操作：构建、入口、行为、工具箱、守门、验收与排障。
 
@@ -9,6 +9,8 @@
 第三批（0.2.1，同日深夜）定下桌面端左侧的样子：**退回网页版布局**——一级导轨照旧在左、工作区树照旧按板块过滤，只改两处：导轨在桌面壳里常驻不隐藏；插件 / 插件市场 / 自动化任务 / 上下文洞察回到左列官方面板清单的原位（工作区列表上方）。同夜追加（0.2.2）：**工作区归属做成主区面板**，入口在导轨。细节见「壳的行为 › 第三批」。
 
 第四批（2026-12-28，壳不变仍是 0.2.2；gaea-desktop 1.7.0、侧栏包 1.6.0）改的是点板块这件事与归属的存放：**点板块不再新建会话，切到各自板块的首页；左列不跟着折叠；工作区归属存在宿主、桌面壳 / 浏览器 / 手机共用一份**。细节见「壳的行为 › 第四批」。
+
+0.2.3（2026-12-28 上午）补的是**壳与宿主同生共死的那一头**：页面在位而宿主整个没了（拉起宿主的程序退出、崩溃、被结束）时，壳会守望到并在约 45 秒后自动重新交接、经启动器把宿主拉回来；同批启动器的六处 spawn 改成真正脱离调用者的 Windows Job。细节见「壳的行为 › 宿主守望」与「排障」头两条。
 
 ## 前置（一次性）
 
@@ -30,7 +32,7 @@ node tools\gaea-desktop-shell\build.mjs
 
 产物 `runtime\desktop-shell\`（不入库，368 MB）：`Gaea.exe`、`resources\app\`（壳源码）、`resources\gaea.ico` / `gaea-icon.png`、`version.json`。
 
-- `Gaea.exe` 是 electron.exe 改名后经 **rcedit** 换上品牌图标与版本信息（产品名 Gaea、描述「Gaea 桌面端」、文件版本 0.2.2.0）——资源管理器里的文件图标、属性页、开始菜单搜索结果看的就是它。代价：Electron 原厂的代码签名随之作废，状态是干净的「未签名」（本机自建件本来也不签名）；`LegalCopyright` 不动，随包的 LICENSE 照旧满足 MIT 署名。
+- `Gaea.exe` 是 electron.exe 改名后经 **rcedit** 换上品牌图标与版本信息（产品名 Gaea、描述「Gaea 桌面端」、文件版本 0.2.3.0）——资源管理器里的文件图标、属性页、开始菜单搜索结果看的就是它。代价：Electron 原厂的代码签名随之作废，状态是干净的「未签名」（本机自建件本来也不签名）；`LegalCopyright` 不动，随包的 LICENSE 照旧满足 MIT 署名。
 - 壳在运行时重建不停进程：被占用的文件改名 `<名>~` 让路，下次构建与下次壳启动自动清。
 - 托盘菜单「重建桌面壳」在壳里一键做这件事，完了重启自己（只保留 `--autostart`，调试口与交接地址不带过去）。
 
@@ -50,6 +52,15 @@ node tools\gaea-desktop-shell\build.mjs
 - 想回浏览器入口：启动器带 `-Browser`，或删掉 `runtime\desktop-shell\`（启动器三选一的细节不变：`-NoOpen` 只打印一行 `GAEA_URL=`）。
 
 ## 壳的行为
+
+### 宿主守望（0.2.3，2026-12-28 上午）
+
+用户报「文学板块无法加载书架和历史会话」。文学板块本身没病——真因是**整个宿主没了**：12-27 18:30 那次冷重启是经 ZCode 会话跑的启动器，而 ZCode 的 Bash 工具把命令跑在一个 `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` 且禁 breakaway 的 Windows Job 里，`Start-Process` 起的宿主整树与 natapp 看门狗都继承了这个 Job；08:52 用户从托盘退出 ZCode，宿主被静默杀死（无 stderr / 无 WER / 无事件 / 无退出行）。壳此前只认「加载失败 / 401 / 渲染进程退出」三路重连，页面在、宿主没了就一直停在离线页。
+
+- **壳这边（0.2.3）**：`src\host-watch.js`——应用页面就位时每 15 秒探一次匿名图标路由（`probeHost`），连续 3 次不应答就 `scheduleReconnect(0)` → `openGaea`：宿主不在位时它会交给启动器把宿主拉回来。只在页面就位时守望（启动中 / 连接页 / 失败页 / 退出中都不算）；系统唤醒后重新计数（回环网络栈与宿主都可能要一两拍）。15 秒 × 3 是刻意留的：宿主只是短暂重启的话页面自己会连回来，守望不动，也避开一次正常重启的停机窗口。调试口 `__gaeaShellDebug.hostWatch`（`misses` / `running`）。
+- **同批修掉的既有缺陷**：「两分钟内至多自动重连三次」的计数原先清在页面加载**之前**——启动器给了地址而页面加载失败时计数已归零，保护形同虚设，「加载失败 → 重连 → 启动器 → 再失败」会无限转（活体首轮里转了 11 次）。改到页面真加载成之后才清（守门 `reconnect-cap-after-load`）：启动器拉不起来时三次后停在失败页，等人在托盘点「重新连接」。
+- **启动器那边**：`scripts\detached-spawn.ps1` 的 `Start-Detached`——调用者在 kill-on-close Job 里时经 WMI `Win32_Process.Create` 建进程（由 WmiPrvSE 创建、在 Job 之外；环境变量整表显式传递，WMI 不继承调用者的环境），别处照旧 `Start-Process`，WMI 失败也回退到它。`scripts\start-v5-app.ps1` 六处 spawn（宿主包装 / natapp 客户端 / natapp 看门狗 / caddy / 开壳 / 开浏览器）一律经它；另加 150 秒冷启动宽限——端口被一个不是自己拉起的、年龄不到 150 秒的 dsh web 进程占着时等它而不杀（壳会守望之后，第二个启动器可能撞上正在进行的重启，没有宽限两个启动器会互杀）。**从今往后经 ZCode（或任何 agent 工具的 shell）重启 3094，宿主不再随那个程序退出而死。**
+- **活体**（`scripts\desktop-shell-host-watch.mjs`，假宿主 + 假启动器 + 探针壳，不碰真宿主）：关掉假宿主 38 秒后壳日志 `宿主连续 3 次不应答…重新交接 → 交给启动器 → 已连接（启动器）`；再关一次且不重开 → 三轮加载失败后 `两分钟内自动重连已达三次，停止自动重连`，停在失败页。真宿主侧：09:20 经新启动器在 ZCode Bash 里拉起，服务树的根 `parent = WmiPrvSE.exe`，ZCode Job 的成员表里没有任何 Gaea 服务进程。
 
 ### 第四批（2026-12-28）：点板块不建会话 + 板块首页 + 归属各端共用
 
@@ -112,9 +123,9 @@ node tools\gaea-desktop-shell\build.mjs
 ## 真机工具箱
 
 ```powershell
-node scripts\desktop-shell-probe.mjs launch [--cold <假启动器.ps1>] [--no-url]   # 带调试口起壳（隔离用户数据）
+node scripts\desktop-shell-probe.mjs launch [--cold <假启动器.ps1>] [--no-url] [--autostart]   # 带调试口起壳（隔离用户数据）；--autostart 不出窗口、留在托盘
 node scripts\desktop-shell-probe.mjs status            # 窗口与壳状态（主进程）
-node scripts\desktop-shell-probe.mjs eval '<js>'       # 主进程表达式；globalThis.__gaeaShellDebug：windows / close / show / hide / quit / openGaea / openBrowser / find / deepLink / autostart / stale / shortcuts / toast / relaunch
+node scripts\desktop-shell-probe.mjs eval '<js>'       # 主进程表达式；globalThis.__gaeaShellDebug：windows / close / show / hide / quit / openGaea / openBrowser / find / deepLink / autostart / stale / shortcuts / toast / relaunch / hostWatch
 node scripts\desktop-shell-probe.mjs page '<js>'       # 页面表达式（CDP）
 node scripts\desktop-shell-probe.mjs shot <out.png>    # 页面截图（拍不到原生覆盖条上的系统按钮）
 node scripts\desktop-shell-probe.mjs key <ctrl+shift+f3>   # 合成按键（认 a f r i f3 f11 f12 escape enter tab）
@@ -128,6 +139,8 @@ node scripts/host-raw.mjs GET api/gaea-board-assignments   # 对宿主发原始 
 node scripts/blank-sessions.mjs [--archive] [--json]   # 列出（默认）/ 归档空白会话：宿主标空白 + 日志零回合零消息的根会话；上游只有归档、没有永久删除
 ```
 
+- **验宿主守望**：`desktop-shell-host-watch.mjs` 起一个随机端口的假宿主（服务 `/` 与 `/gaea-desktop/icon-256.png`），用 `DSH_WEB_PORT` 把探针壳指过去、`GAEA_SHELL_LAUNCHER` 换成记录型假启动器（每次调用写时间戳、第 2 次起睡 4 秒给量具重开假宿主的窗口）。场景 A 关假宿主 → 约 30–45 秒后守望触发 → 启动器被调 → 量具按原端口重开假宿主 → 壳「已连接（启动器）」；场景 B 再关且不重开 → 三轮后停在失败页。断言的日志只看本轮启动之后写的行（`desktop-shell.log` 是追加的）。**探针壳一定带 `--autostart`**：不带它的那轮探针窗口显示着假页面，被人随手关掉，守望没来得及触发。自启模式下壳会在连上时发一条静默的「已在后台就绪」通知；场景 B 的失败页按设计一定会弹出来，量具每 2 秒把它收回托盘。工具输出被取消时，壳日志仍是完整证据。
+- **验启动器脱离 Job**：`node scripts\host-smoke\detached-spawn.test.mjs`（在 verify-all 里）——真起进程，探针自报所在最内层 Job 的 `LimitFlags`：在 ZCode 的 shell 里跑（kill-on-close Job）时 `Start-Detached` 的探针不得是 `0x2000`、`-NoWmi` 对照必须是 `0x2000`（量具有牙）。要核一台机器上谁在哪个 Job：`QueryInformationJobObject(NULL, 3)` 列本 Job 成员（缓冲区直接给 64KB）逐个对账——`IsProcessInJob(h, NULL)` 在这台机器上对所有进程都回 True，没有区分度。
 - **验「各端共用」**：`host-raw.mjs GET api/gaea-board-assignments` 看宿主那份；在探针壳页面里 `window.__gaeaBoardAssignments.read()` 看这一端的缓存、`refresh()` 手动拉一次。跨配置的写只拿一次性假工作区 id 做、做完 `assign` 空表删掉；**别用 `settle` 做探针**（不可逆，见「第四批」末尾的纪律）。Git Bash 会把 `/api/…` 改写成 Windows 路径——路径写成不带前导斜杠的 `api/…`（脚本会补），或加 `MSYS_NO_PATHCONV=1`。
 - **「设置好了不保存 / 重启变回去」先看落盘**：`desktop-shell-ls-peek.mjs` 解 Electron 配置的 localStorage LevelDB 日志（正式壳 `%APPDATA%\gaea-desktop-shell\Local Storage\leveldb`，探针壳在 `work\desktop-shell-test\userdata\…`），列出某个键每次写入的值（越靠后越新）。写进去了就是被代码改回去的（2026-12-27 归属重启被改回就是这么钉到的），没写进去才是存储问题。
 - **改插件客户端包先预演再写盘**：候选包构建到临时文件，`desktop-shell-stage.mjs` 经 CDP 拦截把它换进探针壳页面的合并包响应（按与盘上现行包逐字相同的那一段换，不能按「下一个模块」切段——合并包里各家包格式不一）；验过再跑真正的构建写 `plugins\*\lib\client.js`，页面重载即加载，用户的壳在那之前不受影响。**别在活页面上调 `window.__ModuleLoader__.load` 注册模块试探**（2026-12-27 实测：注册后探针壳整个退出）。
@@ -143,14 +156,27 @@ node scripts/blank-sessions.mjs [--archive] [--json]   # 列出（默认）/ 归
 
 ## 守门与测试（都在 verify-all 里）
 
-- `node scripts\check-desktop-shell.mjs`：36 条静态钉子——启动器接线、安全面（渲染进程零 Node / 只认回环源 / 外链外送 / 权限按源 / 不开本地路由 / preload 只暴露 `__DSH_HOST_PATHS__` 且只对自己人 / 每条 IPC 都验发送方）、宿主边界（不杀进程、不直接起 dsh web、重建只跑 build.mjs、凭据不落日志）、标记契约（UA、桥、字体、进板块走 `gaea-open-board`、两端板块目录一致）、**左列与导轨**（标题栏覆盖条模式下收起态把布局框第一列改回 56px、DSH 四件钉在官方面板清单且清单不再被 CSS 藏掉 / Gaea 自己的面板不钉 / 收起态导轨保留它们 / 面板型板块的列里有工具入口、壳最小宽度 1024、工作区归属面板：导轨入口 / 面板登记 / 跳转列表同一项、归属键与事件名和 fork 逐字一致、列头弹窗不回潮、归属键三处写入都带 `settled`）、**点板块不建会话**（`board-click-no-session`：fork 的 `openBoard` 里没有 `openWorkspace` / `startSession` / `toggleSidebar`，会话型四个板块进板块首页；造价 / 方案包里启动器组件不回潮、两块不在官方面板清单里）、**归属各端共用**（`board-assignments-hosted`：宿主路由在、共享模块是键名与事件名的唯一定义处、归属面板 / 众神殿 / fork 的写入都经共享模块、没有谁再直接读写那个 `localStorage` 键）、官方对齐（标题栏、不打 `data-platform`、加速键只登记在不可见菜单项、通知写法）、Windows 集成只在打包态（含快捷方式带身份标记、旧入口只认启动器那一种）、出包清单（`src\` 全部在 `SOURCE_FILES` 里、rcedit 在用）。`--self-test` 逐条改坏。
-- `node --test "tools/gaea-desktop-shell/test/*.test.mjs"`：65 项纯逻辑单测（地址策略 / 宿主保障 / 提醒判据 / 窗口状态 / 设置 / 路径 / 板块与深链 / 版本检测 / 查找查询 / 标题栏颜色 / 快捷方式），不依赖 Electron；其中一条对账官方 `WINDOWS_TITLEBAR_HEIGHT`，一条钉最小宽度等于上游抽屉断点。
+- `node scripts\check-desktop-shell.mjs`：39 条静态钉子——启动器接线（含 `launcher-detached-spawn`：六处 spawn 一律经 `Start-Detached`、裸 `Start-Process` 只许在 detached-spawn.ps1 的回退那一处）、安全面（渲染进程零 Node / 只认回环源 / 外链外送 / 权限按源 / 不开本地路由 / preload 只暴露 `__DSH_HOST_PATHS__` 且只对自己人 / 每条 IPC 都验发送方）、宿主边界（不杀进程、不直接起 dsh web、重建只跑 build.mjs、凭据不落日志、`host-watch-wired` 宿主守望接线与默认口径 15 秒 × 3、`reconnect-cap-after-load` 重连计数只在页面加载成之后清）、标记契约（UA、桥、字体、进板块走 `gaea-open-board`、两端板块目录一致）、**左列与导轨**（标题栏覆盖条模式下收起态把布局框第一列改回 56px、DSH 四件钉在官方面板清单且清单不再被 CSS 藏掉 / Gaea 自己的面板不钉 / 收起态导轨保留它们 / 面板型板块的列里有工具入口、壳最小宽度 1024、工作区归属面板：导轨入口 / 面板登记 / 跳转列表同一项、归属键与事件名和 fork 逐字一致、列头弹窗不回潮、归属键三处写入都带 `settled`）、**点板块不建会话**（`board-click-no-session`：fork 的 `openBoard` 里没有 `openWorkspace` / `startSession` / `toggleSidebar`，会话型四个板块进板块首页；造价 / 方案包里启动器组件不回潮、两块不在官方面板清单里）、**归属各端共用**（`board-assignments-hosted`：宿主路由在、共享模块是键名与事件名的唯一定义处、归属面板 / 众神殿 / fork 的写入都经共享模块、没有谁再直接读写那个 `localStorage` 键）、官方对齐（标题栏、不打 `data-platform`、加速键只登记在不可见菜单项、通知写法）、Windows 集成只在打包态（含快捷方式带身份标记、旧入口只认启动器那一种）、出包清单（`src\` 全部在 `SOURCE_FILES` 里、rcedit 在用）。`--self-test` 逐条改坏。
+- `node --test "tools/gaea-desktop-shell/test/*.test.mjs"`：75 项纯逻辑单测（地址策略 / 宿主保障 / 宿主守望 / 提醒判据 / 窗口状态 / 设置 / 路径 / 板块与深链 / 版本检测 / 查找查询 / 标题栏颜色 / 快捷方式），不依赖 Electron；其中一条对账官方 `WINDOWS_TITLEBAR_HEIGHT`，一条钉最小宽度等于上游抽屉断点，守望那 10 条用假钟与注入的探测函数（连续 N 次才回调、中途活过来归零、不在页面上不探测、探测抛错按不应答计、唤醒重置、start 幂等 / stop 清定时器）。
+- `node scripts\host-smoke\detached-spawn.test.mjs`（verify-all 单列一步「启动器脱离 Job 回归」）：真起进程验 `Start-Detached`——WMI 路径的探针不在 kill-on-close Job（LimitFlags ≠ `0x2000`）、`-NoWmi` 对照必须在（量具有牙）、环境整表传递、工作目录、返回对象带 `.Id` 且不是数组、WMI 拒建后打出回退并真的走到 `Start-Process`、启动器零裸 `Start-Process`、两份 ps1 纯 ASCII。
 - 面板冒烟 `node scripts\panel-smoke\all.mjs`（31 场景；要带依赖目录 `GAEA_SMOKE_NODE_MODULES=%USERPROFILE%\.zcode\smoke-deps\package.json`）里的 Gaea 件：板块首页四个变体（默认 / 名下没有工作区 / 宿主路由不在退回本地 / **路由晚到**——最后一个钉「先并本地旧数据、再以宿主为准」的顺序）、工作区归属面板一场（点标签 → 按键送宿主、带 `settled`）、`shell-bridge-desktop.mjs`（桌面 UA 装桥 + 进板块事件）与 `shell-bridge-none.mjs`（无标记不装）。
 - 宿主冒烟 `node scripts\host-smoke\all.mjs`（27 份，各带临时家）里的 `board-assignments.test.mjs`：在真路由上验 GET / POST 的读-改-写口径、`import` 只补宿主为空的键、越界整单拒（400）、坏文件挪 `.corrupt-*`、缺家 503、两端同时改不同的键互不覆盖（15 项）。
 - `scripts\make-gaea-ico.mjs --self-test`。
 - 干净树验证：`npm ci` → `build.mjs`（含 rcedit）→ 守门 + 自测 + 单测。
 
 ## 真机验收记录
+
+**宿主守望（2026-12-28 上午，壳 0.2.3，假宿主 + 假启动器 + 探针壳自启模式，没碰真宿主）**
+
+| 项 | 结果 |
+|---|---|
+| 宿主活着时守望不误触发 | 连上假宿主后 36 秒：探测在跑、`misses=0`、启动器仍是 1 次 |
+| 场景 A：宿主没了 | 关假宿主 38 秒后壳日志 `宿主连续 3 次不应答…重新交接 → 交给启动器`，4.5 秒后 `已连接（启动器）`；之后 20 秒内启动器没再被调 |
+| 场景 B：拉不起来 | 再关且不重开：守望触发 → 启动器 → 三轮 `页面加载失败 ERR_CONNECTION_REFUSED` → `两分钟内自动重连已达三次，停止自动重连`，停在失败页（修前同一场景转了 11 次） |
+| 启动器脱离 Job（真宿主） | 09:20 在 ZCode 的 shell 里跑 `start-v5-app.ps1 -NoOpen` 56 秒拉起；服务树的根 `parent = WmiPrvSE.exe`；ZCode Job 成员表（25 个，全是 ZCode 与 shell 进程）里 Gaea 服务进程 0 个 |
+| 量具 | 守门 39 条 + 负向自测全中；壳单测 75；`detached-spawn.test.mjs` 16 |
+
+**测试留下的**：探针壳在自启模式下发过一条静默的「Gaea 已在后台就绪」通知；探针壳已退出。
 
 **第四批（2026-12-28 凌晨，壳 0.2.2 不变 + 侧栏包 1.6.0 + gaea-desktop 1.7.0 + gaea-cost / gaea-proposal 1.5.0，对运行中的 3094；宿主半边经主补丁重载标记生效、没重启；验完 `verify-all` 35 步全绿）**
 
@@ -206,6 +232,9 @@ node scripts/blank-sessions.mjs [--archive] [--json]   # 列出（默认）/ 归
 
 ## 排障
 
+- **页面在、但什么都加载不出来（书架空、会话列空）**：多半是宿主整个没了而页面停在离线态——0.2.3 起壳会自己守望到并在约 45 秒后重新交接；旧壳（≤ 0.2.2）不会，托盘「重新连接」或 Ctrl+R。核宿主在不在：`curl http://127.0.0.1:3094/gaea-desktop/icon-256.png` 回 200 才算在（**`netstat` 里 `192.168.2.71:3094` 是 portproxy 冒充的，看 `127.0.0.1:3094` 有没有人听**）。
+- **宿主静默消失（无报错、无日志、壳停在离线页）**：2026-12-28 起启动器已把服务树建到调用者的 Job 之外，经 ZCode 重启后退出 ZCode 不再带走宿主。若再见：看宿主日志 `home\logs\v5-app-launch-*.log`、natapp 看门狗日志、`desktop-shell.log` 三份的最后一笔是不是同一分钟（是 = 外力）；再拿**最内层 Job 的 LimitFlags** 当指纹核拉起路径（kill-on-close = `0x2000`）——`IsProcessInJob(h, NULL)` 在这台机器上对所有进程都回 True，没有区分度。ZCode 自己的退出看 `~/.zcode/v2/logs/<日期>.log` 的 `app-quit`。处置就是重开壳（它会拉起宿主）或 `scripts\start-v5-app.ps1`。
+- **壳自己一直转着重连、停不下来**：0.2.3 之前的构建在「启动器给了地址、页面却加载失败」时会无限重连（计数清早了）；重开壳拿新版，三次后停失败页。
 - **点桌面图标开的还是浏览器 / 没反应**：快捷方式指向的 `runtime\desktop-shell\Gaea.exe` 不在——先 `node tools\gaea-desktop-shell\build.mjs`；快捷方式丢了用托盘菜单或 `scripts\install-gaea-shortcut.ps1` 补。
 - **通知不出现或挂着别的名字**：看开始菜单 `Programs\Gaea.lnk` 在不在、指向是不是当前的 `Gaea.exe`——它是通知的归属依据。读 `wpndatabase.db`（连同 WAL）核 `PrimaryId`。
 - **Ctrl+F 没反应**：焦点在侧栏的源码预览编辑器里时 Ctrl+F 归编辑器；点一下别处再按。
