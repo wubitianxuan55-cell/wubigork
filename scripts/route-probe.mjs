@@ -19,7 +19,7 @@
 //
 // 读法：
 // - 失败认 turn/end 的 reason.kind === "error"（助手尝试帧 assistant/attempt 里同一条带 code）；
-//   出话认 assistant/attempt 流里的文本块。两者都在 session/page 读回的事件日志里，不看
+//   出话认 assistant/attempt 流里的文本块。两者都在 session/events 读回的事件日志里，不看
 //   session/wait 的输出窗口（它只带助手消息，失败时是空的）。
 // - 「实际选型」打印的是会话记下的 model/selection，与会话头预设默认可能不同，以它为准。
 //
@@ -169,7 +169,8 @@ function summarize(records) {
   const texts = []
   const types = []
   for (const record of records) {
-    // session/page 的每条是 {type:'event', event:{type,seq,time,data}}，事件本体在 event 里。
+    // session/events 的每条是 {type:'event', event:{type,seq,time,data}}，事件本体在 event 里。
+    // （读历史一律走 session/events：rc.4 起 session/page 已弃用，DSH 0.4.0 移除。）
     const entry = record && record.type === 'event' && record.event ? record.event : record
     if (!entry || typeof entry !== 'object') continue
     const type = String(entry.type || '?')
@@ -244,7 +245,7 @@ try {
   }
   const elapsed = ((Date.now() - started) / 1000).toFixed(1)
 
-  const page = rpc('session/page', { address: { kind: 'session', sessionId }, maxMessages: 400 })
+  const page = rpc('session/events', { address: { kind: 'session', sessionId }, maxMessages: 400 })
   const records = Array.isArray(page && page.records) ? page.records : []
   if (flags.json) {
     const out = join(work, 'records.json')

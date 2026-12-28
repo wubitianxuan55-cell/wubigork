@@ -78,7 +78,8 @@ function readRegistry() {
 // 事件日志里的「有过内容」：回合、人发的消息、助手的帧。任何一样在场就不算空白。
 function hasContent(records) {
   for (const record of Array.isArray(records) ? records : []) {
-    // session/page 的每条是 {type:'event', event:{type,seq,time,data}}，事件本体在 event 里。
+    // session/events 的每条是 {type:'event', event:{type,seq,time,data}}，事件本体在 event 里。
+    // （读历史一律走 session/events：rc.4 起 session/page 已弃用，DSH 0.4.0 移除。）
     const entry = record && record.type === 'event' && record.event ? record.event : record
     const type = String((entry && entry.type) || '')
     if (type === 'turn/start' || type === 'user/message' || type.startsWith('assistant/')) return type
@@ -115,7 +116,7 @@ try {
   for (const item of roots.filter((entry) => entry.running !== true && !pinned.has(entry.sessionId))) {
     let mark = ''
     try {
-      const page = rpc('session/page', { request: { address: { kind: 'session', sessionId: item.sessionId }, maxMessages: 400 } })
+      const page = rpc('session/events', { request: { address: { kind: 'session', sessionId: item.sessionId }, maxMessages: 400 } })
       mark = hasContent(page && page.records)
     } catch (error) {
       mark = `读不出日志：${error instanceof Error ? error.message : String(error)}`

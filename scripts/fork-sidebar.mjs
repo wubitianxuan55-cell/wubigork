@@ -14,7 +14,9 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = dirname(fileURLToPath(import.meta.url))
-const SRC = 'C:/AI/Gaea/node_modules/@deepseek-ai/dsh-client-ui-sidebar/lib/client.js'
+// 上游包从脚本所在仓库的 node_modules 读（2026-12-28 前写死 C:/AI/Gaea：干净树验证在别的树里
+// 跑时会把主树那份包 fork 进来——基座升级期间两棵树版本不同，fork 出的就是旧基座的侧栏）。
+const SRC = join(root, '..', 'node_modules', '@deepseek-ai', 'dsh-client-ui-sidebar', 'lib', 'client.js')
 const OUT = join(root, '..', 'plugins', 'gaea-sidebar', 'lib', 'client.js')
 
 let js = readFileSync(SRC, 'utf8')

@@ -109,7 +109,7 @@ try {
     }
     const elapsed = ((Date.now() - started) / 1000).toFixed(1)
 
-    const page = rpc('session/page', { address: { kind: 'session', sessionId }, maxMessages: 400 })
+    const page = rpc('session/events', { address: { kind: 'session', sessionId }, maxMessages: 400 })
     const records = Array.isArray(page?.records) ? page.records : []
     const toolHit = records.some((r) => JSON.stringify(r ?? {}).includes('ai_feedback'))
     const texts = []
