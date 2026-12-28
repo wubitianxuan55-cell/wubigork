@@ -106,11 +106,14 @@ try {
     for (const exe of ['gaea-cost-sidecar.exe', 'gaea-proposal-sidecar.exe', 'gaea-wenxue-sidecar.exe']) {
       if (!existsSync(join(tree, 'runtime/bin', exe))) throw new Error('缺 ' + exe)
     }
-    run(`node ${JSON.stringify(join(tree, 'scripts/make-gaea-ico.mjs'))}`, { cwd: tree, timeout: 120000 })
     // 桌面壳（2026-12-27 起是 Electron 薄壳 tools\gaea-desktop-shell，取代 12-13 的裸 WebView2 壳）：
     // 干净树里没有 node_modules，按锁文件装 Electron（二进制走工具目录 .npmrc 的 npmmirror，
     // @electron/get 的缓存在 %LOCALAPPDATA%\electron\Cache）再出包。
+    // 依赖必须先于品牌图标装：make-gaea-ico 借 Electron 缩放（2026-12-28 修——此前出图标排在
+    // npm ci 之前，干净树里必然停在「Electron 运行时没装上」；主树里 Electron 早已装着所以
+    // verify-all 看不出来）。
     run('npm ci --no-audit --no-fund', { cwd: join(tree, 'tools/gaea-desktop-shell'), timeout: 600000 })
+    run(`node ${JSON.stringify(join(tree, 'scripts/make-gaea-ico.mjs'))}`, { cwd: tree, timeout: 120000 })
     run(`node ${JSON.stringify(join(tree, 'tools/gaea-desktop-shell/build.mjs'))}`, { cwd: tree, timeout: 600000 })
     if (!existsSync(join(tree, 'runtime/desktop-shell/Gaea.exe'))) throw new Error('缺 runtime/desktop-shell/Gaea.exe')
   })
