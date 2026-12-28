@@ -1,4 +1,18 @@
 
+## 2026-12-28 午后：DSH 基座 0.3.0-rc.4 → 0.4.0-rc.1（官方 latest）+ 归属同步闸门修复；3094 已 11:42 带新版冷启动；本地提交未推送、未发版
+
+用户令「gaea内的dsh升级到官方最新版，自检插件同步适配」。
+
+- **落地**：`@deepseek-ai/dsh` / `dsh-atomic-write` 0.4.0-rc.1；预设镜像官方 standard（`delegation` 组解散为 tool-subagent-control / tool-subagent / tool-subagent-fork、`progress-updates` 进 standard / code / cost / proposal、workflow / ralph 退场、标题模型 `auxiliary-model-session-title: model: primary`、上游默认遥测两行 disabled）；`compatibility.json` 按 0.4.0-rc.1 登记 `dsh-visio@1.24.16` 豁免（上游声明 `<0.4.0-0`，装载验证过）；`check-patch-yaml` 改为与官方 preset-standard 逐项对账 + 0.4.0 钉块（负向自测 31）；`acorn` / `acorn-walk` 声明成根依赖（0.4.0 起不再是传递依赖）；启动器维护锁 `scripts\host-maintenance.ps1`（壳 0.2.3 的宿主守望 45 秒会把停宿主的维护撞上）；存储 `workspace.json` v2 → v3 单向迁移（13 工作区 / 13 环境 / 612 归档），**v2 备份在 `work\backup-dsh-0.4.0-rc.1-20261228-1139\`——回滚基座要连它一起**。
+- **插件适配**：gaea-desktop 1.7.1（`scopeLocalRoot`）、gaea-pantheon 1.4.5（`roomCwd` 走 workspaceRegistry）、dsh-wubi 2.5.1（`agent/request-finish`）、dsh-acp-agent 0.3.2-gaea.2（`stoppedSessionIds`、engines `<0.5`）、gaea-sidebar 1.6.1；量具改读 `session/events`；红队岛宿主同升（profile 重生成、未启动）；harness 克隆切 `dsh-v0.4.0-rc.1`（xlsx numfmt 补丁随带）；`dsh-upgrade-precheck` 钉 0.4.0-rc.1；clean-tree-verify 出图标前先装壳依赖。
+- **验证**：3095 隔离预演（独立数据家）→ 主树切换停机约 3 分钟（11:39:13 → 11:42:16），开机日志零 error / warn、三旁车 ready、ACP 行在；`verify-all --checks` 到 `acp-seat-models` 前 19 步绿（那一步 = 既有的 grok-4.7 不在 xAI 目录，待用户），其后红队检查 / 宿主冒烟 27 / 面板冒烟 33 单独补跑绿；干净树验证 1–7 步绿（停在同一处）；路由两条通（默认 `zai-coding-cn/glm-5.4`、造价预设 `deepseek-account/deepseek-flash` 于丰宁皮革工作区）且工具面对，标题模型 = 会话主模型（`session/title-llm-request`）；探针会话两条已归档。壳 0.2.3 已构建。
+- **事故（我触发的，已复原 + 修根因）**：验证时清了内置浏览器缓存的那个页面加载 12 秒后，共享归属表 13 个工作区全被扫进「文学」——全新配置的客户端在宿主表取回前读到的是空表，左列启动归入抢跑、写入排在拉取之后落宿主，经共享表盖到所有端。当次按健康快照改回并逐键核对。根因修复 `6d1bb45`：共享模块 `synced()` / `whenSynced()`；fork 三个自动归入 effect、众神殿起会话前的兜底归入、板块「新会话」建工作区的判断、众神殿客户端的归入全部等同步；守门 `board-assign-sync-gate`（负向 11 个改坏用例）+ 面板冒烟两个 `fresh-profile` 变体（旧包实证会把 ws-core 的「编程」冲成只剩「众神殿」）；真机重演两轮（事故现场原样 / 连迁移标记一起清 + 换「造价」）共享表 `updatedAt` 不变。版本 gaea-desktop 1.7.2 / gaea-pantheon 1.4.6 / gaea-sidebar 1.6.2。正式壳页面 Ctrl+R 拿新包（壳不用重启）。
+- **教训**：① 升级 worktree 建在主树目录里会向上解析到主树的 node_modules——缺依赖类问题假绿（acorn-walk），以干净树验证为准；② fork 尾部是模板字符串，`node --check` 查不出它的语法错，改完先跑 `check-panel-bundles`；③ 守门钉子要钉合并文本，钉闭包里的原件 = 没牙（负向自测抓到）；④ Bash 工具的 heredoc 会把 `\\` 减半，带反斜杠的脚本用 Write 落盘；⑤ 修复落地前别在测试页面清归属缓存键。
+- **未解释**：停机期间 10:03 由 Explorer 起的旧正式壳实例（pid 30364）消失，壳日志无 WARN / 无退出行、系统无崩溃事件。
+- **待用户**：grok-4.7 目录（降模型 / 等恢复）；associate-key `.`→`:` 迁移留到上游撤兼容再做；上游支持 0.4.0 后撤 dsh-visio 豁免；本地提交推不推、发不发版。
+
+---
+
 ## 2026-12-28 上午：宿主随 ZCode 退出被静默终止（Job 连带）→ 启动器脱离 Job + 壳 0.2.3 宿主守望（3094 已 09:20 经新启动器拉起、整棵服务树在 ZCode 的 Job 之外）
 
 用户报「修复文学板块，无法加载书架和历史会话」。**文学板块本身没有缺陷**（书架后端 `/gaea/wapi/shelf` 200、四本在架；面板挂载、页签齐；历史会话在列；「日本之家」不在架是用户自己的隐私隐藏 `gaea.v5.wenxue.privacy.hidden.v1`，书架才显示 3 / 3）——真因是整个 3094 宿主没了、壳停在离线页。
