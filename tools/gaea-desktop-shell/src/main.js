@@ -16,7 +16,7 @@
 // 调试口（只给开发用）：GAEA_SHELL_CDP_PORT=<端口> 开 Chromium 远程调试；GAEA_SHELL_USER_DATA=<目录>
 // 隔离用户数据；GAEA_ROOT 指定仓库根。调研与定案见 docs/gaea-desktop-app-research-2026-12-27.md。
 
-import { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, nativeTheme, screen, session, shell, Notification } from 'electron'
+import { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, nativeTheme, powerMonitor, screen, session, shell, Notification } from 'electron'
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -26,6 +26,7 @@ import { APP_USER_MODEL_ID, LAUNCHER_TIMEOUT_MS, UA_MARK, shellConfig } from './
 import { CAPTION_CHANNELS, CAPTION_HEIGHT, captionColor, captionFallback } from './caption.js'
 import { FIND_CHANNELS, FIND_EMPTY_RESULT, normalizeFindQuery } from './find.js'
 import { probeHost, quickResolve, runLauncher } from './host-ensure.js'
+import { createHostWatch, HOST_WATCH_INTERVAL_MS, HOST_WATCH_MISSES } from './host-watch.js'
 import { createLogger } from './logger.js'
 import { createNotifyPolicy, openBoardScript, openSessionScript, parseShellMessage } from './notify.js'
 import { CLOSE_HIDE, CLOSE_QUIT, createSettingsStore } from './settings.js'
@@ -355,8 +356,10 @@ async function openGaea({ argvUrl = null } = {}) {
       if (!state.onConnectingPage) await showConnecting('starting', '', { reveal: state.reveal })
       target = await launchViaLauncher()
     }
-    state.reconnects = []
     await loadApp(target.url, target.via)
+    // 页面真加载成了才清重连计数（2026-12-28：此前清在 loadApp 之前——启动器给了地址、页面却加载失败时
+    // 计数已经归零，「两分钟三次」形同虚设，加载失败 → 重连 → 启动器 → 再失败会无限转下去）
+    state.reconnects = []
     // 页面就位前收到的「进入某板块」在这里补发（此时 booting 仍为 true，不能再走 deliverBoard——它会再推迟一次）
     if (state.pendingBoard) {
       const pending = state.pendingBoard
@@ -403,6 +406,18 @@ function scheduleReconnect(delay) {
   clearTimeout(state.reconnectTimer)
   state.reconnectTimer = setTimeout(() => void openGaea(), delay)
 }
+
+// 宿主存活守望（2026-12-28）：页面在位而宿主整个没了，页面里的网关断开不触发 did-fail-load，
+// 此前壳只会停在离线页。守望连续几次探不到宿主就走上面那条重新交接——宿主不在位时 openGaea
+// 会交给启动器把它拉回来。只在应用页面就位时守望：启动中、连接页 / 失败页、退出中都不算。
+const hostWatch = createHostWatch({
+  probe: () => probeHost(fetch, config.baseUrl),
+  isActive: () => !state.booting && !state.onConnectingPage && !state.quitting && !!state.lastUrl,
+  onLost: () => {
+    log.warn(`宿主连续 ${HOST_WATCH_MISSES} 次不应答（约 ${Math.round((HOST_WATCH_INTERVAL_MS * HOST_WATCH_MISSES) / 1000)} 秒）：页面在、宿主没了，重新交接`)
+    scheduleReconnect(0)
+  },
+})
 
 // ---- 深链：gaea:// 与任务栏跳转列表 ------------------------------------------------------
 //
@@ -842,6 +857,7 @@ function hideWindow() {
 
 function quitShell() {
   state.quitting = true
+  hostWatch.stop()
   clearTimeout(state.reconnectTimer)
   clearTimeout(state.boundsTimer)
   if (state.tray) {
@@ -937,14 +953,18 @@ if (INSTALL_SHORTCUTS) {
     void openGaea()
   })
   nativeTheme.on('updated', applyCaption)
+  // 系统唤醒后回环网络栈与宿主都可能要一两拍才应答：宿主守望重新计数，不拿唤醒瞬间的失败凑数
+  powerMonitor.on('resume', () => hostWatch.reset())
   app.whenReady().then(async () => {
     Menu.setApplicationMenu(buildAppMenu())
     log.info(`桌面壳启动（Electron ${process.versions.electron}，根 ${config.root}，${config.dev ? '开发态' : '打包态'}${AUTOSTART ? '，自启' : ''}）`)
     cleanupRenamed()
+    hostWatch.start()
     // 开了调试口才有诊断句柄（主进程内，页面够不着）：给 scripts 里的量具查窗口状态、驱动关窗 / 退出 / 查找
     if (process.env.GAEA_SHELL_CDP_PORT) {
       globalThis.__gaeaShellDebug = {
         state,
+        hostWatch,
         windows: () => BrowserWindow.getAllWindows().map((win) => ({
           visible: win.isVisible(),
           focused: win.isFocused(),

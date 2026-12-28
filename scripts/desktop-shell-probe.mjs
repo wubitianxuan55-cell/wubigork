@@ -6,9 +6,10 @@
 //   --inspect=<port> (default 9229)     Electron main process; with the CDP port set the shell also
 //                                       exposes globalThis.__gaeaShellDebug (windows / close / show / quit)
 //
-//   node scripts/desktop-shell-probe.mjs launch [--cold <launcher.ps1>] [--no-url]
+//   node scripts/desktop-shell-probe.mjs launch [--cold <launcher.ps1>] [--no-url] [--autostart]
 //       start the shell detached. --cold swaps the launcher (fake one -> cold-start path without
 //       touching the real host). The token URL is read from home\run\web-url.txt and never printed.
+//       --autostart boots it like a login autostart: no window, stays in the tray (for long unattended probes).
 //   node scripts/desktop-shell-probe.mjs status           windows + shell state (main process)
 //   node scripts/desktop-shell-probe.mjs eval '<js>'       main-process expression (awaits promises)
 //   node scripts/desktop-shell-probe.mjs page '<js>'       page expression via CDP (awaits promises)
@@ -137,11 +138,13 @@ const commands = {
       ...(coldLauncher ? { GAEA_SHELL_LAUNCHER: coldLauncher } : {}),
     }
     const url = args.includes('--no-url') ? null : handoffUrl()
-    const argv = [`--inspect=${INSPECT_PORT}`, ...(url ? [url] : [])]
+    // --autostart: the shell boots like it does at login -- no window comes up, it stays in the tray.
+    // For long unattended probes (host-watch runs minutes) so the probe window never gets in the user's way.
+    const argv = [`--inspect=${INSPECT_PORT}`, ...(args.includes('--autostart') ? ['--autostart'] : []), ...(url ? [url] : [])]
     const child = spawn(exe, argv, { detached: true, stdio: 'ignore', env, cwd: root })
     child.unref()
     for (let i = 0; i < 40 && !(await alive(INSPECT_PORT)); i++) await new Promise((r) => setTimeout(r, 250))
-    console.log(`launched pid ${child.pid} (${url ? 'handoff url' : 'no url'}${coldAt === -1 ? '' : ', cold launcher'})`)
+    console.log(`launched pid ${child.pid} (${url ? 'handoff url' : 'no url'}${coldAt === -1 ? '' : ', cold launcher'}${args.includes('--autostart') ? ', autostart (no window)' : ''})`)
   },
   async status() {
     const client = await inspector()

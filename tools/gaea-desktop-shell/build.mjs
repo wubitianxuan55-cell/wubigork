@@ -23,6 +23,7 @@ const staging = join(root, 'runtime', 'desktop-shell.staging')
 const pkg = JSON.parse(readFileSync(join(toolDir, 'package.json'), 'utf8'))
 const SOURCE_FILES = [
   'src/main.js', 'src/preload.cjs', 'src/config.js', 'src/url-policy.js', 'src/logger.js', 'src/host-ensure.js',
+  'src/host-watch.js',
   'src/notify.js', 'src/window-state.js', 'src/settings.js', 'src/connecting.html',
   'src/boards.js', 'src/shortcuts.js', 'src/stale.js', 'src/find.js', 'src/caption.js',
 ]

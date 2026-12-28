@@ -1,9 +1,9 @@
 {
   "name": "gaea-desktop-shell",
   "productName": "Gaea",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "private": true,
-  "description": "Gaea 桌面壳（Electron 薄壳）：加载 3094 的 Gaea 界面；托盘、关窗进托盘、任务提醒、拖入文件 @路径引用、页内查找、gaea:// 与任务栏跳转列表、开机自启、壳版本检测。调研与定案见 docs/gaea-desktop-app-research-2026-12-27.md",
+  "description": "Gaea 桌面壳（Electron 薄壳）：加载 3094 的 Gaea 界面；托盘、关窗进托盘、任务提醒、拖入文件 @路径引用、页内查找、gaea:// 与任务栏跳转列表、开机自启、壳版本检测、宿主消失后自动重新交接。调研与定案见 docs/gaea-desktop-app-research-2026-12-27.md",
   "type": "module",
   "main": "src/main.js",
   "scripts": {

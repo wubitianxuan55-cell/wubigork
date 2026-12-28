@@ -1,9 +1,11 @@
 // check-desktop-shell.mjs — 桌面壳（tools\gaea-desktop-shell，Electron 薄壳）的静态钉子（2026-12-27）。
 // 钉七组：
 //   1. 启动器接线：-NoOpen 只打印 GAEA_URL=；壳在位才开壳、-Browser 强制浏览器、浏览器兜底不删；
+//      六处 spawn 一律经 Start-Detached（agent 工具的 shell 跑在 kill-on-close Job 里时经 WMI 建到 Job 外，2026-12-28）；
 //   2. 壳的安全面：渲染进程零 Node、只认回环源、外部 http(s) 交系统浏览器、权限按源放行、不开本地路由、
 //      preload 只向页面世界暴露官方那份 __DSH_HOST_PATHS__ 且只对 Gaea 自己的页面、每条 IPC 都验发送方；
 //   3. 壳不碰宿主生命周期：不直接起 dsh web、不杀任何进程，拉起服务只经启动器 -NoOpen；重建只跑 build.mjs；
+//      页面在位而宿主没了时壳会守望到并重新交接（host-watch 接线 + 默认口径）；
 //   4. 壳 ↔ 网页的标记契约：壳 UA 带 GaeaDesktop、桥同时认 GaeaShell / GaeaDesktop、随包字体只认 GaeaShell、
 //      进板块走 gaea-open-board、两端的板块目录一致；
 //   5. 官方桌面同款：无原生标题栏 + 覆盖条（高度取官方常量）、快捷键走不可见菜单项、系统通知的写法、不打 data-platform；
@@ -29,11 +31,14 @@ const main = stripJsComments(read(`${SHELL}/src/main.js`))
 const preload = stripJsComments(read(`${SHELL}/src/preload.cjs`))
 const policy = stripJsComments(read(`${SHELL}/src/url-policy.js`))
 const ensure = stripJsComments(read(`${SHELL}/src/host-ensure.js`))
+const hostWatch = stripJsComments(read(`${SHELL}/src/host-watch.js`))
 const config = stripJsComments(read(`${SHELL}/src/config.js`))
 const caption = stripJsComments(read(`${SHELL}/src/caption.js`))
 const shortcuts = stripJsComments(read(`${SHELL}/src/shortcuts.js`))
 const boards = stripJsComments(read(`${SHELL}/src/boards.js`))
 const launcher = stripComments(read('scripts/start-v5-app.ps1'))
+// 启动器的 spawn 库（2026-12-28）：detached-spawn.ps1，启动器 dot-source 它
+const detached = stripComments(read('scripts/detached-spawn.ps1'))
 const build = read(`${SHELL}/build.mjs`)
 const shellPkg = read(`${SHELL}/package.json`)
 const bridge = read('plugins/gaea-desktop/client/mobile/shellBridge.ts')
@@ -58,14 +63,28 @@ const CHECKS = [
     ok: (t) => /\[switch\]\$NoOpen/.test(t) && /if \(\$NoOpen\) \{\s*Write-Output \('GAEA_URL=' \+ \$url\)\s*return\s*\}/.test(t),
     fail: 'start-v5-app.ps1 必须有 -NoOpen：只打印一行 GAEA_URL=<url> 就返回（壳的启动保障读它）' },
   { id: 'launcher-shell-gated', group: '启动器', text: () => launcher,
-    ok: (t) => /if \(-not \$Browser -and \(Test-Path \$shellExe\)\) \{\s*Start-Process -FilePath \$shellExe/.test(t) && /Join-Path \$root 'runtime\\desktop-shell\\Gaea\.exe'/.test(t),
-    fail: 'start-v5-app.ps1 开壳必须同时满足：没带 -Browser 且 runtime\\desktop-shell\\Gaea.exe 在位' },
+    ok: (t) => /if \(-not \$Browser -and \(Test-Path \$shellExe\)\) \{\s*Start-Detached -Exe \$shellExe -Arguments [^\n]*-Visible/.test(t) && /Join-Path \$root 'runtime\\desktop-shell\\Gaea\.exe'/.test(t),
+    fail: 'start-v5-app.ps1 开壳必须同时满足：没带 -Browser 且 runtime\\desktop-shell\\Gaea.exe 在位（窗口可见、经 Start-Detached 脱离调用者的 Job）' },
   { id: 'launcher-browser-fallback', group: '启动器', text: () => launcher,
-    ok: (t) => { const lines = t.split('\n').filter((l) => l.trim() !== ''); return /Start-Process -FilePath \$url \| Out-Null/.test(lines[lines.length - 1]) },
-    fail: 'start-v5-app.ps1 最后一条有效语句必须是 Start-Process $url（浏览器兜底不删）' },
+    ok: (t) => { const lines = t.split('\n').filter((l) => l.trim() !== ''); return /Start-Detached -Exe 'cmd\.exe' -Arguments \('\/c start "" "' \+ \$url \+ '"'\) -WorkDir \$root \| Out-Null/.test(lines[lines.length - 1]) },
+    fail: 'start-v5-app.ps1 最后一条有效语句必须是打开浏览器（经 cmd START + Start-Detached，URL 带引号；浏览器兜底不删）' },
   { id: 'launcher-no-old-shell', group: '启动器', text: () => launcher,
     ok: (t) => !/gaea-shell\.exe|tools\\gaea-shell/.test(t),
     fail: 'start-v5-app.ps1 不得再引用 12-13 的旧裸壳（tools\\gaea-shell，已由桌面壳取代）' },
+  { id: 'launcher-detached-spawn', group: '启动器', text: () => launcher + '\n<<<DETACHED>>>\n' + detached,
+    ok: (t) => {
+      const [l, d] = t.split('\n<<<DETACHED>>>\n')
+      const code = (s) => String(s || '').split('\n').map((x) => x.split('#')[0]).join('\n')
+      const L = code(l), D = code(d)
+      const spawnSites = (L.match(/\bStart-Detached\b/g) || []).length
+      const launcherBare = L.split('\n').filter((x) => /\bStart-Process\b/.test(x))
+      const libBare = D.split('\n').filter((x) => /\bStart-Process\b/.test(x) && !/\bWrite-Host\b/.test(x))
+      return /^\s*\. \(Join-Path \$root 'scripts\\detached-spawn\.ps1'\)/m.test(L)
+        && launcherBare.length === 0 && spawnSites >= 6
+        && libBare.length === 1 && /Start-Process @plain/.test(libBare[0])
+        && /Win32_Process/.test(D) && /KillOnJobClose/.test(D) && /0x2000/.test(D)
+    },
+    fail: 'start-v5-app.ps1 的六处 spawn（宿主包装 / natapp 客户端 / 看门狗 / caddy / 开壳 / 开浏览器）必须一律经 Start-Detached（detached-spawn.ps1：kill-on-close Job 里走 WMI、环境整表传、失败回退 Start-Process）；裸 Start-Process 只许出现在回退那一处——2026-12-28 宿主随拉起它的 Job 被静默终止' },
 
   // ---- 2. 安全面 ----
   { id: 'renderer-no-node', group: '安全面', text: () => main,
@@ -117,6 +136,16 @@ const CHECKS = [
   { id: 'rebuild-is-build-script', group: '宿主边界', text: () => main,
     ok: (t) => /const script = join\(config\.root, 'tools', 'gaea-desktop-shell', 'build\.mjs'\)/.test(t) && /spawn\('node', \[script\], \{ cwd: config\.root, windowsHide: true/.test(t),
     fail: '托盘的「重建桌面壳」只许跑仓库里的 tools\\gaea-desktop-shell\\build.mjs，不另起别的' },
+  { id: 'host-watch-wired', group: '宿主边界', text: () => main + hostWatch,
+    ok: (t) => /import \{ createHostWatch[,}]/.test(t)
+      && /const hostWatch = createHostWatch\(\{\s*probe: \(\) => probeHost\(fetch, config\.baseUrl\),\s*isActive: \(\) => !state\.booting && !state\.onConnectingPage && !state\.quitting && !!state\.lastUrl,\s*onLost: \(\) => \{[\s\S]{0,500}scheduleReconnect\(0\)/.test(t)
+      && /powerMonitor\.on\('resume', \(\) => hostWatch\.reset\(\)\)/.test(t)
+      && /hostWatch\.start\(\)/.test(t) && /hostWatch\.stop\(\)/.test(t)
+      && /HOST_WATCH_INTERVAL_MS = 15_000/.test(t) && /HOST_WATCH_MISSES = 3/.test(t),
+    fail: '壳要守望宿主：页面在位时每 15 秒探一次、连续 3 次（约 45 秒，避开一次正常重启的停机窗口）不应答就重新交接（scheduleReconnect(0)）；就绪判定含 booting / 连接页 / 退出中三道闸；唤醒重置；装配处 start、quitShell 里 stop——2026-12-28 宿主没了壳在离线页停了一小时' },
+  { id: 'reconnect-cap-after-load', group: '宿主边界', text: () => main,
+    ok: (t) => /await loadApp\(target\.url, target\.via\)\s*state\.reconnects = \[\]/.test(t) && !/state\.reconnects = \[\]\s*await loadApp\(target\.url/.test(t),
+    fail: '重连计数（两分钟三次）只能在页面真加载成之后清（loadApp 之后）：清在之前的话，启动器给了地址而页面加载失败时会无限转——2026-12-28 宿主守望活体验证里转了 11 次' },
   { id: 'token-redacted', group: '宿主边界', text: () => main,
     ok: (t) => !/\$\{url\}|\$\{details\.url\}|\$\{target\.url\}/.test(t.replace(/redactUrl\([^)]*\)/g, 'R')) && /redactText\(detail\)/.test(t),
     fail: '带凭据的地址不落日志：页面 / 日志里出现的 url 一律经 redactUrl / redactText' },
@@ -271,8 +300,9 @@ const CHECKS = [
 const BREAKS = {
   'launcher-noopen': (t) => t.replace(/if \(\$NoOpen\) \{[\s\S]*?\n\}/, "if ($NoOpen) { Start-Process -FilePath $url | Out-Null; return }"),
   'launcher-shell-gated': (t) => t.replace('if (-not $Browser -and (Test-Path $shellExe)) {', 'if ($true) {'),
-  'launcher-browser-fallback': (t) => t.replace('Start-Process -FilePath $url | Out-Null', 'Write-Output $url'),
+  'launcher-browser-fallback': (t) => t.replace("Start-Detached -Exe 'cmd.exe' -Arguments ('/c start \"\" \"' + $url + '\"') -WorkDir $root | Out-Null", 'Write-Output $url'),
   'launcher-no-old-shell': (t) => t + "\n$shellExe = Join-Path $root 'runtime\\bin\\gaea-shell.exe'",
+  'launcher-detached-spawn': (t) => t.replace("Start-Detached -Exe 'cmd.exe' -Arguments $wrapper -WorkDir $root", "Start-Process -FilePath 'cmd.exe' -ArgumentList $wrapper -WindowStyle Hidden -PassThru"),
   'renderer-no-node': (t) => t.replace('nodeIntegration: false', 'nodeIntegration: true'),
   'loopback-only': (t) => t.replace('u.origin === origin', "(u.hostname === 'localhost' || u.origin === origin)"),
   'external-to-browser': (t) => t.replace("if (kind === 'external') void shell.openExternal(details.url)", "if (kind === 'external') return"),
@@ -284,6 +314,8 @@ const BREAKS = {
   'no-kill-no-host': (t) => t + "\nspawn('node', ['node_modules/@deepseek-ai/dsh/lib/bin.js', 'web'])\n",
   'launcher-only-path': (t) => t.replace("config.launcher, '-NoOpen']", 'config.launcher]'),
   'rebuild-is-build-script': (t) => t.replace("const script = join(config.root, 'tools', 'gaea-desktop-shell', 'build.mjs')", "const script = join(config.root, 'scripts', 'start-v5-web.ps1')"),
+  'host-watch-wired': (t) => t.replace('hostWatch.start()', ''),
+  'reconnect-cap-after-load': (t) => t.replace(/await loadApp\(target\.url, target\.via\)\s*state\.reconnects = \[\]/, 'state.reconnects = []\n    await loadApp(target.url, target.via)'),
   'token-redacted': (t) => t.replace('log.info(`已连接（${via}）${redactUrl(url)}`)', 'log.info(`已连接 ${url}`)'),
   'ua-mark': (t) => t.replace("export const UA_MARK = 'GaeaDesktop'", "export const UA_MARK = 'GaeaShell'"),
   'bridge-marks': (t) => t.replace("const UA_MARKS = ['GaeaShell', 'GaeaDesktop']", "const UA_MARKS = ['GaeaShell']"),
