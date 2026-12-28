@@ -9,6 +9,8 @@ const OFFLINE = VARIANT === 'offline'
 // late-host：页面先起（路由不在）、旧数据只在本地；之后宿主半边才热重载出来
 const LATE_HOST = VARIANT === 'late-host'
 const EMPTY_COST = VARIANT === 'empty'
+// fresh-profile：全新浏览器配置（本地缓存是空的）对着一张健康的宿主表，宿主的第一次应答由场景闸住
+const FRESH = VARIANT === 'fresh-profile'
 
 const workspaces = [
   { workspaceId: 'ws-code', title: 'Gaea', path: 'C:\\AI\\Gaea', sessionIds: ['s1', 's2', 's3', 's4', 's5'] },
@@ -45,7 +47,9 @@ export default {
     if (!state.store) {
       state.store = EMPTY_COST
         ? { assignments: { 'ws-code': ['编程'] }, settled: {} }
-        : { assignments: { 'ws-code': ['编程'], 'ws-cost': ['造价'] }, settled: { 'ws-code': true } }
+        : FRESH
+          ? { assignments: { 'ws-code': ['编程'], 'ws-cost': ['造价'], 'ws-other': ['聊天'] }, settled: { 'ws-code': true, 'ws-cost': true, 'ws-other': true } }
+          : { assignments: { 'ws-code': ['编程'], 'ws-cost': ['造价'] }, settled: { 'ws-code': true } }
     }
     if (body && typeof body === 'object' && !body._raw) {
       state.posts = [...(state.posts || []), body]
@@ -60,7 +64,10 @@ export default {
       }
       for (const id of (body.import && body.import.settled && Object.keys(body.import.settled)) || []) state.store.settled[id] = true
     }
-    return { body: { ok: true, ...state.store } }
+    const reply = { body: { ok: true, ...state.store } }
+    // fresh-profile 变体：场景放行之前宿主不应答（回包是放行前算好的快照，与真实宿主「请求到了才读盘」一致）
+    if (FRESH && state.assignHold && !state.assignHold.released) return { ...reply, wait: state.assignHold.promise }
+    return reply
   },
   uiWorkspace: (state) => ({
     workspaces: { list: { getSnapshot: () => ({ items: workspaces }) } },
@@ -123,6 +130,42 @@ export default {
     t('拉回来的也落进本地缓存（下次首屏用的是宿主那一份）', JSON.stringify(JSON.parse(window.localStorage.getItem('gaea.board-workspaces.v1')).assignments['ws-other']) === JSON.stringify(['编程']))
   },
   variants: {
+    // 全新浏览器配置（本地缓存为空）对着一张健康的宿主表，宿主第一次应答被闸住（2026-12-28 实测的原型：
+    // 清了缓存的测试页面加载 12 秒后共享表里 13 个工作区全在「文学」名下——启动逻辑抢在宿主表回来之前
+    // 按空表做了决定）。这里钉共享模块的契约：第一次同步做完之前 synced() 为假、whenSynced() 不放行；
+    // 做完之后读到的就是宿主那张表；空表期间共享模块自己不发出任何按键写入。
+    'fresh-profile': {
+      seedState: (() => {
+        let release = () => {}
+        const promise = new Promise((resolve) => { release = resolve })
+        return { assignHold: { promise, release, released: false } }
+      })(),
+      async steps(ctx) {
+        const { t, state, window, act, sleep, calls, qa } = ctx
+        const api = window.__gaeaBoardAssignments
+        const names = () => qa('.gbm-ws strong').map((el) => el.textContent)
+        await act(async () => { await sleep(120) })
+        t('本地缓存是空的', window.localStorage.getItem('gaea.board-workspaces.v1') === null)
+        t('宿主还没应答：synced() 为假、读到的是空表', !!api && typeof api.synced === 'function' && api.synced() === false
+          && Object.keys(api.read().assignments).length === 0 && Object.keys(api.read().settled).length === 0, JSON.stringify(api && api.read()))
+        let released = false
+        const when = api.whenSynced().then(() => { released = true })
+        await act(async () => { await sleep(60) })
+        t('whenSynced() 在宿主应答之前不放行', released === false)
+        t('空表期间只发出了一单空的 import（拉取排在它后面的同一条队列里），没有任何按键写入（assign / settle）',
+          (state.posts || []).every((p) => p.import && !p.assign && !p.settle)
+          && calls.filter((c) => c.route === ASSIGN_API).length === 1 && calls.find((c) => c.route === ASSIGN_API).method === 'POST', JSON.stringify(state.posts) + ' ' + JSON.stringify(calls.filter((c) => c.route === ASSIGN_API).map((c) => c.method)))
+        state.assignHold.released = true
+        state.assignHold.release()
+        await act(async () => { await when; await sleep(120) })
+        t('宿主应答后 synced() 为真、whenSynced() 放行', api.synced() === true && released === true)
+        t('读到的就是宿主那张表（三个工作区各有归属、全部已定）', JSON.stringify(api.read()) === JSON.stringify(state.store), JSON.stringify(api.read()))
+        t('全程没有发出任何按键写入——没有哪个工作区被扫进别的板块', !(state.posts || []).some((p) => p.assign || p.settle), JSON.stringify(state.posts))
+        t('首屏列表以宿主表为准：聊天名下只有「别的项目」', JSON.stringify(names()) === JSON.stringify(['别的项目']), JSON.stringify(names()))
+        t('拉回来的表落进本地缓存（下次首屏不再是一张空表）', JSON.stringify(JSON.parse(window.localStorage.getItem('gaea.board-workspaces.v1') || '{}').settled) === JSON.stringify(state.store.settled))
+        t('不建会话', (state.starts || []).length === 0, JSON.stringify(state.starts))
+      },
+    },
     // 空态：归属里没有「造价」的工作区 → 去归属（切到 gaea-assign）/ 新建工作区（经 fork 挂的全局桥，建完直接起会话）
     empty: {
       async steps(ctx) {
@@ -171,8 +214,11 @@ export default {
         t('路由出来后的第一次拉取：先把旧数据并进宿主（POST import 带着本地那张表）', (state.posts || []).some((p) => p.import && p.import.assignments && p.import.assignments['ws-other']), JSON.stringify(state.posts))
         t('并完以宿主为准——旧归属还在，没被空表冲掉', JSON.stringify(names()) === JSON.stringify(['别的项目']) && !!state.store.assignments['ws-other'], JSON.stringify(names()) + ' ' + JSON.stringify(state.store))
         t('此后记成已迁移、算宿主在线', window.localStorage.getItem('gaea.board-workspaces.host-migrated.v1') !== null && window.__gaeaBoardAssignments.hosted() === true)
+        // 起页面时迁移之后紧跟着拉一次（synced() 不等到 15 秒定时 / 回前台才为真）：路由不在 → 迁移的 import 404、
+        // 拉取段里再并一次 404 + GET 404；路由出来后这次 refresh = 一单 import + 一单 GET
         t('这次拉取只发了一单 import + 一单 GET（迁移与拉取同在一个队列段里，没有自己等自己）',
-          calls.filter((c) => c.route === ASSIGN_API && c.method === 'POST').length === 2 && calls.filter((c) => c.route === ASSIGN_API && c.method === 'GET').length === 1, JSON.stringify(calls.map((c) => c.method)))
+          JSON.stringify(calls.filter((c) => c.route === ASSIGN_API).slice(-2).map((c) => c.method)) === JSON.stringify(['POST', 'GET'])
+          && JSON.stringify(calls.filter((c) => c.route === ASSIGN_API).map((c) => c.method)) === JSON.stringify(['POST', 'POST', 'GET', 'POST', 'GET']), JSON.stringify(calls.map((c) => c.method)))
       },
     },
   },

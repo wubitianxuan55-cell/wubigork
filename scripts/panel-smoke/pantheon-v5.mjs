@@ -9,6 +9,9 @@ const sidebarBundle = readFileSync(new URL('../../plugins/gaea-sidebar/lib/clien
 const pantheonBundle = readFileSync(new URL('../../plugins/gaea-pantheon/lib/client.js', import.meta.url), 'utf8')
 
 const settle = (ctx, ms = 50) => ctx.act(async () => { await ctx.sleep(ms) })
+const ASSIGN_API = '/api/gaea-board-assignments'
+// fresh-profile：全新浏览器配置（本地缓存为空）对着一张健康的宿主表，宿主的第一次应答由场景闸住
+const FRESH = (process.argv.find((a) => a.startsWith('--variant=')) || '').slice(10) === 'fresh-profile'
 const armConversationTabs = ({ window }) => {
   if (window.document.querySelector('[data-conversation-tabs]')) return
   const row = window.document.createElement('div')
@@ -37,12 +40,50 @@ export default {
   // legacy 夹具外包一层：slowIssue 变体用 state.holdGet 闸住议题详情回包
   //（get 挂住不回结果也不报错——慢载分支的原型故障）
   respond(route, body, state, q) {
+    if (FRESH && route === ASSIGN_API) {
+      // 宿主表是健康的：ws-core / ws-lab 原本都归「编程」且已定；按键写入照宿主口径合并后回整表
+      if (!state.assignStore) state.assignStore = { assignments: { 'ws-core': ['编程'], 'ws-lab': ['编程'] }, settled: { 'ws-core': true, 'ws-lab': true } }
+      if (body && typeof body === 'object' && !body._raw) {
+        state.assignPosts = [...(state.assignPosts || []), body]
+        for (const [id, list] of Object.entries(body.assign || {})) {
+          if (list.length) state.assignStore.assignments[id] = list
+          else delete state.assignStore.assignments[id]
+        }
+        for (const id of body.settle || []) state.assignStore.settled[id] = true
+      }
+      const reply = { body: { ok: true, ...state.assignStore } }
+      if (state.assignHold && !state.assignHold.released) return { ...reply, wait: state.assignHold.promise }
+      return reply
+    }
     if (String(route).includes('pantheon') && body && body.endpoint === 'get' && state.holdGet) {
       return { wait: state.holdGet }
     }
     return legacy.respond(route, body, state, q)
   },
   variants: {
+    // 全新配置 + 健康宿主表（2026-12-28）：众神殿的归入必须等共享模块跟宿主对过第一次再读表——
+    // 按空表整替会把工作区原有的归属冲掉（ws-core 的「编程」被换成「众神殿」）
+    'fresh-profile': {
+      seedState: (() => {
+        let release = () => {}
+        const promise = new Promise((resolve) => { release = resolve })
+        return { assignHold: { promise, release, released: false } }
+      })(),
+      async steps(ctx) {
+        const { t, state, window } = ctx
+        const api = () => window.__gaeaBoardAssignments
+        await settle(ctx, 150)
+        t('宿主没应答之前：没有发出任何归属写入', !(state.assignPosts || []).some((p) => p.assign || p.settle), JSON.stringify(state.assignPosts))
+        t('宿主没应答之前：共享实例还没同步完', !!api() && typeof api().synced === 'function' && api().synced() === false)
+        state.assignHold.released = true
+        state.assignHold.release()
+        await settle(ctx, 250)
+        t('宿主应答后归入才写：ws-core = 编程 + 众神殿（并进去，没有冲掉原有的「编程」）、已定', JSON.stringify(state.assignStore.assignments['ws-core']) === JSON.stringify(['编程', '众神殿'])
+          && state.assignStore.settled['ws-core'] === true, JSON.stringify(state.assignStore))
+        t('别的键原样（ws-lab 还是「编程」）', JSON.stringify(state.assignStore.assignments['ws-lab']) === JSON.stringify(['编程']), JSON.stringify(state.assignStore))
+        t('共享实例同步完、缓存 = 宿主那张表', api().synced() === true && JSON.stringify(api().read().assignments['ws-core']) === JSON.stringify(['编程', '众神殿']), JSON.stringify(api().read()))
+      },
+    },
     error: {
       seedState: legacy.variants.error.seedState,
       async steps({ t, qa, text }) {

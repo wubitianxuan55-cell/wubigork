@@ -23,7 +23,7 @@
 //   · 主席信封派工 / 议题对齐 / 终局信号在时间线上可见。
 import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
-import { commitBoardAssignments, readBoardAssignments } from '../../_shared/client/boardAssignments.ts'
+import { commitBoardAssignments, readBoardAssignments, whenBoardAssignmentsSynced } from '../../_shared/client/boardAssignments.ts'
 import {
   Button,
   Checkbox,
@@ -355,7 +355,7 @@ async function api<T>(endpoint: string, payload: Record<string, unknown> = {}): 
 const syncPantheonNativeWorkspaces = async (): Promise<void> => {
   try {
     const inv = await api<{ sessions: SessionRow[] }>('inventory')
-    assignPantheonWorkspaces(inv.sessions.map((s) => s.workspaceId || ''))
+    void assignPantheonWorkspaces(inv.sessions.map((s) => s.workspaceId || ''))
     await api('syncWorkspaceRooms')
   } catch { /* Host 未就绪时由面板挂载后的加载流程再试 */ }
 }
@@ -400,31 +400,36 @@ const pantheonBoardLabel = '众神殿'
  * 归属存在宿主、各端共用（_shared/client/boardAssignments.ts）；settled（哪些工作区的归属已定过——
  * fork-sidebar 与 gaea-desktop 的工作区归属面板都靠它让启动时的自动归入不去改用户设的归属）
  * 必须跟着写入走：归入的这几个同时记成已定。
+ *
+ * 先等共享模块跟宿主对过第一次（boardAssignments.ts 文件头 synced 一段）再读表：本地缓存为空的端
+ *（全新浏览器配置、清过缓存的手机壳）这之前读到的是空表——按空表整替会把工作区原有的归属冲掉。
+ * 回的 Promise 在写入落定（或确认没有可写的）时 resolve，调用方借此重读列表。
  */
-const assignPantheonWorkspaces = (workspaceIds: string[]): void => {
+const assignPantheonWorkspaces = (workspaceIds: string[]): Promise<void> => {
   const ids = [...new Set(workspaceIds.map((id) => String(id || '').trim()).filter(Boolean))]
-  if (!ids.length) return
-  try {
-    const store = readBoardAssignments()
-    const assign: Record<string, string[]> = {}
-    const settle: string[] = []
-    let changed = false
-    for (const id of ids) {
-      const list = store.assignments[id] || []
-      if (!list.includes(pantheonBoardLabel)) {
-        assign[id] = [...list, pantheonBoardLabel]
-        changed = true
+  if (!ids.length) return Promise.resolve()
+  return whenBoardAssignmentsSynced()
+    .then(() => {
+      const store = readBoardAssignments()
+      const assign: Record<string, string[]> = {}
+      const settle: string[] = []
+      let changed = false
+      for (const id of ids) {
+        const list = store.assignments[id] || []
+        if (!list.includes(pantheonBoardLabel)) {
+          assign[id] = [...list, pantheonBoardLabel]
+          changed = true
+        }
+        if (!store.settled[id]) {
+          settle.push(id)
+          changed = true
+        }
       }
-      if (!store.settled[id]) {
-        settle.push(id)
-        changed = true
-      }
-    }
-    if (!changed) return
-    // 写进宿主后由共享模块广播 gaea-board-assignments-changed；宿主路由不在时落本地（共享模块兜底）
-    void commitBoardAssignments({ assign, settle })
-      .catch(() => { /* 无 localStorage / 宿主拒单时原生工作空间栏退化为未归属状态 */ })
-  } catch { /* 读不出归属表就什么都不做 */ }
+      if (!changed) return
+      // 写进宿主后由共享模块广播 gaea-board-assignments-changed；宿主路由不在时落本地（共享模块兜底）
+      return commitBoardAssignments({ assign, settle })
+    })
+    .then(() => undefined, () => { /* 读不出归属表 / 宿主拒单：原生工作空间栏退化为未归属状态 */ })
 }
 
 type ConversationPurpose = 'opening' | 'discussion' | 'moderation' | 'verdict'
@@ -2323,8 +2328,10 @@ function PantheonV5Panel({ sessionId: roomRootId }: { sessionId?: string } = {})
         setWorkspaces(readPantheonWorkspaces())
         if (!workspaceSyncedRef.current) {
           workspaceSyncedRef.current = true
-          assignPantheonWorkspaces(inv.sessions.map((s) => s.workspaceId || ''))
           setWorkspaces(readPantheonWorkspaces())
+          // 归入落定后重读（归属可能要等共享模块跟宿主对过第一次才写得进去）
+          void assignPantheonWorkspaces(inv.sessions.map((s) => s.workspaceId || ''))
+            .then(() => { if (!cancelled) setWorkspaces(readPantheonWorkspaces()) })
           void api<{ attached: unknown[]; skipped: unknown[] }>('syncWorkspaceRooms').catch(() => {})
         }
         const want = selectedRef.current
@@ -2379,7 +2386,7 @@ function PantheonV5Panel({ sessionId: roomRootId }: { sessionId?: string } = {})
       || freshWorkspaces.find((row) => row.assigned)
       || freshWorkspaces[0]
     if (!workspace) throw new Error('还没有可用的工作空间，请先在左侧添加一个工作空间')
-    assignPantheonWorkspaces([workspace.workspaceId])
+    void assignPantheonWorkspaces([workspace.workspaceId])
     const ctx = gateCtx as { get?: (name: string) => unknown } | null
     const uiWorkspace = ctx?.get?.('uiWorkspace') as {
       createNamed?: (options: { workspaceId: string; agentPreset?: string }) => Promise<string>

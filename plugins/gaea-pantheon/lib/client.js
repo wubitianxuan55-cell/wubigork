@@ -137,6 +137,8 @@ function create() {
   let chain = Promise.resolve();
   let inflight = null;
   let migrating = null;
+  let attempted = false;
+  const waiters = /* @__PURE__ */ new Set();
   const enqueue = (task) => {
     const run = chain.then(task, task);
     chain = run.catch(() => {
@@ -155,6 +157,18 @@ function create() {
       window.dispatchEvent(new CustomEvent(ASSIGN_CHANGED_EVENT));
     } catch {
     }
+  };
+  const markSynced = () => {
+    if (attempted) return;
+    attempted = true;
+    emit();
+    for (const resolve of Array.from(waiters)) {
+      try {
+        resolve();
+      } catch {
+      }
+    }
+    waiters.clear();
   };
   const adopt = (incoming) => {
     const next = normalizeStore(incoming);
@@ -190,7 +204,7 @@ function create() {
     return status === 404 || status === 405 || status === 503;
   };
   const migrateTask = async () => {
-    if (migrated) return;
+    if (migrated) return "skipped";
     try {
       adopt(await request("POST", { import: legacy }));
       migrated = true;
@@ -198,7 +212,9 @@ function create() {
         localStorage.setItem(MIGRATED_KEY, (/* @__PURE__ */ new Date()).toISOString());
       } catch {
       }
-    } catch {
+      return "adopted";
+    } catch (error) {
+      return unavailable(error) ? "unavailable" : "failed";
     }
   };
   const pull = () => {
@@ -206,9 +222,12 @@ function create() {
     inflight = enqueue(async () => {
       try {
         await migrateTask();
-        return adopt(await request("GET"));
-      } catch {
+        const next = adopt(await request("GET"));
+        markSynced();
+        return next;
+      } catch (error) {
         hostUp = false;
+        if (unavailable(error)) markSynced();
         return null;
       }
     }).finally(() => {
@@ -224,17 +243,23 @@ function create() {
     return enqueue(async () => {
       try {
         await migrateTask();
-        return adopt(await request("POST", change));
+        const next = adopt(await request("POST", change));
+        markSynced();
+        return next;
       } catch (error) {
         if (unavailable(error)) {
           hostUp = false;
+          markSynced();
           return current;
         }
         console.warn("[gaea] \u5DE5\u4F5C\u533A\u5F52\u5C5E\u6CA1\u6709\u5B58\u8FDB\u5BBF\u4E3B\uFF1A", error?.message || error);
         try {
-          return adopt(await request("GET"));
-        } catch {
+          const next = adopt(await request("GET"));
+          markSynced();
+          return next;
+        } catch (fallbackError) {
           hostUp = false;
+          if (unavailable(fallbackError)) markSynced();
           return current;
         }
       }
@@ -253,6 +278,13 @@ function create() {
       return fresh.length ? commit({ settle: fresh }) : Promise.resolve(current);
     },
     refresh: pull,
+    synced: () => attempted,
+    whenSynced: () => {
+      if (attempted) return Promise.resolve();
+      return new Promise((resolve) => {
+        waiters.add(resolve);
+      });
+    },
     subscribe: (listener) => {
       listeners.add(listener);
       return () => {
@@ -261,7 +293,9 @@ function create() {
     },
     migrate: () => {
       if (migrating) return migrating;
-      migrating = enqueue(migrateTask).finally(() => {
+      migrating = enqueue(migrateTask).then((outcome) => {
+        if (outcome === "adopted" || outcome === "unavailable") markSynced();
+      }).finally(() => {
         migrating = null;
       });
       return migrating;
@@ -298,8 +332,10 @@ function boardAssignments() {
     });
   });
   void api2.migrate();
+  void api2.refresh();
   return started;
 }
+var whenBoardAssignmentsSynced = () => boardAssignments().whenSynced();
 var readBoardAssignments = () => boardAssignments().read();
 var commitBoardAssignments = (change) => boardAssignments().commit(change);
 
@@ -362,7 +398,7 @@ async function api(endpoint, payload = {}) {
 var syncPantheonNativeWorkspaces = async () => {
   try {
     const inv = await api("inventory");
-    assignPantheonWorkspaces(inv.sessions.map((s) => s.workspaceId || ""));
+    void assignPantheonWorkspaces(inv.sessions.map((s) => s.workspaceId || ""));
     await api("syncWorkspaceRooms");
   } catch {
   }
@@ -397,8 +433,8 @@ var readPantheonWorkspaces = () => {
 var pantheonBoardLabel = "\u4F17\u795E\u6BBF";
 var assignPantheonWorkspaces = (workspaceIds) => {
   const ids = [...new Set(workspaceIds.map((id) => String(id || "").trim()).filter(Boolean))];
-  if (!ids.length) return;
-  try {
+  if (!ids.length) return Promise.resolve();
+  return whenBoardAssignmentsSynced().then(() => {
     const store = readBoardAssignments();
     const assign = {};
     const settle = [];
@@ -415,10 +451,9 @@ var assignPantheonWorkspaces = (workspaceIds) => {
       }
     }
     if (!changed) return;
-    void commitBoardAssignments({ assign, settle }).catch(() => {
-    });
-  } catch {
-  }
+    return commitBoardAssignments({ assign, settle });
+  }).then(() => void 0, () => {
+  });
 };
 var V5_STYLE = `
 .gp5-root{
@@ -2484,8 +2519,10 @@ function PantheonV5Panel({ sessionId: roomRootId } = {}) {
         setWorkspaces(readPantheonWorkspaces());
         if (!workspaceSyncedRef.current) {
           workspaceSyncedRef.current = true;
-          assignPantheonWorkspaces(inv.sessions.map((s) => s.workspaceId || ""));
           setWorkspaces(readPantheonWorkspaces());
+          void assignPantheonWorkspaces(inv.sessions.map((s) => s.workspaceId || "")).then(() => {
+            if (!cancelled) setWorkspaces(readPantheonWorkspaces());
+          });
           void api("syncWorkspaceRooms").catch(() => {
           });
         }
@@ -2567,7 +2604,7 @@ function PantheonV5Panel({ sessionId: roomRootId } = {}) {
     const freshWorkspaces = readPantheonWorkspaces();
     const workspace = freshWorkspaces.find((row) => row.workspaceId === input.workspaceId) || freshWorkspaces.find((row) => row.assigned) || freshWorkspaces[0];
     if (!workspace) throw new Error("\u8FD8\u6CA1\u6709\u53EF\u7528\u7684\u5DE5\u4F5C\u7A7A\u95F4\uFF0C\u8BF7\u5148\u5728\u5DE6\u4FA7\u6DFB\u52A0\u4E00\u4E2A\u5DE5\u4F5C\u7A7A\u95F4");
-    assignPantheonWorkspaces([workspace.workspaceId]);
+    void assignPantheonWorkspaces([workspace.workspaceId]);
     const ctx = gateCtx;
     const uiWorkspace = ctx?.get?.("uiWorkspace");
     if (typeof uiWorkspace?.createNamed !== "function") throw new Error("\u539F\u751F\u5DE5\u4F5C\u7A7A\u95F4\u6682\u65F6\u65E0\u6CD5\u521B\u5EFA\u4F1A\u8BDD");

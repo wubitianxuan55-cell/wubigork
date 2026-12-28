@@ -18,6 +18,13 @@
 //
 // 归属键里的 settled = 这个工作区的归属已经定过（用户设的，或此前自动归入过）。左列启动时的
 // 自动归入只碰没定过的——没有这一栏，取消掉的归属重启就会被扫回当前板块（2026-12-27）。
+//
+// synced / whenSynced（2026-12-28）：本地缓存为空的客户端（全新浏览器配置、清过缓存的手机壳）
+// 在宿主表第一次取回之前，读到的归属和 settled 都是空的——settled 的保护在这段时间里不存在。
+// 左列启动时的自动归入要是抢在这之前跑，就会把全部工作区扫进当前板块、再经共享表盖到所有端
+//（当天实测：一个清了缓存的测试页面加载 12 秒后共享表里 13 个工作区全在「文学」名下）。
+// 所以凡是「读表 → 决定写什么」的启动逻辑都要先等 synced()：第一次与宿主打交道（取回整表，
+// 或确认路由不在、本地就是全部口径）之后它才为真。
 import { useSyncExternalStore } from 'react'
 
 export const ASSIGN_STORAGE_KEY = 'gaea.board-workspaces.v1'
@@ -49,6 +56,14 @@ export interface BoardAssignmentsApi {
   refresh(): Promise<AssignStore | null>
   /** 把本配置的旧 localStorage 数据并进宿主（每个配置只做一次） */
   migrate(): Promise<void>
+  /**
+   * 第一次与宿主的同步是否已经做完：取回过整表，或确认路由不在（本地缓存就是全部口径）。
+   * 为 false 时 read() 只是本地缓存——全新配置里它是空的。「读表再决定写什么」的启动逻辑
+   *（左列自动归入、众神殿归入）必须等它为真。
+   */
+  synced(): boolean
+  /** synced() 为真时resolve；已经是真就立刻resolve */
+  whenSynced(): Promise<void>
   subscribe(listener: () => void): () => void
 }
 
@@ -167,6 +182,9 @@ function create(): BoardAssignmentsApi {
   let chain: Promise<unknown> = Promise.resolve()
   let inflight: Promise<AssignStore | null> | null = null
   let migrating: Promise<void> | null = null
+  // 第一次同步做没做完（见文件头 synced 一段）
+  let attempted = false
+  const waiters = new Set<() => void>()
 
   const enqueue = <T,>(task: () => Promise<T>): Promise<T> => {
     const run = chain.then(task, task)
@@ -188,6 +206,21 @@ function create(): BoardAssignmentsApi {
     } catch {
       // 没有 CustomEvent 的环境只走订阅
     }
+  }
+
+  // 第一次同步做完的那一刻：广播一次（订阅方照常跟），等它的（whenSynced）一并放行
+  const markSynced = () => {
+    if (attempted) return
+    attempted = true
+    emit()
+    for (const resolve of Array.from(waiters)) {
+      try {
+        resolve()
+      } catch {
+        // 等待方自己出错不连坐别的
+      }
+    }
+    waiters.clear()
   }
 
   // 以宿主回的整表为准；与本地的逐键相同就不动，免得无谓重渲染
@@ -231,8 +264,10 @@ function create(): BoardAssignmentsApi {
 
   // 把本配置的旧数据并进宿主（调用方负责已在写队列里——这里不能再排队，否则自己等自己）。
   // legacy 是实例建立那一刻的本地值：之后的宿主同步会改写本地缓存，导入只认这一份。
-  const migrateTask = async (): Promise<void> => {
-    if (migrated) return
+  // 回这一次的结果：adopted = 以宿主回的整表为准更新了缓存；unavailable = 路由不在（本地缓存
+  // 就是全部口径）；skipped = 早就并过、这次没动缓存；failed = 临时不通，缓存还没跟宿主对过。
+  const migrateTask = async (): Promise<'adopted' | 'unavailable' | 'skipped' | 'failed'> => {
+    if (migrated) return 'skipped'
     try {
       adopt(await request('POST', { import: legacy }))
       migrated = true
@@ -241,8 +276,10 @@ function create(): BoardAssignmentsApi {
       } catch {
         // 记不下「已迁移」只会多并一次（宿主按键为空才采纳，幂等）
       }
-    } catch {
+      return 'adopted'
+    } catch (error) {
       // 宿主还没这一面：不记已迁移，下一次拉到 / 写入之前再并
+      return unavailable(error) ? 'unavailable' : 'failed'
     }
   }
 
@@ -253,9 +290,13 @@ function create(): BoardAssignmentsApi {
         // 顺序不能反：还没并进去过就先并旧数据，再以宿主为准——反了会拿宿主的（可能还是空的）
         // 那一份把本地缓存盖掉，旧数据从此没了
         await migrateTask()
-        return adopt(await request('GET'))
-      } catch {
+        const next = adopt(await request('GET'))
+        markSynced()
+        return next
+      } catch (error) {
         hostUp = false // 路由不在 / 暂时不通：下一次 focus 或定时再试
+        // 路由不在：本地缓存就是全部口径，等同步的启动逻辑可以按它走；临时不通则继续等
+        if (unavailable(error)) markSynced()
         return null
       }
     }).finally(() => {
@@ -272,19 +313,25 @@ function create(): BoardAssignmentsApi {
     return enqueue(async () => {
       try {
         await migrateTask()
-        return adopt(await request('POST', change))
+        const next = adopt(await request('POST', change))
+        markSynced()
+        return next
       } catch (error) {
         if (unavailable(error)) {
           hostUp = false // 宿主没有这一面：本地口径照旧生效（localStorage 已在 emit 里写盘）
+          markSynced()
           return current
         }
         // 临时故障 / 宿主拒单：以宿主为准退回（拉不动才保留乐观结果，下次拉到会自动纠正）。
         // 这里直接发 GET，不经 pull()——pull 会往同一条队列里再排一单，自己等自己
         console.warn('[gaea] 工作区归属没有存进宿主：', (error as Error | null)?.message || error)
         try {
-          return adopt(await request('GET'))
-        } catch {
+          const next = adopt(await request('GET'))
+          markSynced()
+          return next
+        } catch (fallbackError) {
           hostUp = false
+          if (unavailable(fallbackError)) markSynced()
           return current
         }
       }
@@ -304,6 +351,13 @@ function create(): BoardAssignmentsApi {
       return fresh.length ? commit({ settle: fresh }) : Promise.resolve(current)
     },
     refresh: pull,
+    synced: () => attempted,
+    whenSynced: () => {
+      if (attempted) return Promise.resolve()
+      return new Promise<void>((resolve) => {
+        waiters.add(resolve)
+      })
+    },
     subscribe: (listener: () => void) => {
       listeners.add(listener)
       return () => {
@@ -312,9 +366,14 @@ function create(): BoardAssignmentsApi {
     },
     migrate: (): Promise<void> => {
       if (migrating) return migrating
-      migrating = enqueue(migrateTask).finally(() => {
-        migrating = null // 没并成（宿主还没这一面）下次还能再试
-      })
+      migrating = enqueue(migrateTask)
+        .then((outcome) => {
+          // 并进去时拿到了宿主的整表，或确认路由不在（本地就是全部口径）：都算同步过
+          if (outcome === 'adopted' || outcome === 'unavailable') markSynced()
+        })
+        .finally(() => {
+          migrating = null // 没并成（宿主还没这一面）下次还能再试
+        })
       return migrating
     },
   }
@@ -357,8 +416,14 @@ export function boardAssignments(): BoardAssignmentsApi {
     })
   })
   void api.migrate()
+  // 启动就拉一次（排在迁移之后）：synced() 不等到下一次 focus 或 15 秒定时才为真，
+  // 等它的启动逻辑（左列自动归入）也就不会空等到那时
+  void api.refresh()
   return started
 }
+
+// 等第一次同步做完再读表做决定（见文件头 synced 一段）；没有宿主实例（本页没有插件的包建过它）时立即放行
+export const whenBoardAssignmentsSynced = (): Promise<void> => boardAssignments().whenSynced()
 
 // 便捷函数（都走全局那一份实例）
 export const readBoardAssignments = (): AssignStore => boardAssignments().read()

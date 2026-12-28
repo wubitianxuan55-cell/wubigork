@@ -1,6 +1,6 @@
 {
   "name": "gaea-sidebar",
-  "version": "1.6.1",
+  "version": "1.6.2",
   "description": "Gaea 自建：导航壳——56px 板块轨 + 板块化会话列/归属管理（官方 ui-sidebar 的手术级 fork）。",
   "private": true,
   "type": "module",

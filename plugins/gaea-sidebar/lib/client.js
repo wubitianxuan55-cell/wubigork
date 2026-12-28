@@ -32,6 +32,14 @@ const __GAEA_WORKSPACE_TITLE_MAP={"default-workspace":"聊天","编程":"编程"
 // /api/gaea-board-assignments）。本包是字符串补丁包、不能 import，经这个全局实例读写；实例还没起 /
 // 宿主路由不在时退回 localStorage 的同一份缓存（共享模块每次变更都写这个键，口径与旧版逐字相同）。
 function __gaeaAssignApi(){const api=(window).__gaeaBoardAssignments;return api&&typeof api.read==="function"?api:null}
+// 第一次与宿主的同步做完了没有（共享模块的 synced()，见 _shared/client/boardAssignments.ts 文件头 synced 一段）。
+// 本地缓存为空的客户端（全新浏览器配置、清过缓存的手机壳）在这之前读到的归属和 settled 都是空的——
+// 启动时的自动归入要是抢在前面跑，全部工作区会被扫进当前板块、再经共享表盖到所有端（2026-12-28 实测）。
+// 凡是「读表 → 决定写什么」的地方先看它：实例在就问实例；实例还没起时本地缓存里有东西才算就绪
+//（实例起来也是拿它当首屏），空的就等实例同步完广播。
+function __gaeaAssignReady(){const api=__gaeaAssignApi();if(api){return typeof api.synced!=="function"||api.synced()===true}try{const raw=JSON.parse(localStorage.getItem(__GAEA_ASSIGNMENTS_KEY)||"{}");return !!(raw&&(raw.settled&&typeof raw.settled==="object"&&Object.keys(raw.settled).length||raw.assignments&&typeof raw.assignments==="object"&&Object.keys(raw.assignments).length))}catch{return true}}
+// 等第一次同步做完（没同步过时才等）；实例不在、等不到都放行
+function __gaeaAssignWait(){const api=__gaeaAssignApi();return api&&typeof api.whenSynced==="function"?Promise.resolve(api.whenSynced()).catch(()=>{}):Promise.resolve()}
 function __gaeaLoadAssignments(){const api=__gaeaAssignApi();if(api){try{return api.read().assignments}catch{}}try{const raw=JSON.parse(localStorage.getItem(__GAEA_ASSIGNMENTS_KEY)||"{}");const src=raw&&raw.assignments&&typeof raw.assignments==="object"?raw.assignments:{};const out={};for(const id of Object.keys(src)){const v=src[id];const list=Array.isArray(v)?v.filter(x=>typeof x==="string"):typeof v==="string"?[v]:[];if(list.length)out[id]=list}return out}catch{return{}}}
 // 归属的持久化：{ version: 2, assignments: { 工作区id: 板块名[] }, settled: { 工作区id: true } }。
 // settled = 这个工作区的归属已经定过（用户设的，或此前自动归入过）。没有它的话，启动时的自动归入
@@ -42,7 +50,7 @@ function __gaeaSaveAssignments(assignments,settled){const keep=settled===void 0?
 function __gaeaLoadSettled(){const api=__gaeaAssignApi();if(api){try{return api.read().settled}catch{}}try{const raw=JSON.parse(localStorage.getItem(__GAEA_ASSIGNMENTS_KEY)||"{}");const src=raw&&raw.settled&&typeof raw.settled==="object"?raw.settled:null;return src}catch{return null}}
 // 把若干工作区记成「已定」（归属本体不动）
 function __gaeaSettle(ids){const api=__gaeaAssignApi();if(api&&typeof api.settle==="function"){try{Promise.resolve(api.settle(ids||[])).catch(()=>{});return}catch{}}try{const st=Object.assign({},__gaeaLoadSettled()||{});for(const id of ids||[])if(id)st[id]=true;__gaeaSaveAssignments(__gaeaLoadAssignments(),st)}catch{}}
-function __gaeaPresetStart(uw){return workspaceId=>{try{const meta=__GAEA_BOARD_META[__gaeaBoard];if(meta&&meta.preset&&meta.mode==="workspace"){const items=uw.workspaces.list.getSnapshot().items||[];let ws=workspaceId;if(!ws){if(meta.fixedWorkspace){ws=(items.find(w=>w.title==="default-workspace"||/default-workspace/i.test(w.path||""))||items[0]||{}).workspaceId}else{const asg=__gaeaLoadAssignments();ws=(items.find(w=>(asg[w.workspaceId]||[]).includes(meta.label))||{}).workspaceId}}if(!ws&&meta.label==="众神殿"&&items.length){ws=items[0].workspaceId;const asg=__gaeaLoadAssignments();const cur=Array.isArray(asg[ws])?asg[ws]:[];if(!cur.includes(meta.label)){asg[ws]=cur.concat([meta.label]);__gaeaSaveAssignments(asg);__gaeaSettle([ws]);try{window.dispatchEvent(new CustomEvent("gaea-board-assignments-changed"))}catch{}}}if(ws){return Promise.resolve(uw.startSession(ws,{agentPreset:meta.preset}))}}}catch(e){console.warn("gaea-sidebar preset startSession failed",e)}return uw.startSession(workspaceId)}}
+function __gaeaPresetStart(uw){return workspaceId=>__gaeaAssignWait().then(()=>{try{const meta=__GAEA_BOARD_META[__gaeaBoard];if(meta&&meta.preset&&meta.mode==="workspace"){const items=uw.workspaces.list.getSnapshot().items||[];let ws=workspaceId;if(!ws){if(meta.fixedWorkspace){ws=(items.find(w=>w.title==="default-workspace"||/default-workspace/i.test(w.path||""))||items[0]||{}).workspaceId}else{const asg=__gaeaLoadAssignments();ws=(items.find(w=>(asg[w.workspaceId]||[]).includes(meta.label))||{}).workspaceId}}if(!ws&&meta.label==="众神殿"&&items.length){ws=items[0].workspaceId;const asg=__gaeaLoadAssignments();const cur=Array.isArray(asg[ws])?asg[ws]:[];if(!cur.includes(meta.label)){asg[ws]=cur.concat([meta.label]);__gaeaSaveAssignments(asg);__gaeaSettle([ws]);try{window.dispatchEvent(new CustomEvent("gaea-board-assignments-changed"))}catch{}}}if(ws){return Promise.resolve(uw.startSession(ws,{agentPreset:meta.preset}))}}}catch(e){console.warn("gaea-sidebar preset startSession failed",e)}return uw.startSession(workspaceId)})}
 function GaeaRailWrap(props){
   const collapsed=!!props.collapsed;
   const width=typeof props.width==="number"?props.width:336;
@@ -96,11 +104,13 @@ function GaeaRailWrap(props){
   const createPresetIn=props.createPresetIn||(()=>{});
   const usePanelInfo=props.usePanelInfo;
   const [assignments,setAssignments]=react.useState(__gaeaLoadAssignments);
+  // 第一次同步做完之前不做任何自动归入（见 __gaeaAssignReady）
+  const [assignReady,setAssignReady]=react.useState(__gaeaAssignReady);
   const knownWorkspaceIds=react.useRef(null);
   const assignmentsSeeded=react.useRef(false);
   const settledRef=react.useRef(null);
   if(settledRef.current===null)settledRef.current=__gaeaLoadSettled()||{};
-  react.useEffect(()=>{const sync=()=>{settledRef.current=__gaeaLoadSettled()||{};setAssignments(__gaeaLoadAssignments())};window.addEventListener("gaea-board-assignments-changed",sync);window.addEventListener("storage",sync);return()=>{window.removeEventListener("gaea-board-assignments-changed",sync);window.removeEventListener("storage",sync)}},[]);
+  react.useEffect(()=>{const sync=()=>{settledRef.current=__gaeaLoadSettled()||{};setAssignments(__gaeaLoadAssignments());setAssignReady(__gaeaAssignReady())};window.addEventListener("gaea-board-assignments-changed",sync);window.addEventListener("storage",sync);return()=>{window.removeEventListener("gaea-board-assignments-changed",sync);window.removeEventListener("storage",sync)}},[]);
   const activePanelId=typeof usePanelInfo==="function"?usePanelInfo(info=>(info&&info.activePanelId)||""):"";
   const board=react.useSyncExternalStore(cb=>{__gaeaBoardLs.add(cb);return()=>__gaeaBoardLs.delete(cb)},()=>__gaeaBoard,()=>__gaeaBoard);
   const pantheonExpandedRef=react.useRef(false);
@@ -116,12 +126,14 @@ function GaeaRailWrap(props){
   const normalizePath=value=>{let p=String(value||"").replace(/\\/g,"/").toLowerCase();while(p.endsWith("/"))p=p.slice(0,-1);return p};
   const currentSession=(sessionSnapshot.ids||[]).map(id=>sessionSnapshot.byId?.[id]).find(s=>s&&s.retainedBy?.mainView);
   const currentWorkspace=currentSession?.cwd?(workspaceSnapshot.items||[]).find(w=>{const root=normalizePath(w.path);const cwd=normalizePath(currentSession.cwd);return cwd===root||cwd.startsWith(root+"/")}):undefined;
-  const mergeAssignments=(additions,settledIds)=>{const settle=(settledIds||[]).filter(Boolean);if(!Object.keys(additions).length&&!settle.length)return;setAssignments(prev=>{const next=Object.assign({},prev);for(const id of Object.keys(additions))next[id]=additions[id];const st=Object.assign({},settledRef.current||{});for(const id of settle)st[id]=true;settledRef.current=st;__gaeaSaveAssignments(next,st);return next})};
+  const mergeAssignments=(additions,settledIds)=>{const settle=(settledIds||[]).filter(Boolean);if(!Object.keys(additions).length&&!settle.length)return;// settle 当场记进 settledRef：同一次提交里排在后面的 effect 读到的就是「已定过」，不等 React 跑更新函数
+    const st=Object.assign({},settledRef.current||{});for(const id of settle)st[id]=true;settledRef.current=st;setAssignments(prev=>{const next=Object.assign({},prev);for(const id of Object.keys(additions))next[id]=additions[id];__gaeaSaveAssignments(next,st);return next})};
   // 自动归入只认「没定过」的工作区（settled），定过的一律不动——用户设的归属重启后不能被改回去。
   // 等工作区列表到了再跑一次：名字恰好是板块名的默认工作区按名字归入；这一刻在册的工作区全部记成已定
   // （此后自动归入只对此后新出现的工作区生效）。
   react.useLayoutEffect(()=>{
     if(assignmentsSeeded.current)return;
+    if(!assignReady)return;
     const items=workspaceSnapshot.items||[];
     if(!items.length)return;
     assignmentsSeeded.current=true;
@@ -129,9 +141,10 @@ function GaeaRailWrap(props){
     const additions={};
     for(const w of items){const owner=__GAEA_WORKSPACE_TITLE_MAP[w.title];if(owner&&!(assignments[w.workspaceId]||[]).length&&!settled[w.workspaceId])additions[w.workspaceId]=[owner]}
     mergeAssignments(additions,items.map(w=>w.workspaceId));
-  },[workspaceSnapshot.items]);
+  },[workspaceSnapshot.items,assignReady]);
   // 列表里新出现的工作区：归入当时所在的板块，并记成已定
   react.useLayoutEffect(()=>{
+    if(!assignReady)return;
     const ids=new Set((workspaceSnapshot.items||[]).map(w=>w.workspaceId));
     if(knownWorkspaceIds.current===null){knownWorkspaceIds.current=ids;return}
     const settled=settledRef.current||{};
@@ -139,23 +152,29 @@ function GaeaRailWrap(props){
     for(const id of ids){if(!knownWorkspaceIds.current.has(id)&&boardMode==="workspace"&&!boardMeta.fixedWorkspace&&!(assignments[id]||[]).length&&!settled[id]){additions[id]=[board];settle.push(id)}}
     knownWorkspaceIds.current=ids;
     mergeAssignments(additions,settle);
-  },[workspaceSnapshot.items,board,boardMode]);
+  },[workspaceSnapshot.items,board,boardMode,assignReady]);
   // 正在用的工作区没归属、也没定过：归入当前板块
   react.useLayoutEffect(()=>{
+    if(!assignReady)return;
     if(boardMode!=="workspace"||boardMeta.fixedWorkspace||!currentWorkspace||(assignments[currentWorkspace.workspaceId]||[]).length)return;
     if((settledRef.current||{})[currentWorkspace.workspaceId])return;
     mergeAssignments({[currentWorkspace.workspaceId]:[board]},[currentWorkspace.workspaceId]);
-  },[board,boardMode,currentWorkspace?.workspaceId]);
+  },[board,boardMode,currentWorkspace?.workspaceId,assignReady]);
   // 板块首页（gaea-desktop client/boardHome.tsx）空态里的「新建工作区」：建板块默认工作区并归入本板块。
   // 本函数在工厂作用域没有 ctx，建目录 / 注册工作区只能走 injectProps 桥——挂个全局函数给面板用。
   react.useEffect(()=>{(window).__gaeaBoardCreateWorkspace=async label=>{const wid=await createBoardWorkspace({board:label});if(wid)mergeAssignments({[wid]:[label]},[wid]);return wid};return()=>{delete (window).__gaeaBoardCreateWorkspace}},[]);
   const newSession=()=>{
-    const items=workspaceSnapshot.items||[];
-    const hasWorkspace=!!boardMeta.fixedWorkspace||items.some(w=>(assignments[w.workspaceId]||[]).includes(board));
+    // 归属还没跟宿主对过（刚加载的头一瞬）就先等一下再判断「这个板块有没有工作区」——否则会凭空再建一个板块默认工作区
+    const run=()=>{
+    const items=wsSnapRef.current.items||[];
+    const asg=__gaeaLoadAssignments();
+    const hasWorkspace=!!boardMeta.fixedWorkspace||items.some(w=>(asg[w.workspaceId]||[]).includes(board));
     if(hasWorkspace||boardMode!=="workspace"){void Promise.resolve(startSession()).catch(()=>startSession());return}
     // 这个板块还没有工作区（首次使用）：先建板块默认工作区并归入本板块，再按板块预设起会话——
     // 只在用户点「新会话」时做；点板块本身什么都不建
     void createBoardWorkspace({board:board}).then(wid=>{if(!wid)return;mergeAssignments({[wid]:[board]},[wid]);return Promise.resolve(createPresetIn(wid,boardMeta.preset))}).catch(()=>{void Promise.resolve(startSession()).catch(()=>startSession())})
+    };
+    if(__gaeaAssignReady())run();else void __gaeaAssignWait().then(run,run)
   };
   const icon=(spec,size=20,name)=>{
     const parts=String(spec||"").split("|");

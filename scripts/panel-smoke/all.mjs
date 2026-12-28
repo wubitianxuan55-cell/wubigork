@@ -21,6 +21,7 @@ const PLAN = [
   ['wenxue-contract.mjs', []], // 2026-12-26：设置面板「文学写作契约」节（读默认 → 保存 → 恢复本段默认）
   ['feedback.mjs', []],
   ['board-home.mjs', []], ['board-home.mjs', ['--variant=empty']], ['board-home.mjs', ['--variant=offline']], ['board-home.mjs', ['--variant=late-host']], // 2026-12-28：点板块不再新建会话——板块首页的挂载 / 三个动作 / 空态 / 宿主路由不在时的本地口径 / 路由晚于页面起来时旧数据不被冲掉
+  ['board-home.mjs', ['--variant=fresh-profile']], // 2026-12-28：全新配置对着健康宿主表——第一次同步做完之前 synced() 为假、不发任何按键写入
   ['assign-panel.mjs', []], // 2026-12-28：归属各端共用——归属面板经宿主路由读写、别的端改了跟着重画
   ['home-split.mjs', []], ['phone.mjs', []], ['phone-reader.mjs', []], // 手机模式：独立首页树、外壳层（底栏 / 沉浸申请）与文学阅读室手机形态
   ['shell-bridge.mjs', []], // 壳的任务提醒桥：在跑数 / 答完 / 等确认的报文序列与点通知回来的打开动作
@@ -29,6 +30,7 @@ const PLAN = [
   ['memory.mjs', []], ['memory.mjs', ['--variant=error']],
   ['pantheon-v5.mjs', []], ['pantheon-v5.mjs', ['--variant=live']], ['pantheon-v5.mjs', ['--variant=error']], ['pantheon-v5.mjs', ['--variant=slowIssue']],
   ['pantheon-v5.mjs', ['--variant=continued']], // 2026-12-27：同室续议（父场 → 续议场次 → 回父场的跳转）
+  ['pantheon-v5.mjs', ['--variant=fresh-profile']], // 2026-12-28：全新配置下众神殿的归入等共享模块同步完再读表（并进原有归属，不冲掉）
   ['pantheon-topology.mjs', []],
 ]
 let failed = 0

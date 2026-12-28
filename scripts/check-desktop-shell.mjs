@@ -231,6 +231,29 @@ const CHECKS = [
       && /typeof data\.assignments !== 'object'/.test(t)
       && /\(window\)\.__gaeaBoardAssignments/.test(t) && /commitBoardAssignments, readBoardAssignments/.test(pantheonClient),
     fail: '归属的真源在宿主（用户令「归属要各端共用」）：gaea-desktop 宿主半边登记 GET+POST /api/gaea-board-assignments（tmp+rename 落 home/storages/gaea-desktop/board-assignments.json）；共享客户端模块 _shared/client/boardAssignments.ts 经它读写（启动时把本配置旧数据 import 进去、回包不是归属表当路由不在）、实例挂 window.__gaeaBoardAssignments 给 fork 用' },
+  { id: 'board-assign-sync-gate', group: '归属各端共用', text: () => sidebarFork + assignShared + pantheonClient,
+    ok: (t) => /function __gaeaAssignReady\(\)\{const api=__gaeaAssignApi\(\);if\(api\)\{return typeof api\.synced!=="function"\|\|api\.synced\(\)===true\}/.test(t)
+      && /react\.useLayoutEffect\(\(\)=>\{\s*if\(assignmentsSeeded\.current\)return;\s*if\(!assignReady\)return;/.test(t)
+      && /react\.useLayoutEffect\(\(\)=>\{\s*if\(!assignReady\)return;\s*const ids=new Set\(\(workspaceSnapshot\.items\|\|\[\]\)/.test(t)
+      && /react\.useLayoutEffect\(\(\)=>\{\s*if\(!assignReady\)return;\s*if\(boardMode!=="workspace"\|\|boardMeta\.fixedWorkspace/.test(t)
+      && (t.match(/if\(!assignReady\)return;/g) || []).length === 3
+      && /\},\[workspaceSnapshot\.items,assignReady\]\)/.test(t) && /\},\[workspaceSnapshot\.items,board,boardMode,assignReady\]\)/.test(t)
+      && /\},\[board,boardMode,currentWorkspace\?\.workspaceId,assignReady\]\)/.test(t)
+      && /const \[assignReady,setAssignReady\]=react\.useState\(__gaeaAssignReady\)/.test(t)
+      && /setAssignments\(__gaeaLoadAssignments\(\)\);setAssignReady\(__gaeaAssignReady\(\)\)/.test(t)
+      && /function __gaeaAssignWait\(\)\{const api=__gaeaAssignApi\(\);return api&&typeof api\.whenSynced==="function"\?Promise\.resolve\(api\.whenSynced\(\)\)\.catch\(\(\)=>\{\}\):Promise\.resolve\(\)\}/.test(t)
+      && /function __gaeaPresetStart\(uw\)\{return workspaceId=>__gaeaAssignWait\(\)\.then\(\(\)=>\{try\{/.test(t)
+      && /if\(__gaeaAssignReady\(\)\)run\(\);else void __gaeaAssignWait\(\)\.then\(run,run\)/.test(t)
+      && /synced\(\): boolean/.test(t) && /whenSynced\(\): Promise<void>/.test(t)
+      && /synced: \(\) => attempted/.test(t)
+      && /const next = adopt\(await request\('GET'\)\)\s+markSynced\(\)/.test(t)
+      && /const next = adopt\(await request\('POST', change\)\)\s+markSynced\(\)/.test(t)
+      && /if \(unavailable\(error\)\) markSynced\(\)/.test(t)
+      // markSynced() 的调用点一个都不能少：拉到整表、路由不在、写入落定、写入被拒后的回拉、迁移拿到整表 / 路由不在
+      && (t.match(/markSynced\(\)/g) || []).length === 7
+      && /export const whenBoardAssignmentsSynced = \(\): Promise<void> => boardAssignments\(\)\.whenSynced\(\)/.test(t)
+      && /const assignPantheonWorkspaces = \(workspaceIds: string\[\]\): Promise<void> => \{\s+const ids = [^\n]+\n\s+if \(!ids\.length\) return Promise\.resolve\(\)\s+return whenBoardAssignmentsSynced\(\)\s+\.then\(\(\) => \{\s+const store = readBoardAssignments\(\)/.test(t),
+    fail: '归属的「读表 → 决定写什么」必须等共享模块跟宿主对过第一次（synced() / whenSynced()）：本地缓存为空的端（全新浏览器配置、清过缓存的手机壳）这之前读到的是空表——左列的三个自动归入 effect、众神殿起会话前的兜底归入、板块「新会话」建默认工作区的判断、众神殿客户端的归入都要等；共享模块在取回整表 / 确认路由不在时才标 synced（2026-12-28 实测：清了缓存的测试页面加载 12 秒后共享表里 13 个工作区全在「文学」名下）' },
   { id: 'board-click-no-session', group: '左列与导轨', text: () => sidebarFork + stripJsComments(read('plugins/gaea-desktop/client/index.tsx')) + stripJsComments(boardHome) + stripJsComments(costClient) + stripJsComments(proposalClient),
     ok: (t) => {
       const open = /const openBoard=async b=>\{[^\n]*\};/.exec(t)
@@ -328,6 +351,19 @@ const BREAKS = {
   'workspace-assign-panel': (t) => t.replace("ASSIGN_STORAGE_KEY = 'gaea.board-workspaces.v1'", "ASSIGN_STORAGE_KEY = 'gaea.board-workspaces.v3'"),
   'workspace-assign-settled': (t) => t.replace('settle: [workspaceId] })', 'settle: [] })'),
   'board-assignments-hosted': (t) => t.replace("methods: ['GET', 'POST'], requestBody: 'buffered', fetch: (request) => handleBoardAssignments(request)", "methods: ['POST'], requestBody: 'buffered', fetch: (request) => handleBoardAssignments(request)"),
+  'board-assign-sync-gate': [
+    (t) => t.replace(/if\(assignmentsSeeded\.current\)return;\s*if\(!assignReady\)return;/, 'if(assignmentsSeeded.current)return;'),
+    (t) => t.replace(/react\.useLayoutEffect\(\(\)=>\{\s*if\(!assignReady\)return;(\s*const ids=new Set\()/, 'react.useLayoutEffect(()=>{$1'),
+    (t) => t.replace(/react\.useLayoutEffect\(\(\)=>\{\s*if\(!assignReady\)return;(\s*if\(boardMode!=="workspace")/, 'react.useLayoutEffect(()=>{$1'),
+    (t) => t.replace('setAssignments(__gaeaLoadAssignments());setAssignReady(__gaeaAssignReady())', 'setAssignments(__gaeaLoadAssignments())'),
+    (t) => t.replace('return workspaceId=>__gaeaAssignWait().then(()=>{try{', 'return workspaceId=>{try{'),
+    (t) => t.replace('if(__gaeaAssignReady())run();else void __gaeaAssignWait().then(run,run)', 'run()'),
+    (t) => t.replace(/\},\[workspaceSnapshot\.items,board,boardMode,assignReady\]\)/, '},[workspaceSnapshot.items,board,boardMode])'),
+    (t) => t.replace('synced: () => attempted', 'synced: () => true'),
+    (t) => t.replace(/const next = adopt\(await request\('GET'\)\)\s+markSynced\(\)/g, "const next = adopt(await request('GET'))"),
+    (t) => t.replace(/const next = adopt\(await request\('POST', change\)\)\s+markSynced\(\)/, "const next = adopt(await request('POST', change))"),
+    (t) => t.replace(/return whenBoardAssignmentsSynced\(\)\s+\.then\(\(\) => \{\s+const store = readBoardAssignments\(\)/, 'return Promise.resolve().then(() => { const store = readBoardAssignments()'),
+  ],
   'board-click-no-session': (t) => t.replace('selectPanel(__GAEA_BOARD_HOME_IDS[b.id]?"gaea-board-home":b.id)', 'selectPanel(b.id)'),
   'caption-official': (t) => t.replace("titleBarStyle: 'hidden'", "titleBarStyle: 'default'"),
   'no-platform-mark': (t) => t.replace("root.dataset.windowsTitlebar = ''", "root.dataset.windowsTitlebar = ''; root.dataset.platform = 'win32'"),
@@ -347,10 +383,14 @@ if (process.argv.includes('--self-test')) {
     const original = check.text()
     if (!check.ok(original)) { fail(`自测前提不成立：${check.id} 在当前源码上就不是绿的（先修源码再自测）`); continue }
     const mutate = BREAKS[check.id]
-    if (typeof mutate !== 'function') { fail(`自测缺改坏用例：${check.id}`); continue }
-    const mutated = mutate(original)
-    if (mutated === original) { fail(`自测改坏没生效（锚点找不到）：${check.id}`); continue }
-    if (check.ok(mutated)) fail(`自测：${check.id} 改坏后仍是绿的——钉子没牙`)
+    const mutates = typeof mutate === 'function' ? [mutate] : Array.isArray(mutate) ? mutate : []
+    if (!mutates.length) { fail(`自测缺改坏用例：${check.id}`); continue }
+    // 一条钉子可以配多个改坏用例（每个钉点各改坏一次），每个用例都必须让钉子变红
+    mutates.forEach((mutateOne, index) => {
+      const mutated = mutateOne(original)
+      if (mutated === original) { fail(`自测改坏没生效（锚点找不到）：${check.id} #${index + 1}`); return }
+      if (check.ok(mutated)) fail(`自测：${check.id} #${index + 1} 改坏后仍是绿的——钉子没牙`)
+    })
   }
   console.log(bad ? `desktop shell guard self-test FAILED（${bad}）` : `desktop shell guard self-test OK（${CHECKS.length} 条钉子逐条改坏全中）`)
   process.exit(bad ? 1 : 0)

@@ -2176,6 +2176,8 @@ function create() {
   let chain = Promise.resolve();
   let inflight = null;
   let migrating = null;
+  let attempted = false;
+  const waiters = /* @__PURE__ */ new Set();
   const enqueue = (task) => {
     const run = chain.then(task, task);
     chain = run.catch(() => {
@@ -2194,6 +2196,18 @@ function create() {
       window.dispatchEvent(new CustomEvent(ASSIGN_CHANGED_EVENT));
     } catch {
     }
+  };
+  const markSynced = () => {
+    if (attempted) return;
+    attempted = true;
+    emit();
+    for (const resolve of Array.from(waiters)) {
+      try {
+        resolve();
+      } catch {
+      }
+    }
+    waiters.clear();
   };
   const adopt = (incoming) => {
     const next = normalizeStore(incoming);
@@ -2229,7 +2243,7 @@ function create() {
     return status === 404 || status === 405 || status === 503;
   };
   const migrateTask = async () => {
-    if (migrated) return;
+    if (migrated) return "skipped";
     try {
       adopt(await request("POST", { import: legacy }));
       migrated = true;
@@ -2237,7 +2251,9 @@ function create() {
         localStorage.setItem(MIGRATED_KEY, (/* @__PURE__ */ new Date()).toISOString());
       } catch {
       }
-    } catch {
+      return "adopted";
+    } catch (error) {
+      return unavailable(error) ? "unavailable" : "failed";
     }
   };
   const pull = () => {
@@ -2245,9 +2261,12 @@ function create() {
     inflight = enqueue(async () => {
       try {
         await migrateTask();
-        return adopt(await request("GET"));
-      } catch {
+        const next = adopt(await request("GET"));
+        markSynced();
+        return next;
+      } catch (error) {
         hostUp = false;
+        if (unavailable(error)) markSynced();
         return null;
       }
     }).finally(() => {
@@ -2263,17 +2282,23 @@ function create() {
     return enqueue(async () => {
       try {
         await migrateTask();
-        return adopt(await request("POST", change));
+        const next = adopt(await request("POST", change));
+        markSynced();
+        return next;
       } catch (error) {
         if (unavailable(error)) {
           hostUp = false;
+          markSynced();
           return current;
         }
         console.warn("[gaea] \u5DE5\u4F5C\u533A\u5F52\u5C5E\u6CA1\u6709\u5B58\u8FDB\u5BBF\u4E3B\uFF1A", error?.message || error);
         try {
-          return adopt(await request("GET"));
-        } catch {
+          const next = adopt(await request("GET"));
+          markSynced();
+          return next;
+        } catch (fallbackError) {
           hostUp = false;
+          if (unavailable(fallbackError)) markSynced();
           return current;
         }
       }
@@ -2292,6 +2317,13 @@ function create() {
       return fresh.length ? commit({ settle: fresh }) : Promise.resolve(current);
     },
     refresh: pull,
+    synced: () => attempted,
+    whenSynced: () => {
+      if (attempted) return Promise.resolve();
+      return new Promise((resolve) => {
+        waiters.add(resolve);
+      });
+    },
     subscribe: (listener) => {
       listeners.add(listener);
       return () => {
@@ -2300,7 +2332,9 @@ function create() {
     },
     migrate: () => {
       if (migrating) return migrating;
-      migrating = enqueue(migrateTask).finally(() => {
+      migrating = enqueue(migrateTask).then((outcome) => {
+        if (outcome === "adopted" || outcome === "unavailable") markSynced();
+      }).finally(() => {
         migrating = null;
       });
       return migrating;
@@ -2337,6 +2371,7 @@ function boardAssignments() {
     });
   });
   void api.migrate();
+  void api.refresh();
   return started;
 }
 var commitBoardAssignments = (change) => boardAssignments().commit(change);
