@@ -40,6 +40,18 @@ $logsDir = Join-Path $root "home\logs"
 # falls back to Start-Process everywhere else. No bare Start-Process in here
 # (scripts/host-smoke/detached-spawn.test.mjs keeps it that way).
 . (Join-Path $root 'scripts\detached-spawn.ps1')
+. (Join-Path $root 'scripts\host-maintenance.ps1')
+
+# Maintenance hold (2026-12-28): while home\run\host-maintenance.lock exists, refuse to ensure
+# or start anything and exit 3 before the first probe. The desktop shell's host watch hands
+# off to this script after about 45 s of a missing host; without the hold, any deliberate
+# downtime longer than that (a DSH base upgrade, a storage repair) is cut short by a launcher
+# booting a half-switched tree. Create / clear: scripts\host-maintenance.ps1 -HoldSet / -HoldClear.
+$hold = Get-HostMaintenanceHold
+if ($hold) {
+  Write-Output ('host start held: ' + $hold.Path + $(if ($hold.Reason) { ' (' + $hold.Reason + ')' } else { '' }) + ' -- clear with: powershell -File scripts\host-maintenance.ps1 -HoldClear')
+  exit 3
+}
 
 function Test-PortOpen([string]$p) {
   try {

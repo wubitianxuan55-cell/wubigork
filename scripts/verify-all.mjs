@@ -41,6 +41,9 @@ steps.push(
   // 启动器脱离 Job 回归（2026-12-28：agent 工具的 shell 跑在 kill-on-close Job 里，Start-Process 拉起的
   // 宿主随该程序退出被静默终止）：真的起进程，用 Job 的 LimitFlags 当指纹对照 WMI 路径与裸 Start-Process。
   ['启动器脱离 Job 回归', [node, 'scripts/host-smoke/detached-spawn.test.mjs'], root],
+  // 启动器维护锁回归（2026-12-28：桌面壳 0.2.3 的宿主守望在宿主消失约 45 秒后调启动器把它拉回来；
+  // 基座升级这类要停宿主的维护，没有锁就会被启动器撞在装了一半的树上）。
+  ['启动器维护锁回归', [node, 'scripts/host-smoke/host-maintenance.test.mjs'], root],
   // 手机入口三份手工清单的对账 + 负向自测（2026-12-26 审计：导轨加板块手机没跟是静默缺入口）
   ['check-phone-entries', [node, 'scripts/check-phone-entries.mjs'], root],
   ['手机入口对账负向', [node, 'scripts/check-phone-entries.mjs', '--self-test'], root],
