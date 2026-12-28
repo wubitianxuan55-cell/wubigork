@@ -206,14 +206,20 @@ if (!stdPreset) {
 const stdRows = stdPreset.config.plugins.map((p) => p.id)
 // 刻意不挂清单：键=预设，值=standard 里不挂的行 id。增删必须同步写 preset 行上方注释。
 // 共有：schedule（定时）/ cordis（编程域）/ document（与 Gaea 文档工具重叠；主席无文档生产面）/
-// 插件管理两件（standard 里本就 disabled）。文学另有命令行族：无 shell 则 job_* 没有驱动面。
-// 众神殿主席另有 delegation 与 goal：编排唯一通道 = pantheon_chair_dispatch（圆桌栏杆在工具
+// 插件管理两件（standard 里本就 disabled）。文学另有命令行族：无 shell 则 job_* 没有驱动面，
+// 以及 progress-updates（2026-12-28 升 0.4.0-rc.1：上游新加的「开写前与节点处给用户 1–2 句
+// 进度」——文学创作回复的形态纪律是「只输出正文」，与它相抵）。
+// 众神殿主席另有子代理三件与 goal：编排唯一通道 = pantheon_chair_dispatch（圆桌栏杆在工具
 // 边界，通用子代理会绕过圆桌规则与分歧台账，2026-12-19 用户令撤回）；主持目标由宿主侧托管。
+// 0.4.0 起官方把 delegation 组拆成 tool-subagent-control / tool-subagent / tool-subagent-fork
+// 三行直挂，清单随之改列三个行 id；主席同样不挂 progress-updates（主持文本靠
+// <pantheon-chair> 信封解析，信封外的进度句会被当成可见文本或漂移）。
+const SUBAGENT_ROWS = ['tool-subagent-control', 'tool-subagent', 'tool-subagent-fork']
 const deliberatelyAbsent = {
   cost: ['tool-schedule', 'tool-cordis', 'tool-document', 'tool-plugin-manager', 'tool-plugin-market'],
   proposal: ['tool-schedule', 'tool-cordis', 'tool-document', 'tool-plugin-manager', 'tool-plugin-market'],
-  wenxue: ['tool-schedule', 'tool-cordis', 'tool-document', 'tool-plugin-manager', 'tool-plugin-market', 'tool-bash', 'tool-pwsh', 'tool-jobs'],
-  'preset-pantheon': ['delegation', 'command-goal', 'tool-goal', 'tool-schedule', 'tool-cordis', 'tool-document', 'tool-plugin-manager', 'tool-plugin-market'],
+  wenxue: ['tool-schedule', 'tool-cordis', 'tool-document', 'tool-plugin-manager', 'tool-plugin-market', 'tool-bash', 'tool-pwsh', 'tool-jobs', 'progress-updates'],
+  'preset-pantheon': [...SUBAGENT_ROWS, 'command-goal', 'tool-goal', 'tool-schedule', 'tool-cordis', 'tool-document', 'tool-plugin-manager', 'tool-plugin-market', 'progress-updates'],
 }
 // 对一个预设做「⊇ preset-standard 全集 − 刻意不挂」断言；清单里的 id 必须真是 standard 的行
 function assertStandardSuperset(id, preset) {
@@ -267,6 +273,42 @@ if (!JSON.stringify(wxSkills?.config?.customSkillDirs || []).includes('gaea-wenx
   process.exit(1)
 }
 console.log('mcp-wenxue:', mcpWx.config.command, 'charlib:', mcpWx.config.env.GAEA_WENXUE_CHARLIB_DB)
+
+// DSH 0.4.0-rc.1 升级钉的两类（2026-12-28，全文 progress 同日节）：
+// ① workflow / ralph 工具整族退役（docs/upgrade-guide/v0.3.0-rc.3/workflow-ralph-removal）——
+//    四个包在新基座不存在，预设里再出现就是 never started；只服务于它们的 workflowEngine
+//    隔离一并禁。主 profile 补丁与各自建 bundle 的补丁都查。
+// ② 升级不改变数据外发面：上游 0.4.0 起 web 安装版默认开产品遥测（宿主行缺省端点是 DeepSeek
+//    的 OTel 收集器、客户端行发使用事件），标题请求缺省改用 DeepSeek Flash（rc.4 及以前是
+//    主模型；文学板块绑的是本机引擎）。Gaea 把两行遥测钉回关闭、标题钉 primary——要开就
+//    同时改补丁与这里。
+const RETIRED_DSH_PACKAGES = ['@deepseek-ai/dsh-workflow-ptc', '@deepseek-ai/dsh-tool-workflow', '@deepseek-ai/dsh-tool-ralph', '@deepseek-ai/dsh-client-ui-workflow-run']
+const patchTexts = [
+  ['home/profiles/web/cordis.patch.yml', fs.readFileSync(join(root, 'home', 'profiles', 'web', 'cordis.patch.yml'), 'utf8')],
+  ...fs.readdirSync(join(root, 'plugins'), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && fs.existsSync(join(root, 'plugins', entry.name, 'cordis.patch.yml')))
+    .map((entry) => [`plugins/${entry.name}/cordis.patch.yml`, fs.readFileSync(join(root, 'plugins', entry.name, 'cordis.patch.yml'), 'utf8')]),
+]
+for (const [rel, text] of patchTexts) {
+  const retired = RETIRED_DSH_PACKAGES.filter((name) => text.includes(`'${name}'`) || text.includes(`"${name}"`))
+  if (retired.length > 0 || /^\s*workflowEngine\s*:/m.test(text)) {
+    console.error(`FAIL: ${rel} 仍引用已退役的 workflow / ralph 件或 workflowEngine 隔离：${retired.join(', ')}`)
+    process.exit(1)
+  }
+}
+for (const id of ['desktop-product-telemetry', 'product-analytics']) {
+  const row = doc.find((e) => e && e.id === id && !e.insert)
+  if (!row || row.disabled !== true) {
+    console.error(`FAIL: ${id} 必须显式 disabled: true（0.4.0 起 web 安装版默认开产品遥测；Gaea 保持关闭，见补丁注释）`)
+    process.exit(1)
+  }
+}
+const titleModelRow = doc.find((e) => e && e.id === 'auxiliary-model-session-title' && !e.insert)
+if (!titleModelRow || titleModelRow.config?.model !== 'primary') {
+  console.error('FAIL: auxiliary-model-session-title 必须钉 config.model: primary（0.4.0 起标题缺省改用 DeepSeek Flash；Gaea 钉回主模型，见补丁注释）')
+  process.exit(1)
+}
+console.log('0.4.0 升级钉：workflow / ralph 零引用 · 产品遥测关闭 · 标题模型 primary')
 
 // 按预设绑模型（v0.3 宿主级；2026-12-13 并插件后 preset-model 并入 gaea-modelcenter，
 // bindings 在该包 cordis.patch.yml 的条目行 config 里——面板写链同指该 id）
@@ -544,13 +586,34 @@ for (const needle of ['## 记忆', '不把短期剧情状态']) {
     process.exit(1)
   }
 }
-// standard 预设=官方清单整表复刻的最小锚（delegation 组在）——防漂移断言，DSH 升级时复核
-if (!stdPresetRow?.config?.plugins?.some((p) => p.id === 'delegation')) {
-  console.error('FAIL: preset-standard must mirror official plugin list (delegation group present)')
-  process.exit(1)
+// standard 预设=官方清单整表复刻——防漂移断言：顶层行 id 与官方 standard.patch.yml 逐项对账
+//（读脚本所在仓库 node_modules 里随基座发布的那份，与上面 yaml 锚点同一棵树），官方每一行
+// 都得在、退役的行不得留。2026-12-28 升 0.4.0-rc.1：官方把 delegation 组（isolate
+// workflowEngine）拆成 tool-subagent-control / tool-subagent / tool-subagent-fork 三行直挂、
+// 新增 progress-updates；旧断言「delegation 组在」是写死的旧形态，就此改成对账。
+{
+  const officialDoc = parseYaml(fs.readFileSync(join(scriptRoot, 'node_modules/@deepseek-ai/dsh-web-app/presets/standard.patch.yml'), 'utf8'))
+  const officialRow = officialDoc.find((e) => e.insert)?.insert?.find((p) => p.id === 'preset-standard')
+  const officialIds = (officialRow?.config?.plugins || []).map((p) => p.id ?? p.name)
+  if (officialIds.length === 0) {
+    console.error('FAIL: 官方 standard.patch.yml 读不到 preset-standard 的插件清单（基座包结构变了？）')
+    process.exit(1)
+  }
+  const localIds = new Set(stdRows.map((id, i) => id ?? stdPreset.config.plugins[i].name))
+  for (const id of officialIds) {
+    if (!localIds.has(id)) {
+      console.error('FAIL: preset-standard must mirror official plugin list (missing official row: ' + id + ')')
+      process.exit(1)
+    }
+  }
+  if (localIds.has('delegation')) {
+    console.error('FAIL: preset-standard 仍挂 delegation 组：0.4.0 起官方已拆成 ' + SUBAGENT_ROWS.join(' / '))
+    process.exit(1)
+  }
+  console.log('standard-mirror OK: 官方 ' + officialIds.length + ' 行全在、无退役行')
 }
 
-// ── 编程板块专属预设（2026-12-15）──构件=官方 standard 全集（delegation/present/pwsh 锚），
+// ── 编程板块专属预设（2026-12-15）──构件=官方 standard 全集（子代理三行/present/pwsh 锚），
 // persona=Gaea 编程人设；板块导航默认预设由 fork-sidebar 指到 code。
 if (!codePreset) {
   console.error('FAIL: preset-code missing')
@@ -571,7 +634,7 @@ if (/长期记忆由宿主记忆插件自动沉淀|recall 结果只是历史参�
   console.error('FAIL: code persona still carries old memory wording')
   process.exit(1)
 }
-for (const id of ['delegation', 'present', 'tool-pwsh', 'compaction']) {
+for (const id of [...SUBAGENT_ROWS, 'present', 'tool-pwsh', 'compaction', 'progress-updates']) {
   if (!codePreset.config.plugins.some((p) => p.id === id)) {
     console.error('FAIL: preset-code missing plugin row: ' + id)
     process.exit(1)

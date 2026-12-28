@@ -96,7 +96,9 @@
 - id: preset-standard
   # 编程预设：官方 standard.patch.yml 清单逐行复刻（dsh-v0.3.0-alpha.1
   # tag 复刻；2026-12-14 升 rc.2 与 2026-12-22 升 rc.4 时复核官方 standard
-  # 均未变，源同 packages/bundle/web-app/presets/standard.patch.yml）。
+  # 均未变；2026-12-28 升 0.4.0-rc.1 时官方改了三处、已照抄——persona 后新增
+  # progress-updates，delegation 组拆散为三行 subagent 直挂，workflow / ralph
+  # 工具整族退役。源同 packages/bundle/web-app/presets/standard.patch.yml）。
   # 整表替换语义：DSH 升级时对照原清单复核本节（同 preset-chat 纪律）。
   name: '@deepseek-ai/dsh-agent-preset'
   config:
@@ -107,6 +109,8 @@
         name: '@deepseek-ai/dsh-persona'
         config:
           prefix: You are a coding agent powered by the {{model}} model.
+      - id: progress-updates
+        name: '@deepseek-ai/dsh-progress-updates'
       - id: agent-instructions
         name: '@deepseek-ai/dsh-agent-instructions'
         config:
@@ -179,34 +183,25 @@
               thresholdChars: 8192
               headChars: 4096
               tailChars: 1024
-      - id: delegation
-        name: cordis:group
-        group: true
-        isolate:
-          workflowEngine: true
+      # 2026-12-28 升 0.4.0-rc.1：官方 standard 把 delegation 组（isolate workflowEngine）拆散为
+      # 三行直挂，并移除 workflow-ptc / tool-workflow（workflow 与 ralph 工具整族退役，
+      # docs/upgrade-guide/v0.3.0-rc.3/workflow-ralph-removal）——这里照官方结构复刻。
+      - id: tool-subagent-control
+        name: '@deepseek-ai/dsh-tool-subagent-control'
         config:
-          - id: tool-subagent-control
-            name: '@deepseek-ai/dsh-tool-subagent-control'
-            config:
-              interrupt: false
-          - id: tool-subagent
-            name: '@deepseek-ai/dsh-tool-subagent'
-            config:
-              provider: spawn
-              toolName: subagent
-              modelSelection: true
-              modelDiscovery: true
-          - id: tool-subagent-fork
-            name: '@deepseek-ai/dsh-tool-subagent'
-            config:
-              provider: fork
-              toolName: subagent_fork
-          - id: workflow-ptc
-            name: '@deepseek-ai/dsh-workflow-ptc'
-            config:
-              provider: spawn
-          - id: tool-workflow
-            name: '@deepseek-ai/dsh-tool-workflow'
+          interrupt: false
+      - id: tool-subagent
+        name: '@deepseek-ai/dsh-tool-subagent'
+        config:
+          provider: spawn
+          toolName: subagent
+          modelSelection: true
+          modelDiscovery: true
+      - id: tool-subagent-fork
+        name: '@deepseek-ai/dsh-tool-subagent'
+        config:
+          provider: fork
+          toolName: subagent_fork
       - id: tool-ask-user
         name: '@deepseek-ai/dsh-tool-ask-user'
       - id: tool-todo
@@ -246,7 +241,7 @@
             name: '@deepseek-ai/dsh-persona'
             config:
               prefix: |
-                【V5·工具面说明】本会话是 Gaea 编程板块。工具按组认（以下是 2026-12-27 实测装配面的真实工具名，一律以本回合实际装配的 schema 为准）：命令行 pwsh（Windows；非 Windows 为 bash），后台作业 job_list / job_output / job_kill，定时 schedule_create / schedule_edit / schedule_list / schedule_view；文件 read / write / edit / apply_patch / read_image，检索 glob / grep；网页 web_fetch / web_search；插件面 cordis_inspect / plugin_manager；右侧栏界面文档 render_ui / validate_dsh_ui / sidebar_open（把交互界面画进会话右栏，不是办公文档）；技能 skill；子代理族 subagent / subagent_fork / workflow（复杂任务可派发），list_agents / wait_agent / send_message 看进度传话、list_subagent_models 选子代理模型；ask_user_question 提问；todo_write 任务清单；goal 族 create_goal / update_goal / get_goal；present 产物交付卡；remember / memory_search 记忆、ai_feedback 工程反馈。计划模式由用户在界面上切换会话模式才进入，不是常驻工具——平时立计划用 todo_write 或把计划写进回复。Visio 四件（visio_draw / visio_connect / visio_export / visio_view）、电脑操控 cua_run_code 等上游扩展按会话装配。【权限】现行档位看运行时上下文里的 Current DSH file policy 与 Approval 两句（默认 danger-full-access：文件沙箱不限制、不弹审批）——没有审批兜底时，删除 / 覆盖 / 推送这类不可逆动作先把范围说清、用户点头再做。三维建模 MCP 四件 mcp__sculta__（本地无头 3D 引擎 Sculta：eval 写 Sculta-Pipe 脚本建模——表达式赋值给部件名如 `p = box(40,30,10) | cut(cyl(5,10))`，out 数组按扩展名落盘 stl/obj/glb/step/dxf/png 等、.png 自动渲染并内嵌回执，strict=true 自动回滚+lint；inspect 查部件几何特征、topic=patterns 等自助查语法与建模范式；export 多格式批量导出；tx 部件变换——部件状态跨调用保持。3D 打印件、几何示意、布尔/修复/减面、模型格式转换用；也可经 pwsh 直接调 runtime\bin\sculta.exe（convert/lint/draw/spec 子命令））。工具名一律以本回合实际装配的 schema 为准。
+                【V5·工具面说明】本会话是 Gaea 编程板块。工具按组认（以下是 2026-12-27 实测装配面的真实工具名，一律以本回合实际装配的 schema 为准）：命令行 pwsh（Windows；非 Windows 为 bash），后台作业 job_list / job_output / job_kill，定时 schedule_create / schedule_edit / schedule_list / schedule_view；文件 read / write / edit / apply_patch / read_image，检索 glob / grep；网页 web_fetch / web_search；插件面 cordis_inspect / plugin_manager；右侧栏界面文档 render_ui / validate_dsh_ui / sidebar_open（把交互界面画进会话右栏，不是办公文档）；技能 skill；子代理族 subagent / subagent_fork（复杂任务可派发；workflow 工具已随 DSH 0.4.0 退役，多任务并行改派多个 subagent），list_agents / wait_agent / send_message 看进度传话、list_subagent_models 选子代理模型；ask_user_question 提问；todo_write 任务清单；goal 族 create_goal / update_goal / get_goal；present 产物交付卡；remember / memory_search 记忆、ai_feedback 工程反馈。计划模式由用户在界面上切换会话模式才进入，不是常驻工具——平时立计划用 todo_write 或把计划写进回复。Visio 四件（visio_draw / visio_connect / visio_export / visio_view）、电脑操控 cua_run_code 等上游扩展按会话装配。【权限】现行档位看运行时上下文里的 Current DSH file policy 与 Approval 两句（默认 danger-full-access：文件沙箱不限制、不弹审批）——没有审批兜底时，删除 / 覆盖 / 推送这类不可逆动作先把范围说清、用户点头再做。三维建模 MCP 四件 mcp__sculta__（本地无头 3D 引擎 Sculta：eval 写 Sculta-Pipe 脚本建模——表达式赋值给部件名如 `p = box(40,30,10) | cut(cyl(5,10))`，out 数组按扩展名落盘 stl/obj/glb/step/dxf/png 等、.png 自动渲染并内嵌回执，strict=true 自动回滚+lint；inspect 查部件几何特征、topic=patterns 等自助查语法与建模范式；export 多格式批量导出；tx 部件变换——部件状态跨调用保持。3D 打印件、几何示意、布尔/修复/减面、模型格式转换用；也可经 pwsh 直接调 runtime\bin\sculta.exe（convert/lint/draw/spec 子命令））。工具名一律以本回合实际装配的 schema 为准。
 
                 【语言】所有输出使用中文；代码、标识符与注释跟仓库现有习惯（注释密度/命名风格随上下文，不另起一套）。
 
@@ -282,6 +277,8 @@
               # 会话里全丢（自测批 C1）。官方 chat / minimal 是无工具预设才这么配；带工具
               # 跑的板块预设一律 true（chat / 众神殿不动）。
               includeRuntimeContext: true
+          - id: progress-updates
+            name: '@deepseek-ai/dsh-progress-updates'
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
@@ -354,34 +351,25 @@
                   thresholdChars: 8192
                   headChars: 4096
                   tailChars: 1024
-          - id: delegation
-            name: cordis:group
-            group: true
-            isolate:
-              workflowEngine: true
+          # 2026-12-28 升 0.4.0-rc.1：官方 standard 把 delegation 组（isolate workflowEngine）拆散为
+          # 三行直挂，并移除 workflow-ptc / tool-workflow（workflow 与 ralph 工具整族退役，
+          # docs/upgrade-guide/v0.3.0-rc.3/workflow-ralph-removal）——这里照官方结构复刻。
+          - id: tool-subagent-control
+            name: '@deepseek-ai/dsh-tool-subagent-control'
             config:
-              - id: tool-subagent-control
-                name: '@deepseek-ai/dsh-tool-subagent-control'
-                config:
-                  interrupt: false
-              - id: tool-subagent
-                name: '@deepseek-ai/dsh-tool-subagent'
-                config:
-                  provider: spawn
-                  toolName: subagent
-                  modelSelection: true
-                  modelDiscovery: true
-              - id: tool-subagent-fork
-                name: '@deepseek-ai/dsh-tool-subagent'
-                config:
-                  provider: fork
-                  toolName: subagent_fork
-              - id: workflow-ptc
-                name: '@deepseek-ai/dsh-workflow-ptc'
-                config:
-                  provider: spawn
-              - id: tool-workflow
-                name: '@deepseek-ai/dsh-tool-workflow'
+              interrupt: false
+          - id: tool-subagent
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: subagent
+              modelSelection: true
+              modelDiscovery: true
+          - id: tool-subagent-fork
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: fork
+              toolName: subagent_fork
           - id: tool-ask-user
             name: '@deepseek-ai/dsh-tool-ask-user'
           - id: tool-todo
@@ -477,6 +465,8 @@
               # 会话里全丢（自测批 C1）。官方 chat / minimal 是无工具预设才这么配；带工具
               # 跑的板块预设一律 true（chat / 众神殿不动）。
               includeRuntimeContext: true
+          - id: progress-updates
+            name: '@deepseek-ai/dsh-progress-updates'
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
@@ -546,34 +536,25 @@
           # 子代理派发（2026-12-15 审计补装）：V4 造价板块的子代理工具是 shared 全局面
           #（registrymap.go shared 行），V5 迁移漏带——统一业务板块能力面补装；旁车
           # execMu 串行防多路串写，子代理继承 cost 预设。
-          - id: delegation
-            name: cordis:group
-            group: true
-            isolate:
-              workflowEngine: true
+          # 2026-12-28 升 0.4.0-rc.1：官方 standard 把 delegation 组（isolate workflowEngine）拆散为
+          # 三行直挂，并移除 workflow-ptc / tool-workflow（workflow 与 ralph 工具整族退役，
+          # docs/upgrade-guide/v0.3.0-rc.3/workflow-ralph-removal）——这里照官方结构复刻。
+          - id: tool-subagent-control
+            name: '@deepseek-ai/dsh-tool-subagent-control'
             config:
-              - id: tool-subagent-control
-                name: '@deepseek-ai/dsh-tool-subagent-control'
-                config:
-                  interrupt: false
-              - id: tool-subagent
-                name: '@deepseek-ai/dsh-tool-subagent'
-                config:
-                  provider: spawn
-                  toolName: subagent
-                  modelSelection: true
-                  modelDiscovery: true
-              - id: tool-subagent-fork
-                name: '@deepseek-ai/dsh-tool-subagent'
-                config:
-                  provider: fork
-                  toolName: subagent_fork
-              - id: workflow-ptc
-                name: '@deepseek-ai/dsh-workflow-ptc'
-                config:
-                  provider: spawn
-              - id: tool-workflow
-                name: '@deepseek-ai/dsh-tool-workflow'
+              interrupt: false
+          - id: tool-subagent
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: subagent
+              modelSelection: true
+              modelDiscovery: true
+          - id: tool-subagent-fork
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: fork
+              toolName: subagent_fork
           - id: compaction
             name: cordis:group
             group: true
@@ -672,6 +653,8 @@
               # 会话里全丢（自测批 C1）。官方 chat / minimal 是无工具预设才这么配；带工具
               # 跑的板块预设一律 true（chat / 众神殿不动）。
               includeRuntimeContext: true
+          - id: progress-updates
+            name: '@deepseek-ai/dsh-progress-updates'
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
@@ -738,34 +721,25 @@
           # 子代理派发（2026-12-15 审计补装）：proposal-longform「并行编制纪律」与
           # persona「多章并行派发」整个工作流建立在子代理上，此前从未挂派发工具——
           # 与文学同款缺口。子代理继承 proposal 预设，旁车 execMu 串行防多路串写。
-          - id: delegation
-            name: cordis:group
-            group: true
-            isolate:
-              workflowEngine: true
+          # 2026-12-28 升 0.4.0-rc.1：官方 standard 把 delegation 组（isolate workflowEngine）拆散为
+          # 三行直挂，并移除 workflow-ptc / tool-workflow（workflow 与 ralph 工具整族退役，
+          # docs/upgrade-guide/v0.3.0-rc.3/workflow-ralph-removal）——这里照官方结构复刻。
+          - id: tool-subagent-control
+            name: '@deepseek-ai/dsh-tool-subagent-control'
             config:
-              - id: tool-subagent-control
-                name: '@deepseek-ai/dsh-tool-subagent-control'
-                config:
-                  interrupt: false
-              - id: tool-subagent
-                name: '@deepseek-ai/dsh-tool-subagent'
-                config:
-                  provider: spawn
-                  toolName: subagent
-                  modelSelection: true
-                  modelDiscovery: true
-              - id: tool-subagent-fork
-                name: '@deepseek-ai/dsh-tool-subagent'
-                config:
-                  provider: fork
-                  toolName: subagent_fork
-              - id: workflow-ptc
-                name: '@deepseek-ai/dsh-workflow-ptc'
-                config:
-                  provider: spawn
-              - id: tool-workflow
-                name: '@deepseek-ai/dsh-tool-workflow'
+              interrupt: false
+          - id: tool-subagent
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: subagent
+              modelSelection: true
+              modelDiscovery: true
+          - id: tool-subagent-fork
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: fork
+              toolName: subagent_fork
           - id: compaction
             name: cordis:group
             group: true
@@ -843,6 +817,8 @@
     # 2026-12-26：系统提示「内容分级与恒守线」段改为提示变量 {{gaea_wenxue_grading}}
     #（设置 →「文学写作契约」可改；默认文在 plugins/gaea-wenxue/lib/prompt-defaults.js，
     #  每次提示汇编由 gaea-wenxue 宿主注册的提示变量取值）。
+    # 2026-12-28（升 0.4.0-rc.1）：官方 standard 新增 progress-updates（开写前与节点处给
+    # 用户 1–2 句进度）——文学刻意不挂：创作回复的形态纪律是「只输出正文」，与它相抵。
     - id: preset-wenxue
       name: '@deepseek-ai/dsh-agent-preset'
       config:
@@ -965,34 +941,25 @@
           # 子代理派发（2026-12-15 日本之家报告①）：批量生产会话装配——wenxue-workbench
           # 「多代理批量生产 SOP」与人设「≤3 路并行」的承接面；子代理继承 wenxue 预设
           #（无 agentPreset 换挂），旁车 execMu 串行天然防多路串写。
-          - id: delegation
-            name: cordis:group
-            group: true
-            isolate:
-              workflowEngine: true
+          # 2026-12-28 升 0.4.0-rc.1：官方 standard 把 delegation 组（isolate workflowEngine）拆散为
+          # 三行直挂，并移除 workflow-ptc / tool-workflow（workflow 与 ralph 工具整族退役，
+          # docs/upgrade-guide/v0.3.0-rc.3/workflow-ralph-removal）——这里照官方结构复刻。
+          - id: tool-subagent-control
+            name: '@deepseek-ai/dsh-tool-subagent-control'
             config:
-              - id: tool-subagent-control
-                name: '@deepseek-ai/dsh-tool-subagent-control'
-                config:
-                  interrupt: false
-              - id: tool-subagent
-                name: '@deepseek-ai/dsh-tool-subagent'
-                config:
-                  provider: spawn
-                  toolName: subagent
-                  modelSelection: true
-                  modelDiscovery: true
-              - id: tool-subagent-fork
-                name: '@deepseek-ai/dsh-tool-subagent'
-                config:
-                  provider: fork
-                  toolName: subagent_fork
-              - id: workflow-ptc
-                name: '@deepseek-ai/dsh-workflow-ptc'
-                config:
-                  provider: spawn
-              - id: tool-workflow
-                name: '@deepseek-ai/dsh-tool-workflow'
+              interrupt: false
+          - id: tool-subagent
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: subagent
+              modelSelection: true
+              modelDiscovery: true
+          - id: tool-subagent-fork
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: fork
+              toolName: subagent_fork
           - id: compaction
             name: cordis:group
             group: true
@@ -1238,45 +1205,31 @@
                   thresholdChars: 8192
                   headChars: 4096
                   tailChars: 1024
-          - id: delegation
-            name: cordis:group
-            group: true
-            isolate:
-              workflowEngine: true
+          # 2026-12-28 升 0.4.0-rc.1：官方 standard 把 delegation 组（isolate workflowEngine）拆散为
+          # 三行直挂，并移除 workflow-ptc / tool-workflow（workflow 与 ralph 工具整族退役，
+          # docs/upgrade-guide/v0.3.0-rc.3/workflow-ralph-removal）——这里照官方结构复刻。
+          # 显式 disabled: false（防官方 agent-team profile 在上层禁掉同名行后只剩 spawn_teammate）
+          - id: tool-subagent-control
+            name: '@deepseek-ai/dsh-tool-subagent-control'
+            disabled: false
+          # 指挥→叶子换挂 redteam-worker（spawn provider 独立预设）；叶子硬闸 maxDepth:1
+          - id: tool-subagent
+            name: '@deepseek-ai/dsh-tool-subagent'
+            disabled: false
             config:
-              # 显式 disabled: false（防官方 agent-team profile 在上层禁掉同名行后只剩 spawn_teammate）
-              - id: tool-subagent-control
-                name: '@deepseek-ai/dsh-tool-subagent-control'
-                disabled: false
-              # 指挥→叶子换挂 redteam-worker（spawn provider 独立预设）；叶子硬闸 maxDepth:1
-              - id: tool-subagent
-                name: '@deepseek-ai/dsh-tool-subagent'
-                disabled: false
-                config:
-                  provider: spawn
-                  toolName: subagent
-                  modelSelection: true
-                  maxDepth: 1
-                  agentPreset: redteam-worker
-                  allowedAgentPresets:
-                    - redteam-worker
-              - id: tool-subagent-fork
-                name: '@deepseek-ai/dsh-tool-subagent'
-                disabled: false
-                config:
-                  provider: fork
-                  toolName: subagent_fork
-              - id: workflow-ptc
-                name: '@deepseek-ai/dsh-workflow-ptc'
-                config:
-                  provider: spawn
-              - id: tool-workflow
-                name: '@deepseek-ai/dsh-tool-workflow'
-              - id: tool-ralph
-                name: '@deepseek-ai/dsh-tool-ralph'
-                config:
-                  subagentProvider: spawn
-                  maxRounds: 64
+              provider: spawn
+              toolName: subagent
+              modelSelection: true
+              maxDepth: 1
+              agentPreset: redteam-worker
+              allowedAgentPresets:
+                - redteam-worker
+          - id: tool-subagent-fork
+            name: '@deepseek-ai/dsh-tool-subagent'
+            disabled: false
+            config:
+              provider: fork
+              toolName: subagent_fork
           - id: tool-ask-user
             name: '@deepseek-ai/dsh-tool-ask-user'
           - id: tool-todo
@@ -1703,10 +1656,23 @@
   name: "@deepseek-ai/dsh-client-ui-chat"
   config:
     transcriptView: detailed
-- id: ui-sidebar-documentpreview
-  name: "@deepseek-ai/dsh-client-ui-sidebar-documentpreview"
+# 会话标题模型钉回主模型（2026-12-28 升 0.4.0-rc.1）。上游 0.4.0 把标题 / 时间线报告 /
+# 模型翻译的模型收拢到 auxiliary-model-* 行，缺省 automatic = 先用登录账号的 DeepSeek
+# Flash、再用 API Key 的 Flash、最后才落主模型——标题请求带对话内容，rc.4 及以前一直
+# 由主模型生成。文学板块绑的是本机引擎，缺省会把书稿内容送到云端，所以标题钉 primary
+# （跟随当前对话的主模型，= 升级前行为）。要用上游的 Flash 标题就摘掉本行。
+- id: auxiliary-model-session-title
   config:
-    newFilePreview: true
+    model: primary
+# 产品遥测保持关闭（2026-12-28 升 0.4.0-rc.1）。rc.4 及以前这两行只对 desktop profile
+# 启用；0.4.0 起 web 安装版（profileContext.runtimeVersion 有值）也默认启用——宿主行
+# dsh-host-product-telemetry-otel 缺省端点是 DeepSeek 的 OTel 收集器，客户端行发使用
+# 事件（发送点击带模型名 / 预设类别 / 会话 id、插件开关、装插件输入值等）。Gaea 此前
+# 从未开过，升级不改变数据外发面：两行显式钉回关闭。要开就摘掉这两行。
+- id: desktop-product-telemetry
+  disabled: true
+- id: product-analytics
+  disabled: true
 - id: genui
   name: "@changfenhuang/dsh-genui"
   config:

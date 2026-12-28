@@ -263,8 +263,11 @@ async function tarballs(baseVer, targetVer, only) {
   console.log(`\n工作目录（可整目录删）：${path.relative(ROOT, WORK)}`)
 }
 
+// 目标版本不传 = 仓库当前钉的基座版本（2026-12-28 升 0.4.0-rc.1；升级时随根 package.json 一起改）。
+const PINNED_DSH = '0.4.0-rc.1'
+
 const [cmd, ...rest] = process.argv.slice(2)
-if (cmd === 'gate') await gate(rest[0] || '0.3.0-rc.4')
+if (cmd === 'gate') await gate(rest[0] || PINNED_DSH)
 else if (cmd === 'tarballs') {
   const onlyIdx = rest.indexOf('--only')
   const only = onlyIdx >= 0 ? rest[onlyIdx + 1] : undefined

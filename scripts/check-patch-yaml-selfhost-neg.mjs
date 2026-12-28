@@ -13,6 +13,10 @@
 //   对齐块）六个用例（2026-12-27 审计）：原样 / 造价技能带 read_file→read / 方案技能带
 //   edit_file → 会话编辑工具 / 内嵌说明书带 move_file 未开通 / 技能带「用 pwsh 跑」/ 造价 main.go
 //   少注册一件——这六个旧口径当天在七个技能与内嵌说明书里同时在场，persona 改了、没人守这里。
+//   0.4.0 升级钉块（标记「DSH 0.4.0-rc.1 升级钉的两类」到「按预设绑模型」之前）七个用例
+//   （2026-12-28 升 DSH 0.4.0-rc.1）：原样 / 主补丁 workflowEngine 隔离回潮 / 挂回 tool-ralph 行 /
+//   自建 bundle 补丁引用 dsh-workflow-ptc / 摘掉 product-analytics 的关闭 / 标题模型改成
+//   auxiliary / 标题行整条删掉。
 //
 //   node scripts/check-patch-yaml-selfhost-neg.mjs
 //
@@ -49,6 +53,10 @@ const chatAllowBlock = slice('// ── Gaea 根级工具 ↔ chat 预设 allow 
 // root 下的技能目录、内嵌说明书与两个 main.go——用例在系统临时目录里搭最小树（真写文件、
 // 不用联接：联接树里写东西会落到真目录，2026-12-22 事故在册）。
 const fileToolsBlock = slice('// 技能与内嵌说明书的旧工具口径', '// ── 自托管对话路由必须自带凭据')
+// 2026-12-28 升 DSH 0.4.0-rc.1 新增的升级钉块：workflow / ralph 零引用 + 产品遥测两行关闭 +
+// 标题模型 primary。块只读 fs / join / root / doc——用例给临时树（W3 在树里放一份带退役件的自建
+// bundle 补丁）与按用例改过的补丁文本。
+const upgradeBlock = slice('// DSH 0.4.0-rc.1 升级钉的两类', '// 按预设绑模型（v0.3 宿主级')
 
 const WH = "        baseURL: 'http://127.0.0.1:8126/v1'\n        headers:\n          Authorization: 'Bearer local'\n"
 const HD = "        baseURL: 'http://127.0.0.1:8080/v1'\n        headers:\n          Authorization: 'Bearer local'\n"
@@ -135,6 +143,22 @@ const fileToolCases = [
   ['V 造价 main.go 少注册一件', { costMain: realCostMain.replace(/filetools\.NewFileSearchTool\(workRoot\)[^\n]*\n/, '') }, 1, 'FAIL: sidecar/main.go 的文件工具注册与七件清单不一致'],
 ]
 
+// ── 0.4.0 升级钉块（2026-12-28 升 DSH 0.4.0-rc.1）：七个用例 ──
+// 只动主补丁里 preset-standard 行之前的位置与末尾三行覆盖（标题 / 两行遥测）。
+const STD_HEAD = '- id: preset-standard\n'
+const TELEMETRY_OFF = '- id: product-analytics\n  disabled: true\n'
+const TITLE_PRIMARY = '- id: auxiliary-model-session-title\n  config:\n    model: primary\n'
+for (const needle of [STD_HEAD, TELEMETRY_OFF, TITLE_PRIMARY]) must(real, needle)
+const upgradeCases = [
+  ['W0 原样（零退役引用 · 遥测关闭 · 标题 primary）', real, {}, 0, '0.4.0 升级钉：'],
+  ['W1 主补丁里 workflowEngine 隔离回潮', real.replace(STD_HEAD, "- id: stray-group\n  name: cordis:group\n  group: true\n  isolate:\n    workflowEngine: true\n" + STD_HEAD), {}, 1, '仍引用已退役的 workflow / ralph 件或 workflowEngine 隔离'],
+  ['W2 主补丁里挂回 tool-ralph 行', real.replace(STD_HEAD, "- id: tool-ralph\n  name: '@deepseek-ai/dsh-tool-ralph'\n" + STD_HEAD), {}, 1, '@deepseek-ai/dsh-tool-ralph'],
+  ['W3 自建 bundle 补丁里引用 dsh-workflow-ptc', real, { 'plugins/gaea-x/cordis.patch.yml': "- id: x\n  name: '@deepseek-ai/dsh-workflow-ptc'\n" }, 1, 'plugins/gaea-x/cordis.patch.yml 仍引用已退役的 workflow / ralph 件'],
+  ['W4 摘掉 product-analytics 的关闭', real.replace(TELEMETRY_OFF, '- id: product-analytics\n'), {}, 1, 'product-analytics 必须显式 disabled: true'],
+  ['W5 标题模型改成 automatic', real.replace(TITLE_PRIMARY, '- id: auxiliary-model-session-title\n  config:\n    model: auxiliary\n'), {}, 1, 'auxiliary-model-session-title 必须钉 config.model: primary'],
+  ['W6 标题行整条删掉', real.replace(TITLE_PRIMARY, ''), {}, 1, 'auxiliary-model-session-title 必须钉 config.model: primary'],
+]
+
 // 用例文件只落系统临时目录（没有联接），跑完即删。
 const work = mkdtempSync(join(tmpdir(), 'gaea-selfhost-neg-'))
 let bad = 0
@@ -188,9 +212,30 @@ try {
       fileToolsBlock,
     ], wantExit, wantText)
   }
+  for (const [name, patch, over, wantExit, wantText] of upgradeCases) {
+    const tree = mkdtempSync(join(work, 'up-'))
+    const put = (rel, text) => {
+      mkdirSync(dirname(join(tree, rel)), { recursive: true })
+      writeFileSync(join(tree, rel), text)
+    }
+    put('home/profiles/web/cordis.patch.yml', patch)
+    // 块会 readdir plugins/（主树里恒在）：临时树补一个空目录，免得用例死在 ENOENT 上
+    mkdirSync(join(tree, 'plugins'), { recursive: true })
+    for (const [rel, text] of Object.entries(over)) put(rel, text)
+    run(name, [
+      "import fs from 'node:fs'",
+      "import { createRequire } from 'node:module'",
+      "import { join } from 'node:path'",
+      `const require = createRequire(${JSON.stringify(join(root, 'node_modules/@deepseek-ai/dsh/lib/bin.js'))})`,
+      "const yaml = require('yaml')",
+      `const root = ${JSON.stringify(tree.split('\\').join('/'))}`,
+      `const doc = yaml.parse(fs.readFileSync(join(root, 'home/profiles/web/cordis.patch.yml'), 'utf8'), { customTags: [{ tag: 'tag:yaml.org,2002:js', resolve: (value) => String(value) }] })`,
+      upgradeBlock,
+    ], wantExit, wantText)
+  }
 } finally {
   rmSync(work, { recursive: true, force: true })
 }
-const total = selfhostCases.length + chatCases.length + fileToolCases.length
+const total = selfhostCases.length + chatCases.length + fileToolCases.length + upgradeCases.length
 console.log(bad ? `patch guard negative: ${bad} case(s) FAILED` : `patch guard negative: ${total} passed`)
 process.exit(bad ? 1 : 0)
