@@ -6,6 +6,8 @@
     "@deepseek-ai/dsh": "0.4.0-rc.1",
     "@deepseek-ai/dsh-atomic-write": "0.4.0-rc.1",
     "@goodjin2/dsh-acp-agent": "file:plugins/@goodjin2/dsh-acp-agent",
+    "acorn": "8.19.2",
+    "acorn-walk": "8.3.5",
     "esbuild": "0.28.2",
     "sharp": "0.35.5",
     "yaml": "2.9.1",
