@@ -9,7 +9,9 @@
 Gaea vendors this copy because DSH 0.3.0-rc.2 needs five small compatibility
 changes before the adapter can run inside Pantheon:
 
-1. `engines.dsh` accepts `<0.4` instead of `<0.3`.
+1. `engines.dsh` accepts `<0.5` instead of `<0.3` (widened to `<0.4` for
+   DSH 0.3.0-rc.2 on 2026-12-18, to `<0.5` for DSH 0.4.0-rc.1 on 2026-12-28
+   after the runtime checks listed under "DSH 0.4.0-rc.1" below).
 2. The ACP preset config gains `allowDelegatedChild` (default `false`). When
    explicitly enabled, an ACP preset takes over a real DSH `spawn` Child
    Session whose header has `origin: subagent` / `delegationDepth: 1`.
@@ -40,6 +42,24 @@ changes before the adapter can run inside Pantheon:
    for settled calls, and starts a new lifecycle only when the call is
    announced again. Regression: `scripts/host-smoke/pantheon-chair.test.mjs`
    (section J replays the real frame sequence and includes an undo control).
+6. DSH 0.4.0 dispatches `workspace/session-stop` with `{ sessionIds }`
+   (`SessionStopRequest`: archive with `stopActivity` names the archived
+   session; permanent deletion names every member of the deletion set, root
+   first). rc.4 and earlier dispatched `{ sessionId }`. The upstream listener
+   reads `payload.sessionId` and returned early on 0.4.0, so an archived or
+   deleted session left its ACP connection open. The local listener
+   (`src/plugin.ts`, compiled copy in `lib/src/plugin.js`) normalizes both
+   shapes through `stoppedSessionIds` and closes each listed session.
+   Regression: `scripts/host-smoke/pantheon-chair.test.mjs` section N.
+
+Deliberately not migrated in this copy: Cordis associate service keys. 0.4.0
+resolves `remote:session` / `remote:settings` / `remote:workspaceFiles` with a
+colon and still accepts the dotted `remote.session` form in `inject` without a
+warning (compatibility to be removed in a later breaking release). The client
+half keeps the dotted keys so the same build still runs on rc.4 — rollback is
+a real contingency for the 0.4.0 upgrade because the `workspace` and
+`schedule` storage domains migrate one way. Migrate when upstream schedules
+the removal.
 
 Observed on the isolated DSH 0.3.0-rc.2 lab:
 

@@ -46,7 +46,21 @@ function projectDirectory(ctx, sessionId) {
     }
 }
 /**
- * Take over ACP-backed sessions in this plugin's scope.
+ * The session ids a `workspace/session-stop` payload names. DSH 0.4.0 dispatches
+ * `{ sessionIds }` — archive with `stopActivity` names the archived session,
+ * session deletion names every member of the deletion set (root first); rc.4 and
+ * earlier dispatched `{ sessionId }`. Anything else names none.
+ */
+export function stoppedSessionIds(payload) {
+    if (payload === null || typeof payload !== 'object')
+        return [];
+    if (Array.isArray(payload.sessionIds)) {
+        return payload.sessionIds.filter((id) => typeof id === 'string');
+    }
+    return typeof payload.sessionId === 'string' ? [payload.sessionId] : [];
+}
+/**
+ * Take over ACP-backed sessions in this plugin's scope (compiled copy in `lib/src/plugin.js`).
  *
  * One session failing must not take the rest with it: `agent/created` is awaited
  * before the agent reaches the loop, so a throw here would strand that one
@@ -239,22 +253,24 @@ export function applyAcpPlugin(ctx, presetId, config, deps) {
     // next turn, if it ever has one, opens fresh. This is also what keeps the
     // probe's small sessions from leaking one connection per probe: the probe
     // archives its session when it is done, and the archive is the stop.
+    // DSH 0.4.0 dispatches `{ sessionIds }` (deletion names the whole set, root
+    // first); rc.4 and earlier dispatched `{ sessionId }`. One stopped session
+    // closes one connection, so each listed id is handled on its own.
     ctx.on('workspace/session-stop', payload => {
-        const sessionId = payload.sessionId;
-        if (typeof sessionId !== 'string')
-            return;
-        gateway.close(sessionId);
-        // The open turn/step of a session that stopped is stale by definition, and
-        // keeping it would let a later answer write content under numbers that no
-        // longer match anything the log has open.
-        forgetSession(sessionId);
-        const opened = sessions.get(presetId);
-        const entry = openSessionsOf(sessions, presetId).get(sessionId);
-        if (opened === undefined || entry === undefined)
-            return;
-        opened.delete(sessionId);
-        entry.close();
-        deps.report?.(`acp ${presetId}: session ${sessionId} was stopped — its external connection was closed`);
+        for (const sessionId of stoppedSessionIds(payload)) {
+            gateway.close(sessionId);
+            // The open turn/step of a session that stopped is stale by definition, and
+            // keeping it would let a later answer write content under numbers that no
+            // longer match anything the log has open.
+            forgetSession(sessionId);
+            const opened = sessions.get(presetId);
+            const entry = openSessionsOf(sessions, presetId).get(sessionId);
+            if (opened === undefined || entry === undefined)
+                continue;
+            opened.delete(sessionId);
+            entry.close();
+            deps.report?.(`acp ${presetId}: session ${sessionId} was stopped — its external connection was closed`);
+        }
     });
     ctx.on('workspace/restart-agent', payload => {
         const sessionId = payload.sessionId;

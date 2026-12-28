@@ -1,6 +1,6 @@
 {
   "name": "@goodjin2/dsh-acp-agent",
-  "version": "0.3.2-gaea.1",
+  "version": "0.3.2-gaea.2",
   "description": "DSH plugin: ACP agent framework with GLM and MiniMax model clients",
   "repository": {
     "type": "git",
@@ -14,7 +14,7 @@
   "packageManager": "pnpm@11.7.0",
   "engines": {
     "node": "^22.19.0 || >=24.0.0",
-    "dsh": ">=0.2.1-rc.2 <0.4"
+    "dsh": ">=0.2.1-rc.2 <0.5"
   },
   "main": "./lib/src/entry.js",
   "types": "./src/entry.ts",

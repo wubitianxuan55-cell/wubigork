@@ -169,7 +169,7 @@ try {
   worlds.push(main)
   wubi.applyHostHooks(main.ctx, MAIN)
   check('主实例不装禁区闸 / 全权限钉 / cwd 记账', !main.ctx.__dshPurgeRegionGate && !main.ctx.__dshPurgeFullPin && !main.ctx.__dshPurgeCwdCapture)
-  check('主实例不装 continue-retry（全局 agent/request-error 监听）', !main.listeners.some((l) => l.event === 'agent/request-error'))
+  check('主实例不装 continue-retry（agent/request-finish 与旧 agent/request-error 监听都不在）', !main.listeners.some((l) => l.event === 'agent/request-error' || l.event === 'agent/request-finish'))
   check('主实例没碰过 permissionPresets 服务', !main.gets.includes('permissionPresets'))
   check('注入通路自带的钩子照装（mnemon 剥离 / 回退派生）', main.ctx.__dshPurgeMnemonStrip === true && main.ctx.__dshPurgeRewindDerive === true)
   await main.emit('session/created', { header: { origin: 'main' } })
@@ -231,7 +231,29 @@ try {
   worlds.push(island)
   wubi.applyHostHooks(island.ctx, ISLAND)
   check('禁区闸 / 全权限钉 / cwd 记账照装', island.ctx.__dshPurgeRegionGate === true && island.ctx.__dshPurgeFullPin === true && island.ctx.__dshPurgeCwdCapture === true)
-  check('continue-retry 照装（agent/request-error 监听在）', island.listeners.some((l) => l.event === 'agent/request-error'))
+  check('continue-retry 照装（agent/request-finish 监听在；rc.4 的 agent/request-error 兼容监听同挂）', island.listeners.some((l) => l.event === 'agent/request-finish') && island.listeners.some((l) => l.event === 'agent/request-error'))
+  // 2026-12-28 升 DSH 0.4.0-rc.1：agent/request-error 已移除，改派 agent/request-finish（每次尝试
+  // 结束都派发，失败才是 error / aborted 并带 reason.failure）。成功尝试必须原样让行——对它
+  // 返回 { kind: "retry" } 会把成功的请求也丢弃重发。
+  {
+    const agent = { id: 'session-retry-smoke' }
+    const base = { agent, turn: 1, attemptId: 'att-1', startTime: 0, endTime: 1, signal: new AbortController().signal }
+    const config = { provider: 'p', model: 'm' }
+    const finish = async (payload) => (await island.emit('agent/request-finish', payload))[0]
+    const okFinish = await finish({ ...base, step: 1, config, reason: { kind: 'completed' } })
+    check('request-finish：成功尝试不重试（原样让行）', okFinish === undefined, JSON.stringify(okFinish))
+    const userAbort = new AbortController(); userAbort.abort()
+    const abortedFinish = await finish({ ...base, step: 2, config, reason: { kind: 'aborted', failure: { code: 'RATE_LIMIT' } }, signal: userAbort.signal })
+    check('request-finish：用户已中止的尝试不重试', abortedFinish === undefined, JSON.stringify(abortedFinish))
+    const permanent = await finish({ ...base, step: 3, config, reason: { kind: 'error', failure: { code: 'INVALID_CREDENTIAL' } } })
+    check('request-finish：永久性失败码不重试', permanent === undefined, JSON.stringify(permanent))
+    const transient = await finish({ ...base, step: 4, config, reason: { kind: 'error', failure: { code: 'RATE_LIMIT' } } })
+    const sameKey = await finish({ ...base, step: 4, config, reason: { kind: 'error', failure: { code: 'RATE_LIMIT' } } })
+    check('request-finish：可重试的失败尝试返回 retry；同一步同一码紧接着再失败不重复重试（限流器既有口径）', transient && transient.kind === 'retry' && sameKey === undefined, JSON.stringify({ transient, sameKey }))
+    const legacy = (await island.emit('agent/request-error', { agent, turn: 1, step: 5, provider: 'p', failure: { code: 'RATE_LIMIT' }, signal: base.signal }))[0]
+    check('request-error（rc.4 形状，回退兼容）：失败照旧返回 retry', legacy && legacy.kind === 'retry', JSON.stringify(legacy))
+    globalThis.__dshPurgeRetryPending = false
+  }
   check('清洗三工具照常注册（wubi_apply 在）', island.tools.includes('wubi_apply'), island.tools.join(','))
   check('岛走 section 通路（dsh-wubi 段 + 能力协议段）', island.sections.some((c) => c.name === 'dsh-wubi') && island.sections.length >= 2, JSON.stringify(island.sections.map((c) => c.name)))
   await island.emit('session/created', { header: { origin: 'main' } })

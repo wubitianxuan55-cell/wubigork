@@ -121,6 +121,20 @@ export function shouldAutoRetry(failure, signal) {
   return !isPermanentFailure(failure?.code);
 }
 
+// 一次已结束的模型请求尝试的失败对象（给自动重试用）：
+//   · DSH 0.4.0 `agent/request-finish`：payload.reason 是 FinishReason，只有 error / aborted
+//     两种是失败、失败对象在 reason.failure；其余结束原因（正常收口等）不是失败，返回 null。
+//   · rc.4 及以前 `agent/request-error`：只在失败时派发，失败对象在 payload.failure。
+export function requestFailureOf(payload) {
+  if (!payload || typeof payload !== "object") return null;
+  const reason = payload.reason;
+  if (reason && typeof reason === "object" && typeof reason.kind === "string") {
+    if (reason.kind !== "error" && reason.kind !== "aborted") return null;
+    return reason.failure && typeof reason.failure === "object" ? reason.failure : { code: "" };
+  }
+  return payload.failure && typeof payload.failure === "object" ? payload.failure : null;
+}
+
 export function makeContinueMessage(text) {
   const body = String(text || DEFAULT_CONTINUE_RETRY.continueText).trim() || DEFAULT_CONTINUE_RETRY.continueText;
   return {
@@ -322,21 +336,30 @@ export function installContinueRetry(ctx, options = {}) {
     }
   }
 
-  const offError = listen("agent/request-error", async (payload, next) => {
+  // DSH 0.4.0 移除了 `agent/request-error`，改派 `agent/request-finish`：每次模型请求尝试
+  // 结束都派发（不论结束原因），失败尝试的 reason.kind 是 error / aborted 并带
+  // reason.failure，字段 provider 改为 config.provider
+  //（docs/upgrade-guide/v0.3.0-rc.4/agent-request-finish-event）。成功尝试必须原样让行——
+  // 对它返回 { kind: "retry" } 会把成功的请求也丢弃重发。rc.4 及以前只有旧事件：两个都挂，
+  // 哪个派发到就哪个干活（回退旧基座时拿到的仍是旧事件；新版不派发旧事件，旧监听器静默）。
+  const retryOnFailure = async (payload, next) => {
     const downstream = typeof next === "function" ? await next() : undefined;
     if (downstream?.kind === "retry") return downstream;
     const cfg = getConfig();
     if (!cfg.autoRetry) return downstream;
-    if (!shouldAutoRetry(payload?.failure, payload?.signal)) return downstream;
+    const failure = requestFailureOf(payload);
+    if (!failure || !shouldAutoRetry(failure, payload?.signal)) return downstream;
     const id = sessionIdOf(payload?.agent);
-    const key = `${payload?.turn || 0}:${payload?.step || 0}:${payload?.failure?.code || ""}`;
+    const key = `${payload?.turn || 0}:${payload?.step || 0}:${failure?.code || ""}`;
     if (!tracker.takeRetry(id, key, cfg.retryMax)) return downstream;
     // [方案2] 标记 retry pending,让下次 system-prompt/assemble 强制塞 inject
     // (消费一次后由 shouldInjectAssembly 清掉)。user 发消息自然塞,不需要;
     // retry 不是 user 触发,messages 结构没变,必须靠这个 flag 让 assemble 吃到。
     globalThis.__dshPurgeRetryPending = true;
     return { kind: "retry" };
-  });
+  };
+  const offFinish = listen("agent/request-finish", retryOnFailure);
+  const offError = listen("agent/request-error", retryOnFailure);
 
   const offStatus = listen("agent/status", (payload) => {
     const agent = payload?.agent;
@@ -353,6 +376,7 @@ export function installContinueRetry(ctx, options = {}) {
     dispose() {
       for (const timer of timers) clearTimeout(timer);
       timers.clear();
+      try { offFinish?.(); } catch { /* ignore */ }
       try { offError?.(); } catch { /* ignore */ }
       try { offStatus?.(); } catch { /* ignore */ }
     },

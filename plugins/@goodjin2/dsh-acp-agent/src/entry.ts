@@ -234,7 +234,7 @@ export function apply(ctx: unknown, config: Config): void {
     /**
      * Same bus, different event: the row also hears archive-time stop requests.
      */
-    on(event: 'workspace/session-stop', handler: (payload: { sessionId: unknown }) => void): unknown
+    on(event: 'workspace/session-stop', handler: (payload: { sessionId?: unknown; sessionIds?: unknown }) => void): unknown
     /**
      * An operator's request to restart the external agent process.
      */

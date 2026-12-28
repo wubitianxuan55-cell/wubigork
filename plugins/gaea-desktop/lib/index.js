@@ -278,6 +278,21 @@ export function buildMarkdown(items, exportedAt) {
 const stamp = (d) =>
   `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}${pad2(d.getSeconds())}`
 
+// 会话的工作区文件范围 → 本机根目录。DSH 0.4.0 起 scopeOf 回的是 roots 列表
+// （{ host, rootDir }，本机 host = { kind: 'local' }，取第一条本机绑定）；rc.4 及以前
+// 是单个 workspaceRoot。两种形状都认——回退到旧基座时拿到的仍是旧形状。
+// 认不出（空、没有本机绑定、字段不是字符串）返回空串，调用方回落数据家 exports。
+function scopeLocalRoot(scope) {
+  if (!scope || typeof scope !== 'object') return ''
+  if (Array.isArray(scope.roots)) {
+    const local = scope.roots.find((binding) => binding && typeof binding === 'object'
+      && (!binding.host || binding.host.kind === 'local')
+      && typeof binding.rootDir === 'string' && binding.rootDir.trim() !== '')
+    return local ? local.rootDir : ''
+  }
+  return typeof scope.workspaceRoot === 'string' && scope.workspaceRoot.trim() !== '' ? scope.workspaceRoot : ''
+}
+
 async function exportMarkdown(ctx, request) {
   let body
   try {
@@ -305,7 +320,8 @@ async function exportMarkdown(ctx, request) {
     const workspaceFiles = service(ctx, 'workspaceFiles')
     if (workspaceFiles && typeof workspaceFiles.scopeOf === 'function') {
       const scope = await workspaceFiles.scopeOf(sessionId, request.signal)
-      if (scope && scope.workspaceRoot) target = join(resolve(scope.workspaceRoot), '.gaea', 'exports', name)
+      const root = scopeLocalRoot(scope)
+      if (root) target = join(resolve(root), '.gaea', 'exports', name)
     }
   }
   if (!target) target = join(dirname(file), 'exports', name)

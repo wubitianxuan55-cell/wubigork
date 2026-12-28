@@ -1,6 +1,6 @@
 {
   "name": "gaea-pantheon",
-  "version": "1.4.4",
+  "version": "1.4.5",
   "description": "Gaea 自建：众神殿——本机异构四席圆桌议事台（codex/gaea/grok/zcode）。单插件承载：宿主半边出主席专属 pantheon_* 工具族（主席根会话点名四席真实子会话、主持到收口；主持目标由宿主托管）+ 面板 RPC 数据面与档案；客户端半边出主区面板（议题列表 / 场次画布）、会场页签与会话停靠件。语义层蒸馏自 V4 internal/pantheon 议事协议（协议行/分歧台账/停机判据/Verdict）。",
   "private": true,
   "type": "module",

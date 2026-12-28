@@ -2584,8 +2584,21 @@ export function createService({ home, inject = {} }) {
 
   function roomCwd(session) {
     const workspace = roomWorkspace(session)
-    if (workspace && typeof workspace.path === 'string' && workspace.path.trim()) return workspace.path
-    return path.resolve(process.cwd())
+    if (!workspace) return path.resolve(process.cwd())
+    // DSH 0.4.0 起工作区不再记单个目录：主目录 = 默认环境（defaultEnvironmentId）的主目录，
+    // 经注册表的 environments.mainDirectory(id) 读；rc.4 及以前是 workspace.path。两种都认
+    //（回退旧基座时拿到的仍是旧形状）。读不到就回宿主 cwd——与没有工作区时同一口径。
+    let directory = ''
+    if (typeof workspace.path === 'string') {
+      directory = workspace.path
+    } else if (typeof workspace.defaultEnvironmentId === 'string') {
+      try {
+        directory = dshService('workspaceRegistry')?.environments?.mainDirectory?.(workspace.defaultEnvironmentId) || ''
+      } catch {
+        directory = ''
+      }
+    }
+    return typeof directory === 'string' && directory.trim() ? directory : path.resolve(process.cwd())
   }
 
   async function ensureDshRoot(session) {

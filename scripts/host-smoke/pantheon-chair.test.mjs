@@ -21,7 +21,7 @@
 // 全程假 DSH runtime（假 sessionController/subagents/agents/loader + 假 goals 服务与假目标驱动，
 // 语义照上游 dsh-goal / dsh-goal-round-driver），不建真会话、不发模型请求。
 // 用法：node pantheon-chair.test.mjs <plugins/gaea-pantheon/lib 目录>
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -1091,6 +1091,43 @@ const snap = (s) => ({ status: s?.status, error: s?.error || '', hasVerdict: Boo
     cont.continued === true && b.status === 'briefing' && /名册席位全部不可用/.test((b.warnings || []).join())
       && rt.goals.get(rt.agents.get(rt.rootId))?.phase === 'complete',
     JSON.stringify({ status: b.status, warnings: (b.warnings || []).slice(-2), goal: rt.goals.get(rt.agents.get(rt.rootId))?.phase }))
+}
+
+// ── N. vendored ACP 行的 workspace/session-stop 载荷归一（2026-12-28 升 DSH 0.4.0-rc.1）──
+// 0.4.0 派发 { sessionIds }（归档带 stopActivity 点名一条；永久删除点名整组、根在前），
+// rc.4 及以前派发 { sessionId }。旧监听器只读 payload.sessionId，在 0.4.0 上读到 undefined
+// 即早退——归档 / 删除会话时 ACP 外部连接不会关。归一函数两种形状都认、其余形状点名零条。
+{
+  const { stoppedSessionIds } = await import(pathToFileURL(join(repoRoot, 'plugins/@goodjin2/dsh-acp-agent/lib/src/plugin.js')).href)
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+  check('N1 停止载荷：0.4.0 的 { sessionIds } 整组点名（顺序保留，根在前）',
+    same(stoppedSessionIds({ sessionIds: ['session-root', 'session-child'] }), ['session-root', 'session-child']))
+  check('N2 停止载荷：rc.4 的 { sessionId } 单条照认（回退旧基座时拿到的仍是旧形状）',
+    same(stoppedSessionIds({ sessionId: 'session-solo' }), ['session-solo']))
+  check('N3 停止载荷：列表里的非字符串被滤掉；列表在场时不回落读 sessionId',
+    same(stoppedSessionIds({ sessionIds: ['ok', 7, null, { id: 'x' }], sessionId: 'ignored' }), ['ok']))
+  check('N4 停止载荷：空 / null / 不相干的载荷点名零条，不抛',
+    ['', null, undefined, 42, 'x', {}, { foo: 1 }].every((payload) => same(stoppedSessionIds(payload), [])))
+  // 监听器确实逐条走归一结果——lib 是手改的（上游构建链不在库内），源码与产物两头都钉。
+  // 只看 session-stop 处理器本体（到下一个 ctx.on 为止）：相邻的 workspace/restart-agent
+  // 处理器读 payload.sessionId 是它自己的契约，不在本条断言范围。
+  const stopHandlerNormalized = (text) => {
+    const start = text.indexOf("ctx.on('workspace/session-stop', payload => {")
+    const end = start < 0 ? -1 : text.indexOf('ctx.on(', start + 10)
+    const body = start < 0 ? '' : text.slice(start, end < 0 ? undefined : end)
+    return /ctx\.on\('workspace\/session-stop', payload => \{\s*(?:\/\/[^\n]*\n\s*)*for \(const sessionId of stoppedSessionIds\(payload\)\)/.test(body)
+      && !/payload\.sessionId/.test(body)
+  }
+  for (const rel of ['src/plugin.ts', 'lib/src/plugin.js']) {
+    check(`N5 ${rel}：session-stop 监听器遍历 stoppedSessionIds，不再单读 payload.sessionId 早退`,
+      stopHandlerNormalized(readFileSync(join(repoRoot, 'plugins/@goodjin2/dsh-acp-agent', rel), 'utf8')))
+  }
+  // 量具有牙：旧监听器（单读 sessionId 早退）必须判否；后面跟着读 sessionId 的 restart-agent
+  // 处理器不得误伤（第一版负向正则就是在这里把相邻处理器当成了残留）。
+  check('N6 量具负向对照：旧形状判否、相邻 restart-agent 处理器不误伤',
+    stopHandlerNormalized("ctx.on('workspace/session-stop', payload => {\n  for (const sessionId of stoppedSessionIds(payload)) {\n    gateway.close(sessionId)\n  }\n})\n\nctx.on('workspace/restart-agent', payload => {\n  const sessionId = payload.sessionId\n  if (typeof sessionId !== 'string') return\n})\n")
+      && !stopHandlerNormalized("ctx.on('workspace/session-stop', payload => {\n  const sessionId = payload.sessionId\n  if (typeof sessionId !== 'string') return\n  gateway.close(sessionId)\n})\n")
+      && !stopHandlerNormalized(''))
 }
 
 console.log(`pantheon chair smoke: ${pass} passed, ${fail} failed`)

@@ -47,14 +47,15 @@ const fakeWebServer = {
   tapIndex: (fn) => { taps.push(fn) },
 }
 // 冒烟台的 ctx 桩：effect 立即执行并按标签记下卸载器；inject 直接给假 connection。
-const makeCtx = () => {
+const makeCtx = (scope = { roots: [{ host: { kind: 'local' }, rootDir: wsDir }] }) => {
   const disposers = []
   const ctx = {
     effect: (fn, label) => { const dispose = fn(); if (typeof dispose === 'function') disposers.push({ label, dispose }); return dispose },
     inject: (_deps, cb) => cb({ connection: fakeConnection }),
     get: (name) => (name === 'workspaceFiles' ? ctx.workspaceFiles : undefined),
     webServer: fakeWebServer,
-    workspaceFiles: { scopeOf: async () => ({ workspaceRoot: wsDir }) },
+    // DSH 0.4.0 的 scopeOf 形状是 roots 列表（本机 host = { kind: 'local' }）；夹具默认按它给
+    workspaceFiles: { scopeOf: async () => scope },
   }
   return { ctx, dispose: (label) => disposers.filter((d) => !label || d.label === label).forEach((d) => d.dispose()) }
 }
@@ -194,6 +195,19 @@ check('导出（带会话）：落工作区 .gaea/exports 且 ids 过滤生效',
   const files = readdirSync(join(wsDir, '.gaea', 'exports')).filter((f) => f.endsWith('.md'))
   const md = readFileSync(join(wsDir, '.gaea', 'exports', files[0]), 'utf8')
   check('导出 md（会话）：只含所选那条', md.includes(after.body.items[0].text) && !md.includes(after.body.items[1].text) && !md.includes('> 会话'), md.slice(0, 200))
+}
+// scopeOf 的两种形状都认（2026-12-28 升 0.4.0-rc.1）：0.4.0 是 roots 列表（默认夹具走的就是它，
+// 上一条断言已覆盖）；rc.4 及以前是单个 workspaceRoot——回退旧基座时拿到的仍是旧形状，落点不能变
+{
+  mod.apply(makeCtx({ workspaceRoot: wsDir }).ctx)
+  res = await doc(call('POST', '/export', { ids: [after.body.items[1].id], sessionId: 's1' }))
+  check('导出（带会话·旧形状 workspaceRoot）：仍落工作区 .gaea/exports', res.status === 200 && res.body.ok && String(res.body.path).includes(join(wsDir, '.gaea', 'exports')), JSON.stringify(res.body))
+}
+// roots 里没有本机绑定（会话在远程执行主机上）：认不出本机根就回落数据家 exports，不乱落盘
+{
+  mod.apply(makeCtx({ roots: [{ host: { kind: 'exec-host', id: 'build' }, rootDir: '/srv/build' }] }).ctx)
+  res = await doc(call('POST', '/export', { ids: [after.body.items[0].id], sessionId: 's1' }))
+  check('导出（带会话·无本机绑定）：回落数据家 exports（200，不 500）', res.status === 200 && res.body.ok === true && String(res.body.path).includes(join(home, 'storages', 'gaea-feedback', 'exports')), JSON.stringify(res.body))
 }
 res = await doc(call('POST', '/export', { ids: ['fb-none', after.body.items[0].id] }))
 check('导出：未知 id 跳过并如实回 skipped', res.status === 200 && res.body.count === 1 && res.body.skipped === 1, JSON.stringify(res.body))

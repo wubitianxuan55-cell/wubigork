@@ -1747,7 +1747,8 @@ export function applyHostHooks(ctx, cfg) {
   registerPromptSections(ctx, cfg);
 
   // 本次 apply 作用域内的 continue-retry 状态；旧 ctx dispose 会把这些闭包一并带走。
-  // injectionOnly 不装：它的 agent/request-error 监听是全局的（不过预设白名单闸），
+  // injectionOnly 不装：它的请求失败监听是全局的（不过预设白名单闸；DSH 0.4.0 起
+  // 挂 agent/request-finish、rc.4 及以前挂 agent/request-error，见 continue-retry.js），
   // 主实例上不叠一层自动重发。
   if (cfg.injectionOnly !== true) {
     const continuePluginCfg = cfg;
