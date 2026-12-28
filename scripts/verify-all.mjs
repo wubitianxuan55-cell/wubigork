@@ -38,6 +38,9 @@ steps.push(
   ['桌面壳单测', [node, '--test', 'tools/gaea-desktop-shell/test/*.test.mjs'], root],
   ['check-desktop-shell', [node, 'scripts/check-desktop-shell.mjs'], root],
   ['桌面壳守门负向', [node, 'scripts/check-desktop-shell.mjs', '--self-test'], root],
+  // 启动器脱离 Job 回归（2026-12-28：agent 工具的 shell 跑在 kill-on-close Job 里，Start-Process 拉起的
+  // 宿主随该程序退出被静默终止）：真的起进程，用 Job 的 LimitFlags 当指纹对照 WMI 路径与裸 Start-Process。
+  ['启动器脱离 Job 回归', [node, 'scripts/host-smoke/detached-spawn.test.mjs'], root],
   // 手机入口三份手工清单的对账 + 负向自测（2026-12-26 审计：导轨加板块手机没跟是静默缺入口）
   ['check-phone-entries', [node, 'scripts/check-phone-entries.mjs'], root],
   ['手机入口对账负向', [node, 'scripts/check-phone-entries.mjs', '--self-test'], root],

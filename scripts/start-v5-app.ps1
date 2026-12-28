@@ -33,6 +33,13 @@ $urlFile = Join-Path $root "home\run\web-url.txt"
 # the older fixed names still resolve.
 $logFile = Join-Path $root ("home\logs\v5-app-launch-{0}.log" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
 $logsDir = Join-Path $root "home\logs"
+# Every spawn below goes through Start-Detached (2026-12-28): launched from an
+# agent host's shell (a kill-on-close Windows Job with no breakaway), the host,
+# sidecars and watchdogs started by plain Start-Process died silently the moment
+# that app quit. Start-Detached creates them outside such a job via WMI and
+# falls back to Start-Process everywhere else. No bare Start-Process in here
+# (scripts/host-smoke/detached-spawn.test.mjs keeps it that way).
+. (Join-Path $root 'scripts\detached-spawn.ps1')
 
 function Test-PortOpen([string]$p) {
   try {
@@ -83,6 +90,26 @@ function Test-DshWebProcess([int]$ownerProcessId, [int]$p) {
   $cmd = ([string]$proc.CommandLine) -replace '/', '\'
   if ($cmd -notmatch '(?i)@deepseek-ai\\dsh\\lib\\bin\.js["'']?\s+web(?:\s|$)') { return $false }
   if ($cmd -match '(?i)--port(?:=|\s+)(\d+)') { return ([int]$Matches[1] -eq $p) }
+  return $true
+}
+
+# Cold boot on this machine measured 72-90s (see Wait-GaeaReady). A dsh web
+# listener younger than this grace is somebody else's launch in progress, not
+# a stuck or stale server -- wait for it, never kill it. The desktop shell now
+# hands over to the launcher whenever the host goes silent for a while
+# (2026-12-28), so a second launcher can arrive while a restart is still
+# booting; without this grace the two launchers killed each other's server,
+# the same shape as the 2026-12-15 "innocent boot murdered" failure.
+$bootGraceSeconds = 150
+function Test-DshWebBooting([int]$p) {
+  $owners = @(Get-ListeningPids $p)
+  if ($owners.Count -eq 0) { return $false }
+  foreach ($ownerProcessId in $owners) {
+    if (-not (Test-DshWebProcess $ownerProcessId $p)) { return $false }
+    $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$ownerProcessId" -ErrorAction SilentlyContinue
+    if (-not $proc -or -not $proc.CreationDate) { return $false }
+    if (((Get-Date) - $proc.CreationDate).TotalSeconds -gt $bootGraceSeconds) { return $false }
+  }
   return $true
 }
 
@@ -194,14 +221,14 @@ if (Test-Path $channelFile) {
           Where-Object { $_.ExecutablePath -eq $clientPath } | Select-Object -First 1
         if (-not $natappProc) {
           $natLog = Join-Path $root ("home\logs\natapp-{0}.log" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
-          Start-Process cmd.exe -WindowStyle Hidden -ArgumentList ('/c {0} -config={1} > {2} 2> {2}.err' -f $clientPath, $configPath, $natLog) | Out-Null
+          Start-Detached -Exe 'cmd.exe' -Arguments ('/c {0} -config={1} > {2} 2> {2}.err' -f $clientPath, $configPath, $natLog) -WorkDir $root | Out-Null
           Write-Output ("natapp client started (log: " + $natLog + ")")
         } else {
           Write-Output "natapp client already running (reused)"
         }
         $maxMem = if ($channel.maxMemoryMB) { [string][int]$channel.maxMemoryMB } else { "600" }
         $wd = Join-Path $root "scripts\natapp-watchdog.ps1"
-        Start-Process powershell -WindowStyle Hidden -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $wd, '-MaxMemoryMB', $maxMem) | Out-Null
+        Start-Detached -Exe 'powershell.exe' -Arguments ('-NoProfile -ExecutionPolicy Bypass -File "{0}" -MaxMemoryMB {1}' -f $wd, $maxMem) -WorkDir $root | Out-Null
       } else {
         Write-Output "natapp channel enabled but client/config missing under home\mobile\natapp\ - tunnel NOT started"
       }
@@ -246,7 +273,7 @@ if (Test-Path $channelFile) {
           $env:XDG_DATA_HOME = Join-Path $root 'home\mobile\caddy\data'
           $env:XDG_CONFIG_HOME = Join-Path $root 'home\mobile\caddy\config'
           try {
-            Start-Process cmd.exe -WindowStyle Hidden -ArgumentList ('/c {0} run --config={1} > {2} 2> {2}.err' -f $directBin, $directConfig, $caddyLog) | Out-Null
+            Start-Detached -Exe 'cmd.exe' -Arguments ('/c {0} run --config={1} > {2} 2> {2}.err' -f $directBin, $directConfig, $caddyLog) -WorkDir $root | Out-Null
           } finally {
             $env:XDG_DATA_HOME = $xdgData
             $env:XDG_CONFIG_HOME = $xdgConfig
@@ -291,10 +318,15 @@ for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
   }
   elseif (Test-PortOpen $port) {
     # Port taken. If it is our own still-booting wrapper, do NOT kill it --
-    # just keep waiting (the retry below re-decides by ownership). Otherwise
-    # replace a verified dsh web process; unknown owners fail closed inside.
+    # just keep waiting (the retry below re-decides by ownership). Another
+    # launcher's dsh web process still inside its cold-boot grace gets the
+    # same patience (Wait-GaeaReady below polls until it is ready). Past that
+    # grace it is treated as stuck: replace a verified dsh web process;
+    # unknown owners fail closed inside.
     $oursAlive = ($childPid -gt 0) -and (Get-Process -Id $childPid -ErrorAction SilentlyContinue)
-    if (-not $oursAlive) {
+    if (-not $oursAlive -and (Test-DshWebBooting $port)) {
+      Write-Output "port $port is held by a dsh web process still inside its cold-boot grace; waiting for it instead of replacing it"
+    } elseif (-not $oursAlive) {
       if (-not (Test-HostAlive $port)) { Start-Sleep -Seconds 1 }
       Stop-NonGaeaDsh ([int]$port)
       $childPid = 0
@@ -309,7 +341,7 @@ for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
     # caller's stdout pipe, so any `launcher | tail` hung until the server
     # stopped (2026-12-15 live hit).
     $wrapper = '/c powershell -NoProfile -ExecutionPolicy Bypass -File "{0}" --no-open > "{1}" 2> "{1}.err"' -f (Join-Path $root 'start-v5-web.ps1'), $logFile
-    $childPid = (Start-Process -FilePath 'cmd.exe' -ArgumentList $wrapper -WindowStyle Hidden -PassThru).Id
+    $childPid = (Start-Detached -Exe 'cmd.exe' -Arguments $wrapper -WorkDir $root).Id
     $started = $true
   }
   if (Wait-GaeaReady $port $childPid) { break }
@@ -368,9 +400,13 @@ if ($NoOpen) {
 # window over this same host; the service never depends on it and quitting the shell
 # leaves the host running. The token URL carries auth either way, the gaea-desktop
 # plugin brands the page. Not built, or -Browser: the default browser, as before.
+# Both go through Start-Detached too (-Visible): a shell or browser started from an
+# agent host's shell would otherwise die with that app, like the host did.
 $shellExe = Join-Path $root 'runtime\desktop-shell\Gaea.exe'
 if (-not $Browser -and (Test-Path $shellExe)) {
-  Start-Process -FilePath $shellExe -ArgumentList ('"' + $url + '"') | Out-Null
+  Start-Detached -Exe $shellExe -Arguments ('"' + $url + '"') -WorkDir $root -Visible | Out-Null
   return
 }
-Start-Process -FilePath $url | Out-Null
+# Default browser = ShellExecute of the URL. WMI can only create an image, so the
+# URL goes through cmd's START, quoted so nothing in it is read as a command.
+Start-Detached -Exe 'cmd.exe' -Arguments ('/c start "" "' + $url + '"') -WorkDir $root | Out-Null
