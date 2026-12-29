@@ -30,7 +30,7 @@ func NewMoveFileTool(workDir string) *MoveFileTool {
 func (MoveFileTool) Name() string { return "move_file" }
 
 func (MoveFileTool) Description() string {
-	return "Move or rename a file. Creates the destination's parent directories as needed. Fails when the destination exists unless overwrite:true is passed. Works across volumes (falls back to copy+remove when rename can't). 覆盖的是正式交付面的 Office 件（docx/xlsx/pptx）时，旧文件会留一份快照到 .gaea/versions/ 下（按原相对路径分目录、文件名是旧文件的修改时间），回执给快照路径——同名文件反复交付也有版本可回退。"
+	return "Move or rename a file. Creates the destination's parent directories as needed. Fails when the destination exists unless overwrite:true is passed. Works across volumes (falls back to copy+remove when rename can't). When the source lives inside a workspace (a directory with a .gaea/ marker), the destination must stay inside that same workspace — moving workspace files out (Desktop, Downloads, other projects) is refused unless confirm:true is passed; system-temp sources moving INTO a workspace are unaffected. 覆盖的是正式交付面的 Office 件（docx/xlsx/pptx）时，旧文件会留一份快照到 .gaea/versions/ 下（按原相对路径分目录、文件名是旧文件的修改时间），回执给快照路径——同名文件反复交付也有版本可回退。"
 }
 
 func (MoveFileTool) Schema() json.RawMessage {
@@ -38,8 +38,9 @@ func (MoveFileTool) Schema() json.RawMessage {
 "type":"object",
 "properties":{
   "source":{"type":"string","description":"Path of the file to move（建议绝对路径；系统临时目录内的源允许移入工作区）"},
-  "destination":{"type":"string","description":"New path for the file（建议绝对路径）"},
-  "overwrite":{"type":"boolean","description":"Replace the destination if it exists (default false)"}
+  "destination":{"type":"string","description":"New path for the file（建议绝对路径；源在工作区内时目标也须在同一工作区内）"},
+  "overwrite":{"type":"boolean","description":"Replace the destination if it exists (default false)"},
+  "confirm":{"type":"boolean","description":"确认知情：目标在源工作区之外时（跨工作区整理、移出到工作区外等有意动作）置 true 放行；默认拒绝"}
 },
 "required":["source","destination"]
 }`)
@@ -52,6 +53,7 @@ func (m MoveFileTool) Execute(ctx context.Context, args json.RawMessage) (string
 		Source      string `json:"source"`
 		Destination string `json:"destination"`
 		Overwrite   bool   `json:"overwrite"`
+		Confirm     bool   `json:"confirm,omitempty"`
 	}
 	if err := json.Unmarshal(args, &p); err != nil {
 		return "", fmt.Errorf("invalid args: %w", err)
@@ -78,6 +80,23 @@ func (m MoveFileTool) Execute(ctx context.Context, args json.RawMessage) (string
 	}
 	if SessionDirFenceRule(dst) {
 		return "", SessionDirDeniedWrite("move_file", dst)
+	}
+	// 工作区目标围栏（fbmy5gvyh5-0，白天拍板 proceed=同意反馈建议方向）：
+	// 源在工作区内（向上找 .gaea/ 标记定位工作区根）而目标不在同一工作区内
+	// 时默认拒绝——实测发生过工作区文件被 move 到用户桌面（C:\Windows 被拒
+	// 只是 OS 权限，不是围栏）。显式 confirm:true 才放行（跨工作区整理等有
+	// 意动作），回执注明。判定在一切副作用之前（rename/copy 回退都后置）。
+	fenceWaived := false
+	if srcRoot, ok := workspaceRootOf(src); ok {
+		dstRoot, dstIn := workspaceRootOf(dst)
+		if !dstIn || !strings.EqualFold(filepath.Clean(dstRoot), filepath.Clean(srcRoot)) {
+			if !p.Confirm {
+				return "", fmt.Errorf("move %s → %s: 目标在源工作区（%s）之外——工作区文件默认不外移。"+
+					"确要移出（跨工作区整理、移入另一工作区等有意动作）请带 confirm:true 重发；"+
+					"只想在别处留一份副本时用 bash cp（源不动）", src, dst, srcRoot)
+			}
+			fenceWaived = true
+		}
 	}
 	// 源在系统临时目录时不按越界处理（V4 铜陵反馈 #2：办公技能的合规落盘指引
 	// 就是「脚本先落系统临时目录 → move_file 移入正式名」——向工作区内 move 是
@@ -132,10 +151,44 @@ func (m MoveFileTool) Execute(ctx context.Context, args json.RawMessage) (string
 			return "", fmt.Errorf("move %s → %s: copied but could not remove source: %w%s——%s", src, dst, rmErr, occupiedHintFor(rmErr), next)
 		}
 	}
-	if snapshotted == "" {
-		return fmt.Sprintf("moved %s → %s", src, dst), nil
+	note := ""
+	if fenceWaived {
+		note = "\n（本次带 confirm 移出了源工作区——工作区文件外移是显式动作，请确认这是有意的）"
 	}
-	return fmt.Sprintf("moved %s → %s\n上一版已留快照：%s（覆盖前的旧文件；要回退就把它 move_file 回原路径）", src, dst, snapshotted), nil
+	if snapshotted == "" {
+		return fmt.Sprintf("moved %s → %s%s", src, dst, note), nil
+	}
+	return fmt.Sprintf("moved %s → %s%s\n上一版已留快照：%s（覆盖前的旧文件；要回退就把它 move_file 回原路径）", src, dst, note, snapshotted), nil
+}
+
+// workspaceRootOf 从文件所在目录向上找最近的 .gaea/ 目录标记（会话工作区
+// 标志），返回工作区根；找不到（临时目录 / 系统盘散件）返回 ok=false。
+// 家目录与盘根不算工作区根——本机 C:\Users\wubi\.gaea 是 V4 时代装机位的
+// 遗留数据（knowledge/skills/todos），按「家目录里全是散件」的语义排除
+// （否则用户档案下所有散件都被当成一个巨型工作区）。
+func workspaceRootOf(p string) (string, bool) {
+	home, err := os.UserHomeDir()
+	if err == nil {
+		home = filepath.Clean(home)
+	} else {
+		home = ""
+	}
+	dir := filepath.Dir(p)
+	for i := 0; i < 8; i++ {
+		clean := filepath.Clean(dir)
+		atRoot := filepath.Dir(clean) == clean
+		if clean != home && !atRoot {
+			if fi, err := os.Stat(filepath.Join(clean, ".gaea")); err == nil && fi.IsDir() {
+				return clean, true
+			}
+		}
+		parent := filepath.Dir(clean)
+		if parent == clean {
+			break
+		}
+		dir = parent
+	}
+	return "", false
 }
 
 // snapshotDurable move 覆盖正式交付面的 Office 件（docx/xlsx/pptx）前，把旧
@@ -150,21 +203,10 @@ func snapshotDurable(dst string, fi os.FileInfo) (string, error) {
 	default:
 		return "", nil // 只给正式交付面的 Office 件留版本
 	}
-	// 向上最多 6 层找 .gaea/ 目录标记（会话工作区标志）。
-	marker := ""
-	dir := filepath.Dir(dst)
-	for i := 0; i < 6; i++ {
-		if fi, err := os.Stat(filepath.Join(dir, ".gaea")); err == nil && fi.IsDir() {
-			marker = dir
-			break
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			break
-		}
-		dir = parent
-	}
-	if marker == "" {
+	// 向上找 .gaea/ 目录标记定位工作区根（workspaceRootOf，同 move 目标围栏
+	// 一份实现；找不到标记（临时目录/系统盘散件）不留。
+	marker, ok := workspaceRootOf(dst)
+	if !ok {
 		return "", nil
 	}
 	rel, err := filepath.Rel(marker, dst)
