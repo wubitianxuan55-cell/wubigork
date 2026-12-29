@@ -1,4 +1,13 @@
 
+## 2026-12-29 晚二：造价库 / 方案库主区面板 + 板块首页数据库直达 + 收编 12-28 晚遗留批
+
+- **收编遗留批（4ead303）**：工作树里躺着 12-28 19:5x 的未提交批（来源会话未留交接、当晚热重载已在跑）：板块首页视觉重设计（四板块 identity/motif/令牌、RECENT_LIMIT 4→6、守门 literalColor 颜色令牌钉与负向样）+ 反馈白天问（记忆面板选择并输入回答，answer 回写→new 重新排队、主补丁重载触发行）。收编前核验：feedback host smoke 121 绿、memory 面板冒烟绿、desktop-shell 守门绿；外来文件 mtime 均 12-28（无活跃并行会话在写）。**profile 侧 package.json / pnpm-lock 的插件页/市场回写（better-sidebar 0.37、dsh-context 0.101.2、dshmarket 1.89 等）按纪律不入库、留工作树。**
+- **本批（6e2a764）**：两库组件零会话依赖（数据走 /gaea/api、/gaea/papi 代理），main 槽 keyed 登记（gaea-cost 的 `gaea-cost-db` / gaea-proposal 的 `gaea-proposal-db`）+ sidebar.panellist（order 60/61、官方面板清单可钉）；会话右栏页签（按预设门卫挂载）保留，同一组件双宿主互不影响；首页直达钮在「继续上次」下方（gbm-resume 同款样式 + `data-gaea-board-home-db` 标记），selectPanel 直达、不建会话；编程/聊天首页无此钮。守门 board-click-no-session：panellist 全禁改禁启动器组件 + 钉库面板登记与首页钮；board-home 冒烟 +4 场景（造价/方案有钮且 selectPanel 面板 id 对、编程/聊天无钮）。gaea-cost 1.7.0 / gaea-proposal 1.6.0。
+- **活体（IAB）**：两板块首页直达钮渲染正确、点击切面板稳定（6/7——页面初载后首访有一次未切，属初载竞态，刷新复测 5/5 过）；两面板主区全量渲染（造价三级台账带活数据：9 项目 / 企业定额 688 / 工料机 671；方案库档案工作台三栏）；官方面板清单两项在场可钉。客户端包改动页面重载即生效，未动宿主半边、未重启。
+- **待办不变**：chart_gen 批的重启收口（新 exe 已在规范路径）仍等用户窗口。
+
+---
+
 ## 2026-12-29 晚：造价旁车挂 chart_gen 统计图（用户令「可以增加」）+ verify-all 撞锁根因钉死（多重旁车实例持旧映像）
 
 - **接线**：root `sidecar/main.go` 注册 `diagtools.NewChartGen`（与方案 exe 同包；造价 exe 从此 25 主件 + COM 7；只落工作区文件、不闸、ReadOnlyHint=false）；造价 persona 补 chart_gen 工具面说明（图型族、量差归因瀑布 / 敏感性 tornado、落纸口径）与**图表纪律**（数字与口径只从测算簿 / 造价库 / 审计回执取——禁编数禁心算合计，合计交给表格公式或工具；选型映射：构成占比 pie/donut、分项对比 bar/hbar、量差归因 waterfall、敏感性 tornado、趋势 line，选不出合适图型就用表格不硬画；标签短语化，长解释进表格或正文不进图）——只写模型可控参数（chart_gen 无配色参数，焦点色属引擎侧不进 persona，与方案侧构图纪律同一原则）；「认工作区锚的」清单补 chart_gen（其 schema 认 workspace 锚）。开放数 24 → 25。造价侧无 allow 过滤（旁车注册即对会话开放），接线 = exe 注册 + persona 两处，蒸馏自 diagram-design 的部分只剩纪律文本。
