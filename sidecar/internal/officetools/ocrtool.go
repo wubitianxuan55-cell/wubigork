@@ -118,21 +118,40 @@ func (t *OcrTool) Execute(_ context.Context, args json.RawMessage) (string, erro
 		chain = append(chain, localLeg)
 	}
 
+	// 逐腿收因（fbmy8k8yvj-0 噪音半句）：绑定/本地腿细列（含「读出空文本」
+	// ——此前只记 err、空文本腿的原因不可见）；起落无常的 herdsman 兜底腿
+	// 只报条数，不把整段连接噪音挤进回执。
 	var errs []error
+	fallbackMisses := 0
 	for _, leg := range chain {
 		text, err := leg.run()
 		if err == nil && strings.TrimSpace(text) != "" {
 			return strings.TrimSpace(text), nil
 		}
+		if strings.HasPrefix(leg.name, "herdsman ") {
+			fallbackMisses++
+			continue
+		}
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", leg.name, err))
+		} else {
+			errs = append(errs, fmt.Errorf("%s: 读出空文本（图里可能没有文字层，或裁图里没有可识别文字）", leg.name))
 		}
 	}
 	if len(errs) == 0 { // 所有腿都「成功但空文本」——防御性兜底
 		return "", fmt.Errorf("所有 OCR 引擎均未识别出文字")
 	}
 	// 失败语义族（V4 batch2-plan B2）：OCR 失败后禁止编造文字内容。
-	return "", fmt.Errorf("%v——OCR 失败：如实告知用户文字提取不可用及上述原因；不要凭图片内容猜测或编造文字；引擎不可用时提示用户检查 OCR 模型配置，配置好后可重试", errors.Join(errs...))
+	return "", fmt.Errorf("%v%s——OCR 失败：如实告知用户文字提取不可用及上述原因；不要凭图片内容猜测或编造文字；引擎不可用时提示用户检查 OCR 模型配置，配置好后可重试",
+		errors.Join(errs...), joinOcrFallbackNote(fallbackMisses))
+}
+
+// joinOcrFallbackNote herdsman 兜底腿未参战/同败时的从略注记（0 条回空串）。
+func joinOcrFallbackNote(n int) string {
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf("（另有 herdsman 兜底腿 %d 条未参战或同败，从略）", n)
 }
 
 // ocrLeg 是腿链的最小单元：名（错误前缀）+ 执行。

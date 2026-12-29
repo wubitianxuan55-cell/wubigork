@@ -453,3 +453,17 @@ func TestGaeaOCRText_LiveLocalFirst(t *testing.T) {
 	}
 	t.Logf("实弹识别 %d 字符", len(got))
 }
+
+// TestJoinOcrFallbackNote（fbmy8k8yvj-0 噪音半句回归）：0 条回空串；非 0 点
+// 名条数与「从略」。
+func TestJoinOcrFallbackNote(t *testing.T) {
+	if got := joinOcrFallbackNote(0); got != "" {
+		t.Errorf("0 条应回空串, got %q", got)
+	}
+	got := joinOcrFallbackNote(2)
+	for _, want := range []string{"herdsman 兜底腿 2 条", "从略"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("应含 %q, got %q", want, got)
+		}
+	}
+}
