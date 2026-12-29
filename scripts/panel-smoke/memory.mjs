@@ -91,6 +91,23 @@ export default {
         const name = String(p2.name || '')
         return { value: { name, text: `# 自我进化晨报 ${name.replace(/\.md$/, '')}\n- [fbseed-b] 旧旁车进程不退出 → 提交 abc1234（验证绿）` } }
       }
+      if (ep === 'answer') {
+        const hit = state.fbItems.find((x) => x.id === p2.id)
+        if (!hit) return { ok: false, error: { code: 'internal', message: '反馈不存在' } }
+        if (hit.status !== 'ask') return { ok: false, error: { code: 'internal', message: `只有「白天问」里的反馈可以回答（当前状态：${hit.status}）` } }
+        const decision = String(p2.decision || '')
+        if (!['proceed', 'decline', 'custom'].includes(decision)) return { ok: false, error: { code: 'internal', message: '请选择处理方向' } }
+        const typed = String(p2.text || '').trim()
+        if (decision === 'custom' && !typed) return { ok: false, error: { code: 'internal', message: '自定义回答不能为空' } }
+        const label = { proceed: '同意建议，继续处理', decline: '不处理', custom: '按用户回答处理' }[decision]
+        const text = typed || (decision === 'decline' ? '不采纳，这条不再处理。' : '同意现有建议，请按反馈中给出的方向继续处理。')
+        hit.resolution = `${hit.resolution || ''}\n【2026-12-28 白天回答｜${label}】${text}`
+        hit.daytimeAnswer = { decision, text, answeredAt: '2026-12-28T08:30:00.000Z' }
+        hit.status = 'new'
+        hit.updatedAt = '2026-12-28T08:30:00.000Z'
+        state.fbAnswers = [...(state.fbAnswers || []), { id: hit.id, decision, text }]
+        return { value: { item: { ...hit } } }
+      }
       if (ep === 'archive' || ep === 'restore' || ep === 'delete') {
         let changed = 0, missing = 0
         for (const target of p2.targets || []) {
@@ -429,11 +446,34 @@ export default {
     t('默认时间线按时间混排活跃反馈、晨报与用户原声', qa('.gm-fb-timeline-item').length === 9 && qa('.gm-fb-timeline-item.is-feedback').length === 4 && qa('.gm-fb-timeline-item.is-report').length === 1 && qa('.gm-fb-timeline-item.is-user').length === 4 && text().includes('旧旁车进程不退出') && text().includes('2026-12-26') && text().includes('造价面板分页在窄屏溢出'))
     t('时间线固定展示处理情况：有结论给结论，未处理明确说明', text().includes('commit abc1234（验证绿）') && text().includes('新收到，尚未开始处理。') && text().includes('判定为误用不是缺陷') && qa('.gm-fb-event-progress').length === 4)
     t('时间线只有反馈与晨报可勾选，用户原声标明只读', qa('.gm-fb-timeline-item input[type="checkbox"]').length === 5 && text().includes('只读'))
+    const dayToggles = qa('.gm-fb-date-toggle')
+    t('时间线按自然日分组，晨报按报告日归档、未知时间沉底', dayToggles.length === 3 && (dayToggles[0].textContent || '').includes('12月26日') && (dayToggles[1].textContent || '').includes('12月25日') && (dayToggles[2].textContent || '').includes('时间未知') && (dayToggles[0].querySelector('.gm-fb-date-count')?.textContent || '') === '4条', dayToggles.map((b) => (b.textContent || '').trim()).join(' | '))
+    await click(dayToggles[0])
+    await settle(20)
+    t('点日期标题即可折叠该日，隐藏内容且保留其他日期', qa('.gm-fb-date-group')[0].classList.contains('is-collapsed') && qa('.gm-fb-date-toggle')[0].getAttribute('aria-expanded') === 'false' && qa('.gm-fb-date-group')[0].querySelectorAll('.gm-fb-timeline-item').length === 0 && qa('.gm-fb-timeline-item').length === 5)
+    await click(qa('.gm-fb-date-toggle')[0])
+    await settle(20)
+    t('再次点日期标题恢复展开', qa('.gm-fb-date-toggle')[0].getAttribute('aria-expanded') === 'true' && qa('.gm-fb-timeline-item').length === 9)
+    await click(qa('.gm-fb-collapse-all')[0])
+    await settle(20)
+    t('「折叠全部日期」一次收起当前视图', qa('.gm-fb-date-toggle').every((b) => b.getAttribute('aria-expanded') === 'false') && qa('.gm-fb-timeline-item').length === 0 && (qa('.gm-fb-collapse-all')[0].textContent || '').includes('展开全部日期'))
+    await click(qa('.gm-fb-collapse-all')[0])
+    await settle(20)
+    t('「展开全部日期」恢复当前视图', qa('.gm-fb-date-toggle').every((b) => b.getAttribute('aria-expanded') === 'true') && qa('.gm-fb-timeline-item').length === 9 && (qa('.gm-fb-collapse-all')[0].textContent || '').includes('折叠全部日期'))
+    const resultChip = (id) => qa('.gm-fb-chip').find((chip) => chip.getAttribute('data-filter') === id)
+    const resultCounts = () => qa('.gm-fb-chip').map((chip) => (chip.querySelector('.gm-fb-chip-count')?.textContent || '').trim()).join(',')
+    t('处理结果筛选覆盖全部六态并带数量', qa('.gm-fb-chip').map((chip) => chip.getAttribute('data-filter')).join('|') === 'all|new|triaging|fixed|wontfix|blocked|ask' && resultCounts() === '4,1,0,1,1,0,1', resultCounts())
+    await click(resultChip('fixed'))
+    await settle(20)
+    t('时间线也能按处理结果收窄：筛选时只留命中的反馈，不混入晨报与用户原声', qa('.gm-fb-timeline-item').length === 1 && qa('.gm-fb-timeline-item.is-feedback').length === 1 && (qa('.gm-fb-timeline-item')[0].textContent || '').includes('旧旁车进程不退出') && qa('.gm-fb-timeline-item.is-report').length === 0 && qa('.gm-fb-timeline-item.is-user').length === 0 && (qa('.gm-fb-filter-note')[0]?.textContent || '').includes('晨报与用户原声已暂时收起'))
+    await click(qa('.gm-fb-clear-filter')[0])
+    await settle(20)
+    t('清除处理结果筛选后恢复完整时间线', qa('.gm-fb-timeline-item').length === 9 && resultChip('all').getAttribute('aria-pressed') === 'true')
     // E8：用户原声时间戳断链回归——写方落数字毫秒、池端点 String() 成数字串，解析要两档都认
     const userRow = (needle) => qa('.gm-fb-timeline-item.is-user').find((r) => (r.textContent || '').includes(needle))
     const userTime = (needle) => (userRow(needle)?.querySelector('time')?.textContent || '').trim()
-    t('数字毫秒时间戳解析出日期（不再显示 epoch 切片数字）', /^\d{2}\/\d{2} \d{2}:\d{2}$/.test(userTime('按相关度排序')), userTime('按相关度排序'))
-    t('数字串秒级时间戳也认（放大到毫秒）', /^\d{2}\/\d{2} \d{2}:\d{2}$/.test(userTime('导出表格想带单位列')), userTime('导出表格想带单位列'))
+    t('数字毫秒时间戳在日期组内显示为时刻（不再显示 epoch 切片数字）', /^\d{2}:\d{2}$/.test(userTime('按相关度排序')), userTime('按相关度排序'))
+    t('数字串秒级时间戳也认（放大到毫秒）', /^\d{2}:\d{2}$/.test(userTime('导出表格想带单位列')), userTime('导出表格想带单位列'))
     t('解析不出的时间如实写「时间未知」', userTime('语音想记住上次音色') === '时间未知', userTime('语音想记住上次音色'))
     t('时间线按解析后的时间排：新的用户原声排在旧的前面（不再永远沉底）', qa('.gm-fb-timeline-item.is-user')[0]?.textContent?.includes('按相关度排序') === true, qa('.gm-fb-timeline-item.is-user').map((r) => (r.querySelector('time')?.textContent || '').trim()).join(' | '))
 
@@ -441,7 +481,7 @@ export default {
     await click(timelineButton('旧旁车进程不退出'))
     await settle(30)
     const fbDetail = qa('.gm-fb-detail')[0]
-    t('点反馈只在右侧打开详情，主栏时间线仍保留', qa('.gm-root')[0].classList.contains('has-inspector') && !!fbDetail && (fbDetail.textContent || '').includes('旧旁车进程不退出') && (fbDetail.textContent || '').includes('y') && (fbDetail.textContent || '').includes('处理情况') && (fbDetail.textContent || '').includes('commit abc1234（验证绿）') && qa('.gm-fb-timeline').length === 1)
+    t('点反馈只在右侧打开详情，主栏时间线仍保留', qa('.gm-root')[0].classList.contains('has-inspector') && !!fbDetail && (fbDetail.textContent || '').includes('旧旁车进程不退出') && (fbDetail.textContent || '').includes('y') && (fbDetail.textContent || '').includes('处理情况') && (fbDetail.textContent || '').includes('commit abc1234（验证绿）') && qa('.gm-fb-date-groups').length === 1 && qa('.gm-fb-timeline-item').length === 9)
     await click(qa('.gm-inspector-close')[0])
     await settle(20)
     await click(timelineButton('文学书架接口偶发秒级延迟'))
@@ -449,25 +489,49 @@ export default {
     t('没有 resolution 的新反馈，详情也明确显示未处理状态', (qa('.gm-fb-detail')[0]?.textContent || '').includes('处理情况') && (qa('.gm-fb-detail')[0]?.textContent || '').includes('新收到，尚未开始处理。'))
     await click(qa('.gm-inspector-close')[0])
     await settle(20)
-    t('关闭详情回到时间线，不离开反馈工作区', !qa('.gm-root')[0].classList.contains('has-inspector') && qa('.gm-fb-timeline').length === 1)
+    t('关闭详情回到时间线，不离开反馈工作区', !qa('.gm-root')[0].classList.contains('has-inspector') && qa('.gm-fb-date-groups').length === 1 && qa('.gm-fb-timeline-item').length === 9)
     await click(timelineButton('2026-12-26'))
     await settle(40)
-    t('点晨报在右侧打开全文详情', !!qa('.gm-fb-report-detail')[0] && (qa('.gm-fb-report-detail')[0].textContent || '').includes('自我进化晨报 2026-12-26') && text().includes('提交 abc1234'))
+    t('点晨报在右侧打开全文详情，正文按可读的轻量 Markdown 排版', !!qa('.gm-fb-report-detail')[0] && (qa('.gm-fb-report-detail')[0].textContent || '').includes('自我进化晨报 2026-12-26') && text().includes('提交 abc1234') && !!qa('.gm-fb-report-doc h3')[0] && qa('.gm-fb-report-doc li').length === 1)
     await click(qa('.gm-inspector-close')[0])
     await settle(20)
 
     const viewTab = (label) => qa('.gm-fb-view-tabs button').find((b) => (b.textContent || '').startsWith(label))
     const scopeTab = (label) => qa('.gm-fb-scope-tabs button').find((b) => (b.textContent || '').startsWith(label))
     await click(viewTab('反馈'))
-    t('反馈页保留状态筛选与处理情况；默认未结只出 new/ask，不混入已修复', qa('.gm-fb-manage-list .gm-fb-item').length === 2 && text().includes('文学书架接口偶发秒级延迟') && text().includes('建议把导出改成富文本') && !text().includes('旧旁车进程不退出') && !text().includes('书稿记事本') && text().includes('新收到，尚未开始处理。') && text().includes('拿不准：改默认导出格式动用户习惯，留白天问用户'))
-    await click(qa('.gm-fb-chip').find((c) => (c.textContent || '') === '已修复'))
+    t('反馈页默认展示当前范围全部结果，并按日期折叠分组', qa('.gm-fb-manage-list .gm-fb-item').length === 4 && qa('.gm-fb-date-group').length === 2 && qa('.gm-fb-date-toggle').every((b) => b.getAttribute('aria-expanded') === 'true') && text().includes('文学书架接口偶发秒级延迟') && text().includes('建议把导出改成富文本') && text().includes('旧旁车进程不退出') && text().includes('书稿记事本'))
+    t('反馈页保留处理情况全文入口与状态摘要', text().includes('新收到，尚未开始处理。') && text().includes('拿不准：改默认导出格式动用户习惯，留白天问用户') && qa('.gm-fb-event-progress').length === 0 && qa('.gm-fb-item-progress').length === 4)
+    await click(resultChip('fixed'))
     await settle(20)
-    t('状态筛选：已修复只出对应反馈', qa('.gm-fb-manage-list .gm-fb-item').length === 1 && (qa('.gm-fb-manage-list .gm-fb-item')[0].textContent || '').includes('旧旁车进程不退出'))
-    // E4：六态唯独「不修」没有筛选片——补上后判不修的能单独翻
-    const chipLabels = qa('.gm-fb-chip').map((c) => (c.textContent || '').trim())
-    await click(qa('.gm-fb-chip').find((c) => (c.textContent || '') === '不修'))
+    t('状态筛选：已修复只出对应反馈', qa('.gm-fb-manage-list .gm-fb-item').length === 1 && qa('.gm-fb-date-group').length === 1 && (qa('.gm-fb-manage-list .gm-fb-item')[0].textContent || '').includes('旧旁车进程不退出') && resultChip('fixed').getAttribute('aria-pressed') === 'true')
+    await click(resultChip('wontfix'))
     await settle(20)
-    t('「不修」有独立筛选片：六态各自有入口，判不修的可单独看', chipLabels.join('|') === '未结|新反馈|已修复|不修|留人|白天问|全部' && qa('.gm-fb-manage-list .gm-fb-item').length === 1 && (qa('.gm-fb-manage-list .gm-fb-item')[0].textContent || '').includes('书稿记事本') && (qa('.gm-fb-manage-list .gm-fb-item')[0].textContent || '').includes('不修') && (qa('.gm-fb-manage-list .gm-fb-item')[0].textContent || '').includes('判定为误用'), chipLabels.join(' | '))
+    t('「不修」等六态各自有入口：切到不修只出对应反馈与处理说明', qa('.gm-fb-manage-list .gm-fb-item').length === 1 && (qa('.gm-fb-manage-list .gm-fb-item')[0].textContent || '').includes('书稿记事本') && (qa('.gm-fb-manage-list .gm-fb-item')[0].textContent || '').includes('不修') && (qa('.gm-fb-manage-list .gm-fb-item')[0].textContent || '').includes('判定为误用'))
+    await click(resultChip('blocked'))
+    await settle(20)
+    t('筛选到零条时给明确空态与一键恢复，而不是空白列表', qa('.gm-fb-manage-list .gm-fb-item').length === 0 && (qa('.gm-fb-empty-state')[0]?.textContent || '').includes('没有处理结果为「留人」的反馈') && !!button('查看全部结果'))
+    await click(button('查看全部结果'))
+    await settle(20)
+    t('从空态恢复全部结果', qa('.gm-fb-manage-list .gm-fb-item').length === 4 && resultChip('all').getAttribute('aria-pressed') === 'true')
+
+    // 白天问：详情抽屉内必须能选方向、输入自由回答，并把决定真实回写后重新排队。
+    await click(qa('.gm-fb-row-main').find((b) => (b.textContent || '').includes('建议把导出改成富文本')))
+    await settle(20)
+    t('白天问详情提供回答表单、三种方向和自由输入', qa('.gm-fb-answer-form').length === 1 && qa('.gm-fb-answer-option').length === 3 && qa('.gm-fb-answer-option input[value="proceed"]')[0]?.checked === true && !!qa('.gm-fb-answer-field textarea')[0] && text().includes('下一次消化会按你的选择处理'))
+    await click(qa('.gm-fb-answer-option input[value="custom"]')[0])
+    await settle(10)
+    await click(button('提交回答并重新排队'))
+    await settle(20)
+    t('自定义回答留空：就地报错，不发请求也不改状态', (qa('.gm-fb-answer-error')[0]?.textContent || '').includes('请写下你的决定') && !(state.fbAnswers || []).length && state.fbItems.find((x) => x.id === 'fbseed-c').status === 'ask')
+    await setValue(qa('.gm-fb-answer-field textarea')[0], '选择 B：保留更保守的导出方式，先不要改默认格式。')
+    await click(button('提交回答并重新排队'))
+    await settle(120)
+    const answeredAsk = state.fbItems.find((x) => x.id === 'fbseed-c')
+    t('提交回答走 answer 端点：选择与原文写入条目并重新进入 new', !!lastCall('answer') && lastCall('answer').body.payload.id === 'fbseed-c' && lastCall('answer').body.payload.decision === 'custom' && answeredAsk.status === 'new' && answeredAsk.daytimeAnswer?.text.includes('选择 B') && answeredAsk.resolution.includes('白天回答｜按用户回答处理'))
+    t('提交后详情即时确认：表单收起、显示已提交回答和重新排队状态', qa('.gm-fb-answer-form').length === 0 && qa('.gm-fb-answer-saved').length === 1 && (qa('.gm-fb-answer-saved')[0].textContent || '').includes('选择 B') && (qa('.gm-fb-answer-saved')[0].textContent || '').includes('下一次夜间消化会按这个决定继续') && (qa('.gm-fb-detail .gm-fb-badge')[0]?.textContent || '') === '新反馈')
+    t('回答后结果数量即时重算：白天问归零、新反馈加一', resultCounts() === '4,2,0,1,1,0,0', resultCounts())
+    await click(qa('.gm-inspector-close')[0])
+    await settle(20)
 
     await click(viewTab('时间线'))
     const pick = (needle) => qa('.gm-fb-timeline-item input[type="checkbox"]').find((input) => (input.getAttribute('aria-label') || '').includes(needle))
@@ -500,6 +564,13 @@ export default {
     await click(scopeTab('已归档'))
     await settle(30)
     await click(viewTab('晨报'))
-    t('晨报页用可勾选列表，不再挤在右栏', qa('.gm-fb-report-row').length === 1 && qa('.gm-fb-report-row input[type="checkbox"]').length === 1 && text().includes('查看详情'))
+    t('晨报页用按日期分组的可勾选列表，不再挤在右栏', qa('.gm-fb-report-row').length === 1 && qa('.gm-fb-report-row input[type="checkbox"]').length === 1 && qa('.gm-fb-date-group').length === 1 && text().includes('查看详情'))
+    t('晨报页不显示不适用的处理结果筛选器', qa('.gm-fb-result-panel').length === 0)
+    await click(qa('.gm-fb-date-toggle')[0])
+    await settle(20)
+    t('晨报同样可以按日期折叠', qa('.gm-fb-date-group')[0].classList.contains('is-collapsed') && qa('.gm-fb-report-row').length === 0)
+    await click(qa('.gm-fb-date-toggle')[0])
+    await settle(20)
+    t('晨报日期再展开恢复列表', qa('.gm-fb-report-row').length === 1)
   },
 }

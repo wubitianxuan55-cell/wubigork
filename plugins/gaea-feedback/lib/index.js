@@ -172,11 +172,12 @@ export async function apply(ctx, config = {}) {
   // 夜间消化链继续直接回写活跃池 JSON 与 reports/*.md；归档移入同根 archive/，
   // 不再参与去重合并与夜间消化。条目每次都从盘上重扫（core.openStore 的 reload），
   // 晨报与 feedback.jsonl 本来就是现读——这里没有任何缓存层。
-  // 六个端点（2026-12-25 首版三个只读 + 同日夜间前补的三个整理动作）：
+  // 七个端点（2026-12-25 首版三个只读 + 同日夜间前补的三个整理动作 + 白天回答）：
   //   pool    → { items: 活跃 + 已归档反馈, user: { count, recent } }
   //   reports → { list: [{name,size,mtime,archived}] }
   //   report  {name} → { name, text }（活跃或归档晨报）
   //   archive / restore / delete {targets:[{type:'feedback',id}|{type:'report',name}]}
+  //   answer  {id, decision, text} → 把「白天问」的用户决定追加进 resolution 并重新排队
   const fbRoot = path.join(home, 'storages', 'gaea-feedback')
   const reportsDir = path.join(fbRoot, 'reports')
   const archivedReportsDir = path.join(fbRoot, 'archive', 'reports')
@@ -288,6 +289,13 @@ export async function apply(ctx, config = {}) {
       if (!found) throw new Error('晨报不存在: ' + name)
       const text = fs.readFileSync(found.file, 'utf8').slice(0, 256 * 1024)
       return { name, text }
+    }
+    if (endpoint === 'answer') {
+      const id = String(payload.id || '')
+      if (!isKnownId(id)) throw new Error('坏反馈 id')
+      const result = svc.store().answer(id, payload)
+      if (!result.ok) throw new Error(result.error || '回答提交失败')
+      return { item: result.item }
     }
     if (endpoint === 'archive' || endpoint === 'restore' || endpoint === 'delete') {
       return mutateTargets(endpoint, payload)

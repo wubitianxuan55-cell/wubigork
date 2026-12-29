@@ -135,6 +135,22 @@ const check = (name, cond, extra = '') => { if (cond) { pass++; say('  ok  ', na
   check('回写 ask（白天问）合法且继续参与去重合并', ask && ask.status === 'ask')
   const r5 = store.add(prep())
   check('去重 ask 未裁决，同题并入', r5.merged === true && r5.item.id === r4.item.id && r5.item.occurrences === 2)
+
+  const askId = r4.item.id
+  const askFile = join(root, askId + '.json')
+  const askBefore = JSON.parse(readFileSync(askFile, 'utf8'))
+  let answered = store.answer(askId, { decision: 'custom', text: '  ' })
+  check('白天回答 自定义空白被拒且不改盘', answered.ok === false && /不能为空/.test(answered.error) && JSON.parse(readFileSync(askFile, 'utf8')).status === 'ask')
+  answered = store.answer(askId, { decision: 'custom', text: '选 B；token=abcdef1234567890' }, '2026-12-28T08:30:00.000Z')
+  const askSaved = JSON.parse(readFileSync(askFile, 'utf8'))
+  check('白天回答 写回结构化选择并回到 new', answered.ok && answered.item.status === 'new' && answered.item.daytimeAnswer?.decision === 'custom' && answered.item.daytimeAnswer?.answeredAt === '2026-12-28T08:30:00.000Z')
+  check('白天回答 保留原问题并追加可读裁决、敏感值脱敏', askSaved.resolution.startsWith(askBefore.resolution + '\n') && askSaved.resolution.includes('【2026-12-28 白天回答｜按用户回答处理】选 B') && askSaved.resolution.includes('[REDACTED]') && !askSaved.resolution.includes('abcdef1234567890'))
+  check('白天回答 原子落盘与返回值一致、不产生 tmp', JSON.stringify(askSaved) === JSON.stringify(answered.item) && !readdirSync(root).some((n) => n.endsWith('.tmp')))
+  const answerAgain = store.answer(askId, { decision: 'decline', text: '' })
+  check('白天回答 仅 ask 可答，已重新排队后拒绝重复提交', answerAgain.ok === false && /只有「白天问」/.test(answerAgain.error))
+  store.update(askId, { status: 'ask', resolution: '第二个问题' })
+  const proceed = store.answer(askId, { decision: 'proceed', text: '' }, '2026-12-29T01:00:00.000Z')
+  check('白天回答 同意建议可留空，落默认明确指令', proceed.ok && proceed.item.status === 'new' && proceed.item.daytimeAnswer.text.includes('同意现有建议') && proceed.item.resolution.includes('同意建议，继续处理'))
 }
 
 {
@@ -229,6 +245,18 @@ const check = (name, cond, extra = '') => { if (cond) { pass++; say('  ok  ', na
   check('校验 密文进 title 也被换', ok.draft.title.includes('[REDACTED]') && !ok.draft.title.includes('sk-abcdef'))
 }
 
+// ── 白天回答整备 ────────────────────────────────────────────────────────
+{
+  check('回答校验 非法方向被拒', !core.prepareDaytimeAnswer({ decision: 'whatever', text: 'x' }).ok)
+  check('回答校验 自定义必须有内容', !core.prepareDaytimeAnswer({ decision: 'custom', text: '   ' }).ok)
+  const decline = core.prepareDaytimeAnswer({ decision: 'decline', text: '' })
+  check('回答校验 不处理可留空并落默认决定', decline.ok && decline.answer.decision === 'decline' && decline.answer.text.includes('不采纳'))
+  const secret = core.prepareDaytimeAnswer({ decision: 'proceed', text: '保留现状；api_key=abcdef123456' })
+  check('回答校验 补充文字脱敏', secret.ok && secret.answer.text.includes('api_key=[REDACTED]') && !secret.answer.text.includes('abcdef123456'))
+  const tooLong = core.prepareDaytimeAnswer({ decision: 'custom', text: '字'.repeat(core.DAYTIME_ANSWER_MAX_RUNES + 1) })
+  check('回答校验 超过 800 字明确拒绝而不是悄悄截断', !tooLong.ok && tooLong.error.includes('800'))
+}
+
 // ── ID 形态 ─────────────────────────────────────────────────────────────
 {
   const id = core.newId(1_700_000_000_000, 7)
@@ -287,6 +315,23 @@ const check = (name, cond, extra = '') => { if (cond) { pass++; say('  ok  ', na
   writeFileSync(firstFile, JSON.stringify(edited, null, 2))
   const poolAfterEdit = await rpc('pool')
   check('服务 外部改盘后 pool 端点现读即见', poolAfterEdit.value.items.find((x) => x.id === firstId)?.status === 'fixed' && poolAfterEdit.value.items.find((x) => x.id === firstId)?.resolution === '夜间代理直接改盘')
+
+  // 白天问 → 面板回答：走同一个现读现写 store，回答后立刻回 new，下一次 pool 可见。
+  const secondId = fb2.text.match(/fb[0-9a-z]+-[0-9a-z]+/)[0]
+  const secondFile = join(home, 'storages', 'gaea-feedback', 'model', secondId + '.json')
+  const asking = JSON.parse(readFileSync(secondFile, 'utf8'))
+  asking.status = 'ask'
+  asking.resolution = '拿不准：需要用户选择 A 或 B。'
+  writeFileSync(secondFile, JSON.stringify(asking, null, 2))
+  let answeredRpc = await rpc('answer', { id: secondId, decision: 'custom', text: '选 B，先不要动上游。' })
+  check('服务 answer 端点写回用户选择并返回新条目', answeredRpc.ok && answeredRpc.value.item.status === 'new' && answeredRpc.value.item.daytimeAnswer?.decision === 'custom' && answeredRpc.value.item.resolution.includes('选 B，先不要动上游'))
+  const poolAfterAnswer = await rpc('pool')
+  const answeredInPool = poolAfterAnswer.value.items.find((x) => x.id === secondId)
+  check('服务 answer 后 pool 现读即见 new 与结构化回答', answeredInPool?.status === 'new' && answeredInPool?.daytimeAnswer?.text === '选 B，先不要动上游。')
+  const repeatAnswer = await rpc('answer', { id: secondId, decision: 'proceed', text: '' })
+  check('服务 answer 拒绝重复回答已重新排队的条目', !repeatAnswer.ok && /只有「白天问」/.test(repeatAnswer.error.message))
+  const badAnswerId = await rpc('answer', { id: '../secret', decision: 'proceed', text: '' })
+  check('服务 answer 拒绝坏 id', !badAnswerId.ok && /坏反馈 id/.test(badAnswerId.error.message))
 
   const fbRoot = join(home, 'storages', 'gaea-feedback')
   const reportsDir = join(fbRoot, 'reports')

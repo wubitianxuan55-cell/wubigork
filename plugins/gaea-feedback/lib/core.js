@@ -17,6 +17,18 @@ export const TARGETS = ['tool', 'skill', 'prompt', 'plugin', 'mcp', 'ui', 'workf
 export const KINDS = ['bug', 'friction', 'missing', 'excess', 'change', 'other']
 export const SEVERITIES = ['low', 'medium', 'high']
 export const STATUSES = ['new', 'triaging', 'fixed', 'wontfix', 'blocked', 'ask']
+export const DAYTIME_DECISIONS = ['proceed', 'decline', 'custom']
+export const DAYTIME_ANSWER_MAX_RUNES = 800
+const DAYTIME_DECISION_LABEL = { proceed: '同意建议，继续处理', decline: '不处理', custom: '按用户回答处理' }
+const DAYTIME_DECISION_DEFAULT = {
+  proceed: '同意现有建议，请按反馈中给出的方向继续处理。',
+  decline: '不采纳，这条不再处理。',
+}
+function daytimeStamp(value) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return String(value || '').slice(0, 10)
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
 /** ask = 夜间代理拿不准、留白天问用户裁决（2026-12-25 用户令：无法判断的不硬判）。
  * 未结状态：签名去重只在这些状态里找合并对象（ask 未裁决，同题继续并入）。 */
 const OPEN_STATUSES = ['new', 'triaging', 'blocked', 'ask']
@@ -227,6 +239,32 @@ export function openStore(root, log = console, options = {}) {
       write(e)
       return e
     },
+    /**
+     * 白天回答：只接收仍停在 ask 的条目。回答追加进 resolution（夜间代理按 new 继续消化时
+     * 一定会看到），同时保留结构化 daytimeAnswer；状态回到 new，重新进入夜间队列。
+     */
+    answer(id, input, now = new Date().toISOString()) {
+      reload()
+      const e = items.get(id)
+      if (!e) return { ok: false, error: '反馈不存在' }
+      if (e.status !== 'ask') return { ok: false, error: `只有「白天问」里的反馈可以回答（当前状态：${e.status}）` }
+      const prep = prepareDaytimeAnswer(input)
+      if (!prep.ok) return prep
+      const label = DAYTIME_DECISION_LABEL[prep.answer.decision]
+      const prior = String(e.resolution || '').trim()
+      const marker = `【${daytimeStamp(now)} 白天回答｜${label}】${prep.answer.text}`
+      const priorRunes = [...prior]
+      const markerRunes = [...marker]
+      const joinedRunes = priorRunes.length ? [...priorRunes, '\n', ...markerRunes] : markerRunes
+      e.resolution = joinedRunes.length <= 4000
+        ? joinedRunes.join('')
+        : `${priorRunes.slice(0, 4000 - markerRunes.length - 2).join('')}…\n${marker}`
+      e.daytimeAnswer = { ...prep.answer, answeredAt: now }
+      e.status = 'new'
+      e.updatedAt = now
+      write(e)
+      return { ok: true, item: e }
+    },
     /** 归档：活跃文件移入归档目录，离开夜间消化与去重合并的活跃池。 */
     archive(id) {
       reload()
@@ -286,6 +324,20 @@ export function truncateUtf8(text, maxBytes) {
     if (buf.length - (end - 1) < need) end--
   }
   return buf.subarray(0, end).toString('utf8')
+}
+
+/** 白天回答整备：枚举校验、脱敏、空值默认与长度上限。 */
+export function prepareDaytimeAnswer(input = {}) {
+  input = input || {}
+  const decision = String(input.decision ?? '').trim()
+  if (!DAYTIME_DECISIONS.includes(decision)) return { ok: false, error: '请选择处理方向' }
+  let text = sanitizeText(String(input.text ?? '').trim())
+  if (!text && decision === 'custom') return { ok: false, error: '自定义回答不能为空' }
+  if (!text) text = DAYTIME_DECISION_DEFAULT[decision]
+  if ([...text].length > DAYTIME_ANSWER_MAX_RUNES) {
+    return { ok: false, error: `回答最多 ${DAYTIME_ANSWER_MAX_RUNES} 字` }
+  }
+  return { ok: true, answer: { decision, text } }
 }
 
 /**

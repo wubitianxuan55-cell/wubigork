@@ -2599,7 +2599,48 @@ var import_react5 = require("react");
 var import_jsx_runtime5 = require("react/jsx-runtime");
 var BOARD_HOME_PANEL_ID = "gaea-board-home";
 var BOARD_PRESET = { \u804A\u5929: "chat", \u7F16\u7A0B: "code", \u9020\u4EF7: "cost", \u65B9\u6848: "proposal" };
-var RECENT_LIMIT = 4;
+var RECENT_LIMIT = 6;
+var DB_PANELS = {
+  \u9020\u4EF7: { id: "gaea-cost-db", label: "\u9020\u4EF7\u6570\u636E\u5E93", hint: "\u9879\u76EE / \u5B9A\u989D / \u5DE5\u6599\u673A\u53F0\u8D26" },
+  \u65B9\u6848: { id: "gaea-proposal-db", label: "\u65B9\u6848\u5E93", hint: "\u65B9\u6848\u6863\u6848 / \u5168\u6587\u68C0\u7D22 / \u7D22\u5F15" }
+};
+var BOARD_IDENTITY = {
+  \u804A\u5929: {
+    index: "01",
+    latin: "DIALOGUE",
+    lead: "QUESTION / CLARITY",
+    launch: "\u5F00\u542F\u4E00\u6BB5\u5BF9\u8BDD",
+    quick: "\u4ECE\u4E00\u4E2A\u8BDD\u9898\u5207\u5165",
+    motif: "M72 150c0-43 35-78 78-78h150c43 0 78 35 78 78s-35 78-78 78H212l-78 54v-66c-37-12-62-37-62-66Z|M124 150h190|M124 188h126|M392 304c0-37 30-67 67-67s67 30 67 67-30 67-67 67h-43l-51 38v-49c-43-12-73-33-73-56Z|M438 304h70"
+  },
+  \u7F16\u7A0B: {
+    index: "02",
+    latin: "ENGINEERING",
+    lead: "EVIDENCE / CHANGE",
+    launch: "\u5F00\u59CB\u4E00\u6B21\u5B9E\u73B0",
+    quick: "\u4ECE\u4E00\u4E2A\u4EFB\u52A1\u5207\u5165",
+    motif: "M92 108h276l60 60v236H92z|M368 108v60h60|M142 230l44 44-44 44|M334 230l-44 44 44 44|M230 326l34-122|M292 424c54 0 98-44 98-98s-44-98-98-98-98 44-98 98 44 98 98 98Z|M292 286v40l28 18"
+  },
+  \u9020\u4EF7: {
+    index: "03",
+    latin: "ESTIMATION",
+    lead: "EVIDENCE / NUMBER",
+    launch: "\u5F00\u59CB\u4E00\u4EFD\u6D4B\u7B97",
+    quick: "\u4ECE\u4E00\u7C7B\u8D44\u6599\u5207\u5165",
+    motif: "M84 108h352v304H84z|M84 176h352|M154 176v236|M222 176v236|M316 176v236|M154 240h282|M154 302h282|M154 364h282|M310 86h112v56H310z|M382 448v-40h40v40"
+  },
+  \u65B9\u6848: {
+    index: "04",
+    latin: "PROPOSAL",
+    lead: "STRUCTURE / ARGUMENT",
+    launch: "\u5F00\u59CB\u4E00\u4EFD\u65B9\u6848",
+    quick: "\u4ECE\u4E00\u5F20\u8D44\u6599\u5207\u5165",
+    motif: "M116 86h220l72 72v276H116z|M336 86v72h72|M164 212h150|M164 262h196|M164 312h196|M164 362h126|M72 136h44v236H72z|M72 136c0-22 18-40 40-40v40|M72 372c0 22 18 40 40 40v-40|M414 178c42 26 42 116 0 142"
+  }
+};
+var RESUME_GLYPH = "M5.5 8.5h7.2a5 5 0 0 1 0 10H8|M9 4.5l-4 4 4 4";
+var ARROW_NORTH_EAST = "M7 17 17 7|M9 7h8v8";
+var DB_GLYPH = "M5 6.7C5 5.2 8.1 4 12 4s7 1.2 7 2.7-3.1 2.7-7 2.7-7-1.2-7-2.7Z|M5 6.7v10.6c0 1.5 3.1 2.7 7 2.7s7-1.2 7-2.7V6.7|M5 12c0 1.5 3.1 2.7 7 2.7s7-1.2 7-2.7";
 var homeCtx = null;
 function setBoardHomeCtx(ctx) {
   homeCtx = ctx;
@@ -2625,101 +2666,932 @@ function relativeTime(ts) {
 }
 var CSS2 = `
 .gbm-root {
+  --gbm-base: var(--dsw-alias-bg-base);
+  --gbm-layer: var(--dsw-alias-bg-layer-1);
+  --gbm-layer-high: var(--dsw-alias-bg-layer-2);
   --gbm-text: var(--dsw-alias-label-primary);
   --gbm-copy: var(--dsw-alias-label-secondary);
   --gbm-muted: var(--dsw-alias-label-tertiary);
-  --gbm-line: color-mix(in srgb, var(--gbm-text) 10%, transparent);
-  --gbm-line-soft: color-mix(in srgb, var(--gbm-text) 5%, transparent);
+  --gbm-line: color-mix(in srgb, var(--gbm-text) 11%, transparent);
+  --gbm-line-soft: color-mix(in srgb, var(--gbm-text) 6%, transparent);
   --gbm-accent: var(--dsw-alias-state-business-primary);
-  --gbm-layer: var(--dsw-alias-bg-layer-1);
+  --gbm-ease: cubic-bezier(.22, 1, .36, 1);
+  --gbm-serif: "Noto Serif SC", "Songti SC", "STSong", serif;
+  --gbm-sans: "Noto Sans SC", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  --gbm-latin: "Bahnschrift", "Aptos", "Segoe UI", sans-serif;
+  position: relative;
+  isolation: isolate;
   box-sizing: border-box;
   width: 100%;
   height: 100%;
   overflow: auto;
-  padding: 44px 32px 48px;
   color: var(--gbm-text);
-  font-family: "Noto Sans SC", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  font-family: var(--gbm-sans);
   font-variant-numeric: tabular-nums;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  container-type: inline-size;
+  container-name: gaea-board-home;
   scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--gbm-text) 16%, transparent) transparent;
+  background:
+    radial-gradient(ellipse 48% 66% at 86% 2%, color-mix(in srgb, var(--gbm-accent) 10%, transparent) 0, transparent 68%),
+    radial-gradient(ellipse 42% 58% at 2% 96%, color-mix(in srgb, var(--gbm-layer-high) 72%, var(--gbm-accent) 5%) 0, transparent 74%),
+    color-mix(in srgb, var(--gbm-base) 96%, var(--gbm-layer) 4%);
 }
-.gbm-page { max-width: 880px; margin: 0 auto; }
-.gbm-kicker { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 14px; font-size: 12px; letter-spacing: .08em; color: var(--gbm-muted); }
-.gbm-kicker svg { color: var(--gbm-accent); }
-.gbm-hero h1 { margin: 0; font-size: 30px; font-weight: 650; line-height: 1.2; letter-spacing: .01em; }
-.gbm-hero p { margin: 8px 0 0; max-width: 560px; font-size: 13.5px; line-height: 1.65; color: var(--gbm-copy); }
-.gbm-primary { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 22px; }
-.gbm-new, .gbm-resume {
-  display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 16px; cursor: pointer;
-  border-radius: 9px; font-size: 13px; font-weight: 600; font-family: inherit; white-space: nowrap;
-  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, transform 140ms ease;
+.gbm-root::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(116deg, transparent 0 46%, color-mix(in srgb, var(--gbm-text) 2.4%, transparent) 46.08% 46.16%, transparent 46.24%),
+    radial-gradient(circle at 91% -8%, transparent 0 230px, color-mix(in srgb, var(--gbm-accent) 8%, transparent) 231px 232px, transparent 233px 352px, color-mix(in srgb, var(--gbm-accent) 3%, transparent) 353px 354px, transparent 355px);
+  opacity: .9;
 }
-.gbm-new { border: none; background: var(--gbm-text); color: var(--dsw-alias-bg-base); box-shadow: 0 14px 26px -22px color-mix(in srgb, var(--gbm-text) 80%, transparent); }
-.gbm-new:hover { filter: brightness(1.06); }
-.gbm-resume { border: 1px solid var(--gbm-line); background: var(--gbm-layer); color: var(--gbm-text); max-width: 360px; }
-.gbm-resume span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gbm-resume:hover { border-color: color-mix(in srgb, var(--gbm-accent) 45%, transparent); }
-.gbm-new:active, .gbm-resume:active { transform: scale(.985); }
-.gbm-new:focus-visible, .gbm-resume:focus-visible, .gbm-quick:focus-visible, .gbm-session:focus-visible, .gbm-empty button:focus-visible {
-  outline: 2px solid var(--gbm-accent); outline-offset: 2px;
+.gbm-root::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: .026;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.8'/%3E%3C/svg%3E");
 }
-.gbm-quick-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
-.gbm-quick {
-  display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 14px; cursor: pointer;
-  border: 1px solid var(--gbm-line); border-radius: 9px; background: transparent; color: var(--gbm-copy);
-  font-size: 12.5px; font-family: inherit; text-align: left;
-  transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
+.gbm-root *,
+.gbm-root *::before,
+.gbm-root *::after { box-sizing: border-box; }
+
+.gbm-shell {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 1380px;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: clamp(20px, 2.4vw, 34px) clamp(24px, 4.4vw, 72px) clamp(18px, 2vw, 28px);
+  display: flex;
+  flex-direction: column;
 }
-.gbm-quick svg { color: var(--gbm-muted); flex: none; }
-.gbm-quick:hover { color: var(--gbm-text); background: var(--dsw-alias-interactive-bg-hover); border-color: color-mix(in srgb, var(--gbm-accent) 40%, transparent); }
-.gbm-quick:hover svg { color: var(--gbm-accent); }
-.gbm-quick:active { transform: scale(.985); }
-.gbm-section { margin-top: 34px; }
-.gbm-section-head { display: flex; align-items: baseline; gap: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--gbm-line); }
-.gbm-section-head h2 { margin: 0; font-size: 13px; font-weight: 650; }
-.gbm-section-head span { font-size: 12px; color: var(--gbm-muted); }
-.gbm-ws { padding: 14px 10px 12px; border-bottom: 1px solid var(--gbm-line-soft); border-radius: 8px; transition: background-color 140ms ease; }
-.gbm-ws:hover { background: color-mix(in srgb, var(--gbm-layer) 55%, transparent); }
-.gbm-ws-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.gbm-ws-copy { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
-.gbm-ws-copy strong { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gbm-ws-copy span { font-size: 11.5px; color: var(--gbm-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gbm-ws-start {
-  flex: none; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; cursor: pointer;
-  border: 1px solid var(--gbm-line); border-radius: 8px; background: transparent; color: var(--gbm-text);
-  font-size: 12.5px; font-weight: 600; font-family: inherit; transition: background-color 140ms ease, border-color 140ms ease;
+.gbm-top {
+  flex: none;
+  min-height: 38px;
+  padding-bottom: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  border-bottom: 1px solid var(--gbm-line);
+  animation: gbm-rise 680ms var(--gbm-ease) both;
 }
-.gbm-ws-start:hover { background: var(--dsw-alias-interactive-bg-hover); border-color: color-mix(in srgb, var(--gbm-accent) 40%, transparent); }
-.gbm-sessions { display: flex; flex-direction: column; gap: 2px; margin-top: 10px; }
-.gbm-session {
-  display: flex; align-items: center; gap: 12px; min-height: 32px; padding: 4px 8px; cursor: pointer;
-  border: none; border-radius: 7px; background: transparent; color: var(--gbm-copy); font-size: 12.5px; font-family: inherit;
-  text-align: left; transition: background-color 140ms ease, color 140ms ease;
+.gbm-brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.gbm-brand-mark {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--gbm-line);
+  border-radius: 11px;
+  color: var(--gbm-accent);
+  background: color-mix(in srgb, var(--gbm-layer) 78%, var(--gbm-base) 22%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--gbm-text) 7%, transparent);
 }
-.gbm-session:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--gbm-text); }
-.gbm-session-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gbm-session time { flex: none; font-size: 11.5px; color: var(--gbm-muted); }
-.gbm-session[data-running="true"] .gbm-session-title::before {
-  content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 7px; border-radius: 50%;
-  background: var(--gbm-accent); vertical-align: 1px;
+.gbm-brand-copy { min-width: 0; display: grid; gap: 3px; }
+.gbm-brand-copy strong {
+  font-family: var(--gbm-latin);
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: .24em;
 }
-.gbm-more { font-size: 11.5px; color: var(--gbm-muted); padding: 6px 8px 0; }
-.gbm-empty { padding: 28px 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; font-size: 13px; line-height: 1.6; color: var(--gbm-copy); }
-.gbm-empty-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.gbm-brand-copy span {
+  overflow: hidden;
+  color: var(--gbm-muted);
+  font-family: var(--gbm-latin);
+  font-size: 8.5px;
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: .18em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gbm-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--gbm-copy);
+  font-size: 11px;
+  line-height: 1.2;
+  letter-spacing: .035em;
+  white-space: nowrap;
+}
+.gbm-status-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--dsw-alias-state-success-primary);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--dsw-alias-state-success-primary) 12%, transparent);
+}
+
+.gbm-main { flex: 1; min-width: 0; }
+.gbm-stage {
+  min-width: 0;
+  padding: clamp(46px, 7.2vh, 92px) 0 clamp(42px, 6.5vh, 78px);
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(360px, .72fr);
+  align-items: center;
+  gap: clamp(48px, 6.4vw, 104px);
+}
+.gbm-hero {
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  min-height: 460px;
+  padding: 10px 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.gbm-motif {
+  --gbm-motif-opacity: .11;
+  position: absolute;
+  top: 48%;
+  right: -6%;
+  z-index: -1;
+  width: min(37vw, 470px);
+  height: auto;
+  color: var(--gbm-accent);
+  opacity: var(--gbm-motif-opacity);
+  pointer-events: none;
+  transform-origin: 62% 50%;
+  animation: gbm-motif-in 920ms var(--gbm-ease) both;
+}
+.gbm-motif path { vector-effect: non-scaling-stroke; }
+.gbm-hero-copy {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  animation: gbm-preview-in 680ms var(--gbm-ease) both;
+}
+.gbm-kicker {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--gbm-accent);
+  font-family: var(--gbm-latin);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: .16em;
+}
+.gbm-kicker-rule { width: 32px; height: 1px; flex: none; background: currentColor; }
+.gbm-kicker em {
+  color: var(--gbm-muted);
+  font-family: var(--gbm-sans);
+  font-style: normal;
+  letter-spacing: .08em;
+}
+.gbm-hero h1 {
+  margin: 24px 0 0 -.065em;
+  color: var(--gbm-text);
+  font-family: var(--gbm-serif);
+  font-size: clamp(96px, 10.2cqw, 164px);
+  font-weight: 560;
+  font-synthesis: none;
+  line-height: .86;
+  letter-spacing: -.07em;
+  text-wrap: balance;
+}
+.gbm-lead {
+  max-width: 24em;
+  margin: clamp(24px, 3.4vh, 36px) 0 0;
+  color: var(--gbm-text);
+  font-size: clamp(26px, 2.25vw, 36px);
+  font-weight: 560;
+  line-height: 1.25;
+  letter-spacing: -.035em;
+  text-wrap: balance;
+}
+.gbm-desc {
+  max-width: 29em;
+  margin: 13px 0 0;
+  color: var(--gbm-copy);
+  font-size: 14.5px;
+  line-height: 1.9;
+  letter-spacing: .005em;
+  text-wrap: pretty;
+}
+.gbm-hero-meta {
+  max-width: 430px;
+  margin-top: clamp(38px, 5.6vh, 64px);
+  padding-top: 15px;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  border-top: 1px solid var(--gbm-line-soft);
+  animation: gbm-rise 700ms 150ms var(--gbm-ease) backwards;
+}
+.gbm-stat { display: grid; gap: 4px; }
+.gbm-stat strong {
+  color: var(--gbm-text);
+  font-family: var(--gbm-latin);
+  font-size: 17px;
+  font-weight: 560;
+  line-height: 1;
+  letter-spacing: .04em;
+}
+.gbm-stat span {
+  color: var(--gbm-muted);
+  font-size: 9.5px;
+  line-height: 1.2;
+  letter-spacing: .14em;
+}
+.gbm-stat-rule { width: 1px; height: 28px; background: var(--gbm-line); }
+.gbm-hero-code {
+  margin-left: auto;
+  color: var(--gbm-muted);
+  font-family: var(--gbm-latin);
+  font-size: 9px;
+  line-height: 1.45;
+  letter-spacing: .14em;
+  text-align: right;
+}
+.gbm-hero-code strong { display: block; color: var(--gbm-copy); font-weight: 550; }
+
+.gbm-launch {
+  position: relative;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--gbm-line);
+  border-radius: 32px;
+  background: color-mix(in srgb, var(--gbm-layer-high) 34%, transparent);
+  box-shadow:
+    0 32px 76px -58px color-mix(in srgb, var(--gbm-text) 44%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--gbm-text) 7%, transparent);
+  animation: gbm-rise 760ms 100ms var(--gbm-ease) backwards;
+}
+.gbm-launch-core {
+  padding: clamp(20px, 2.2vw, 28px);
+  border: 1px solid color-mix(in srgb, var(--gbm-text) 7%, transparent);
+  border-radius: 24px;
+  background:
+    radial-gradient(ellipse 80% 54% at 100% 0, color-mix(in srgb, var(--gbm-accent) 8%, transparent) 0, transparent 64%),
+    color-mix(in srgb, var(--gbm-base) 80%, var(--gbm-layer-high) 20%);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--gbm-text) 8%, transparent),
+    0 18px 44px -38px color-mix(in srgb, var(--gbm-text) 38%, transparent);
+}
+.gbm-launch-head,
+.gbm-quick-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+.gbm-launch-head span,
+.gbm-quick-head span:first-child {
+  color: var(--gbm-text);
+  font-size: 12px;
+  font-weight: 630;
+  line-height: 1.2;
+  letter-spacing: .08em;
+}
+.gbm-launch-head small,
+.gbm-quick-head span:last-child {
+  color: var(--gbm-muted);
+  font-family: var(--gbm-latin);
+  font-size: 8.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+
+.gbm-new,
+.gbm-resume,
+.gbm-quick,
+.gbm-session,
+.gbm-ws-start,
 .gbm-empty button {
-  height: 32px; padding: 0 14px; cursor: pointer; border: 1px solid var(--gbm-line); border-radius: 8px;
-  background: var(--gbm-layer); color: var(--gbm-text); font-size: 12.5px; font-weight: 600; font-family: inherit;
+  appearance: none;
+  font-family: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
 }
-.gbm-empty button:hover { border-color: color-mix(in srgb, var(--gbm-accent) 40%, transparent); }
-.gbm-empty button:disabled { cursor: default; opacity: .7; }
-.gbm-foot { margin-top: 26px; font-size: 11.5px; line-height: 1.6; color: var(--gbm-muted); }
-@media (max-width: 768px) {
-  .gbm-root { padding: 20px 14px 96px; }
-  .gbm-hero h1 { font-size: 24px; }
-  .gbm-quick, .gbm-ws-start, .gbm-session { min-height: 36px; }
-  .gbm-quick { flex: 1 1 100%; }
-  .gbm-resume { max-width: 100%; }
+.gbm-new {
+  width: 100%;
+  min-height: 70px;
+  margin-top: 18px;
+  padding: 8px 8px 8px 22px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--gbm-base);
+  background: var(--gbm-text);
+  box-shadow: 0 20px 36px -28px color-mix(in srgb, var(--gbm-text) 78%, transparent);
+  font-size: 14.5px;
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: .025em;
+  transition: transform 420ms var(--gbm-ease), box-shadow 420ms var(--gbm-ease), opacity 300ms var(--gbm-ease);
 }
-@media (prefers-reduced-motion: reduce) { .gbm-new, .gbm-resume, .gbm-quick, .gbm-session, .gbm-ws { transition: none; } }
+.gbm-new > svg { flex: none; opacity: .78; }
+.gbm-new-label { white-space: nowrap; }
+.gbm-new-arrow {
+  width: 52px;
+  height: 52px;
+  margin-left: auto;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--gbm-base) 16%, transparent);
+  transition: transform 420ms var(--gbm-ease), background-color 420ms var(--gbm-ease);
+}
+.gbm-new-arrow svg { display: block; }
+.gbm-new:disabled { cursor: default; opacity: .42; box-shadow: none; }
+.gbm-resume {
+  width: 100%;
+  min-height: 58px;
+  margin-top: 10px;
+  padding: 9px 13px 9px 14px;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--gbm-line-soft);
+  border-radius: 17px;
+  color: var(--gbm-text);
+  background: color-mix(in srgb, var(--gbm-layer) 82%, var(--gbm-base) 18%);
+  text-align: left;
+  transition: transform 380ms var(--gbm-ease), border-color 380ms var(--gbm-ease), background-color 380ms var(--gbm-ease);
+}
+.gbm-resume-icon {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--gbm-accent);
+  background: color-mix(in srgb, var(--gbm-accent) 9%, transparent);
+}
+.gbm-resume-copy { min-width: 0; display: grid; gap: 3px; }
+.gbm-resume-copy small {
+  color: var(--gbm-muted);
+  font-size: 9.5px;
+  line-height: 1.15;
+  letter-spacing: .08em;
+}
+.gbm-resume-copy span {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 560;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gbm-resume-arrow {
+  display: grid;
+  place-items: center;
+  color: var(--gbm-muted);
+  transition: transform 380ms var(--gbm-ease), color 380ms var(--gbm-ease);
+}
+.gbm-quick-block {
+  margin-top: 20px;
+  padding-top: 17px;
+  border-top: 1px solid var(--gbm-line-soft);
+}
+.gbm-quick-row { margin-top: 8px; display: flex; flex-direction: column; gap: 3px; }
+.gbm-quick {
+  width: 100%;
+  min-width: 0;
+  min-height: 60px;
+  padding: 7px 8px;
+  display: grid;
+  grid-template-columns: 20px 36px minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 9px;
+  border: 0;
+  border-radius: 15px;
+  color: var(--gbm-copy);
+  background: transparent;
+  text-align: left;
+  transition: transform 360ms var(--gbm-ease), background-color 360ms var(--gbm-ease), opacity 280ms var(--gbm-ease);
+}
+.gbm-quick-index {
+  color: var(--gbm-muted);
+  font-family: var(--gbm-latin);
+  font-size: 9px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: .06em;
+}
+.gbm-quick-glyph {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--gbm-line);
+  border-radius: 50%;
+  color: var(--gbm-copy);
+  background: color-mix(in srgb, var(--gbm-layer) 74%, var(--gbm-base) 26%);
+  transition: transform 360ms var(--gbm-ease), color 360ms var(--gbm-ease), border-color 360ms var(--gbm-ease), background-color 360ms var(--gbm-ease);
+}
+.gbm-quick-copy { min-width: 0; display: grid; gap: 3px; }
+.gbm-quick-copy strong {
+  overflow: hidden;
+  color: var(--gbm-text);
+  font-size: 12.5px;
+  font-weight: 560;
+  line-height: 1.3;
+  letter-spacing: -.005em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gbm-quick-copy small {
+  overflow: hidden;
+  color: var(--gbm-muted);
+  font-size: 10.5px;
+  font-weight: 400;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gbm-quick-arrow {
+  display: grid;
+  place-items: center;
+  color: var(--gbm-muted);
+  transition: transform 360ms var(--gbm-ease), color 360ms var(--gbm-ease);
+}
+.gbm-quick:disabled { cursor: default; opacity: .42; }
+
+.gbm-recent,
+.gbm-workspaces-section { min-width: 0; }
+.gbm-recent {
+  padding-top: 25px;
+  border-top: 1px solid var(--gbm-line);
+  animation: gbm-rise 720ms 190ms var(--gbm-ease) backwards;
+}
+.gbm-workspaces-section {
+  margin-top: 28px;
+  padding-top: 23px;
+  border-top: 1px solid var(--gbm-line-soft);
+  animation: gbm-rise 720ms 250ms var(--gbm-ease) backwards;
+}
+.gbm-section-head {
+  margin-bottom: 13px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 18px;
+}
+.gbm-section-title { min-width: 0; display: flex; align-items: baseline; gap: 11px; }
+.gbm-section-index {
+  color: var(--gbm-accent);
+  font-family: var(--gbm-latin);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: .12em;
+}
+.gbm-section-head h2 {
+  margin: 0;
+  color: var(--gbm-text);
+  font-size: 18px;
+  font-weight: 560;
+  line-height: 1.2;
+  letter-spacing: -.025em;
+}
+.gbm-section-note {
+  color: var(--gbm-muted);
+  font-size: 10.5px;
+  line-height: 1.3;
+  letter-spacing: .03em;
+  text-align: right;
+}
+.gbm-sessions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: clamp(24px, 3.2vw, 54px);
+}
+.gbm-session {
+  min-width: 0;
+  min-height: 64px;
+  padding: 9px 4px;
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto 24px;
+  align-items: center;
+  gap: 11px;
+  border: 0;
+  border-bottom: 1px solid var(--gbm-line-soft);
+  border-radius: 0;
+  color: var(--gbm-text);
+  background: transparent;
+  text-align: left;
+  transition: transform 340ms var(--gbm-ease), border-color 340ms var(--gbm-ease);
+}
+.gbm-session-mark {
+  width: 7px;
+  height: 7px;
+  display: block;
+  border: 1px solid color-mix(in srgb, var(--gbm-text) 32%, transparent);
+  border-radius: 50%;
+  background: transparent;
+  transition: transform 340ms var(--gbm-ease), border-color 340ms var(--gbm-ease), background-color 340ms var(--gbm-ease), box-shadow 340ms var(--gbm-ease);
+}
+.gbm-session[data-running="true"] .gbm-session-mark {
+  border-color: var(--gbm-accent);
+  background: var(--gbm-accent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--gbm-accent) 12%, transparent);
+}
+.gbm-session-copy { min-width: 0; display: grid; gap: 4px; }
+.gbm-session-title {
+  overflow: hidden;
+  color: var(--gbm-text);
+  font-size: 13px;
+  font-weight: 540;
+  line-height: 1.3;
+  letter-spacing: -.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: transform 360ms var(--gbm-ease), color 300ms var(--gbm-ease);
+}
+.gbm-session-ws {
+  overflow: hidden;
+  color: var(--gbm-muted);
+  font-size: 10px;
+  line-height: 1.25;
+  letter-spacing: .035em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gbm-session time {
+  flex: none;
+  color: var(--gbm-muted);
+  font-family: var(--gbm-latin);
+  font-size: 9.5px;
+  line-height: 1.2;
+  letter-spacing: .025em;
+  white-space: nowrap;
+}
+.gbm-session-arrow {
+  display: grid;
+  place-items: center;
+  color: var(--gbm-muted);
+  transition: transform 360ms var(--gbm-ease), color 360ms var(--gbm-ease);
+}
+.gbm-session-empty {
+  margin: 0;
+  padding: 18px 2px 8px;
+  color: var(--gbm-muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.gbm-ws-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
+  gap: 11px;
+}
+.gbm-ws {
+  min-width: 0;
+  padding: 5px;
+  border: 1px solid var(--gbm-line-soft);
+  border-radius: 23px;
+  background: color-mix(in srgb, var(--gbm-layer-high) 24%, transparent);
+  transition: transform 380ms var(--gbm-ease), border-color 380ms var(--gbm-ease), background-color 380ms var(--gbm-ease);
+}
+.gbm-ws-core {
+  min-width: 0;
+  min-height: 116px;
+  padding: 15px 15px 13px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  border: 1px solid color-mix(in srgb, var(--gbm-text) 6%, transparent);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--gbm-layer) 88%, var(--gbm-base) 12%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--gbm-text) 6%, transparent);
+}
+.gbm-ws-head { min-width: 0; display: flex; align-items: flex-start; gap: 11px; }
+.gbm-ws-index {
+  min-width: 20px;
+  padding-top: 3px;
+  color: var(--gbm-muted);
+  font-family: var(--gbm-latin);
+  font-size: 9px;
+  font-weight: 550;
+  line-height: 1;
+  letter-spacing: .05em;
+}
+.gbm-ws-copy { min-width: 0; flex: 1; display: grid; gap: 5px; }
+.gbm-ws-copy strong {
+  overflow: hidden;
+  color: var(--gbm-text);
+  font-size: 14.5px;
+  font-weight: 590;
+  line-height: 1.3;
+  letter-spacing: -.018em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gbm-ws-copy span {
+  overflow: hidden;
+  color: var(--gbm-muted);
+  font-size: 10.5px;
+  line-height: 1.35;
+  letter-spacing: .01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gbm-ws-foot {
+  margin-top: 13px;
+  padding-top: 11px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid var(--gbm-line-soft);
+}
+.gbm-ws-count {
+  color: var(--gbm-muted);
+  font-size: 10.5px;
+  line-height: 1.2;
+  letter-spacing: .03em;
+  white-space: nowrap;
+}
+.gbm-ws-start {
+  min-height: 34px;
+  margin-left: auto;
+  padding: 4px 4px 4px 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--gbm-line);
+  border-radius: 999px;
+  color: var(--gbm-text);
+  background: transparent;
+  font-size: 11.5px;
+  font-weight: 570;
+  line-height: 1;
+  white-space: nowrap;
+  transition: transform 340ms var(--gbm-ease), border-color 340ms var(--gbm-ease), background-color 340ms var(--gbm-ease);
+}
+.gbm-ws-start > svg { flex: none; color: var(--gbm-muted); transition: color 340ms var(--gbm-ease); }
+.gbm-ws-start-arrow {
+  width: 25px;
+  height: 25px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--gbm-copy);
+  background: color-mix(in srgb, var(--gbm-layer-high) 72%, transparent);
+  transition: transform 340ms var(--gbm-ease), color 340ms var(--gbm-ease), background-color 340ms var(--gbm-ease);
+}
+
+.gbm-empty {
+  margin-top: 30px;
+  padding: 7px;
+  border: 1px solid var(--gbm-line);
+  border-radius: 30px;
+  background: color-mix(in srgb, var(--gbm-layer-high) 28%, transparent);
+  animation: gbm-rise 700ms 170ms var(--gbm-ease) backwards;
+}
+.gbm-root[data-empty="true"] .gbm-stage { padding-bottom: clamp(26px, 4vh, 38px); }
+.gbm-root[data-empty="true"] .gbm-empty { margin-top: 22px; }
+.gbm-empty-core {
+  padding: clamp(24px, 3.2vw, 38px);
+  border: 1px solid color-mix(in srgb, var(--gbm-text) 7%, transparent);
+  border-radius: 23px;
+  background: color-mix(in srgb, var(--gbm-layer) 88%, var(--gbm-base) 12%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--gbm-text) 7%, transparent);
+}
+.gbm-empty-label {
+  margin: 0;
+  color: var(--gbm-accent);
+  font-family: var(--gbm-latin);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: .15em;
+}
+.gbm-empty h2 {
+  max-width: 24em;
+  margin: 12px 0 0;
+  color: var(--gbm-text);
+  font-family: var(--gbm-serif);
+  font-size: clamp(25px, 2.4vw, 34px);
+  font-weight: 560;
+  line-height: 1.3;
+  letter-spacing: -.025em;
+  text-wrap: balance;
+}
+.gbm-empty-copy {
+  max-width: 48em;
+  margin: 11px 0 0;
+  color: var(--gbm-copy);
+  font-size: 13px;
+  line-height: 1.8;
+}
+.gbm-empty-actions { margin-top: 20px; display: flex; flex-wrap: wrap; gap: 9px; }
+.gbm-empty button {
+  min-height: 38px;
+  padding: 0 16px;
+  border: 1px solid var(--gbm-line);
+  border-radius: 999px;
+  color: var(--gbm-text);
+  background: transparent;
+  font-size: 12px;
+  font-weight: 580;
+  transition: transform 340ms var(--gbm-ease), border-color 340ms var(--gbm-ease), background-color 340ms var(--gbm-ease), opacity 280ms var(--gbm-ease);
+}
+.gbm-empty button[data-gaea-board-home-create] {
+  border-color: transparent;
+  color: var(--gbm-base);
+  background: var(--gbm-text);
+}
+.gbm-empty button:disabled { cursor: default; opacity: .52; }
+
+.gbm-foot {
+  flex: none;
+  margin-top: 26px;
+  padding-top: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  border-top: 1px solid var(--gbm-line-soft);
+  color: var(--gbm-muted);
+  font-family: var(--gbm-latin);
+  font-size: 8.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  letter-spacing: .14em;
+  animation: gbm-rise 700ms 300ms var(--gbm-ease) backwards;
+}
+.gbm-foot span:last-child {
+  font-family: var(--gbm-sans);
+  letter-spacing: .035em;
+  text-align: right;
+}
+
+.gbm-new:focus-visible,
+.gbm-resume:focus-visible,
+.gbm-quick:focus-visible,
+.gbm-session:focus-visible,
+.gbm-ws-start:focus-visible,
+.gbm-empty button:focus-visible {
+  outline: 2px solid var(--gbm-accent);
+  outline-offset: 2px;
+}
+
+@keyframes gbm-rise {
+  from { opacity: 0; transform: translateY(11px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes gbm-preview-in {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes gbm-motif-in {
+  from { opacity: 0; transform: translateY(-46%) rotate(-4deg) scale(.94); }
+  to { opacity: var(--gbm-motif-opacity); transform: translateY(-50%) rotate(-2deg) scale(1); }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .gbm-new:not(:disabled):hover {
+    transform: translateY(-2px);
+    box-shadow: 0 26px 46px -28px color-mix(in srgb, var(--gbm-text) 88%, transparent);
+  }
+  .gbm-new:not(:disabled):hover .gbm-new-arrow { transform: translate(2px, -2px) scale(1.04); }
+  .gbm-resume:hover {
+    border-color: color-mix(in srgb, var(--gbm-accent) 38%, transparent);
+    background: color-mix(in srgb, var(--gbm-layer-high) 68%, var(--gbm-base) 32%);
+    transform: translateY(-1px);
+  }
+  .gbm-resume:hover .gbm-resume-arrow { color: var(--gbm-accent); transform: translate(2px, -1px); }
+  .gbm-quick:not(:disabled):hover {
+    background: color-mix(in srgb, var(--gbm-accent) 6%, transparent);
+    transform: translateX(2px);
+  }
+  .gbm-quick:not(:disabled):hover .gbm-quick-glyph {
+    color: var(--gbm-accent);
+    border-color: color-mix(in srgb, var(--gbm-accent) 36%, transparent);
+    background: color-mix(in srgb, var(--gbm-accent) 8%, var(--gbm-layer));
+    transform: scale(1.04);
+  }
+  .gbm-quick:not(:disabled):hover .gbm-quick-arrow { color: var(--gbm-accent); transform: translate(2px, -1px); }
+  .gbm-session:hover .gbm-session-mark {
+    border-color: var(--gbm-accent);
+    background: var(--gbm-accent);
+    transform: scale(1.15);
+  }
+  .gbm-session:hover .gbm-session-title { color: var(--gbm-accent); transform: translateX(3px); }
+  .gbm-session:hover .gbm-session-arrow { color: var(--gbm-accent); transform: translate(2px, -1px); }
+  .gbm-ws:hover {
+    border-color: color-mix(in srgb, var(--gbm-accent) 28%, transparent);
+    background: color-mix(in srgb, var(--gbm-accent) 4%, transparent);
+    transform: translateY(-2px);
+  }
+  .gbm-ws-start:hover {
+    border-color: color-mix(in srgb, var(--gbm-accent) 38%, transparent);
+    background: color-mix(in srgb, var(--gbm-accent) 5%, transparent);
+  }
+  .gbm-ws-start:hover > svg { color: var(--gbm-accent); }
+  .gbm-ws-start:hover .gbm-ws-start-arrow {
+    color: var(--gbm-accent);
+    background: color-mix(in srgb, var(--gbm-accent) 12%, transparent);
+    transform: translate(1px, -1px) scale(1.04);
+  }
+  .gbm-empty button:not(:disabled):hover {
+    border-color: color-mix(in srgb, var(--gbm-accent) 38%, transparent);
+    background: color-mix(in srgb, var(--gbm-accent) 6%, transparent);
+    transform: translateY(-1px);
+  }
+  .gbm-empty button[data-gaea-board-home-create]:not(:disabled):hover {
+    border-color: transparent;
+    background: var(--gbm-text);
+  }
+}
+.gbm-new:not(:disabled):active,
+.gbm-ws-start:active,
+.gbm-empty button:not(:disabled):active { transform: scale(.98); }
+.gbm-resume:active,
+.gbm-quick:not(:disabled):active,
+.gbm-session:active { transform: scale(.992); }
+
+@container gaea-board-home (max-width: 1040px) {
+  .gbm-stage {
+    grid-template-columns: minmax(0, 1fr) minmax(340px, .82fr);
+    gap: 38px;
+  }
+  .gbm-hero { min-height: 420px; }
+  .gbm-hero h1 { font-size: clamp(88px, 10.8cqw, 126px); }
+  .gbm-lead { font-size: clamp(24px, 2.7cqw, 31px); }
+  .gbm-motif { right: -10%; width: min(40cqw, 420px); }
+}
+@container gaea-board-home (max-width: 860px) {
+  .gbm-shell { padding: 20px 22px 22px; }
+  .gbm-stage {
+    padding: 34px 0 42px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+  .gbm-hero { min-height: 0; padding: 4px 0 0; display: block; }
+  .gbm-motif { top: 28%; right: -14%; width: min(62cqw, 450px); }
+  .gbm-hero h1 { font-size: clamp(88px, 18cqw, 140px); }
+  .gbm-lead { margin-top: 24px; font-size: clamp(26px, 5cqw, 34px); }
+  .gbm-desc { max-width: 34em; }
+  .gbm-hero-meta { margin-top: 32px; }
+  .gbm-launch { max-width: none; }
+  .gbm-sessions { grid-template-columns: minmax(0, 1fr); }
+}
+@container gaea-board-home (max-width: 620px) {
+  .gbm-shell { padding: 15px 16px 19px; }
+  .gbm-top { min-height: 34px; padding-bottom: 13px; gap: 14px; }
+  .gbm-brand { gap: 10px; }
+  .gbm-brand-mark { width: 31px; height: 31px; border-radius: 10px; }
+  .gbm-brand-copy strong { font-size: 12px; }
+  .gbm-brand-copy span { font-size: 8px; }
+  .gbm-status { gap: 8px; font-size: 10px; }
+  .gbm-stage { padding: 28px 0 34px; gap: 24px; }
+  .gbm-kicker { gap: 8px; font-size: 9.5px; letter-spacing: .12em; }
+  .gbm-kicker-rule { width: 22px; }
+  .gbm-hero h1 { margin-top: 20px; font-size: clamp(76px, 24cqw, 106px); }
+  .gbm-lead { margin-top: 20px; font-size: 25px; }
+  .gbm-desc { margin-top: 11px; font-size: 13.5px; line-height: 1.82; }
+  .gbm-hero-meta { margin-top: 27px; gap: 17px; }
+  .gbm-hero-code { display: none; }
+  .gbm-motif { --gbm-motif-opacity: .075; top: 16%; right: -26%; width: 86cqw; }
+  .gbm-launch { padding: 6px; border-radius: 27px; }
+  .gbm-launch-core { padding: 19px 16px 15px; border-radius: 21px; }
+  .gbm-new { min-height: 62px; margin-top: 15px; padding-left: 18px; }
+  .gbm-new-arrow { width: 46px; height: 46px; }
+  .gbm-quick-block { margin-top: 17px; padding-top: 15px; }
+  .gbm-quick { min-height: 58px; padding-left: 5px; padding-right: 5px; }
+  .gbm-session { grid-template-columns: 11px minmax(0, 1fr) auto 20px; gap: 9px; }
+  .gbm-section-head { margin-bottom: 10px; }
+  .gbm-section-head h2 { font-size: 17px; }
+  .gbm-workspaces-section { margin-top: 24px; }
+  .gbm-ws { border-radius: 21px; }
+  .gbm-empty { margin-top: 25px; border-radius: 26px; }
+  .gbm-empty-core { border-radius: 20px; }
+  .gbm-foot { margin-top: 22px; flex-direction: column; align-items: flex-start; gap: 5px; font-size: 8px; }
+  .gbm-foot span:last-child { text-align: left; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gbm-root *,
+  .gbm-root *::before,
+  .gbm-root *::after {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+}
 `;
 function BoardHomePanel(props) {
   const board = useActiveBoard();
@@ -2740,8 +3612,25 @@ function BoardHomePanel(props) {
       const rows = rowsOf(w);
       return { w, rows, latest: rows[0] || null, count: (w.sessionIds || []).filter((id) => byId[id] && !byId[id].parentId).length };
     });
+    const pooled = [];
+    const seen = /* @__PURE__ */ new Set();
+    for (const entry of workspaces) {
+      for (const s of entry.rows) {
+        if (seen.has(s.id)) continue;
+        seen.add(s.id);
+        pooled.push({ s, w: entry.w });
+      }
+    }
+    pooled.sort((a, b) => (b.s.updatedAt || 0) - (a.s.updatedAt || 0));
     const ranked = workspaces.slice().sort((a, b) => (b.latest?.updatedAt || 0) - (a.latest?.updatedAt || 0));
-    return { workspaces, defaultWorkspace: ranked[0] || null, latest: ranked[0]?.latest || null };
+    return {
+      workspaces,
+      defaultWorkspace: ranked[0] || null,
+      latest: pooled[0]?.s || null,
+      recent: pooled.slice(0, RECENT_LIMIT),
+      recentTotal: pooled.length,
+      sessionTotal: workspaces.reduce((sum, entry) => sum + entry.count, 0)
+    };
   }, [board, items, archived, sessions, store.assignments]);
   const start = (workspaceId, prompt) => {
     const uw = service("uiWorkspace");
@@ -2775,6 +3664,15 @@ function BoardHomePanel(props) {
       console.warn("[gaea-desktop] \u677F\u5757\u9996\u9875\u6253\u4E0D\u5F00\u5DE5\u4F5C\u533A\u5F52\u5C5E\u9762\u677F\uFF1A", error);
     }
   };
+  const dbPanel = DB_PANELS[board];
+  const openDb = () => {
+    if (!dbPanel) return;
+    try {
+      service("layout")?.selectPanel?.(dbPanel.id);
+    } catch (error) {
+      console.warn("[gaea-desktop] \u677F\u5757\u9996\u9875\u6253\u4E0D\u5F00\u6570\u636E\u5E93\u9762\u677F\uFF1A", error);
+    }
+  };
   const createWorkspace = async () => {
     const create2 = window.__gaeaBoardCreateWorkspace;
     if (typeof create2 !== "function") {
@@ -2791,69 +3689,173 @@ function BoardHomePanel(props) {
       setCreating(false);
     }
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-root", "data-gaea-board-home-panel": "", "data-board": board, children: [
+  const identity = BOARD_IDENTITY[board] || BOARD_IDENTITY["\u804A\u5929"];
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-root", "data-gaea-board-home-panel": "", "data-board": board, "data-empty": view.workspaces.length === 0 ? "true" : "false", children: [
     /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("style", { children: CSS2 }),
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-page", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("section", { className: "gbm-hero", "aria-labelledby": "gbm-title", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "gbm-kicker", children: [
-          meta ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(BoardGlyph, { path: meta.icon, size: 15 }) : null,
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: "\u677F\u5757" })
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-shell", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("header", { className: "gbm-top", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-brand", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "gbm-brand-mark", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(BoardGlyph, { path: meta?.icon || "M12 4v16|M4 12h16", size: 17 }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-brand-copy", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("strong", { children: "GAEA" }),
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
+              identity.latin,
+              " / BOARD ",
+              identity.index
+            ] })
+          ] })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("h1", { id: "gbm-title", children: board }),
-        meta ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { children: [
-          meta.title,
-          "\u2014\u2014",
-          meta.copy
-        ] }) : null,
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-primary", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
-            "button",
-            {
-              type: "button",
-              className: "gbm-new",
-              "data-gaea-board-home-new": "",
-              disabled: !view.defaultWorkspace,
-              title: view.defaultWorkspace ? `\u5728\u300C${view.defaultWorkspace.w.title || view.defaultWorkspace.w.workspaceId}\u300D\u65B0\u5EFA\u4F1A\u8BDD` : "\u8FD9\u4E2A\u677F\u5757\u8FD8\u6CA1\u6709\u5F52\u5C5E\u7684\u5DE5\u4F5C\u533A",
-              onClick: () => start(view.defaultWorkspace?.w.workspaceId),
-              children: [
-                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(BoardGlyph, { path: "M12 5v14|M5 12h14", size: 15 }),
-                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: "\u65B0\u4F1A\u8BDD" })
-              ]
-            }
-          ),
-          view.latest ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("button", { type: "button", className: "gbm-resume", onClick: () => openSession(view.latest.id), title: view.latest.displayTitle || view.latest.title || "", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
-            "\u7EE7\u7EED\u300C",
-            view.latest.displayTitle || view.latest.title || "\u672A\u547D\u540D\u4F1A\u8BDD",
-            "\u300D"
-          ] }) }) : null
-        ] }),
-        prompts.length ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "gbm-quick-row", role: "group", "aria-label": `${board}\u5FEB\u6377\u5F00\u59CB`, children: prompts.map((item) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
-          "button",
-          {
-            type: "button",
-            className: "gbm-quick",
-            "data-gaea-board-home-quick": "",
-            title: item.prompt,
-            disabled: !view.defaultWorkspace,
-            onClick: () => start(view.defaultWorkspace?.w.workspaceId, item.prompt),
-            children: [
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(BoardGlyph, { path: item.icon, size: 15 }),
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: item.label })
-            ]
-          },
-          item.label
-        )) }) : null
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-status", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "gbm-status-dot", "aria-hidden": "true" }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: view.workspaces.length ? `${view.workspaces.length} \u4E2A\u5DE5\u4F5C\u533A \xB7 ${view.sessionTotal} \u4E2A\u4F1A\u8BDD` : "\u5C1A\u672A\u63A5\u5165\u5DE5\u4F5C\u533A" })
+        ] })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("section", { className: "gbm-section", "aria-label": "\u5DE5\u4F5C\u533A", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-section-head", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("h2", { children: "\u5DE5\u4F5C\u533A" }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: view.workspaces.length ? `${view.workspaces.length} \u4E2A` : "\u8FD8\u6CA1\u6709" })
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("main", { className: "gbm-main", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("section", { className: "gbm-stage", "aria-labelledby": "gbm-title", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-hero", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("svg", { className: "gbm-motif", viewBox: "0 0 520 520", fill: "none", stroke: "currentColor", strokeWidth: "1.1", "aria-hidden": "true", children: identity.motif.split("|").map((d) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { d }, d)) }),
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-hero-copy", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "gbm-kicker", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "gbm-kicker-rule", "aria-hidden": "true" }),
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: identity.latin }),
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("em", { children: [
+                  "\xB7 ",
+                  board
+                ] })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("h1", { id: "gbm-title", children: board }),
+              meta ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "gbm-lead", children: meta.title }) : null,
+              meta ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "gbm-desc", children: meta.copy }) : null
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-hero-meta", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-stat", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("strong", { children: String(view.workspaces.length).padStart(2, "0") }),
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: "\u5DE5\u4F5C\u533A" })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "gbm-stat-rule", "aria-hidden": "true" }),
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-stat", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("strong", { children: String(view.sessionTotal).padStart(2, "0") }),
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: "\u4F1A\u8BDD" })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "gbm-hero-code", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("strong", { children: [
+                  identity.index,
+                  " / 04"
+                ] }),
+                identity.lead
+              ] })
+            ] })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("aside", { className: "gbm-launch", "aria-label": `${board}\u5F00\u59CB\u5165\u53E3`, children: /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-launch-core", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-launch-head", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: identity.launch }),
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("small", { children: "Start here" })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+              "button",
+              {
+                type: "button",
+                className: "gbm-new",
+                "data-gaea-board-home-new": "",
+                disabled: !view.defaultWorkspace,
+                title: view.defaultWorkspace ? `\u5728\u300C${view.defaultWorkspace.w.title || view.defaultWorkspace.w.workspaceId}\u300D\u65B0\u5EFA\u4F1A\u8BDD` : "\u8FD9\u4E2A\u677F\u5757\u8FD8\u6CA1\u6709\u5F52\u5C5E\u7684\u5DE5\u4F5C\u533A",
+                onClick: () => start(view.defaultWorkspace?.w.workspaceId),
+                children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(BoardGlyph, { path: "M12 5v14|M5 12h14", size: 17 }),
+                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "gbm-new-label", children: "\u65B0\u4F1A\u8BDD" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "gbm-new-arrow", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(BoardGlyph, { path: ARROW_NORTH_EAST, size: 18 }) })
+                ]
+              }
+            ),
+            view.latest ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+              "button",
+              {
+                type: "button",
+                className: "gbm-resume",
+                onClick: () => openSession(view.latest.id),
+                title: view.latest.displayTitle || view.latest.title || "",
+                children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "gbm-resume-icon", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(BoardGlyph, { path: RESUME_GLYPH, size: 15 }) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "gbm-resume-copy", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("small", { children: "\u7EE7\u7EED\u4E0A\u6B21" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
+                      "\u7EE7\u7EED\u300C",
+                      view.latest.displayTitle || view.latest.title || "\u672A\u547D\u540D\u4F1A\u8BDD",
+                      "\u300D"
+                    ] })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "gbm-resume-arrow", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(BoardGlyph, { path: ARROW_NORTH_EAST, size: 13 }) })
+                ]
+              }
+            ) : null,
+            dbPanel ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+              "button",
+              {
+                type: "button",
+                className: "gbm-resume gbm-db",
+                "data-gaea-board-home-db": "",
+                onClick: openDb,
+                title: `${dbPanel.label}\uFF08${dbPanel.hint}\uFF09`,
+                children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "gbm-resume-icon", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(BoardGlyph, { path: DB_GLYPH, size: 15 }) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "gbm-resume-copy", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("small", { children: "\u6570\u636E\u5E93" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
+                      dbPanel.label,
+                      " \xB7 ",
+                      dbPanel.hint
+                    ] })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "gbm-resume-arrow", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(BoardGlyph, { path: ARROW_NORTH_EAST, size: 13 }) })
+                ]
+              }
+            ) : null,
+            prompts.length ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-quick-block", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-quick-head", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: identity.quick }),
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
+                  prompts.length,
+                  " \u4E2A\u8D77\u70B9"
+                ] })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "gbm-quick-row", role: "group", "aria-label": `${board}\u5FEB\u6377\u5F00\u59CB`, children: prompts.map((item, index) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+                "button",
+                {
+                  type: "button",
+                  className: "gbm-quick",
+                  "data-gaea-board-home-quick": "",
+                  title: item.prompt,
+                  disabled: !view.defaultWorkspace,
+                  onClick: () => start(view.defaultWorkspace?.w.workspaceId, item.prompt),
+                  children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "gbm-quick-index", "aria-hidden": "true", children: String(index + 1).padStart(2, "0") }),
+                    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "gbm-quick-glyph", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(BoardGlyph, { path: item.icon, size: 16 }) }),
+                    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "gbm-quick-copy", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("strong", { children: item.label }),
+                      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("small", { children: item.prompt })
+                    ] }),
+                    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "gbm-quick-arrow", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(BoardGlyph, { path: ARROW_NORTH_EAST, size: 14 }) })
+                  ]
+                },
+                item.label
+              )) })
+            ] }) : null
+          ] }) })
         ] }),
-        view.workspaces.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-empty", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
+        view.workspaces.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("section", { className: "gbm-empty", "aria-label": "\u5DE5\u4F5C\u533A\u7A7A\u6001", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-empty-core", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "gbm-empty-label", children: [
+            "NO WORKSPACE / ",
+            identity.index
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("h2", { children: [
+            "\u5148\u4E3A\u300C",
+            board,
+            "\u300D\u5B89\u653E\u4E00\u4E2A\u5DE5\u4F5C\u533A"
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "gbm-empty-copy", children: [
             "\u300C",
             board,
-            "\u300D\u540D\u4E0B\u8FD8\u6CA1\u6709\u5DE5\u4F5C\u533A\u3002\u628A\u5DF2\u6709\u5DE5\u4F5C\u533A\u5F52\u5230\u8FD9\u4E2A\u677F\u5757\uFF0C\u6216\u8005\u65B0\u5EFA\u4E00\u4E2A\u2014\u2014\u5B83\u7684\u4F1A\u8BDD\u5C31\u4F1A\u5217\u5728\u8FD9\u91CC\u548C\u5DE6\u5217\u7684\u5DE5\u4F5C\u533A\u6811\u91CC\u3002"
+            "\u300D\u540D\u4E0B\u8FD8\u6CA1\u6709\u5DE5\u4F5C\u533A\u3002\u628A\u5DF2\u6709\u5DE5\u4F5C\u533A\u5F52\u5230\u8FD9\u4E2A\u677F\u5757\uFF0C\u6216\u8005\u65B0\u5EFA\u4E00\u4E2A\u2014\u2014\u5B83\u7684\u4F1A\u8BDD\u5C31\u4F1A\u51FA\u73B0\u5728\u8FD9\u91CC\u548C\u5DE6\u4FA7\u7684\u5DE5\u4F5C\u533A\u6811\u91CC\u3002"
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-empty-actions", children: [
             /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("button", { type: "button", onClick: openAssign, children: "\u53BB\u5F52\u5C5E" }),
@@ -2861,23 +3863,16 @@ function BoardHomePanel(props) {
               void createWorkspace();
             }, children: creating ? "\u6B63\u5728\u65B0\u5EFA\u2026" : `\u65B0\u5EFA\u300C${board}\u300D\u5DE5\u4F5C\u533A` }) : null
           ] })
-        ] }) : null,
-        view.workspaces.map(({ w, rows, count }) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("article", { className: "gbm-ws", "data-workspace": w.workspaceId, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-ws-head", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-ws-copy", title: w.path, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("strong", { children: w.title || w.workspaceId }),
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
-                w.path || w.workspaceId,
-                count ? ` \xB7 ${count} \u4E2A\u4F1A\u8BDD` : ""
-              ] })
+        ] }) }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("section", { className: "gbm-recent", "aria-labelledby": "gbm-recent-title", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-section-head", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-section-title", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "gbm-section-index", "aria-hidden": "true", children: "01" }),
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("h2", { id: "gbm-recent-title", children: "\u6700\u8FD1\u7EE7\u7EED" })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "gbm-section-note", children: view.recentTotal ? `${view.recentTotal} \u6761\u4F1A\u8BDD \xB7 \u8DE8\u5DE5\u4F5C\u533A\u805A\u5408` : "\u540D\u4E0B\u8FD8\u6CA1\u6709\u4F1A\u8BDD" })
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("button", { type: "button", className: "gbm-ws-start", onClick: () => start(w.workspaceId), children: [
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(BoardGlyph, { path: "M12 5v14|M5 12h14", size: 14 }),
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: "\u65B0\u4F1A\u8BDD" })
-            ] })
-          ] }),
-          rows.length ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "gbm-sessions", children: rows.slice(0, RECENT_LIMIT).map((s) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+            view.recent.length ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "gbm-sessions", children: view.recent.map(({ s, w }) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
               "button",
               {
                 type: "button",
@@ -2886,21 +3881,67 @@ function BoardHomePanel(props) {
                 "data-running": s.running ? "true" : "false",
                 onClick: () => openSession(s.id),
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "gbm-session-title", children: s.displayTitle || s.title || "\u672A\u547D\u540D\u4F1A\u8BDD" }),
-                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("time", { dateTime: s.updatedAt ? new Date(s.updatedAt).toISOString() : void 0, children: relativeTime(s.updatedAt || 0) })
+                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "gbm-session-mark", "aria-hidden": "true" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "gbm-session-copy", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "gbm-session-title", children: s.displayTitle || s.title || "\u672A\u547D\u540D\u4F1A\u8BDD" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "gbm-session-ws", children: w.title || w.workspaceId })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("time", { dateTime: s.updatedAt ? new Date(s.updatedAt).toISOString() : void 0, children: relativeTime(s.updatedAt || 0) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "gbm-session-arrow", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(BoardGlyph, { path: ARROW_NORTH_EAST, size: 14 }) })
                 ]
               },
               s.id
-            )) }),
-            rows.length > RECENT_LIMIT ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "gbm-more", children: [
-              "\u8FD8\u6709 ",
-              rows.length - RECENT_LIMIT,
-              " \u4E2A\uFF0C\u5728\u5DE6\u5217\u5DE5\u4F5C\u533A\u6811\u91CC"
-            ] }) : null
-          ] }) : null
-        ] }, w.workspaceId))
+            )) }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "gbm-session-empty", children: "\u540D\u4E0B\u8FD8\u6CA1\u6709\u4F1A\u8BDD\u3002\u4ECE\u4E0A\u65B9\u9009\u4E00\u4E2A\u5165\u53E3\u5F00\u59CB\uFF0C\u7B2C\u4E00\u6BB5\u8BB0\u5F55\u4F1A\u51FA\u73B0\u5728\u8FD9\u91CC\u3002" })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("section", { className: "gbm-workspaces-section", "aria-labelledby": "gbm-workspaces-title", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-section-head", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-section-title", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "gbm-section-index", "aria-hidden": "true", children: "02" }),
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("h2", { id: "gbm-workspaces-title", children: "\u5DE5\u4F5C\u53F0" })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "gbm-section-note", children: [
+                view.workspaces.length,
+                " \u4E2A \xB7 \u5F52\u5C5E\u300C",
+                board,
+                "\u300D"
+              ] })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "gbm-ws-grid", children: view.workspaces.map(({ w, count }, index) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("article", { className: "gbm-ws", "data-workspace": w.workspaceId, children: /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-ws-core", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-ws-head", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "gbm-ws-index", "aria-hidden": "true", children: String(index + 1).padStart(2, "0") }),
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-ws-copy", title: w.path, children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("strong", { children: w.title || w.workspaceId }),
+                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: w.path || w.workspaceId })
+                ] })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "gbm-ws-foot", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "gbm-ws-count", children: count ? `${count} \u4E2A\u4F1A\u8BDD` : "\u5C1A\u672A\u5F00\u59CB" }),
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+                  "button",
+                  {
+                    type: "button",
+                    className: "gbm-ws-start",
+                    title: `\u5728\u300C${w.title || w.workspaceId}\u300D\u65B0\u5EFA\u4F1A\u8BDD`,
+                    onClick: () => start(w.workspaceId),
+                    children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(BoardGlyph, { path: "M12 5v14|M5 12h14", size: 14 }),
+                      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: "\u65B0\u4F1A\u8BDD" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "gbm-ws-start-arrow", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(BoardGlyph, { path: ARROW_NORTH_EAST, size: 13 }) })
+                    ]
+                  }
+                )
+              ] })
+            ] }) }, w.workspaceId)) })
+          ] })
+        ] })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "gbm-foot", children: "\u70B9\u677F\u5757\u53EA\u5207\u5230\u8FD9\u4E00\u9875\uFF0C\u4E0D\u4F1A\u81EA\u52A8\u65B0\u5EFA\u4F1A\u8BDD\u3002\u5DE6\u5217\u7684\u5DE5\u4F5C\u533A\u6811\u7167\u65E7\u53EF\u7528\uFF0C\u76F4\u63A5\u70B9\u4E00\u4E2A\u4F1A\u8BDD\u5C31\u80FD\u63A5\u7740\u505A\u3002" })
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("footer", { className: "gbm-foot", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
+          "GAEA / ",
+          identity.latin
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: view.workspaces.length ? "\u6240\u6709\u4F1A\u8BDD\u4ECD\u53EF\u5728\u5DE6\u4FA7\u5DE5\u4F5C\u533A\u6811\u4E2D\u7EE7\u7EED" : "\u628A\u4E00\u4E2A\u5DE5\u4F5C\u533A\u5F52\u5230\u8FD9\u91CC\u540E\u5373\u53EF\u5F00\u59CB" })
+      ] })
     ] })
   ] });
 }

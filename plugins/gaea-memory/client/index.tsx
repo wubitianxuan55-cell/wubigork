@@ -29,6 +29,11 @@ type FeedbackItem = {
   createdAt: string
   updatedAt: string
   archived?: boolean
+  daytimeAnswer?: {
+    decision: FbAnswerDecision
+    text: string
+    answeredAt: string
+  }
 }
 type FeedbackData = {
   items: FeedbackItem[]
@@ -39,6 +44,8 @@ type FeedbackData = {
 type FbReport = { name: string; size: number; mtime: number; archived?: boolean }
 type FbView = 'timeline' | 'feedback' | 'reports'
 type FbScope = 'active' | 'archived'
+type FbResultFilter = 'all' | FeedbackItem['status']
+type FbAnswerDecision = 'proceed' | 'decline' | 'custom'
 type FbTarget = { type: 'feedback'; id: string } | { type: 'report'; name: string }
 type FbUserRow = FeedbackData['user']['recent'][number]
 type FbTimelineEntry =
@@ -46,6 +53,7 @@ type FbTimelineEntry =
   | { key: string; type: 'report'; time: number; report: FbReport }
   | { key: string; type: 'user'; time: number; user: FbUserRow; ordinal: number }
 type FbDetail = { type: 'feedback'; id: string } | { type: 'report'; name: string }
+type FbDateGroup<T> = { key: string; label: string; entries: T[] }
 
 async function rpcFB<T>(endpoint: string, payload?: unknown): Promise<T> {
   const res = await fetch(FB_ROUTE, {
@@ -62,15 +70,25 @@ async function rpcFB<T>(endpoint: string, payload?: unknown): Promise<T> {
 const FB_STATUS_LABEL: Record<string, string> = { new: '新反馈', triaging: '消化中', fixed: '已修复', wontfix: '不修', blocked: '留人', ask: '白天问' }
 const FB_KIND_LABEL: Record<string, string> = { bug: '缺陷', friction: '摩擦', missing: '建议增', excess: '建议减', change: '建议改', other: '其他' }
 const FB_TARGET_LABEL: Record<string, string> = { tool: '工具', skill: '技能', prompt: '提示词', plugin: '插件', mcp: 'MCP', ui: '界面', workflow: '工作流', model: '模型', other: '其他' }
-const FB_FILTERS: { id: string; label: string }[] = [
-  { id: 'open', label: '未结' },
+const FB_RESULT_FILTERS: { id: FbResultFilter; label: string }[] = [
+  { id: 'all', label: '全部结果' },
   { id: 'new', label: '新反馈' },
+  { id: 'triaging', label: '消化中' },
   { id: 'fixed', label: '已修复' },
   { id: 'wontfix', label: '不修' },
   { id: 'blocked', label: '留人' },
   { id: 'ask', label: '白天问' },
-  { id: 'all', label: '全部' },
 ]
+const FB_ANSWER_OPTIONS: { id: FbAnswerDecision; label: string; description: string }[] = [
+  { id: 'proceed', label: '同意建议，继续处理', description: '夜间代理按问题里的建议或你补充的方向继续处理。' },
+  { id: 'decline', label: '不处理', description: '保留反馈记录，但不再为这件事改代码。' },
+  { id: 'custom', label: '按我的回答处理', description: '自己写清选择、取舍或要执行的方案。' },
+]
+const FB_ANSWER_LABEL: Record<FbAnswerDecision, string> = {
+  proceed: '同意建议，继续处理',
+  decline: '不处理',
+  custom: '按我的回答处理',
+}
 const FB_PROGRESS_FALLBACK: Record<string, string> = {
   new: '新收到，尚未开始处理。',
   triaging: '正在核实与处理。',
@@ -221,6 +239,18 @@ function fmtFbTime(value: unknown) {
   return new Date(ts).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
 }
 
+function fmtFbClock(value: unknown) {
+  const ts = parseFbTime(value)
+  if (!ts) return '时间未知'
+  return new Date(ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
+}
+
+function fbDateTimeAttr(time: number): string | undefined {
+  if (!time) return undefined
+  const date = new Date(time)
+  return Number.isNaN(date.getTime()) ? undefined : date.toISOString()
+}
+
 // 反馈时间解析：数字 epoch（毫秒与秒两档都认）、数字串、ISO 串（「2026-12-25 21:00」这类
 // 带空格的也归到 ISO）。解析不出回 0——展示层如实写「时间未知」，时间线排序沉底只影响
 // 这一条，不再拿 NaN 切片把数字串显示成半个 epoch。
@@ -238,6 +268,85 @@ function parseFbTime(value: unknown): number {
 
 function normalizeEpochMs(n: number): number {
   return n > 0 && n < 1e11 ? n * 1000 : n // 秒级时间戳（约 10 位）放大到毫秒；毫秒级原样
+}
+
+const FB_UNKNOWN_DAY = 'unknown'
+
+function fbDayKey(time: number): string {
+  if (!time) return FB_UNKNOWN_DAY
+  const d = new Date(time)
+  if (Number.isNaN(d.getTime())) return FB_UNKNOWN_DAY
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+function fbDayLabel(key: string): string {
+  if (key === FB_UNKNOWN_DAY) return '时间未知'
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key)
+  if (!match) return key
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const date = new Date(year, month - 1, day)
+  const now = new Date()
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const elapsedDays = Math.round((today.getTime() - date.getTime()) / 86400000)
+  const weekday = date.toLocaleDateString('zh-CN', { weekday: 'short' })
+  const absolute = year === now.getFullYear() ? `${month}月${day}日` : `${year}年${month}月${day}日`
+  if (elapsedDays === 0) return `今天 · ${absolute} ${weekday}`
+  if (elapsedDays === 1) return `昨天 · ${absolute} ${weekday}`
+  return `${absolute} ${weekday}`
+}
+
+function groupFbByDay<T>(entries: T[], getTime: (entry: T) => number): FbDateGroup<T>[] {
+  const groups: FbDateGroup<T>[] = []
+  const byKey = new Map<string, FbDateGroup<T>>()
+  for (const entry of entries) {
+    const key = fbDayKey(getTime(entry))
+    let group = byKey.get(key)
+    if (!group) {
+      group = { key, label: fbDayLabel(key), entries: [] }
+      byKey.set(key, group)
+      groups.push(group)
+    }
+    group.entries.push(entry)
+  }
+  return groups
+}
+
+/** 晨报文件以 YYYY-MM-DD.md 命名；归档或补写会改 mtime，所以归组优先认报告日。 */
+function fbReportTime(report: FbReport): number {
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:\.md)?$/.exec(report.name)
+  if (match) {
+    const year = Number(match[1])
+    const month = Number(match[2])
+    const day = Number(match[3])
+    const date = new Date(year, month - 1, day)
+    if (date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day) return date.getTime()
+  }
+  return parseFbTime(report.mtime)
+}
+
+function fbFeedbackTime(item: FeedbackItem): number {
+  return parseFbTime(item.updatedAt || item.createdAt)
+}
+
+function fbFeedbackGroupSummary(items: FeedbackItem[]): string {
+  const counts = new Map<string, number>()
+  for (const item of items) counts.set(item.status, (counts.get(item.status) || 0) + 1)
+  return [...counts.entries()]
+    .map(([status, count]) => `${FB_STATUS_LABEL[status] || status}${count > 1 ? ` ${count}` : ''}`)
+    .join(' · ')
+}
+
+function fbTimelineGroupSummary(entries: FbTimelineEntry[]): string {
+  const feedback = entries.filter((entry) => entry.type === 'feedback').length
+  const reports = entries.filter((entry) => entry.type === 'report').length
+  const voices = entries.filter((entry) => entry.type === 'user').length
+  return [
+    feedback ? `${feedback} 条反馈` : '',
+    reports ? `${reports} 份晨报` : '',
+    voices ? `${voices} 条原声` : '',
+  ].filter(Boolean).join(' · ')
 }
 
 /** 便签正文拆三段：第一行标题、第二行摘要、其余正文。只写两行时第二行当正文，摘要回落成标题。 */
@@ -480,6 +589,56 @@ function PanelIcon() {
   )
 }
 
+type FbDateSectionProps = {
+  id: string
+  label: string
+  summary: string
+  count: number
+  unit: string
+  collapsed: boolean
+  onToggle: () => void
+  children: React.ReactNode
+}
+
+function FbDateSection({ id, label, summary, count, unit, collapsed, onToggle, children }: FbDateSectionProps) {
+  const bodyId = `gm-fb-day-${id}`
+  return (
+    <section className={'gm-fb-date-group' + (collapsed ? ' is-collapsed' : '')}>
+      <button type="button" className="gm-fb-date-toggle" aria-expanded={!collapsed} aria-controls={bodyId} onClick={onToggle}>
+        <span className="gm-fb-date-chevron" aria-hidden="true" />
+        <span className="gm-fb-date-copy">
+          <span className="gm-fb-date-title" role="heading" aria-level={3}>{label}</span>
+          <span className="gm-fb-date-summary">{summary}</span>
+        </span>
+        <span className="gm-fb-date-count">{count}<small>{unit}</small></span>
+      </button>
+      <div id={bodyId} className="gm-fb-date-body" hidden={collapsed}>
+        {collapsed ? null : children}
+      </div>
+    </section>
+  )
+}
+
+type FbEmptyStateProps = {
+  title: string
+  description: string
+  actionLabel?: string
+  onAction?: () => void
+}
+
+function FbEmptyState({ title, description, actionLabel, onAction }: FbEmptyStateProps) {
+  return (
+    <div className="gm-fb-empty-state" role="status">
+      <span className="gm-fb-empty-mark" aria-hidden="true" />
+      <span className="gm-fb-empty-copy">
+        <strong>{title}</strong>
+        <span>{description}</span>
+      </span>
+      {actionLabel && onAction && <button type="button" className="gm-btn" onClick={onAction}>{actionLabel}</button>}
+    </div>
+  )
+}
+
 // 遮蔽卡的 DOM 身份用不透明形：引用键原文含条目名，而「条目名本身是内容提示」，
 // 不能进 DOM 属性（aria-label / 文案里的书名不是被遮内容，照旧）。djb2 足够当稳定 id。
 function opaqueKey(key: string): string {
@@ -595,7 +754,8 @@ function MemoryPanel() {
   const [fbReports, setFbReports] = useState<FbReport[]>([])
   const [fbLoading, setFbLoading] = useState(false)
   const [fbError, setFbError] = useState('')
-  const [fbFilter, setFbFilter] = useState('open')
+  const [fbFilter, setFbFilter] = useState<FbResultFilter>('all')
+  const [fbCollapsedDates, setFbCollapsedDates] = useState<string[]>([])
   const [fbReport, setFbReport] = useState<{ name: string; text: string } | null>(null)
   const [fbView, setFbView] = useState<FbView>('timeline')
   const [fbScope, setFbScope] = useState<FbScope>('active')
@@ -604,6 +764,10 @@ function MemoryPanel() {
   const [fbNotice, setFbNotice] = useState('')
   const [fbConfirmDelete, setFbConfirmDelete] = useState(false)
   const [fbDetail, setFbDetail] = useState<FbDetail | null>(null)
+  const [fbAnswerDecision, setFbAnswerDecision] = useState<FbAnswerDecision>('proceed')
+  const [fbAnswerText, setFbAnswerText] = useState('')
+  const [fbAnswerBusy, setFbAnswerBusy] = useState(false)
+  const [fbAnswerError, setFbAnswerError] = useState('')
   const seq = useRef(0)
   // 详情 read 的独立序号：快速连点时晚到的旧响应不得覆盖新选中（否则详情永远卡在骨架）。
   // 与 seq 分开——reload 的库存对账和详情刷新是两条线，互不挤掉。
@@ -705,6 +869,15 @@ function MemoryPanel() {
       setFbError(String((e && (e as Error).message) || e))
     }
   }, [fbReport])
+  const openFbFeedback = useCallback((id: string) => {
+    setUtilityView(null)
+    setFbReport(null)
+    setFbDetail({ type: 'feedback', id })
+    setFbAnswerDecision('proceed')
+    setFbAnswerText('')
+    setFbAnswerError('')
+    setFbNotice('')
+  }, [])
 
   const runFbAction = useCallback(async (action: 'archive' | 'restore' | 'delete') => {
     if (!fbSelected.length || fbBusy) return
@@ -732,6 +905,36 @@ function MemoryPanel() {
       setFbBusy(false)
     }
   }, [fbSelected, fbBusy, loadFeedback])
+
+  const submitFbAnswer = useCallback(async () => {
+    if (fbDetail?.type !== 'feedback' || fbAnswerBusy) return
+    const text = fbAnswerText.trim()
+    if (fbAnswerDecision === 'custom' && !text) {
+      setFbAnswerError('请写下你的决定、选择或要执行的方案。')
+      return
+    }
+    setFbAnswerBusy(true)
+    setFbAnswerError('')
+    setFbNotice('')
+    try {
+      const result = await rpcFB<{ item: FeedbackItem }>('answer', {
+        id: fbDetail.id,
+        decision: fbAnswerDecision,
+        text,
+      })
+      setFbData((current) => current
+        ? { ...current, items: current.items.map((item) => item.id === result.item.id ? result.item : item) }
+        : current)
+      setFbAnswerDecision('proceed')
+      setFbAnswerText('')
+      setFbNotice('回答已写回反馈池。这条已重新进入夜间队列，下一次消化会按你的决定继续。')
+      void loadFeedback()
+    } catch (e) {
+      setFbAnswerError(String((e && (e as Error).message) || e))
+    } finally {
+      setFbAnswerBusy(false)
+    }
+  }, [fbDetail, fbAnswerBusy, fbAnswerText, fbAnswerDecision, loadFeedback])
 
   const openUtility = useCallback((view: UtilityView) => {
     setUtilityView((current) => current === view ? null : view)
@@ -993,20 +1196,35 @@ function MemoryPanel() {
   const engineState = engineTone === 'ok' ? `${readyArms} 项就绪` : engineTone === 'warn' ? `${readyArms} / ${arms.length} 就绪` : '检测中'
   const feedbackOpenCount = fbData ? fbData.items.filter((it) => !it.archived && ['new', 'triaging', 'blocked', 'ask'].includes(it.status)).length : null
   const fbAllFeedback = fbData?.items || []
-  const fbScopedFeedback = fbAllFeedback.filter((it) => Boolean(it.archived) === (fbScope === 'archived'))
-  const fbOpenStates = fbFilter === 'all' ? null : fbFilter === 'open' ? ['new', 'triaging', 'blocked', 'ask'] : [fbFilter]
-  const fbVisibleFeedback = fbOpenStates ? fbScopedFeedback.filter((it) => fbOpenStates.includes(it.status)) : fbScopedFeedback
-  const fbScopedReports = fbReports.filter((r) => Boolean(r.archived) === (fbScope === 'archived'))
+  const fbScopedFeedback = fbAllFeedback
+    .filter((it) => Boolean(it.archived) === (fbScope === 'archived'))
+    .sort((a, b) => fbFeedbackTime(b) - fbFeedbackTime(a) || a.id.localeCompare(b.id))
+  const fbVisibleFeedback = fbFilter === 'all' ? fbScopedFeedback : fbScopedFeedback.filter((it) => it.status === fbFilter)
+  const fbScopedReports = fbReports
+    .filter((r) => Boolean(r.archived) === (fbScope === 'archived'))
+    .sort((a, b) => fbReportTime(b) - fbReportTime(a) || a.name.localeCompare(b.name))
   const fbArchivedCount = fbAllFeedback.filter((it) => it.archived).length + fbReports.filter((r) => r.archived).length
   const fbTimeline: FbTimelineEntry[] = [
-    ...fbScopedFeedback.map((item): FbTimelineEntry => ({ key: `feedback:${item.id}`, type: 'feedback', time: parseFbTime(item.updatedAt || item.createdAt), item })),
-    ...fbScopedReports.map((report): FbTimelineEntry => ({ key: `report:${report.name}`, type: 'report', time: parseFbTime(report.mtime), report })),
+    ...fbScopedFeedback.map((item): FbTimelineEntry => ({ key: `feedback:${item.id}`, type: 'feedback', time: fbFeedbackTime(item), item })),
+    ...fbScopedReports.map((report): FbTimelineEntry => ({ key: `report:${report.name}`, type: 'report', time: fbReportTime(report), report })),
     ...(fbScope === 'active' ? (fbData?.user.recent || []).map((user, ordinal): FbTimelineEntry => ({
       key: `user:${ordinal}`, type: 'user', time: parseFbTime(user.ts), user, ordinal,
     })) : []),
   ].sort((a, b) => b.time - a.time || a.key.localeCompare(b.key))
+  // 处理结果筛选作用于「反馈」：时间线上启用后只留下命中的反馈，避免把没有结构化结果的
+  // 晨报 / 用户原声误算成某个状态。晨报页签不显示这个筛选器。
+  const fbDisplayedTimeline = fbFilter === 'all'
+    ? fbTimeline
+    : fbTimeline.filter((entry) => entry.type === 'feedback' && entry.item.status === fbFilter)
+  const fbTimelineGroups = groupFbByDay(fbDisplayedTimeline, (entry) => entry.time)
+  const fbFeedbackGroups = groupFbByDay(fbVisibleFeedback, fbFeedbackTime)
+  const fbReportGroups = groupFbByDay(fbScopedReports, fbReportTime)
+  const fbCurrentDayKeys = (fbView === 'timeline' ? fbTimelineGroups : fbView === 'feedback' ? fbFeedbackGroups : fbReportGroups).map((group) => group.key)
+  const fbAllDaysCollapsed = fbCurrentDayKeys.length > 0 && fbCurrentDayKeys.every((key) => fbCollapsedDates.includes(key))
+  const fbFilterActive = fbFilter !== 'all'
+  const fbFilterLabel = FB_RESULT_FILTERS.find((filter) => filter.id === fbFilter)?.label || ''
   const fbVisibleKeys = fbView === 'timeline'
-    ? fbTimeline.filter((entry) => entry.type !== 'user').map((entry) => entry.key)
+    ? fbDisplayedTimeline.filter((entry) => entry.type !== 'user').map((entry) => entry.key)
     : fbView === 'feedback'
       ? fbVisibleFeedback.map((item) => `feedback:${item.id}`)
       : fbScopedReports.map((report) => `report:${report.name}`)
@@ -1023,6 +1241,19 @@ function MemoryPanel() {
     setFbSelected([])
     setFbConfirmDelete(false)
     setFbReport(null)
+  }
+  const switchFbFilter = (next: FbResultFilter) => {
+    setFbFilter(next)
+    setFbSelected([])
+    setFbConfirmDelete(false)
+  }
+  const toggleFbDate = (key: string) => {
+    setFbCollapsedDates((list) => list.includes(key) ? list.filter((item) => item !== key) : [...list, key])
+  }
+  const toggleAllFbDates = () => {
+    setFbCollapsedDates((list) => fbAllDaysCollapsed
+      ? list.filter((key) => !fbCurrentDayKeys.includes(key))
+      : [...new Set([...list, ...fbCurrentDayKeys])])
   }
   const toggleFbSelected = (key: string) => {
     setFbSelected((list) => list.includes(key) ? list.filter((k) => k !== key) : [...list, key])
@@ -1424,16 +1655,18 @@ function MemoryPanel() {
                 <div className="gm-main-scroll gm-fb-main-scroll">
                   <div className="gm-fb-workspace">
                     <div className="gm-fb-overview">
-                      <p>反馈池、用户原声与晨报按时间排在一起。勾选多项后可以一起归档或删除；点单条只在右侧查看详情。</p>
-                      <div className="gm-fb-view-tabs" role="tablist" aria-label="反馈视图">
-                        <button type="button" role="tab" aria-selected={fbView === 'timeline'} className={fbView === 'timeline' ? 'is-active' : ''} onClick={() => switchFbView('timeline')}>时间线 <span>{fbTimeline.length}</span></button>
-                        <button type="button" role="tab" aria-selected={fbView === 'feedback'} className={fbView === 'feedback' ? 'is-active' : ''} onClick={() => switchFbView('feedback')}>反馈 <span>{fbScopedFeedback.length}</span></button>
-                        <button type="button" role="tab" aria-selected={fbView === 'reports'} className={fbView === 'reports' ? 'is-active' : ''} onClick={() => switchFbView('reports')}>晨报 <span>{fbScopedReports.length}</span></button>
+                      <div className="gm-fb-overview-top">
+                        <div className="gm-fb-view-tabs" role="tablist" aria-label="反馈视图">
+                          <button type="button" role="tab" aria-selected={fbView === 'timeline'} className={fbView === 'timeline' ? 'is-active' : ''} onClick={() => switchFbView('timeline')}>时间线 <span>{fbTimeline.length}</span></button>
+                          <button type="button" role="tab" aria-selected={fbView === 'feedback'} className={fbView === 'feedback' ? 'is-active' : ''} onClick={() => switchFbView('feedback')}>反馈 <span>{fbScopedFeedback.length}</span></button>
+                          <button type="button" role="tab" aria-selected={fbView === 'reports'} className={fbView === 'reports' ? 'is-active' : ''} onClick={() => switchFbView('reports')}>晨报 <span>{fbScopedReports.length}</span></button>
+                        </div>
+                        <div className="gm-fb-scope-tabs" role="group" aria-label="归档范围">
+                          <button type="button" className={fbScope === 'active' ? 'is-active' : ''} aria-pressed={fbScope === 'active'} onClick={() => switchFbScope('active')}>当前</button>
+                          <button type="button" className={fbScope === 'archived' ? 'is-active' : ''} aria-pressed={fbScope === 'archived'} onClick={() => switchFbScope('archived')}>已归档 <span>{fbArchivedCount}</span></button>
+                        </div>
                       </div>
-                      <div className="gm-fb-scope-tabs" role="group" aria-label="归档范围">
-                        <button type="button" className={fbScope === 'active' ? 'is-active' : ''} aria-pressed={fbScope === 'active'} onClick={() => switchFbScope('active')}>当前</button>
-                        <button type="button" className={fbScope === 'archived' ? 'is-active' : ''} aria-pressed={fbScope === 'archived'} onClick={() => switchFbScope('archived')}>已归档 <span>{fbArchivedCount}</span></button>
-                      </div>
+                      <p>按日期折叠查看反馈、用户原声与晨报；用处理结果快速收窄范围。勾选后可跨类型批量归档或删除，点单条在右侧看详情。</p>
                     </div>
 
                     {fbError && <p className="gm-fb-error">{fbError}</p>}
@@ -1448,6 +1681,47 @@ function MemoryPanel() {
 
                     {fbData && (
                       <>
+                        {fbView !== 'reports' && (
+                          <section className="gm-fb-result-panel" aria-label="处理结果筛选">
+                            <div className="gm-fb-result-head">
+                              <div>
+                                <strong>处理结果</strong>
+                                <span>{fbFilterActive ? `当前只看「${fbFilterLabel}」` : '按状态快速收窄反馈'}</span>
+                              </div>
+                              {fbFilterActive && (
+                                <button type="button" className="gm-fb-clear-filter" onClick={() => switchFbFilter('all')}>清除筛选</button>
+                              )}
+                            </div>
+                            <div className="gm-fb-filters" role="group" aria-label="按处理结果筛选">
+                              {FB_RESULT_FILTERS.map((filter) => {
+                                const count = filter.id === 'all'
+                                  ? fbScopedFeedback.length
+                                  : fbScopedFeedback.filter((item) => item.status === filter.id).length
+                                return (
+                                  <button
+                                    key={filter.id}
+                                    type="button"
+                                    data-filter={filter.id}
+                                    className={'gm-fb-chip' + (fbFilter === filter.id ? ' is-on' : '') + (count === 0 ? ' is-zero' : '')}
+                                    aria-pressed={fbFilter === filter.id}
+                                    aria-label={`${filter.label}，${count} 条`}
+                                    onClick={() => switchFbFilter(filter.id)}
+                                  >
+                                    <span className={'gm-fb-filter-dot is-' + filter.id} aria-hidden="true" />
+                                    <span>{filter.label}</span>
+                                    <span className="gm-fb-chip-count">{count}</span>
+                                  </button>
+                                )
+                              })}
+                            </div>
+                            {fbFilterActive && (
+                              <p className="gm-fb-filter-note">
+                                当前只显示处理结果为「{fbFilterLabel}」的反馈{fbView === 'timeline' ? '；晨报与用户原声已暂时收起' : ''}。
+                              </p>
+                            )}
+                          </section>
+                        )}
+
                         <div className="gm-fb-toolbar">
                           <button
                             type="button"
@@ -1455,9 +1729,19 @@ function MemoryPanel() {
                             disabled={!fbVisibleKeys.length || fbBusy}
                             onClick={() => setFbSelected(fbAllVisibleSelected ? [] : fbVisibleKeys)}
                           >
-                            {fbAllVisibleSelected ? '取消全选' : '全选本页'}
+                            {fbAllVisibleSelected ? '取消全选' : '全选当前结果'}
                           </button>
                           <span className="gm-fb-selected-count">{fbSelected.length ? `已选 ${fbSelected.length} 项` : '可跨反馈与晨报多选'}</span>
+                          <button
+                            type="button"
+                            className="gm-fb-collapse-all"
+                            disabled={!fbCurrentDayKeys.length}
+                            aria-label={fbAllDaysCollapsed ? '展开全部日期' : '折叠全部日期'}
+                            onClick={toggleAllFbDates}
+                          >
+                            <span className={'gm-fb-collapse-icon' + (fbAllDaysCollapsed ? ' is-expand' : '')} aria-hidden="true" />
+                            {fbAllDaysCollapsed ? '展开全部日期' : '折叠全部日期'}
+                          </button>
                           <div className="gm-fb-batch-actions">
                             {fbScope === 'active'
                               ? <button type="button" className="gm-btn" disabled={!fbSelected.length || fbBusy} onClick={() => void runFbAction('archive')}>归档</button>
@@ -1477,111 +1761,167 @@ function MemoryPanel() {
                         )}
 
                         {fbView === 'timeline' && (
-                          fbTimeline.length === 0
-                            ? <p className="gm-fb-empty">{fbScope === 'archived' ? '还没有归档的反馈或晨报。' : '还没有反馈或晨报。'}</p>
+                          fbDisplayedTimeline.length === 0
+                            ? (
+                              <FbEmptyState
+                                title={fbFilterActive ? `没有处理结果为「${fbFilterLabel}」的反馈` : fbScope === 'archived' ? '归档里还没有记录' : '还没有反馈或晨报'}
+                                description={fbFilterActive ? '可以换一个处理结果，或清除筛选查看当前范围的全部记录。' : fbScope === 'archived' ? '归档后的反馈与晨报会收在这里，之后仍可恢复。' : '模型提交反馈、夜间留下晨报后，会按日期出现在这里。'}
+                                actionLabel={fbFilterActive ? '查看全部结果' : undefined}
+                                onAction={fbFilterActive ? () => switchFbFilter('all') : undefined}
+                              />
+                            )
                             : (
-                              <ol className="gm-fb-timeline" aria-label="反馈与晨报时间线">
-                                {fbTimeline.map((entry) => {
-                                  if (entry.type === 'feedback') {
-                                    const it = entry.item
-                                    const selectable = true
-                                    const selected = fbSelected.includes(entry.key)
-                                    return (
-                                      <li key={entry.key} className={'gm-fb-timeline-item is-feedback' + (selected ? ' is-selected' : '') + (it.archived ? ' is-archived' : '')}>
-                                        {selectable && <label className="gm-fb-check" title="选择这条反馈"><input type="checkbox" aria-label={`选择反馈：${it.title}`} checked={selected} onChange={() => toggleFbSelected(entry.key)} /><span aria-hidden="true" /></label>}
-                                        <span className="gm-fb-event-mark" aria-hidden="true" />
-                                        <button type="button" className="gm-fb-timeline-main" onClick={() => { setUtilityView(null); setFbReport(null); setFbDetail({ type: 'feedback', id: it.id }) }}>
-                                          <span className="gm-fb-event-meta"><time>{fmtFbTime(entry.time)}</time><span>反馈</span>{it.archived && <span className="gm-fb-archived">已归档</span>}</span>
-                                          <span className="gm-fb-event-title">{it.title}</span>
-                                          <span className="gm-fb-event-summary">{it.detail}</span>
-                                          <span className="gm-fb-event-progress"><b>处理情况</b>{feedbackProgress(it)}</span>
-                                          <span className="gm-fb-event-foot"><span>{FB_TARGET_LABEL[it.target] || it.target}{it.targetName ? ` · ${it.targetName}` : ''}</span><span>{FB_KIND_LABEL[it.kind] || it.kind} · {it.severity}</span><span className={'gm-fb-badge is-' + it.status}>{FB_STATUS_LABEL[it.status] || it.status}</span></span>
-                                        </button>
-                                      </li>
-                                    )
-                                  }
-                                  if (entry.type === 'report') {
-                                    const r = entry.report
-                                    const selected = fbSelected.includes(entry.key)
-                                    return (
-                                      <li key={entry.key} className={'gm-fb-timeline-item is-report' + (selected ? ' is-selected' : '') + (r.archived ? ' is-archived' : '')}>
-                                        <label className="gm-fb-check" title="选择这份晨报"><input type="checkbox" aria-label={`选择晨报：${r.name}`} checked={selected} onChange={() => toggleFbSelected(entry.key)} /><span aria-hidden="true" /></label>
-                                        <span className="gm-fb-event-mark" aria-hidden="true" />
-                                        <button type="button" className="gm-fb-timeline-main" onClick={() => void openFbReport(r.name)}>
-                                          <span className="gm-fb-event-meta"><time>{fmtFbTime(r.mtime)}</time><span>晨报</span>{r.archived && <span className="gm-fb-archived">已归档</span>}</span>
-                                          <span className="gm-fb-event-title">{r.name.replace(/\.md$/, '')}</span>
-                                          <span className="gm-fb-event-summary">夜间消化记录与次日交接</span>
-                                          <span className="gm-fb-event-foot"><span>{Math.max(1, Math.round(r.size / 1024))} KB</span><span>Markdown</span></span>
-                                        </button>
-                                      </li>
-                                    )
-                                  }
-                                  return (
-                                    <li key={entry.key} className="gm-fb-timeline-item is-user">
-                                      <span className="gm-fb-check is-readonly" title="用户原声来自 gaea-desktop，只读">只读</span>
-                                      <span className="gm-fb-event-mark" aria-hidden="true" />
-                                      <div className="gm-fb-timeline-main">
-                                        <span className="gm-fb-event-meta"><time>{fmtFbTime(entry.time)}</time><span>用户原声</span></span>
-                                        <span className="gm-fb-event-summary is-strong">{entry.user.text}</span>
-                                        <span className="gm-fb-event-foot"><span>{entry.user.type || '反馈'}{entry.user.preset ? ` · ${entry.user.preset}` : ''}</span></span>
-                                      </div>
-                                    </li>
-                                  )
-                                })}
-                              </ol>
+                              <div className="gm-fb-date-groups" aria-label="反馈与晨报时间线">
+                                {fbTimelineGroups.map((group) => (
+                                  <FbDateSection
+                                    key={group.key}
+                                    id={`timeline-${group.key}`}
+                                    label={group.label}
+                                    summary={fbTimelineGroupSummary(group.entries)}
+                                    count={group.entries.length}
+                                    unit="条"
+                                    collapsed={fbCollapsedDates.includes(group.key)}
+                                    onToggle={() => toggleFbDate(group.key)}
+                                  >
+                                    <ol className="gm-fb-timeline" aria-label={`${group.label}的记录`}>
+                                      {group.entries.map((entry) => {
+                                        if (entry.type === 'feedback') {
+                                          const it = entry.item
+                                          const selected = fbSelected.includes(entry.key)
+                                          return (
+                                            <li key={entry.key} className={'gm-fb-timeline-item is-feedback' + (selected ? ' is-selected' : '') + (it.archived ? ' is-archived' : '')}>
+                                              <label className="gm-fb-check" title="选择这条反馈"><input type="checkbox" aria-label={`选择反馈：${it.title}`} checked={selected} onChange={() => toggleFbSelected(entry.key)} /><span aria-hidden="true" /></label>
+                                              <span className="gm-fb-event-mark" aria-hidden="true" />
+                                              <button type="button" className="gm-fb-timeline-main" onClick={() => openFbFeedback(it.id)}>
+                                                <span className="gm-fb-event-meta">
+                                                  <time dateTime={fbDateTimeAttr(entry.time)}>{fmtFbClock(entry.time)}</time>
+                                                  <span className="gm-fb-event-kind">反馈</span>
+                                                  <span className={'gm-fb-badge is-' + it.status}>{FB_STATUS_LABEL[it.status] || it.status}</span>
+                                                  {it.archived && <span className="gm-fb-archived">已归档</span>}
+                                                </span>
+                                                <span className="gm-fb-event-title">{it.title}</span>
+                                                <span className="gm-fb-event-summary">{it.detail}</span>
+                                                <span className={'gm-fb-event-progress is-' + it.status} title={feedbackProgress(it)}><b>处理情况</b>{feedbackProgress(it)}</span>
+                                                <span className="gm-fb-event-foot"><span>{FB_TARGET_LABEL[it.target] || it.target}{it.targetName ? ` · ${it.targetName}` : ''}</span><span>{FB_KIND_LABEL[it.kind] || it.kind} · {it.severity}</span></span>
+                                              </button>
+                                            </li>
+                                          )
+                                        }
+                                        if (entry.type === 'report') {
+                                          const r = entry.report
+                                          const selected = fbSelected.includes(entry.key)
+                                          return (
+                                            <li key={entry.key} className={'gm-fb-timeline-item is-report' + (selected ? ' is-selected' : '') + (r.archived ? ' is-archived' : '')}>
+                                              <label className="gm-fb-check" title="选择这份晨报"><input type="checkbox" aria-label={`选择晨报：${r.name}`} checked={selected} onChange={() => toggleFbSelected(entry.key)} /><span aria-hidden="true" /></label>
+                                              <span className="gm-fb-event-mark" aria-hidden="true" />
+                                              <button type="button" className="gm-fb-timeline-main" onClick={() => void openFbReport(r.name)}>
+                                                <span className="gm-fb-event-meta"><span className="gm-fb-event-kind">晨报</span>{r.archived && <span className="gm-fb-archived">已归档</span>}</span>
+                                                <span className="gm-fb-event-title">{r.name.replace(/\.md$/, '')}</span>
+                                                <span className="gm-fb-event-summary">夜间消化记录与次日交接</span>
+                                                <span className="gm-fb-event-foot"><span>{Math.max(1, Math.round(r.size / 1024))} KB</span><span>Markdown</span></span>
+                                              </button>
+                                            </li>
+                                          )
+                                        }
+                                        return (
+                                          <li key={entry.key} className="gm-fb-timeline-item is-user">
+                                            <span className="gm-fb-check is-readonly" title="用户原声来自 gaea-desktop，只读">只读</span>
+                                            <span className="gm-fb-event-mark" aria-hidden="true" />
+                                            <div className="gm-fb-timeline-main">
+                                              <span className="gm-fb-event-meta"><time dateTime={fbDateTimeAttr(entry.time)}>{fmtFbClock(entry.time)}</time><span className="gm-fb-event-kind">用户原声</span></span>
+                                              <span className="gm-fb-event-summary is-strong">{entry.user.text}</span>
+                                              <span className="gm-fb-event-foot"><span>{entry.user.type || '反馈'}{entry.user.preset ? ` · ${entry.user.preset}` : ''}</span></span>
+                                            </div>
+                                          </li>
+                                        )
+                                      })}
+                                    </ol>
+                                  </FbDateSection>
+                                ))}
+                              </div>
                             )
                         )}
 
                         {fbView === 'feedback' && (
-                          <>
-                            <div className="gm-fb-filters" role="group" aria-label="反馈状态筛选">
-                              {FB_FILTERS.map((f) => (
-                                <button key={f.id} type="button" className={'gm-fb-chip' + (fbFilter === f.id ? ' is-on' : '')} aria-pressed={fbFilter === f.id} onClick={() => { setFbFilter(f.id); setFbSelected([]); setFbConfirmDelete(false) }}>{f.label}</button>
-                              ))}
-                            </div>
-                            {fbVisibleFeedback.length === 0
-                              ? <p className="gm-fb-empty">{fbScope === 'archived' ? '已归档里没有符合条件的反馈。' : '这个筛选下没有反馈。'}</p>
-                              : (
-                                <ul className="gm-fb-list gm-fb-manage-list" aria-label="反馈池">
-                                  {fbVisibleFeedback.map((it) => {
-                                    const key = `feedback:${it.id}`
-                                    const selected = fbSelected.includes(key)
-                                    return (
-                                      <li key={it.id} className={'gm-fb-item is-' + it.status + (selected ? ' is-selected' : '') + (it.archived ? ' is-archived' : '')}>
-                                        <label className="gm-fb-check" title="选择这条反馈"><input type="checkbox" aria-label={`选择反馈：${it.title}`} checked={selected} onChange={() => toggleFbSelected(key)} /><span aria-hidden="true" /></label>
-                                        <button type="button" className="gm-fb-row-main" onClick={() => { setUtilityView(null); setFbReport(null); setFbDetail({ type: 'feedback', id: it.id }) }}>
-                                          <span className="gm-fb-item-top"><span className="gm-fb-item-title">{it.title}</span><span className={'gm-fb-badge is-' + it.status}>{FB_STATUS_LABEL[it.status] || it.status}</span></span>
-                                          <span className="gm-fb-item-meta">{FB_TARGET_LABEL[it.target] || it.target}{it.targetName ? ` · ${it.targetName}` : ''} · {FB_KIND_LABEL[it.kind] || it.kind} · {it.severity}{it.occurrences > 1 ? ` · ×${it.occurrences}` : ''} · {fmtFbTime(it.updatedAt || it.createdAt)}</span>
-                                          <span className="gm-fb-item-progress"><b>处理情况</b>{feedbackProgress(it)}</span>
-                                          <span className="gm-fb-item-detail">{it.detail}</span>
-                                        </button>
-                                      </li>
-                                    )
-                                  })}
-                                </ul>
-                              )}
-                          </>
+                          fbVisibleFeedback.length === 0
+                            ? (
+                              <FbEmptyState
+                                title={fbFilterActive ? `没有处理结果为「${fbFilterLabel}」的反馈` : fbScope === 'archived' ? '归档里还没有反馈' : '还没有反馈'}
+                                description={fbFilterActive ? '换一个处理结果，或清除筛选查看当前范围的全部反馈。' : fbScope === 'archived' ? '归档后的反馈会出现在这里，仍可恢复或彻底删除。' : '模型提交反馈后会按日期归入这里。'}
+                                actionLabel={fbFilterActive ? '查看全部结果' : undefined}
+                                onAction={fbFilterActive ? () => switchFbFilter('all') : undefined}
+                              />
+                            )
+                            : (
+                              <div className="gm-fb-date-groups" aria-label="反馈池">
+                                {fbFeedbackGroups.map((group) => (
+                                  <FbDateSection
+                                    key={group.key}
+                                    id={`feedback-${group.key}`}
+                                    label={group.label}
+                                    summary={fbFeedbackGroupSummary(group.entries)}
+                                    count={group.entries.length}
+                                    unit="条"
+                                    collapsed={fbCollapsedDates.includes(group.key)}
+                                    onToggle={() => toggleFbDate(group.key)}
+                                  >
+                                    <ul className="gm-fb-list gm-fb-manage-list" aria-label={`${group.label}的反馈`}>
+                                      {group.entries.map((it) => {
+                                        const key = `feedback:${it.id}`
+                                        const selected = fbSelected.includes(key)
+                                        return (
+                                          <li key={it.id} className={'gm-fb-item is-' + it.status + (selected ? ' is-selected' : '') + (it.archived ? ' is-archived' : '')}>
+                                            <label className="gm-fb-check" title="选择这条反馈"><input type="checkbox" aria-label={`选择反馈：${it.title}`} checked={selected} onChange={() => toggleFbSelected(key)} /><span aria-hidden="true" /></label>
+                                            <button type="button" className="gm-fb-row-main" onClick={() => openFbFeedback(it.id)}>
+                                              <span className="gm-fb-item-top"><span className="gm-fb-item-title">{it.title}</span><span className={'gm-fb-badge is-' + it.status}>{FB_STATUS_LABEL[it.status] || it.status}</span></span>
+                                              <span className="gm-fb-item-meta">{FB_TARGET_LABEL[it.target] || it.target}{it.targetName ? ` · ${it.targetName}` : ''} · {FB_KIND_LABEL[it.kind] || it.kind} · {it.severity}{it.occurrences > 1 ? ` · ×${it.occurrences}` : ''} · {fmtFbClock(fbFeedbackTime(it))}</span>
+                                              <span className={'gm-fb-item-progress is-' + it.status} title={feedbackProgress(it)}><b>处理情况</b>{feedbackProgress(it)}</span>
+                                              <span className="gm-fb-item-detail">{it.detail}</span>
+                                            </button>
+                                          </li>
+                                        )
+                                      })}
+                                    </ul>
+                                  </FbDateSection>
+                                ))}
+                              </div>
+                            )
                         )}
 
                         {fbView === 'reports' && (
                           fbScopedReports.length === 0
-                            ? <p className="gm-fb-empty">{fbScope === 'archived' ? '还没有归档的晨报。' : '还没有晨报。夜间消化首跑后，每晚会留一份在这里。'}</p>
+                            ? <FbEmptyState title={fbScope === 'archived' ? '还没有归档的晨报' : '还没有晨报'} description={fbScope === 'archived' ? '归档后的晨报会出现在这里，仍可恢复或彻底删除。' : '夜间消化首跑后，每晚会留一份晨报在这里。'} />
                             : (
-                              <ul className="gm-fb-report-manage-list" aria-label="晨报">
-                                {fbScopedReports.map((r) => {
-                                  const key = `report:${r.name}`
-                                  const selected = fbSelected.includes(key)
-                                  return (
-                                    <li key={r.name} className={'gm-fb-report-row' + (selected ? ' is-selected' : '') + (r.archived ? ' is-archived' : '')}>
-                                      <label className="gm-fb-check" title="选择这份晨报"><input type="checkbox" aria-label={`选择晨报：${r.name}`} checked={selected} onChange={() => toggleFbSelected(key)} /><span aria-hidden="true" /></label>
-                                      <button type="button" className="gm-fb-report-main" onClick={() => void openFbReport(r.name)}>
-                                        <span><strong>{r.name.replace(/\.md$/, '')}</strong><small>{fmtFbTime(r.mtime)} · {Math.max(1, Math.round(r.size / 1024))} KB{r.archived ? ' · 已归档' : ''}</small></span>
-                                        <span>查看详情</span>
-                                      </button>
-                                    </li>
-                                  )
-                                })}
-                              </ul>
+                              <div className="gm-fb-date-groups" aria-label="晨报归档">
+                                {fbReportGroups.map((group) => (
+                                  <FbDateSection
+                                    key={group.key}
+                                    id={`reports-${group.key}`}
+                                    label={group.label}
+                                    summary="Markdown · 夜间消化记录"
+                                    count={group.entries.length}
+                                    unit="份"
+                                    collapsed={fbCollapsedDates.includes(group.key)}
+                                    onToggle={() => toggleFbDate(group.key)}
+                                  >
+                                    <ul className="gm-fb-report-manage-list" aria-label={`${group.label}的晨报`}>
+                                      {group.entries.map((r) => {
+                                        const key = `report:${r.name}`
+                                        const selected = fbSelected.includes(key)
+                                        return (
+                                          <li key={r.name} className={'gm-fb-report-row' + (selected ? ' is-selected' : '') + (r.archived ? ' is-archived' : '')}>
+                                            <label className="gm-fb-check" title="选择这份晨报"><input type="checkbox" aria-label={`选择晨报：${r.name}`} checked={selected} onChange={() => toggleFbSelected(key)} /><span aria-hidden="true" /></label>
+                                            <button type="button" className="gm-fb-report-main" onClick={() => void openFbReport(r.name)}>
+                                              <span><strong>{r.name.replace(/\.md$/, '')}</strong><small>Markdown · {Math.max(1, Math.round(r.size / 1024))} KB{r.archived ? ' · 已归档' : ''}</small></span>
+                                              <span>查看详情</span>
+                                            </button>
+                                          </li>
+                                        )
+                                      })}
+                                    </ul>
+                                  </FbDateSection>
+                                ))}
+                              </div>
                             )
                         )}
                       </>
@@ -1651,6 +1991,58 @@ function MemoryPanel() {
                     <h3>处理情况</h3>
                     <p><strong>{FB_STATUS_LABEL[fbDetailItem.status] || fbDetailItem.status}</strong> · {feedbackProgress(fbDetailItem)}</p>
                   </div>
+                  {fbDetailItem.daytimeAnswer && (
+                    <section className="gm-fb-answer-saved" aria-label="已提交的白天回答">
+                      <div className="gm-fb-answer-saved-head">
+                        <span>已提交的回答</span>
+                        <time>{fmtFbTime(fbDetailItem.daytimeAnswer.answeredAt)}</time>
+                      </div>
+                      <strong>{FB_ANSWER_LABEL[fbDetailItem.daytimeAnswer.decision] || fbDetailItem.daytimeAnswer.decision}</strong>
+                      <p>{fbDetailItem.daytimeAnswer.text}</p>
+                      {fbDetailItem.status === 'new' && <small>已写回反馈池，下一次夜间消化会按这个决定继续。</small>}
+                    </section>
+                  )}
+                  {fbDetailItem.status === 'ask' && !fbDetailItem.archived && (
+                    <section className="gm-fb-answer-form" aria-label="回答白天问">
+                      <div className="gm-fb-answer-head">
+                        <span>等你决定</span>
+                        <h3>回答这条「白天问」</h3>
+                        <p>你的回答会写进反馈条目并重新进入夜间队列。下一次消化会按你的选择处理，再在晨报里交代结果。</p>
+                      </div>
+                      <fieldset className="gm-fb-answer-options">
+                        <legend>选择处理方向</legend>
+                        {FB_ANSWER_OPTIONS.map((option) => (
+                          <label key={option.id} className={'gm-fb-answer-option' + (fbAnswerDecision === option.id ? ' is-on' : '')}>
+                            <input
+                              type="radio"
+                              name={`gm-fb-answer-${fbDetailItem.id}`}
+                              value={option.id}
+                              checked={fbAnswerDecision === option.id}
+                              onChange={() => { setFbAnswerDecision(option.id); setFbAnswerError('') }}
+                            />
+                            <span><strong>{option.label}</strong><small>{option.description}</small></span>
+                          </label>
+                        ))}
+                      </fieldset>
+                      <label className="gm-fb-answer-field">
+                        <span>{fbAnswerDecision === 'custom' ? '你的决定（必填）' : '补充回答（可选）'}</span>
+                        <textarea
+                          rows={4}
+                          maxLength={800}
+                          value={fbAnswerText}
+                          aria-invalid={Boolean(fbAnswerError)}
+                          placeholder={fbAnswerDecision === 'custom' ? '写清你的选择或方案，例如：选 B，先不要改默认行为。' : fbAnswerDecision === 'decline' ? '可补充不处理的原因，例如：先观察一周。' : '可补充同意范围，例如：只继续处理建议里的第一步。'}
+                          onChange={(event) => { setFbAnswerText(event.target.value); setFbAnswerError('') }}
+                        />
+                        <small>{[...fbAnswerText].length} / 800</small>
+                      </label>
+                      {fbAnswerError && <p className="gm-fb-answer-error" role="alert">{fbAnswerError}</p>}
+                      <div className="gm-fb-answer-actions">
+                        <button type="button" className="gm-btn is-primary" disabled={fbAnswerBusy} onClick={() => void submitFbAnswer()}>{fbAnswerBusy ? '提交中…' : '提交回答并重新排队'}</button>
+                        <small>只写回决定，不会立刻修改代码。</small>
+                      </div>
+                    </section>
+                  )}
                   <dl className="gm-fb-detail-facts">
                     <div><dt>对象</dt><dd>{FB_TARGET_LABEL[fbDetailItem.target] || fbDetailItem.target}{fbDetailItem.targetName ? ` · ${fbDetailItem.targetName}` : ''}</dd></div>
                     <div><dt>性质</dt><dd>{FB_KIND_LABEL[fbDetailItem.kind] || fbDetailItem.kind} · {fbDetailItem.severity}</dd></div>
@@ -1669,7 +2061,7 @@ function MemoryPanel() {
                 <div className="gm-fb-detail-head"><span>晨报</span>{fbReports.find((r) => r.name === fbDetail.name)?.archived && <span className="gm-fb-archived">已归档</span>}</div>
                 <h2>{fbDetail.name.replace(/\.md$/, '')}</h2>
                 {fbReport?.name === fbDetail.name
-                  ? <pre className="gm-fb-report-text">{fbReport.text}</pre>
+                  ? <div className="gm-detail-body gm-fb-report-doc">{renderMemoryBody(fbReport.text)}</div>
                   : <div className="gm-fb-loading"><span className="gm-skeleton is-heading" /><span className="gm-skeleton is-row" /><span className="gm-skeleton is-row is-short" /></div>}
               </section>
             )}
@@ -2340,19 +2732,22 @@ const STYLES = `
 /* 反馈工作区在主栏；右侧只承接单条详情。 */
 .gm-fb-main-head{display:flex;align-items:center;justify-content:space-between;gap:18px;}
 .gm-fb-heading{display:flex;flex-direction:column;gap:2px;}
-.gm-fb-kicker{color:var(--gm-muted);font-size:10px;font-weight:700;letter-spacing:.11em;}
-.gm-fb-heading h2{margin:0;font-size:23px;font-weight:720;letter-spacing:-.035em;line-height:1.2;}
+.gm-fb-kicker{color:var(--gm-accent-ink);font-size:10px;font-weight:720;letter-spacing:.12em;}
+.gm-fb-heading h2{margin:0;font-size:26px;font-weight:730;letter-spacing:-.04em;line-height:1.16;}
 .gm-fb-refresh{min-height:36px!important;margin:0;padding:0 12px;font-size:11.5px;}
-.gm-fb-main-scroll{padding-top:28px;}
-.gm-fb-workspace{display:flex;flex-direction:column;gap:17px;width:100%;max-width:1040px;}
-.gm-fb-overview{display:flex;flex-direction:column;gap:13px;padding-bottom:18px;border-bottom:1px solid var(--gm-line-strong);}
+.gm-fb-main-scroll{padding-top:25px;}
+.gm-fb-workspace{display:flex;flex-direction:column;gap:15px;width:100%;max-width:1040px;}
+.gm-fb-overview{display:flex;flex-direction:column;gap:11px;padding-bottom:3px;}
+.gm-fb-overview-top{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 16px;}
 .gm-fb-overview>p{max-width:72ch;margin:0;color:var(--gm-muted);font-size:12px;line-height:1.7;text-wrap:pretty;}
-.gm-fb-view-tabs{display:flex;align-items:center;gap:4px;}
-.gm-fb-view-tabs button{display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:0 14px;border:0;border-radius:10px;background:transparent;color:var(--gm-secondary);font-size:12px;font-weight:640;transition:background .15s ease,color .15s ease;}
-.gm-fb-view-tabs button span{color:var(--gm-muted);font-size:10px;font-weight:620;font-variant-numeric:tabular-nums;}
+.gm-fb-view-tabs{display:inline-flex;align-items:center;gap:2px;padding:3px;border:1px solid var(--gm-line);border-radius:12px;background:color-mix(in srgb,var(--gm-panel) 76%,transparent);}
+.gm-fb-view-tabs button{display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:0 12px;border:0;border-radius:9px;background:transparent;color:var(--gm-secondary);font-size:12px;font-weight:650;transition:background .18s ease,color .18s ease,box-shadow .18s ease,transform .12s ease;}
+.gm-fb-view-tabs button>span{display:inline-grid;place-items:center;min-width:20px;height:19px;padding:0 5px;border-radius:6px;background:color-mix(in srgb,var(--gm-ink) 6%,transparent);color:var(--gm-muted);font-size:9.5px;font-weight:700;font-variant-numeric:tabular-nums;}
 .gm-fb-view-tabs button:hover{background:color-mix(in srgb,var(--gm-ink) 5%,transparent);color:var(--gm-ink);}
-.gm-fb-view-tabs button.is-active{background:var(--gm-accent-wash-strong);color:var(--gm-accent-ink);}
-.gm-fb-scope-tabs{display:inline-flex;align-self:flex-start;gap:2px;padding:3px;border:1px solid var(--gm-line);border-radius:10px;background:var(--gm-panel);}
+.gm-fb-view-tabs button:active{transform:translateY(1px);}
+.gm-fb-view-tabs button.is-active{background:var(--gm-panel-strong);color:var(--gm-accent-ink);box-shadow:0 1px 5px color-mix(in srgb,var(--gm-ink) 8%,transparent),inset 0 0 0 1px color-mix(in srgb,var(--gm-accent) 16%,var(--gm-line));}
+.gm-fb-view-tabs button.is-active>span{background:var(--gm-accent-wash-strong);color:var(--gm-accent-ink);}
+.gm-fb-scope-tabs{display:inline-flex;align-items:center;gap:2px;padding:3px;border:1px solid var(--gm-line);border-radius:10px;background:var(--gm-panel);}
 .gm-fb-scope-tabs button{display:inline-flex;align-items:center;gap:5px;min-height:29px;padding:0 10px;border:0;border-radius:7px;background:transparent;color:var(--gm-muted);font-size:10.5px;font-weight:620;}
 .gm-fb-scope-tabs button span{font-variant-numeric:tabular-nums;}
 .gm-fb-scope-tabs button.is-active{background:var(--gm-panel-strong);color:var(--gm-ink);box-shadow:0 1px 4px color-mix(in srgb,var(--gm-ink) 8%,transparent);}
@@ -2360,11 +2755,37 @@ const STYLES = `
 .gm-fb-error{border:1px solid color-mix(in srgb,var(--gm-danger) 28%,var(--gm-line));background:var(--gm-danger-wash);color:var(--gm-danger);}
 .gm-fb-notice{border:1px solid color-mix(in srgb,var(--gm-ok) 25%,var(--gm-line));background:color-mix(in srgb,var(--gm-ok) 7%,transparent);color:var(--gm-ok);}
 .gm-fb-loading{display:flex;flex-direction:column;gap:8px;padding:4px 0;}
-.gm-fb-toolbar{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 8px 6px 12px;border:1px solid var(--gm-line);border-radius:12px;background:var(--gm-panel);}
+.gm-fb-result-panel{display:flex;flex-direction:column;gap:10px;padding:13px 14px 12px;border:1px solid var(--gm-line);border-radius:14px;background:linear-gradient(135deg,var(--gm-panel),color-mix(in srgb,var(--gm-paper) 82%,var(--gm-panel)));}
+.gm-fb-result-head{display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.gm-fb-result-head>div{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 9px;min-width:0;}
+.gm-fb-result-head strong{color:var(--gm-ink);font-size:11.5px;font-weight:710;letter-spacing:.01em;}
+.gm-fb-result-head span{color:var(--gm-muted);font-size:10.5px;line-height:1.5;}
+.gm-fb-clear-filter{flex:none;min-height:28px;padding:0 6px;border:0;border-radius:7px;background:transparent;color:var(--gm-accent-ink);font-size:10.5px;font-weight:680;transition:background .16s ease,color .16s ease;}
+.gm-fb-clear-filter:hover{background:var(--gm-accent-wash-strong);}
+.gm-fb-filters{display:flex;flex-wrap:wrap;gap:6px;align-items:center;}
+.gm-fb-chip{display:inline-flex;align-items:center;gap:5px;min-height:32px;padding:0 7px 0 6px;border:1px solid var(--gm-line);border-radius:9px;background:color-mix(in srgb,var(--gm-panel-strong) 58%,transparent);color:var(--gm-secondary);font-size:10.5px;font-weight:620;white-space:nowrap;transition:background .16s ease,border-color .16s ease,color .16s ease,box-shadow .16s ease,transform .12s ease;}
+.gm-fb-chip:hover{border-color:var(--gm-line-strong);background:var(--gm-panel-strong);color:var(--gm-ink);}
+.gm-fb-chip:active{transform:translateY(1px);}
+.gm-fb-chip.is-zero:not(.is-on){color:var(--gm-muted);}
+.gm-fb-chip.is-on{border-color:color-mix(in srgb,var(--gm-accent) 40%,var(--gm-line));background:var(--gm-accent-wash-strong);color:var(--gm-accent-ink);font-weight:700;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gm-accent) 7%,transparent);}
+.gm-fb-filter-dot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--gm-muted);box-shadow:0 0 0 2px color-mix(in srgb,var(--gm-muted) 12%,transparent);}
+.gm-fb-filter-dot.is-all{background:conic-gradient(var(--gm-accent) 0 25%,var(--gm-ok) 0 50%,var(--gm-secondary) 0 75%,var(--gm-muted) 0);box-shadow:none;}
+.gm-fb-filter-dot.is-new,.gm-fb-filter-dot.is-triaging,.gm-fb-filter-dot.is-ask{background:var(--gm-accent);box-shadow:0 0 0 2px var(--gm-accent-wash-strong);}
+.gm-fb-filter-dot.is-fixed{background:var(--gm-ok);box-shadow:0 0 0 2px color-mix(in srgb,var(--gm-ok) 12%,transparent);}
+.gm-fb-filter-dot.is-blocked{background:var(--gm-danger);box-shadow:0 0 0 2px var(--gm-danger-wash);}
+.gm-fb-filter-dot.is-wontfix{background:var(--gm-faint);box-shadow:none;}
+.gm-fb-chip-count{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 4px;border-radius:5px;background:color-mix(in srgb,var(--gm-ink) 6%,transparent);color:var(--gm-muted);font-size:9px;font-weight:720;font-variant-numeric:tabular-nums;}
+.gm-fb-chip.is-on .gm-fb-chip-count{background:color-mix(in srgb,var(--gm-accent) 13%,var(--gm-panel-strong));color:var(--gm-accent-ink);}
+.gm-fb-filter-note{margin:0;color:var(--gm-muted);font-size:10px;line-height:1.55;}
+.gm-fb-toolbar{display:flex;align-items:center;gap:9px;min-height:48px;padding:6px 8px 6px 11px;border:1px solid var(--gm-line);border-radius:13px;background:var(--gm-panel);}
 .gm-fb-select-all{min-height:32px;padding:0 10px;border:1px solid var(--gm-line-strong);border-radius:8px;background:var(--gm-panel-strong);color:var(--gm-secondary);font-size:11px;font-weight:650;}
 .gm-fb-select-all:hover:not(:disabled){border-color:color-mix(in srgb,var(--gm-accent) 42%,var(--gm-line));color:var(--gm-accent-ink);}
-.gm-fb-select-all:disabled,.gm-fb-batch-actions .gm-btn:disabled{opacity:.45;cursor:default;}
+.gm-fb-select-all:disabled,.gm-fb-collapse-all:disabled,.gm-fb-batch-actions .gm-btn:disabled{opacity:.45;cursor:default;}
 .gm-fb-selected-count{margin-right:auto;color:var(--gm-muted);font-size:11px;}
+.gm-fb-collapse-all{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 8px;border:0;border-radius:8px;background:transparent;color:var(--gm-secondary);font-size:10.5px;font-weight:650;white-space:nowrap;transition:background .16s ease,color .16s ease;}
+.gm-fb-collapse-all:hover:not(:disabled){background:color-mix(in srgb,var(--gm-ink) 5%,transparent);color:var(--gm-ink);}
+.gm-fb-collapse-icon{width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-135deg) translate(-1px,-1px);transition:transform .18s ease;}
+.gm-fb-collapse-icon.is-expand{transform:rotate(45deg);}
 .gm-fb-batch-actions{display:flex;align-items:center;gap:6px;}
 .gm-fb-batch-actions .gm-btn{min-height:32px;padding:0 11px;font-size:11px;}
 .gm-fb-confirm{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--gm-danger) 32%,var(--gm-line));border-radius:11px;background:var(--gm-danger-wash);}
@@ -2380,37 +2801,60 @@ const STYLES = `
 .gm-fb-check input:checked+span::after{content:"";display:block;width:8px;height:4px;margin:-1px 0 0 3px;border-left:1.5px solid var(--gm-on-accent);border-bottom:1.5px solid var(--gm-on-accent);transform:rotate(-45deg);}
 .gm-fb-check input:focus-visible+span{outline:2px solid var(--gm-accent);outline-offset:2px;}
 .gm-fb-check.is-readonly{display:inline-flex;width:auto;height:auto;padding:2px 5px;border:1px solid var(--gm-line);border-radius:5px;color:var(--gm-muted);font-size:9px;cursor:default;}
+.gm-fb-date-groups{display:flex;flex-direction:column;gap:8px;min-width:0;}
+.gm-fb-date-group{min-width:0;}
+.gm-fb-date-toggle{display:flex;align-items:center;gap:11px;width:100%;min-height:48px;padding:8px 12px;border:1px solid var(--gm-line);border-radius:12px;background:color-mix(in srgb,var(--gm-panel) 72%,transparent);color:inherit;text-align:left;transition:background .16s ease,border-color .16s ease,box-shadow .16s ease;}
+.gm-fb-date-toggle:hover{border-color:var(--gm-line-strong);background:var(--gm-panel-strong);}
+.gm-fb-date-toggle:active{transform:translateY(1px);}
+.gm-fb-date-group.is-collapsed .gm-fb-date-toggle{background:color-mix(in srgb,var(--gm-panel) 58%,transparent);}
+.gm-fb-date-chevron{flex:none;width:8px;height:8px;margin-inline:2px 1px;border-right:1.5px solid var(--gm-muted);border-bottom:1.5px solid var(--gm-muted);transform:rotate(45deg) translate(-1px,-1px);transition:transform .18s ease,border-color .18s ease;}
+.gm-fb-date-group.is-collapsed .gm-fb-date-chevron{transform:rotate(-45deg);}
+.gm-fb-date-toggle:hover .gm-fb-date-chevron{border-color:var(--gm-accent-ink);}
+.gm-fb-date-copy{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 auto;}
+.gm-fb-date-title{color:var(--gm-ink);font-size:12.5px;font-weight:710;letter-spacing:-.01em;line-height:1.35;}
+.gm-fb-date-summary{overflow:hidden;color:var(--gm-muted);font-size:10px;line-height:1.45;text-overflow:ellipsis;white-space:nowrap;}
+.gm-fb-date-count{display:inline-flex;align-items:baseline;gap:3px;flex:none;color:var(--gm-secondary);font-size:12px;font-weight:720;font-variant-numeric:tabular-nums;}
+.gm-fb-date-count small{color:var(--gm-muted);font-size:9.5px;font-weight:620;}
+.gm-fb-date-body{padding-top:5px;animation:gm-fb-day-in .18s ease-out;}
+@keyframes gm-fb-day-in{from{opacity:0;transform:translateY(-3px);}to{opacity:1;transform:none;}}
 .gm-fb-timeline{list-style:none;display:flex;flex-direction:column;gap:0;margin:0;padding:0;}
-.gm-fb-timeline-item{position:relative;display:grid;grid-template-columns:18px 14px minmax(0,1fr);align-items:start;gap:11px;min-width:0;padding:4px 0;}
+.gm-fb-timeline-item{position:relative;display:grid;grid-template-columns:18px 14px minmax(0,1fr);align-items:start;gap:11px;min-width:0;padding:3px 0;}
 .gm-fb-timeline-item:not(:last-child)::before{content:"";position:absolute;left:36px;top:20px;bottom:-12px;width:1px;background:var(--gm-line-strong);}
 .gm-fb-timeline-item>.gm-fb-check{margin-top:15px;}
 .gm-fb-event-mark{z-index:1;width:9px;height:9px;margin:18px auto 0;border:2px solid var(--gm-accent);border-radius:50%;background:var(--gm-paper);box-shadow:0 0 0 3px var(--gm-accent-wash);}
 .gm-fb-timeline-item.is-report .gm-fb-event-mark{border-color:var(--gm-secondary);box-shadow:0 0 0 3px color-mix(in srgb,var(--gm-ink) 6%,transparent);}
 .gm-fb-timeline-item.is-user .gm-fb-event-mark{border-color:var(--gm-muted);background:var(--gm-panel);box-shadow:none;}
-.gm-fb-timeline-main{display:flex;flex-direction:column;gap:5px;min-width:0;padding:11px 13px 12px;border:0;border-radius:11px;background:transparent;color:inherit;text-align:left;transition:background .15s ease,box-shadow .15s ease;}
+.gm-fb-timeline-main{display:flex;flex-direction:column;gap:5px;min-width:0;padding:11px 13px 12px;border:0;border-radius:11px;background:transparent;color:inherit;text-align:left;transition:background .16s ease,box-shadow .16s ease,transform .12s ease;}
 button.gm-fb-timeline-main{cursor:pointer;}
 .gm-fb-timeline-main:hover{background:color-mix(in srgb,var(--gm-ink) 4%,transparent);}
+button.gm-fb-timeline-main:active{transform:translateY(1px);}
 .gm-fb-timeline-item.is-selected .gm-fb-timeline-main{background:var(--gm-accent-wash-strong);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gm-accent) 24%,transparent);}
 .gm-fb-timeline-item.is-archived .gm-fb-timeline-main{opacity:.72;}
 .gm-fb-event-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;color:var(--gm-muted);font-size:10px;line-height:1.4;}
 .gm-fb-event-meta time{font-family:var(--gm-mono);font-size:9.5px;}
+.gm-fb-event-kind{font-weight:650;letter-spacing:.02em;}
 .gm-fb-event-title{color:var(--gm-ink);font-size:14px;font-weight:680;letter-spacing:-.012em;line-height:1.45;overflow-wrap:anywhere;}
 .gm-fb-event-summary{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;color:var(--gm-secondary);font-size:12px;line-height:1.62;overflow-wrap:anywhere;}
 .gm-fb-event-summary.is-strong{color:var(--gm-ink);font-weight:560;}
 .gm-fb-event-progress,.gm-fb-item-progress{display:flex;align-items:baseline;gap:7px;min-width:0;padding:6px 9px;border-left:2px solid color-mix(in srgb,var(--gm-accent) 55%,var(--gm-line));border-radius:0 7px 7px 0;background:var(--gm-accent-wash);color:var(--gm-secondary);font-size:11px;line-height:1.55;text-align:left;}
 .gm-fb-event-progress b,.gm-fb-item-progress b{flex:none;color:var(--gm-accent-ink);font-size:9.5px;font-weight:700;letter-spacing:.04em;}
+.gm-fb-event-progress.is-fixed,.gm-fb-item-progress.is-fixed{border-left-color:color-mix(in srgb,var(--gm-ok) 62%,var(--gm-line));background:color-mix(in srgb,var(--gm-ok) 8%,transparent);}
+.gm-fb-event-progress.is-fixed b,.gm-fb-item-progress.is-fixed b{color:var(--gm-ok);}
+.gm-fb-event-progress.is-blocked,.gm-fb-item-progress.is-blocked{border-left-color:color-mix(in srgb,var(--gm-danger) 55%,var(--gm-line));background:var(--gm-danger-wash);}
+.gm-fb-event-progress.is-blocked b,.gm-fb-item-progress.is-blocked b{color:var(--gm-danger);}
+.gm-fb-event-progress.is-wontfix,.gm-fb-item-progress.is-wontfix{border-left-color:var(--gm-line-strong);background:color-mix(in srgb,var(--gm-ink) 5%,transparent);}
+.gm-fb-event-progress.is-wontfix b,.gm-fb-item-progress.is-wontfix b{color:var(--gm-secondary);}
 .gm-fb-event-progress{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .gm-fb-item-progress{width:fit-content;max-width:100%;overflow:hidden;white-space:nowrap;}
 .gm-fb-event-foot{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin-top:2px;color:var(--gm-muted);font-size:10px;line-height:1.5;}
 .gm-fb-archived{padding:1px 5px;border:1px solid var(--gm-line-strong);border-radius:5px;color:var(--gm-muted);font-size:9px;font-weight:650;}
-.gm-fb-filters{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding-top:2px;}
-.gm-fb-chip{min-height:30px;padding:0 10px;border:1px solid var(--gm-line);border-radius:9px;background:transparent;color:var(--gm-secondary);font-size:10.5px;transition:background .15s ease,border-color .15s ease,color .15s ease;}
-.gm-fb-chip:hover{border-color:var(--gm-line-strong);background:color-mix(in srgb,var(--gm-ink) 4%,transparent);}
-.gm-fb-chip.is-on{border-color:color-mix(in srgb,var(--gm-accent) 38%,var(--gm-line));background:var(--gm-accent-wash-strong);color:var(--gm-accent-ink);font-weight:670;}
 .gm-fb-list{list-style:none;display:flex;flex-direction:column;gap:0;margin:0;padding:0;border-top:1px solid var(--gm-line);}
+.gm-fb-date-body>.gm-fb-list{border-top:0;}
 .gm-fb-item{display:grid;grid-template-columns:18px minmax(0,1fr);align-items:start;gap:11px;min-width:0;padding:13px 10px;border-bottom:1px solid var(--gm-line);background:transparent;transition:background .15s ease;}
+.gm-fb-list .gm-fb-item:last-child{border-bottom:0;}
 .gm-fb-item:hover{background:color-mix(in srgb,var(--gm-ink) 3.5%,transparent);}
 .gm-fb-item.is-selected{background:var(--gm-accent-wash-strong);}
+.gm-fb-item.is-archived .gm-fb-row-main{opacity:.72;}
 .gm-fb-item>.gm-fb-check{margin-top:2px;}
 .gm-fb-row-main{display:flex;flex-direction:column;gap:4px;min-width:0;padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer;}
 .gm-fb-item-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;}
@@ -2418,17 +2862,33 @@ button.gm-fb-timeline-main{cursor:pointer;}
 .gm-fb-item-meta{color:var(--gm-muted);font-size:10px;line-height:1.55;overflow-wrap:anywhere;}
 .gm-fb-item-detail{overflow:hidden;color:var(--gm-secondary);font-size:11.5px;line-height:1.6;text-overflow:ellipsis;white-space:nowrap;}
 .gm-fb-badge{flex:none;padding:2px 6px;border:1px solid var(--gm-line);border-radius:6px;color:var(--gm-secondary);font-size:9.5px;font-weight:650;white-space:nowrap;}
-.gm-fb-badge.is-new,.gm-fb-badge.is-ask{border-color:color-mix(in srgb,var(--gm-accent) 34%,var(--gm-line));background:var(--gm-accent-wash);color:var(--gm-accent-ink);}
+.gm-fb-badge.is-new,.gm-fb-badge.is-triaging,.gm-fb-badge.is-ask{border-color:color-mix(in srgb,var(--gm-accent) 34%,var(--gm-line));background:var(--gm-accent-wash);color:var(--gm-accent-ink);}
+.gm-fb-badge.is-triaging{background:color-mix(in srgb,var(--gm-accent) 5%,transparent);}
 .gm-fb-badge.is-fixed{border-color:color-mix(in srgb,var(--gm-ok) 28%,var(--gm-line));background:color-mix(in srgb,var(--gm-ok) 8%,transparent);color:var(--gm-ok);}
-.gm-fb-badge.is-blocked{border-color:var(--gm-line-strong);background:color-mix(in srgb,var(--gm-ink) 7%,transparent);color:var(--gm-secondary);}
+.gm-fb-badge.is-blocked{border-color:color-mix(in srgb,var(--gm-danger) 28%,var(--gm-line));background:var(--gm-danger-wash);color:var(--gm-danger);}
+.gm-fb-badge.is-wontfix{border-color:var(--gm-line);background:color-mix(in srgb,var(--gm-ink) 4%,transparent);color:var(--gm-muted);}
 .gm-fb-empty{margin:0;padding:18px 2px;color:var(--gm-muted);font-size:11.5px;line-height:1.62;}
+.gm-fb-empty-state{display:flex;align-items:flex-start;gap:12px;padding:22px 20px;border:1px dashed var(--gm-line-strong);border-radius:14px;background:color-mix(in srgb,var(--gm-panel) 60%,transparent);}
+.gm-fb-empty-mark{flex:none;width:28px;height:28px;margin-top:1px;border:1px solid var(--gm-line-strong);border-radius:9px;background:linear-gradient(145deg,var(--gm-panel-strong),var(--gm-panel));position:relative;}
+.gm-fb-empty-mark::before,.gm-fb-empty-mark::after{content:"";position:absolute;left:7px;right:7px;height:1px;background:var(--gm-line-strong);}
+.gm-fb-empty-mark::before{top:10px;}
+.gm-fb-empty-mark::after{top:16px;right:11px;}
+.gm-fb-empty-copy{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1 1 auto;}
+.gm-fb-empty-copy strong{color:var(--gm-ink);font-size:12.5px;font-weight:690;line-height:1.45;}
+.gm-fb-empty-copy span{max-width:56ch;color:var(--gm-muted);font-size:11px;line-height:1.65;text-wrap:pretty;}
+.gm-fb-empty-state>.gm-btn{flex:none;min-height:32px;padding:0 11px;font-size:11px;}
 .gm-fb-report-manage-list{list-style:none;display:flex;flex-direction:column;gap:0;margin:0;padding:0;border-top:1px solid var(--gm-line);}
-.gm-fb-report-row{display:grid;grid-template-columns:18px minmax(0,1fr);align-items:center;gap:11px;padding:12px 10px;border-bottom:1px solid var(--gm-line);}
+.gm-fb-date-body>.gm-fb-report-manage-list{border-top:0;}
+.gm-fb-report-row{display:grid;grid-template-columns:18px minmax(0,1fr);align-items:center;gap:11px;padding:12px 10px;border-bottom:1px solid var(--gm-line);transition:background .15s ease;}
+.gm-fb-report-row:last-child{border-bottom:0;}
+.gm-fb-report-row:hover{background:color-mix(in srgb,var(--gm-ink) 3.5%,transparent);}
 .gm-fb-report-row.is-selected{background:var(--gm-accent-wash-strong);}
-.gm-fb-report-main{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer;}
+.gm-fb-report-row.is-archived .gm-fb-report-main{opacity:.72;}
+.gm-fb-report-main{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:2px 0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer;}
 .gm-fb-report-main>span:first-child{display:flex;flex-direction:column;gap:3px;}
 .gm-fb-report-main strong{color:var(--gm-ink);font-size:13px;font-weight:650;}
 .gm-fb-report-main small,.gm-fb-report-main>span:last-child{color:var(--gm-muted);font-size:10px;}
+.gm-fb-report-main:hover>span:last-child{color:var(--gm-accent-ink);}
 
 .gm-fb-detail h2{margin:0;color:var(--gm-ink);font-size:24px;font-weight:720;letter-spacing:-.035em;line-height:1.28;overflow-wrap:anywhere;text-wrap:balance;}
 .gm-fb-detail-head{display:flex;align-items:center;flex-wrap:wrap;gap:6px;color:var(--gm-muted);font-size:10px;}
@@ -2438,12 +2898,43 @@ button.gm-fb-timeline-main{cursor:pointer;}
 .gm-fb-detail-section p{margin:0;color:var(--gm-secondary);font-size:12.5px;line-height:1.78;white-space:pre-wrap;overflow-wrap:anywhere;}
 .gm-fb-detail-section p strong{color:var(--gm-ink);font-weight:680;}
 .gm-fb-detail-section.is-resolution{border-left:2px solid color-mix(in srgb,var(--gm-accent) 58%,var(--gm-line));}
+.gm-fb-answer-form{display:flex;flex-direction:column;gap:14px;padding:16px;border:1px solid color-mix(in srgb,var(--gm-accent) 30%,var(--gm-line));border-radius:14px;background:linear-gradient(155deg,var(--gm-accent-wash),color-mix(in srgb,var(--gm-paper) 86%,var(--gm-panel)));}
+.gm-fb-answer-head{display:flex;flex-direction:column;gap:4px;}
+.gm-fb-answer-head>span{color:var(--gm-accent-ink);font-size:9.5px;font-weight:720;letter-spacing:.09em;}
+.gm-fb-answer-head h3{margin:0;color:var(--gm-ink);font-size:15px;font-weight:720;letter-spacing:-.015em;line-height:1.35;}
+.gm-fb-answer-head p{margin:0;color:var(--gm-secondary);font-size:11px;line-height:1.65;text-wrap:pretty;}
+.gm-fb-answer-options{display:flex;flex-direction:column;gap:6px;min-width:0;margin:0;padding:0;border:0;}
+.gm-fb-answer-options legend{margin-bottom:6px;padding:0;color:var(--gm-muted);font-size:9.5px;font-weight:700;letter-spacing:.06em;}
+.gm-fb-answer-option{display:flex;align-items:flex-start;gap:9px;min-width:0;padding:9px 10px;border:1px solid var(--gm-line);border-radius:10px;background:color-mix(in srgb,var(--gm-panel-strong) 58%,transparent);cursor:pointer;transition:background .16s ease,border-color .16s ease,box-shadow .16s ease;}
+.gm-fb-answer-option:hover{border-color:var(--gm-line-strong);background:var(--gm-panel-strong);}
+.gm-fb-answer-option.is-on{border-color:color-mix(in srgb,var(--gm-accent) 42%,var(--gm-line));background:var(--gm-panel-strong);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gm-accent) 9%,transparent);}
+.gm-fb-answer-option input{flex:none;width:15px;height:15px;margin:2px 0 0;accent-color:var(--gm-accent);cursor:pointer;}
+.gm-fb-answer-option>span{display:flex;flex-direction:column;gap:2px;min-width:0;}
+.gm-fb-answer-option strong{color:var(--gm-ink);font-size:11.5px;font-weight:680;line-height:1.45;}
+.gm-fb-answer-option small{color:var(--gm-muted);font-size:10px;line-height:1.5;}
+.gm-fb-answer-field{display:flex;flex-direction:column;gap:6px;color:var(--gm-secondary);font-size:10.5px;font-weight:650;}
+.gm-fb-answer-field textarea{width:100%;min-height:94px;resize:vertical;padding:10px 11px;border:1px solid var(--gm-line-strong);border-radius:10px;background:var(--gm-panel-strong);color:var(--gm-ink);font-size:11.5px;font-weight:500;line-height:1.65;}
+.gm-fb-answer-field textarea::placeholder{color:var(--gm-faint);}
+.gm-fb-answer-field textarea[aria-invalid="true"]{border-color:color-mix(in srgb,var(--gm-danger) 48%,var(--gm-line-strong));}
+.gm-fb-answer-field small{align-self:flex-end;color:var(--gm-muted);font-size:9.5px;font-weight:520;font-variant-numeric:tabular-nums;}
+.gm-fb-answer-error{margin:0;padding:8px 10px;border:1px solid color-mix(in srgb,var(--gm-danger) 28%,var(--gm-line));border-radius:9px;background:var(--gm-danger-wash);color:var(--gm-danger);font-size:10.5px;line-height:1.55;}
+.gm-fb-answer-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;}
+.gm-fb-answer-actions .gm-btn{min-height:36px;padding:0 13px;font-size:11px;}
+.gm-fb-answer-actions>small{flex:1 1 150px;color:var(--gm-muted);font-size:9.5px;line-height:1.5;}
+.gm-fb-answer-saved{display:flex;flex-direction:column;gap:6px;padding:14px 15px;border:1px solid color-mix(in srgb,var(--gm-ok) 26%,var(--gm-line));border-radius:13px;background:color-mix(in srgb,var(--gm-ok) 6%,var(--gm-paper));}
+.gm-fb-answer-saved-head{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--gm-muted);font-size:9.5px;font-weight:700;letter-spacing:.06em;}
+.gm-fb-answer-saved-head time{font-family:var(--gm-mono);font-weight:500;letter-spacing:0;}
+.gm-fb-answer-saved>strong{color:var(--gm-ink);font-size:11.5px;font-weight:690;}
+.gm-fb-answer-saved>p{margin:0;color:var(--gm-secondary);font-size:11.5px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere;}
+.gm-fb-answer-saved>small{padding-top:2px;color:var(--gm-ok);font-size:10px;font-weight:620;line-height:1.5;}
 .gm-fb-detail-facts{display:flex;flex-direction:column;margin:0;border-top:1px solid var(--gm-line);}
 .gm-fb-detail-facts>div{display:grid;grid-template-columns:72px minmax(0,1fr);gap:10px;padding:9px 1px;border-bottom:1px solid var(--gm-line);font-size:10.5px;line-height:1.55;}
 .gm-fb-detail-facts dt{color:var(--gm-muted);}
 .gm-fb-detail-facts dd{margin:0;color:var(--gm-secondary);overflow-wrap:anywhere;}
 .gm-fb-detail-facts code{font-family:var(--gm-mono);font-size:9.5px;}
-.gm-fb-report-text{max-height:none;margin:0;overflow:visible;padding:16px;border:1px solid var(--gm-line);border-radius:12px;background:var(--gm-paper);color:var(--gm-secondary);font-family:var(--gm-mono);font-size:10.5px;line-height:1.72;white-space:pre-wrap;overflow-wrap:anywhere;}
+.gm-fb-report-doc{padding:19px 20px 22px;border:1px solid var(--gm-line);border-radius:14px;background:var(--gm-paper);color:var(--gm-secondary);font-size:13px;line-height:1.82;}
+.gm-fb-report-doc :is(h3,h4,h5){color:var(--gm-ink);}
+.gm-fb-report-doc h3:first-child{margin-top:0;}
 
 .gm-preview-panel{gap:14px;}
 .gm-preview-panel .gm-fields{grid-template-columns:1fr;}
@@ -2494,6 +2985,7 @@ button.gm-fb-timeline-main{cursor:pointer;}
   .gm-fb-toolbar{flex-wrap:wrap;}
   .gm-fb-selected-count{flex:1 1 140px;}
   .gm-fb-confirm{align-items:flex-start;flex-direction:column;}
+  .gm-fb-date-summary{max-width:48ch;}
   .gm-fb-timeline-item{grid-template-columns:18px 12px minmax(0,1fr);gap:9px;}
   .gm-fb-timeline-item:not(:last-child)::before{left:33px;}
 }
@@ -2533,14 +3025,26 @@ button.gm-fb-timeline-main{cursor:pointer;}
   .gm-status-facts>div{flex-direction:row;align-items:center;justify-content:space-between;padding:10px 0;border-left:0!important;}
   .gm-status-facts>div+div{border-top:1px solid var(--gm-line);}
   .gm-fb-heading h2{font-size:21px;}
+  .gm-fb-overview-top{align-items:flex-start;}
   .gm-fb-view-tabs{width:100%;}
   .gm-fb-view-tabs button{flex:1;justify-content:center;padding:0 8px;}
-  .gm-fb-toolbar{padding:9px;}
-  .gm-fb-selected-count{order:3;flex-basis:100%;}
-  .gm-fb-batch-actions{flex:1;justify-content:flex-end;}
+  .gm-fb-result-panel{padding:11px 11px 10px;}
+  .gm-fb-filters{flex-wrap:nowrap;overflow-x:auto;margin-inline:-3px;padding:2px 3px 5px;scroll-snap-type:x proximity;scrollbar-width:none;}
+  .gm-fb-filters::-webkit-scrollbar{display:none;}
+  .gm-fb-chip{flex:none;min-height:34px;scroll-snap-align:start;}
+  .gm-fb-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px 8px;padding:8px;}
+  .gm-fb-select-all{grid-column:1;grid-row:1;justify-self:start;}
+  .gm-fb-collapse-all{grid-column:2;grid-row:1;justify-self:end;}
+  .gm-fb-selected-count{grid-column:1/-1;grid-row:2;min-width:0;flex:none;}
+  .gm-fb-batch-actions{grid-column:1/-1;grid-row:3;justify-content:stretch;}
   .gm-fb-batch-actions .gm-btn{flex:1;}
   .gm-fb-confirm>div:last-child{width:100%;}
   .gm-fb-confirm>div:last-child .gm-btn{flex:1;}
+  .gm-fb-date-toggle{gap:9px;padding:9px 10px;}
+  .gm-fb-date-summary{max-width:34ch;}
+  .gm-fb-empty-state{flex-wrap:wrap;padding:18px 16px;}
+  .gm-fb-empty-state>.gm-btn{margin-left:40px;}
+  .gm-fb-report-doc{padding:16px 16px 18px;}
   .gm-fb-detail h2{font-size:22px;}
 }
 

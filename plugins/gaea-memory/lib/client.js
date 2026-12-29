@@ -58,15 +58,25 @@ async function rpcFB(endpoint, payload) {
 var FB_STATUS_LABEL = { new: "\u65B0\u53CD\u9988", triaging: "\u6D88\u5316\u4E2D", fixed: "\u5DF2\u4FEE\u590D", wontfix: "\u4E0D\u4FEE", blocked: "\u7559\u4EBA", ask: "\u767D\u5929\u95EE" };
 var FB_KIND_LABEL = { bug: "\u7F3A\u9677", friction: "\u6469\u64E6", missing: "\u5EFA\u8BAE\u589E", excess: "\u5EFA\u8BAE\u51CF", change: "\u5EFA\u8BAE\u6539", other: "\u5176\u4ED6" };
 var FB_TARGET_LABEL = { tool: "\u5DE5\u5177", skill: "\u6280\u80FD", prompt: "\u63D0\u793A\u8BCD", plugin: "\u63D2\u4EF6", mcp: "MCP", ui: "\u754C\u9762", workflow: "\u5DE5\u4F5C\u6D41", model: "\u6A21\u578B", other: "\u5176\u4ED6" };
-var FB_FILTERS = [
-  { id: "open", label: "\u672A\u7ED3" },
+var FB_RESULT_FILTERS = [
+  { id: "all", label: "\u5168\u90E8\u7ED3\u679C" },
   { id: "new", label: "\u65B0\u53CD\u9988" },
+  { id: "triaging", label: "\u6D88\u5316\u4E2D" },
   { id: "fixed", label: "\u5DF2\u4FEE\u590D" },
   { id: "wontfix", label: "\u4E0D\u4FEE" },
   { id: "blocked", label: "\u7559\u4EBA" },
-  { id: "ask", label: "\u767D\u5929\u95EE" },
-  { id: "all", label: "\u5168\u90E8" }
+  { id: "ask", label: "\u767D\u5929\u95EE" }
 ];
+var FB_ANSWER_OPTIONS = [
+  { id: "proceed", label: "\u540C\u610F\u5EFA\u8BAE\uFF0C\u7EE7\u7EED\u5904\u7406", description: "\u591C\u95F4\u4EE3\u7406\u6309\u95EE\u9898\u91CC\u7684\u5EFA\u8BAE\u6216\u4F60\u8865\u5145\u7684\u65B9\u5411\u7EE7\u7EED\u5904\u7406\u3002" },
+  { id: "decline", label: "\u4E0D\u5904\u7406", description: "\u4FDD\u7559\u53CD\u9988\u8BB0\u5F55\uFF0C\u4F46\u4E0D\u518D\u4E3A\u8FD9\u4EF6\u4E8B\u6539\u4EE3\u7801\u3002" },
+  { id: "custom", label: "\u6309\u6211\u7684\u56DE\u7B54\u5904\u7406", description: "\u81EA\u5DF1\u5199\u6E05\u9009\u62E9\u3001\u53D6\u820D\u6216\u8981\u6267\u884C\u7684\u65B9\u6848\u3002" }
+];
+var FB_ANSWER_LABEL = {
+  proceed: "\u540C\u610F\u5EFA\u8BAE\uFF0C\u7EE7\u7EED\u5904\u7406",
+  decline: "\u4E0D\u5904\u7406",
+  custom: "\u6309\u6211\u7684\u56DE\u7B54\u5904\u7406"
+};
 var FB_PROGRESS_FALLBACK = {
   new: "\u65B0\u6536\u5230\uFF0C\u5C1A\u672A\u5F00\u59CB\u5904\u7406\u3002",
   triaging: "\u6B63\u5728\u6838\u5B9E\u4E0E\u5904\u7406\u3002",
@@ -141,6 +151,16 @@ function fmtFbTime(value) {
   if (!ts) return "\u65F6\u95F4\u672A\u77E5";
   return new Date(ts).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
 }
+function fmtFbClock(value) {
+  const ts = parseFbTime(value);
+  if (!ts) return "\u65F6\u95F4\u672A\u77E5";
+  return new Date(ts).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
+}
+function fbDateTimeAttr(time) {
+  if (!time) return void 0;
+  const date = new Date(time);
+  return Number.isNaN(date.getTime()) ? void 0 : date.toISOString();
+}
 function parseFbTime(value) {
   if (typeof value === "number" && Number.isFinite(value)) return normalizeEpochMs(value);
   if (typeof value === "string") {
@@ -154,6 +174,74 @@ function parseFbTime(value) {
 }
 function normalizeEpochMs(n) {
   return n > 0 && n < 1e11 ? n * 1e3 : n;
+}
+var FB_UNKNOWN_DAY = "unknown";
+function fbDayKey(time) {
+  if (!time) return FB_UNKNOWN_DAY;
+  const d = new Date(time);
+  if (Number.isNaN(d.getTime())) return FB_UNKNOWN_DAY;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function fbDayLabel(key) {
+  if (key === FB_UNKNOWN_DAY) return "\u65F6\u95F4\u672A\u77E5";
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key);
+  if (!match) return key;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(year, month - 1, day);
+  const now = /* @__PURE__ */ new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const elapsedDays = Math.round((today.getTime() - date.getTime()) / 864e5);
+  const weekday = date.toLocaleDateString("zh-CN", { weekday: "short" });
+  const absolute = year === now.getFullYear() ? `${month}\u6708${day}\u65E5` : `${year}\u5E74${month}\u6708${day}\u65E5`;
+  if (elapsedDays === 0) return `\u4ECA\u5929 \xB7 ${absolute} ${weekday}`;
+  if (elapsedDays === 1) return `\u6628\u5929 \xB7 ${absolute} ${weekday}`;
+  return `${absolute} ${weekday}`;
+}
+function groupFbByDay(entries, getTime) {
+  const groups = [];
+  const byKey = /* @__PURE__ */ new Map();
+  for (const entry of entries) {
+    const key = fbDayKey(getTime(entry));
+    let group = byKey.get(key);
+    if (!group) {
+      group = { key, label: fbDayLabel(key), entries: [] };
+      byKey.set(key, group);
+      groups.push(group);
+    }
+    group.entries.push(entry);
+  }
+  return groups;
+}
+function fbReportTime(report) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:\.md)?$/.exec(report.name);
+  if (match) {
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const date = new Date(year, month - 1, day);
+    if (date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day) return date.getTime();
+  }
+  return parseFbTime(report.mtime);
+}
+function fbFeedbackTime(item) {
+  return parseFbTime(item.updatedAt || item.createdAt);
+}
+function fbFeedbackGroupSummary(items) {
+  const counts = /* @__PURE__ */ new Map();
+  for (const item of items) counts.set(item.status, (counts.get(item.status) || 0) + 1);
+  return [...counts.entries()].map(([status, count]) => `${FB_STATUS_LABEL[status] || status}${count > 1 ? ` ${count}` : ""}`).join(" \xB7 ");
+}
+function fbTimelineGroupSummary(entries) {
+  const feedback = entries.filter((entry) => entry.type === "feedback").length;
+  const reports = entries.filter((entry) => entry.type === "report").length;
+  const voices = entries.filter((entry) => entry.type === "user").length;
+  return [
+    feedback ? `${feedback} \u6761\u53CD\u9988` : "",
+    reports ? `${reports} \u4EFD\u6668\u62A5` : "",
+    voices ? `${voices} \u6761\u539F\u58F0` : ""
+  ].filter(Boolean).join(" \xB7 ");
 }
 function splitNote(text) {
   const lines = text.replace(/\r\n/g, "\n").split("\n");
@@ -355,6 +443,33 @@ function PanelIcon() {
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M7 8.5h10M7 12h10M7 15.5h5" })
   ] });
 }
+function FbDateSection({ id, label, summary, count, unit, collapsed, onToggle, children }) {
+  const bodyId = `gm-fb-day-${id}`;
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gm-fb-date-group" + (collapsed ? " is-collapsed" : ""), children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", className: "gm-fb-date-toggle", "aria-expanded": !collapsed, "aria-controls": bodyId, onClick: onToggle, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-date-chevron", "aria-hidden": "true" }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-fb-date-copy", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-date-title", role: "heading", "aria-level": 3, children: label }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-date-summary", children: summary })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-fb-date-count", children: [
+        count,
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: unit })
+      ] })
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { id: bodyId, className: "gm-fb-date-body", hidden: collapsed, children: collapsed ? null : children })
+  ] });
+}
+function FbEmptyState({ title, description, actionLabel, onAction }) {
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fb-empty-state", role: "status", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-empty-mark", "aria-hidden": "true" }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-fb-empty-copy", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: title }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: description })
+    ] }),
+    actionLabel && onAction && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn", onClick: onAction, children: actionLabel })
+  ] });
+}
 function opaqueKey(key) {
   let h = 5381;
   for (let i = 0; i < key.length; i++) h = (h << 5) + h + key.charCodeAt(i) >>> 0;
@@ -445,7 +560,8 @@ function MemoryPanel() {
   const [fbReports, setFbReports] = (0, import_react.useState)([]);
   const [fbLoading, setFbLoading] = (0, import_react.useState)(false);
   const [fbError, setFbError] = (0, import_react.useState)("");
-  const [fbFilter, setFbFilter] = (0, import_react.useState)("open");
+  const [fbFilter, setFbFilter] = (0, import_react.useState)("all");
+  const [fbCollapsedDates, setFbCollapsedDates] = (0, import_react.useState)([]);
   const [fbReport, setFbReport] = (0, import_react.useState)(null);
   const [fbView, setFbView] = (0, import_react.useState)("timeline");
   const [fbScope, setFbScope] = (0, import_react.useState)("active");
@@ -454,6 +570,10 @@ function MemoryPanel() {
   const [fbNotice, setFbNotice] = (0, import_react.useState)("");
   const [fbConfirmDelete, setFbConfirmDelete] = (0, import_react.useState)(false);
   const [fbDetail, setFbDetail] = (0, import_react.useState)(null);
+  const [fbAnswerDecision, setFbAnswerDecision] = (0, import_react.useState)("proceed");
+  const [fbAnswerText, setFbAnswerText] = (0, import_react.useState)("");
+  const [fbAnswerBusy, setFbAnswerBusy] = (0, import_react.useState)(false);
+  const [fbAnswerError, setFbAnswerError] = (0, import_react.useState)("");
   const seq = (0, import_react.useRef)(0);
   const readSeq = (0, import_react.useRef)(0);
   const selectedRef = (0, import_react.useRef)(null);
@@ -549,6 +669,15 @@ function MemoryPanel() {
       setFbError(String(e && e.message || e));
     }
   }, [fbReport]);
+  const openFbFeedback = (0, import_react.useCallback)((id) => {
+    setUtilityView(null);
+    setFbReport(null);
+    setFbDetail({ type: "feedback", id });
+    setFbAnswerDecision("proceed");
+    setFbAnswerText("");
+    setFbAnswerError("");
+    setFbNotice("");
+  }, []);
   const runFbAction = (0, import_react.useCallback)(async (action) => {
     if (!fbSelected.length || fbBusy) return;
     const targets = fbSelected.map((key) => {
@@ -575,6 +704,33 @@ function MemoryPanel() {
       setFbBusy(false);
     }
   }, [fbSelected, fbBusy, loadFeedback]);
+  const submitFbAnswer = (0, import_react.useCallback)(async () => {
+    if (fbDetail?.type !== "feedback" || fbAnswerBusy) return;
+    const text = fbAnswerText.trim();
+    if (fbAnswerDecision === "custom" && !text) {
+      setFbAnswerError("\u8BF7\u5199\u4E0B\u4F60\u7684\u51B3\u5B9A\u3001\u9009\u62E9\u6216\u8981\u6267\u884C\u7684\u65B9\u6848\u3002");
+      return;
+    }
+    setFbAnswerBusy(true);
+    setFbAnswerError("");
+    setFbNotice("");
+    try {
+      const result = await rpcFB("answer", {
+        id: fbDetail.id,
+        decision: fbAnswerDecision,
+        text
+      });
+      setFbData((current) => current ? { ...current, items: current.items.map((item) => item.id === result.item.id ? result.item : item) } : current);
+      setFbAnswerDecision("proceed");
+      setFbAnswerText("");
+      setFbNotice("\u56DE\u7B54\u5DF2\u5199\u56DE\u53CD\u9988\u6C60\u3002\u8FD9\u6761\u5DF2\u91CD\u65B0\u8FDB\u5165\u591C\u95F4\u961F\u5217\uFF0C\u4E0B\u4E00\u6B21\u6D88\u5316\u4F1A\u6309\u4F60\u7684\u51B3\u5B9A\u7EE7\u7EED\u3002");
+      void loadFeedback();
+    } catch (e) {
+      setFbAnswerError(String(e && e.message || e));
+    } finally {
+      setFbAnswerBusy(false);
+    }
+  }, [fbDetail, fbAnswerBusy, fbAnswerText, fbAnswerDecision, loadFeedback]);
   const openUtility = (0, import_react.useCallback)((view) => {
     setUtilityView((current) => current === view ? null : view);
     setFbDetail(null);
@@ -834,14 +990,13 @@ function MemoryPanel() {
   const engineState = engineTone === "ok" ? `${readyArms} \u9879\u5C31\u7EEA` : engineTone === "warn" ? `${readyArms} / ${arms.length} \u5C31\u7EEA` : "\u68C0\u6D4B\u4E2D";
   const feedbackOpenCount = fbData ? fbData.items.filter((it) => !it.archived && ["new", "triaging", "blocked", "ask"].includes(it.status)).length : null;
   const fbAllFeedback = fbData?.items || [];
-  const fbScopedFeedback = fbAllFeedback.filter((it) => Boolean(it.archived) === (fbScope === "archived"));
-  const fbOpenStates = fbFilter === "all" ? null : fbFilter === "open" ? ["new", "triaging", "blocked", "ask"] : [fbFilter];
-  const fbVisibleFeedback = fbOpenStates ? fbScopedFeedback.filter((it) => fbOpenStates.includes(it.status)) : fbScopedFeedback;
-  const fbScopedReports = fbReports.filter((r) => Boolean(r.archived) === (fbScope === "archived"));
+  const fbScopedFeedback = fbAllFeedback.filter((it) => Boolean(it.archived) === (fbScope === "archived")).sort((a, b) => fbFeedbackTime(b) - fbFeedbackTime(a) || a.id.localeCompare(b.id));
+  const fbVisibleFeedback = fbFilter === "all" ? fbScopedFeedback : fbScopedFeedback.filter((it) => it.status === fbFilter);
+  const fbScopedReports = fbReports.filter((r) => Boolean(r.archived) === (fbScope === "archived")).sort((a, b) => fbReportTime(b) - fbReportTime(a) || a.name.localeCompare(b.name));
   const fbArchivedCount = fbAllFeedback.filter((it) => it.archived).length + fbReports.filter((r) => r.archived).length;
   const fbTimeline = [
-    ...fbScopedFeedback.map((item) => ({ key: `feedback:${item.id}`, type: "feedback", time: parseFbTime(item.updatedAt || item.createdAt), item })),
-    ...fbScopedReports.map((report) => ({ key: `report:${report.name}`, type: "report", time: parseFbTime(report.mtime), report })),
+    ...fbScopedFeedback.map((item) => ({ key: `feedback:${item.id}`, type: "feedback", time: fbFeedbackTime(item), item })),
+    ...fbScopedReports.map((report) => ({ key: `report:${report.name}`, type: "report", time: fbReportTime(report), report })),
     ...fbScope === "active" ? (fbData?.user.recent || []).map((user, ordinal) => ({
       key: `user:${ordinal}`,
       type: "user",
@@ -850,7 +1005,15 @@ function MemoryPanel() {
       ordinal
     })) : []
   ].sort((a, b) => b.time - a.time || a.key.localeCompare(b.key));
-  const fbVisibleKeys = fbView === "timeline" ? fbTimeline.filter((entry) => entry.type !== "user").map((entry) => entry.key) : fbView === "feedback" ? fbVisibleFeedback.map((item) => `feedback:${item.id}`) : fbScopedReports.map((report) => `report:${report.name}`);
+  const fbDisplayedTimeline = fbFilter === "all" ? fbTimeline : fbTimeline.filter((entry) => entry.type === "feedback" && entry.item.status === fbFilter);
+  const fbTimelineGroups = groupFbByDay(fbDisplayedTimeline, (entry) => entry.time);
+  const fbFeedbackGroups = groupFbByDay(fbVisibleFeedback, fbFeedbackTime);
+  const fbReportGroups = groupFbByDay(fbScopedReports, fbReportTime);
+  const fbCurrentDayKeys = (fbView === "timeline" ? fbTimelineGroups : fbView === "feedback" ? fbFeedbackGroups : fbReportGroups).map((group) => group.key);
+  const fbAllDaysCollapsed = fbCurrentDayKeys.length > 0 && fbCurrentDayKeys.every((key) => fbCollapsedDates.includes(key));
+  const fbFilterActive = fbFilter !== "all";
+  const fbFilterLabel = FB_RESULT_FILTERS.find((filter) => filter.id === fbFilter)?.label || "";
+  const fbVisibleKeys = fbView === "timeline" ? fbDisplayedTimeline.filter((entry) => entry.type !== "user").map((entry) => entry.key) : fbView === "feedback" ? fbVisibleFeedback.map((item) => `feedback:${item.id}`) : fbScopedReports.map((report) => `report:${report.name}`);
   const fbAllVisibleSelected = fbVisibleKeys.length > 0 && fbVisibleKeys.every((key) => fbSelected.includes(key));
   const fbDetailItem = fbDetail?.type === "feedback" ? fbAllFeedback.find((it) => it.id === fbDetail.id) || null : null;
   const fbDetailReport = fbDetail?.type === "report" ? fbDetail.name : "";
@@ -864,6 +1027,17 @@ function MemoryPanel() {
     setFbSelected([]);
     setFbConfirmDelete(false);
     setFbReport(null);
+  };
+  const switchFbFilter = (next) => {
+    setFbFilter(next);
+    setFbSelected([]);
+    setFbConfirmDelete(false);
+  };
+  const toggleFbDate = (key) => {
+    setFbCollapsedDates((list) => list.includes(key) ? list.filter((item) => item !== key) : [...list, key]);
+  };
+  const toggleAllFbDates = () => {
+    setFbCollapsedDates((list) => fbAllDaysCollapsed ? list.filter((key) => !fbCurrentDayKeys.includes(key)) : [.../* @__PURE__ */ new Set([...list, ...fbCurrentDayKeys])]);
   };
   const toggleFbSelected = (key) => {
     setFbSelected((list) => list.includes(key) ? list.filter((k) => k !== key) : [...list, key]);
@@ -1274,28 +1448,30 @@ function MemoryPanel() {
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gm-main-scroll gm-fb-main-scroll", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fb-workspace", children: [
             /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fb-overview", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u53CD\u9988\u6C60\u3001\u7528\u6237\u539F\u58F0\u4E0E\u6668\u62A5\u6309\u65F6\u95F4\u6392\u5728\u4E00\u8D77\u3002\u52FE\u9009\u591A\u9879\u540E\u53EF\u4EE5\u4E00\u8D77\u5F52\u6863\u6216\u5220\u9664\uFF1B\u70B9\u5355\u6761\u53EA\u5728\u53F3\u4FA7\u67E5\u770B\u8BE6\u60C5\u3002" }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fb-view-tabs", role: "tablist", "aria-label": "\u53CD\u9988\u89C6\u56FE", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", role: "tab", "aria-selected": fbView === "timeline", className: fbView === "timeline" ? "is-active" : "", onClick: () => switchFbView("timeline"), children: [
-                  "\u65F6\u95F4\u7EBF ",
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: fbTimeline.length })
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fb-overview-top", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fb-view-tabs", role: "tablist", "aria-label": "\u53CD\u9988\u89C6\u56FE", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", role: "tab", "aria-selected": fbView === "timeline", className: fbView === "timeline" ? "is-active" : "", onClick: () => switchFbView("timeline"), children: [
+                    "\u65F6\u95F4\u7EBF ",
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: fbTimeline.length })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", role: "tab", "aria-selected": fbView === "feedback", className: fbView === "feedback" ? "is-active" : "", onClick: () => switchFbView("feedback"), children: [
+                    "\u53CD\u9988 ",
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: fbScopedFeedback.length })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", role: "tab", "aria-selected": fbView === "reports", className: fbView === "reports" ? "is-active" : "", onClick: () => switchFbView("reports"), children: [
+                    "\u6668\u62A5 ",
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: fbScopedReports.length })
+                  ] })
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", role: "tab", "aria-selected": fbView === "feedback", className: fbView === "feedback" ? "is-active" : "", onClick: () => switchFbView("feedback"), children: [
-                  "\u53CD\u9988 ",
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: fbScopedFeedback.length })
-                ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", role: "tab", "aria-selected": fbView === "reports", className: fbView === "reports" ? "is-active" : "", onClick: () => switchFbView("reports"), children: [
-                  "\u6668\u62A5 ",
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: fbScopedReports.length })
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fb-scope-tabs", role: "group", "aria-label": "\u5F52\u6863\u8303\u56F4", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: fbScope === "active" ? "is-active" : "", "aria-pressed": fbScope === "active", onClick: () => switchFbScope("active"), children: "\u5F53\u524D" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", className: fbScope === "archived" ? "is-active" : "", "aria-pressed": fbScope === "archived", onClick: () => switchFbScope("archived"), children: [
+                    "\u5DF2\u5F52\u6863 ",
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: fbArchivedCount })
+                  ] })
                 ] })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fb-scope-tabs", role: "group", "aria-label": "\u5F52\u6863\u8303\u56F4", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: fbScope === "active" ? "is-active" : "", "aria-pressed": fbScope === "active", onClick: () => switchFbScope("active"), children: "\u5F53\u524D" }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", className: fbScope === "archived" ? "is-active" : "", "aria-pressed": fbScope === "archived", onClick: () => switchFbScope("archived"), children: [
-                  "\u5DF2\u5F52\u6863 ",
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: fbArchivedCount })
-                ] })
-              ] })
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u6309\u65E5\u671F\u6298\u53E0\u67E5\u770B\u53CD\u9988\u3001\u7528\u6237\u539F\u58F0\u4E0E\u6668\u62A5\uFF1B\u7528\u5904\u7406\u7ED3\u679C\u5FEB\u901F\u6536\u7A84\u8303\u56F4\u3002\u52FE\u9009\u540E\u53EF\u8DE8\u7C7B\u578B\u6279\u91CF\u5F52\u6863\u6216\u5220\u9664\uFF0C\u70B9\u5355\u6761\u5728\u53F3\u4FA7\u770B\u8BE6\u60C5\u3002" })
             ] }),
             fbError && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gm-fb-error", children: fbError }),
             fbNotice && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gm-fb-notice", role: "status", children: fbNotice }),
@@ -1305,6 +1481,42 @@ function MemoryPanel() {
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-skeleton is-row is-short" })
             ] }),
             fbData && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+              fbView !== "reports" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gm-fb-result-panel", "aria-label": "\u5904\u7406\u7ED3\u679C\u7B5B\u9009", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fb-result-head", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u5904\u7406\u7ED3\u679C" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: fbFilterActive ? `\u5F53\u524D\u53EA\u770B\u300C${fbFilterLabel}\u300D` : "\u6309\u72B6\u6001\u5FEB\u901F\u6536\u7A84\u53CD\u9988" })
+                  ] }),
+                  fbFilterActive && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-fb-clear-filter", onClick: () => switchFbFilter("all"), children: "\u6E05\u9664\u7B5B\u9009" })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gm-fb-filters", role: "group", "aria-label": "\u6309\u5904\u7406\u7ED3\u679C\u7B5B\u9009", children: FB_RESULT_FILTERS.map((filter) => {
+                  const count = filter.id === "all" ? fbScopedFeedback.length : fbScopedFeedback.filter((item) => item.status === filter.id).length;
+                  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+                    "button",
+                    {
+                      type: "button",
+                      "data-filter": filter.id,
+                      className: "gm-fb-chip" + (fbFilter === filter.id ? " is-on" : "") + (count === 0 ? " is-zero" : ""),
+                      "aria-pressed": fbFilter === filter.id,
+                      "aria-label": `${filter.label}\uFF0C${count} \u6761`,
+                      onClick: () => switchFbFilter(filter.id),
+                      children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-filter-dot is-" + filter.id, "aria-hidden": "true" }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: filter.label }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-chip-count", children: count })
+                      ]
+                    },
+                    filter.id
+                  );
+                }) }),
+                fbFilterActive && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { className: "gm-fb-filter-note", children: [
+                  "\u5F53\u524D\u53EA\u663E\u793A\u5904\u7406\u7ED3\u679C\u4E3A\u300C",
+                  fbFilterLabel,
+                  "\u300D\u7684\u53CD\u9988",
+                  fbView === "timeline" ? "\uFF1B\u6668\u62A5\u4E0E\u7528\u6237\u539F\u58F0\u5DF2\u6682\u65F6\u6536\u8D77" : "",
+                  "\u3002"
+                ] })
+              ] }),
               /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fb-toolbar", children: [
                 /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
                   "button",
@@ -1313,10 +1525,24 @@ function MemoryPanel() {
                     className: "gm-fb-select-all",
                     disabled: !fbVisibleKeys.length || fbBusy,
                     onClick: () => setFbSelected(fbAllVisibleSelected ? [] : fbVisibleKeys),
-                    children: fbAllVisibleSelected ? "\u53D6\u6D88\u5168\u9009" : "\u5168\u9009\u672C\u9875"
+                    children: fbAllVisibleSelected ? "\u53D6\u6D88\u5168\u9009" : "\u5168\u9009\u5F53\u524D\u7ED3\u679C"
                   }
                 ),
                 /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-selected-count", children: fbSelected.length ? `\u5DF2\u9009 ${fbSelected.length} \u9879` : "\u53EF\u8DE8\u53CD\u9988\u4E0E\u6668\u62A5\u591A\u9009" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+                  "button",
+                  {
+                    type: "button",
+                    className: "gm-fb-collapse-all",
+                    disabled: !fbCurrentDayKeys.length,
+                    "aria-label": fbAllDaysCollapsed ? "\u5C55\u5F00\u5168\u90E8\u65E5\u671F" : "\u6298\u53E0\u5168\u90E8\u65E5\u671F",
+                    onClick: toggleAllFbDates,
+                    children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-collapse-icon" + (fbAllDaysCollapsed ? " is-expand" : ""), "aria-hidden": "true" }),
+                      fbAllDaysCollapsed ? "\u5C55\u5F00\u5168\u90E8\u65E5\u671F" : "\u6298\u53E0\u5168\u90E8\u65E5\u671F"
+                    ]
+                  }
+                ),
                 /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fb-batch-actions", children: [
                   fbScope === "active" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn", disabled: !fbSelected.length || fbBusy, onClick: () => void runFbAction("archive"), children: "\u5F52\u6863" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn", disabled: !fbSelected.length || fbBusy, onClick: () => void runFbAction("restore"), children: "\u6062\u590D" }),
                   /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn is-danger-quiet", disabled: !fbSelected.length || fbBusy, onClick: () => setFbConfirmDelete(true), children: "\u5220\u9664" })
@@ -1336,157 +1562,194 @@ function MemoryPanel() {
                   /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn", disabled: fbBusy, onClick: () => setFbConfirmDelete(false), children: "\u53D6\u6D88" })
                 ] })
               ] }),
-              fbView === "timeline" && (fbTimeline.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gm-fb-empty", children: fbScope === "archived" ? "\u8FD8\u6CA1\u6709\u5F52\u6863\u7684\u53CD\u9988\u6216\u6668\u62A5\u3002" : "\u8FD8\u6CA1\u6709\u53CD\u9988\u6216\u6668\u62A5\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", { className: "gm-fb-timeline", "aria-label": "\u53CD\u9988\u4E0E\u6668\u62A5\u65F6\u95F4\u7EBF", children: fbTimeline.map((entry) => {
-                if (entry.type === "feedback") {
-                  const it = entry.item;
-                  const selectable = true;
-                  const selected2 = fbSelected.includes(entry.key);
-                  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { className: "gm-fb-timeline-item is-feedback" + (selected2 ? " is-selected" : "") + (it.archived ? " is-archived" : ""), children: [
-                    selectable && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gm-fb-check", title: "\u9009\u62E9\u8FD9\u6761\u53CD\u9988", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { type: "checkbox", "aria-label": `\u9009\u62E9\u53CD\u9988\uFF1A${it.title}`, checked: selected2, onChange: () => toggleFbSelected(entry.key) }),
-                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { "aria-hidden": "true" })
-                    ] }),
-                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-event-mark", "aria-hidden": "true" }),
-                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", className: "gm-fb-timeline-main", onClick: () => {
-                      setUtilityView(null);
-                      setFbReport(null);
-                      setFbDetail({ type: "feedback", id: it.id });
-                    }, children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-fb-event-meta", children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("time", { children: fmtFbTime(entry.time) }),
-                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u53CD\u9988" }),
-                        it.archived && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-archived", children: "\u5DF2\u5F52\u6863" })
-                      ] }),
-                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-event-title", children: it.title }),
-                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-event-summary", children: it.detail }),
-                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-fb-event-progress", children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "\u5904\u7406\u60C5\u51B5" }),
-                        feedbackProgress(it)
-                      ] }),
-                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-fb-event-foot", children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
-                          FB_TARGET_LABEL[it.target] || it.target,
-                          it.targetName ? ` \xB7 ${it.targetName}` : ""
+              fbView === "timeline" && (fbDisplayedTimeline.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+                FbEmptyState,
+                {
+                  title: fbFilterActive ? `\u6CA1\u6709\u5904\u7406\u7ED3\u679C\u4E3A\u300C${fbFilterLabel}\u300D\u7684\u53CD\u9988` : fbScope === "archived" ? "\u5F52\u6863\u91CC\u8FD8\u6CA1\u6709\u8BB0\u5F55" : "\u8FD8\u6CA1\u6709\u53CD\u9988\u6216\u6668\u62A5",
+                  description: fbFilterActive ? "\u53EF\u4EE5\u6362\u4E00\u4E2A\u5904\u7406\u7ED3\u679C\uFF0C\u6216\u6E05\u9664\u7B5B\u9009\u67E5\u770B\u5F53\u524D\u8303\u56F4\u7684\u5168\u90E8\u8BB0\u5F55\u3002" : fbScope === "archived" ? "\u5F52\u6863\u540E\u7684\u53CD\u9988\u4E0E\u6668\u62A5\u4F1A\u6536\u5728\u8FD9\u91CC\uFF0C\u4E4B\u540E\u4ECD\u53EF\u6062\u590D\u3002" : "\u6A21\u578B\u63D0\u4EA4\u53CD\u9988\u3001\u591C\u95F4\u7559\u4E0B\u6668\u62A5\u540E\uFF0C\u4F1A\u6309\u65E5\u671F\u51FA\u73B0\u5728\u8FD9\u91CC\u3002",
+                  actionLabel: fbFilterActive ? "\u67E5\u770B\u5168\u90E8\u7ED3\u679C" : void 0,
+                  onAction: fbFilterActive ? () => switchFbFilter("all") : void 0
+                }
+              ) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gm-fb-date-groups", "aria-label": "\u53CD\u9988\u4E0E\u6668\u62A5\u65F6\u95F4\u7EBF", children: fbTimelineGroups.map((group) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+                FbDateSection,
+                {
+                  id: `timeline-${group.key}`,
+                  label: group.label,
+                  summary: fbTimelineGroupSummary(group.entries),
+                  count: group.entries.length,
+                  unit: "\u6761",
+                  collapsed: fbCollapsedDates.includes(group.key),
+                  onToggle: () => toggleFbDate(group.key),
+                  children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", { className: "gm-fb-timeline", "aria-label": `${group.label}\u7684\u8BB0\u5F55`, children: group.entries.map((entry) => {
+                    if (entry.type === "feedback") {
+                      const it = entry.item;
+                      const selected2 = fbSelected.includes(entry.key);
+                      return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { className: "gm-fb-timeline-item is-feedback" + (selected2 ? " is-selected" : "") + (it.archived ? " is-archived" : ""), children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gm-fb-check", title: "\u9009\u62E9\u8FD9\u6761\u53CD\u9988", children: [
+                          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { type: "checkbox", "aria-label": `\u9009\u62E9\u53CD\u9988\uFF1A${it.title}`, checked: selected2, onChange: () => toggleFbSelected(entry.key) }),
+                          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { "aria-hidden": "true" })
                         ] }),
-                        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-event-mark", "aria-hidden": "true" }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", className: "gm-fb-timeline-main", onClick: () => openFbFeedback(it.id), children: [
+                          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-fb-event-meta", children: [
+                            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("time", { dateTime: fbDateTimeAttr(entry.time), children: fmtFbClock(entry.time) }),
+                            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-event-kind", children: "\u53CD\u9988" }),
+                            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-badge is-" + it.status, children: FB_STATUS_LABEL[it.status] || it.status }),
+                            it.archived && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-archived", children: "\u5DF2\u5F52\u6863" })
+                          ] }),
+                          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-event-title", children: it.title }),
+                          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-event-summary", children: it.detail }),
+                          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-fb-event-progress is-" + it.status, title: feedbackProgress(it), children: [
+                            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "\u5904\u7406\u60C5\u51B5" }),
+                            feedbackProgress(it)
+                          ] }),
+                          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-fb-event-foot", children: [
+                            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+                              FB_TARGET_LABEL[it.target] || it.target,
+                              it.targetName ? ` \xB7 ${it.targetName}` : ""
+                            ] }),
+                            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+                              FB_KIND_LABEL[it.kind] || it.kind,
+                              " \xB7 ",
+                              it.severity
+                            ] })
+                          ] })
+                        ] })
+                      ] }, entry.key);
+                    }
+                    if (entry.type === "report") {
+                      const r = entry.report;
+                      const selected2 = fbSelected.includes(entry.key);
+                      return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { className: "gm-fb-timeline-item is-report" + (selected2 ? " is-selected" : "") + (r.archived ? " is-archived" : ""), children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gm-fb-check", title: "\u9009\u62E9\u8FD9\u4EFD\u6668\u62A5", children: [
+                          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { type: "checkbox", "aria-label": `\u9009\u62E9\u6668\u62A5\uFF1A${r.name}`, checked: selected2, onChange: () => toggleFbSelected(entry.key) }),
+                          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { "aria-hidden": "true" })
+                        ] }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-event-mark", "aria-hidden": "true" }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", className: "gm-fb-timeline-main", onClick: () => void openFbReport(r.name), children: [
+                          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-fb-event-meta", children: [
+                            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-event-kind", children: "\u6668\u62A5" }),
+                            r.archived && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-archived", children: "\u5DF2\u5F52\u6863" })
+                          ] }),
+                          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-event-title", children: r.name.replace(/\.md$/, "") }),
+                          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-event-summary", children: "\u591C\u95F4\u6D88\u5316\u8BB0\u5F55\u4E0E\u6B21\u65E5\u4EA4\u63A5" }),
+                          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-fb-event-foot", children: [
+                            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+                              Math.max(1, Math.round(r.size / 1024)),
+                              " KB"
+                            ] }),
+                            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Markdown" })
+                          ] })
+                        ] })
+                      ] }, entry.key);
+                    }
+                    return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { className: "gm-fb-timeline-item is-user", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-check is-readonly", title: "\u7528\u6237\u539F\u58F0\u6765\u81EA gaea-desktop\uFF0C\u53EA\u8BFB", children: "\u53EA\u8BFB" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-event-mark", "aria-hidden": "true" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fb-timeline-main", children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-fb-event-meta", children: [
+                          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("time", { dateTime: fbDateTimeAttr(entry.time), children: fmtFbClock(entry.time) }),
+                          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-event-kind", children: "\u7528\u6237\u539F\u58F0" })
+                        ] }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-event-summary is-strong", children: entry.user.text }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-event-foot", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+                          entry.user.type || "\u53CD\u9988",
+                          entry.user.preset ? ` \xB7 ${entry.user.preset}` : ""
+                        ] }) })
+                      ] })
+                    ] }, entry.key);
+                  }) })
+                },
+                group.key
+              )) })),
+              fbView === "feedback" && (fbVisibleFeedback.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+                FbEmptyState,
+                {
+                  title: fbFilterActive ? `\u6CA1\u6709\u5904\u7406\u7ED3\u679C\u4E3A\u300C${fbFilterLabel}\u300D\u7684\u53CD\u9988` : fbScope === "archived" ? "\u5F52\u6863\u91CC\u8FD8\u6CA1\u6709\u53CD\u9988" : "\u8FD8\u6CA1\u6709\u53CD\u9988",
+                  description: fbFilterActive ? "\u6362\u4E00\u4E2A\u5904\u7406\u7ED3\u679C\uFF0C\u6216\u6E05\u9664\u7B5B\u9009\u67E5\u770B\u5F53\u524D\u8303\u56F4\u7684\u5168\u90E8\u53CD\u9988\u3002" : fbScope === "archived" ? "\u5F52\u6863\u540E\u7684\u53CD\u9988\u4F1A\u51FA\u73B0\u5728\u8FD9\u91CC\uFF0C\u4ECD\u53EF\u6062\u590D\u6216\u5F7B\u5E95\u5220\u9664\u3002" : "\u6A21\u578B\u63D0\u4EA4\u53CD\u9988\u540E\u4F1A\u6309\u65E5\u671F\u5F52\u5165\u8FD9\u91CC\u3002",
+                  actionLabel: fbFilterActive ? "\u67E5\u770B\u5168\u90E8\u7ED3\u679C" : void 0,
+                  onAction: fbFilterActive ? () => switchFbFilter("all") : void 0
+                }
+              ) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gm-fb-date-groups", "aria-label": "\u53CD\u9988\u6C60", children: fbFeedbackGroups.map((group) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+                FbDateSection,
+                {
+                  id: `feedback-${group.key}`,
+                  label: group.label,
+                  summary: fbFeedbackGroupSummary(group.entries),
+                  count: group.entries.length,
+                  unit: "\u6761",
+                  collapsed: fbCollapsedDates.includes(group.key),
+                  onToggle: () => toggleFbDate(group.key),
+                  children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", { className: "gm-fb-list gm-fb-manage-list", "aria-label": `${group.label}\u7684\u53CD\u9988`, children: group.entries.map((it) => {
+                    const key = `feedback:${it.id}`;
+                    const selected2 = fbSelected.includes(key);
+                    return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { className: "gm-fb-item is-" + it.status + (selected2 ? " is-selected" : "") + (it.archived ? " is-archived" : ""), children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gm-fb-check", title: "\u9009\u62E9\u8FD9\u6761\u53CD\u9988", children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { type: "checkbox", "aria-label": `\u9009\u62E9\u53CD\u9988\uFF1A${it.title}`, checked: selected2, onChange: () => toggleFbSelected(key) }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { "aria-hidden": "true" })
+                      ] }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", className: "gm-fb-row-main", onClick: () => openFbFeedback(it.id), children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-fb-item-top", children: [
+                          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-item-title", children: it.title }),
+                          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-badge is-" + it.status, children: FB_STATUS_LABEL[it.status] || it.status })
+                        ] }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-fb-item-meta", children: [
+                          FB_TARGET_LABEL[it.target] || it.target,
+                          it.targetName ? ` \xB7 ${it.targetName}` : "",
+                          " \xB7 ",
                           FB_KIND_LABEL[it.kind] || it.kind,
                           " \xB7 ",
-                          it.severity
+                          it.severity,
+                          it.occurrences > 1 ? ` \xB7 \xD7${it.occurrences}` : "",
+                          " \xB7 ",
+                          fmtFbClock(fbFeedbackTime(it))
                         ] }),
-                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-badge is-" + it.status, children: FB_STATUS_LABEL[it.status] || it.status })
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-fb-item-progress is-" + it.status, title: feedbackProgress(it), children: [
+                          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "\u5904\u7406\u60C5\u51B5" }),
+                          feedbackProgress(it)
+                        ] }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-item-detail", children: it.detail })
                       ] })
-                    ] })
-                  ] }, entry.key);
-                }
-                if (entry.type === "report") {
-                  const r = entry.report;
-                  const selected2 = fbSelected.includes(entry.key);
-                  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { className: "gm-fb-timeline-item is-report" + (selected2 ? " is-selected" : "") + (r.archived ? " is-archived" : ""), children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gm-fb-check", title: "\u9009\u62E9\u8FD9\u4EFD\u6668\u62A5", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { type: "checkbox", "aria-label": `\u9009\u62E9\u6668\u62A5\uFF1A${r.name}`, checked: selected2, onChange: () => toggleFbSelected(entry.key) }),
-                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { "aria-hidden": "true" })
-                    ] }),
-                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-event-mark", "aria-hidden": "true" }),
-                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", className: "gm-fb-timeline-main", onClick: () => void openFbReport(r.name), children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-fb-event-meta", children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("time", { children: fmtFbTime(r.mtime) }),
-                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u6668\u62A5" }),
-                        r.archived && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-archived", children: "\u5DF2\u5F52\u6863" })
+                    ] }, it.id);
+                  }) })
+                },
+                group.key
+              )) })),
+              fbView === "reports" && (fbScopedReports.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FbEmptyState, { title: fbScope === "archived" ? "\u8FD8\u6CA1\u6709\u5F52\u6863\u7684\u6668\u62A5" : "\u8FD8\u6CA1\u6709\u6668\u62A5", description: fbScope === "archived" ? "\u5F52\u6863\u540E\u7684\u6668\u62A5\u4F1A\u51FA\u73B0\u5728\u8FD9\u91CC\uFF0C\u4ECD\u53EF\u6062\u590D\u6216\u5F7B\u5E95\u5220\u9664\u3002" : "\u591C\u95F4\u6D88\u5316\u9996\u8DD1\u540E\uFF0C\u6BCF\u665A\u4F1A\u7559\u4E00\u4EFD\u6668\u62A5\u5728\u8FD9\u91CC\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gm-fb-date-groups", "aria-label": "\u6668\u62A5\u5F52\u6863", children: fbReportGroups.map((group) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+                FbDateSection,
+                {
+                  id: `reports-${group.key}`,
+                  label: group.label,
+                  summary: "Markdown \xB7 \u591C\u95F4\u6D88\u5316\u8BB0\u5F55",
+                  count: group.entries.length,
+                  unit: "\u4EFD",
+                  collapsed: fbCollapsedDates.includes(group.key),
+                  onToggle: () => toggleFbDate(group.key),
+                  children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", { className: "gm-fb-report-manage-list", "aria-label": `${group.label}\u7684\u6668\u62A5`, children: group.entries.map((r) => {
+                    const key = `report:${r.name}`;
+                    const selected2 = fbSelected.includes(key);
+                    return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { className: "gm-fb-report-row" + (selected2 ? " is-selected" : "") + (r.archived ? " is-archived" : ""), children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gm-fb-check", title: "\u9009\u62E9\u8FD9\u4EFD\u6668\u62A5", children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { type: "checkbox", "aria-label": `\u9009\u62E9\u6668\u62A5\uFF1A${r.name}`, checked: selected2, onChange: () => toggleFbSelected(key) }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { "aria-hidden": "true" })
                       ] }),
-                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-event-title", children: r.name.replace(/\.md$/, "") }),
-                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-event-summary", children: "\u591C\u95F4\u6D88\u5316\u8BB0\u5F55\u4E0E\u6B21\u65E5\u4EA4\u63A5" }),
-                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-fb-event-foot", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", className: "gm-fb-report-main", onClick: () => void openFbReport(r.name), children: [
                         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
-                          Math.max(1, Math.round(r.size / 1024)),
-                          " KB"
+                          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: r.name.replace(/\.md$/, "") }),
+                          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("small", { children: [
+                            "Markdown \xB7 ",
+                            Math.max(1, Math.round(r.size / 1024)),
+                            " KB",
+                            r.archived ? " \xB7 \u5DF2\u5F52\u6863" : ""
+                          ] })
                         ] }),
-                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Markdown" })
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u67E5\u770B\u8BE6\u60C5" })
                       ] })
-                    ] })
-                  ] }, entry.key);
-                }
-                return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { className: "gm-fb-timeline-item is-user", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-check is-readonly", title: "\u7528\u6237\u539F\u58F0\u6765\u81EA gaea-desktop\uFF0C\u53EA\u8BFB", children: "\u53EA\u8BFB" }),
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-event-mark", "aria-hidden": "true" }),
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fb-timeline-main", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-fb-event-meta", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("time", { children: fmtFbTime(entry.time) }),
-                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u7528\u6237\u539F\u58F0" })
-                    ] }),
-                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-event-summary is-strong", children: entry.user.text }),
-                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-event-foot", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
-                      entry.user.type || "\u53CD\u9988",
-                      entry.user.preset ? ` \xB7 ${entry.user.preset}` : ""
-                    ] }) })
-                  ] })
-                ] }, entry.key);
-              }) })),
-              fbView === "feedback" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gm-fb-filters", role: "group", "aria-label": "\u53CD\u9988\u72B6\u6001\u7B5B\u9009", children: FB_FILTERS.map((f) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-fb-chip" + (fbFilter === f.id ? " is-on" : ""), "aria-pressed": fbFilter === f.id, onClick: () => {
-                  setFbFilter(f.id);
-                  setFbSelected([]);
-                  setFbConfirmDelete(false);
-                }, children: f.label }, f.id)) }),
-                fbVisibleFeedback.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gm-fb-empty", children: fbScope === "archived" ? "\u5DF2\u5F52\u6863\u91CC\u6CA1\u6709\u7B26\u5408\u6761\u4EF6\u7684\u53CD\u9988\u3002" : "\u8FD9\u4E2A\u7B5B\u9009\u4E0B\u6CA1\u6709\u53CD\u9988\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", { className: "gm-fb-list gm-fb-manage-list", "aria-label": "\u53CD\u9988\u6C60", children: fbVisibleFeedback.map((it) => {
-                  const key = `feedback:${it.id}`;
-                  const selected2 = fbSelected.includes(key);
-                  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { className: "gm-fb-item is-" + it.status + (selected2 ? " is-selected" : "") + (it.archived ? " is-archived" : ""), children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gm-fb-check", title: "\u9009\u62E9\u8FD9\u6761\u53CD\u9988", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { type: "checkbox", "aria-label": `\u9009\u62E9\u53CD\u9988\uFF1A${it.title}`, checked: selected2, onChange: () => toggleFbSelected(key) }),
-                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { "aria-hidden": "true" })
-                    ] }),
-                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", className: "gm-fb-row-main", onClick: () => {
-                      setUtilityView(null);
-                      setFbReport(null);
-                      setFbDetail({ type: "feedback", id: it.id });
-                    }, children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-fb-item-top", children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-item-title", children: it.title }),
-                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-badge is-" + it.status, children: FB_STATUS_LABEL[it.status] || it.status })
-                      ] }),
-                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-fb-item-meta", children: [
-                        FB_TARGET_LABEL[it.target] || it.target,
-                        it.targetName ? ` \xB7 ${it.targetName}` : "",
-                        " \xB7 ",
-                        FB_KIND_LABEL[it.kind] || it.kind,
-                        " \xB7 ",
-                        it.severity,
-                        it.occurrences > 1 ? ` \xB7 \xD7${it.occurrences}` : "",
-                        " \xB7 ",
-                        fmtFbTime(it.updatedAt || it.createdAt)
-                      ] }),
-                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-fb-item-progress", children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "\u5904\u7406\u60C5\u51B5" }),
-                        feedbackProgress(it)
-                      ] }),
-                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-item-detail", children: it.detail })
-                    ] })
-                  ] }, it.id);
-                }) })
-              ] }),
-              fbView === "reports" && (fbScopedReports.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gm-fb-empty", children: fbScope === "archived" ? "\u8FD8\u6CA1\u6709\u5F52\u6863\u7684\u6668\u62A5\u3002" : "\u8FD8\u6CA1\u6709\u6668\u62A5\u3002\u591C\u95F4\u6D88\u5316\u9996\u8DD1\u540E\uFF0C\u6BCF\u665A\u4F1A\u7559\u4E00\u4EFD\u5728\u8FD9\u91CC\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", { className: "gm-fb-report-manage-list", "aria-label": "\u6668\u62A5", children: fbScopedReports.map((r) => {
-                const key = `report:${r.name}`;
-                const selected2 = fbSelected.includes(key);
-                return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { className: "gm-fb-report-row" + (selected2 ? " is-selected" : "") + (r.archived ? " is-archived" : ""), children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gm-fb-check", title: "\u9009\u62E9\u8FD9\u4EFD\u6668\u62A5", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { type: "checkbox", "aria-label": `\u9009\u62E9\u6668\u62A5\uFF1A${r.name}`, checked: selected2, onChange: () => toggleFbSelected(key) }),
-                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { "aria-hidden": "true" })
-                  ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", className: "gm-fb-report-main", onClick: () => void openFbReport(r.name), children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: r.name.replace(/\.md$/, "") }),
-                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("small", { children: [
-                        fmtFbTime(r.mtime),
-                        " \xB7 ",
-                        Math.max(1, Math.round(r.size / 1024)),
-                        " KB",
-                        r.archived ? " \xB7 \u5DF2\u5F52\u6863" : ""
-                      ] })
-                    ] }),
-                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u67E5\u770B\u8BE6\u60C5" })
-                  ] })
-                ] }, r.name);
-              }) }))
+                    ] }, r.name);
+                  }) })
+                },
+                group.key
+              )) }))
             ] })
           ] }) })
         ] })
@@ -1555,6 +1818,70 @@ function MemoryPanel() {
               feedbackProgress(fbDetailItem)
             ] })
           ] }),
+          fbDetailItem.daytimeAnswer && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gm-fb-answer-saved", "aria-label": "\u5DF2\u63D0\u4EA4\u7684\u767D\u5929\u56DE\u7B54", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fb-answer-saved-head", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u5DF2\u63D0\u4EA4\u7684\u56DE\u7B54" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("time", { children: fmtFbTime(fbDetailItem.daytimeAnswer.answeredAt) })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: FB_ANSWER_LABEL[fbDetailItem.daytimeAnswer.decision] || fbDetailItem.daytimeAnswer.decision }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: fbDetailItem.daytimeAnswer.text }),
+            fbDetailItem.status === "new" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: "\u5DF2\u5199\u56DE\u53CD\u9988\u6C60\uFF0C\u4E0B\u4E00\u6B21\u591C\u95F4\u6D88\u5316\u4F1A\u6309\u8FD9\u4E2A\u51B3\u5B9A\u7EE7\u7EED\u3002" })
+          ] }),
+          fbDetailItem.status === "ask" && !fbDetailItem.archived && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gm-fb-answer-form", "aria-label": "\u56DE\u7B54\u767D\u5929\u95EE", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fb-answer-head", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u7B49\u4F60\u51B3\u5B9A" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: "\u56DE\u7B54\u8FD9\u6761\u300C\u767D\u5929\u95EE\u300D" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u4F60\u7684\u56DE\u7B54\u4F1A\u5199\u8FDB\u53CD\u9988\u6761\u76EE\u5E76\u91CD\u65B0\u8FDB\u5165\u591C\u95F4\u961F\u5217\u3002\u4E0B\u4E00\u6B21\u6D88\u5316\u4F1A\u6309\u4F60\u7684\u9009\u62E9\u5904\u7406\uFF0C\u518D\u5728\u6668\u62A5\u91CC\u4EA4\u4EE3\u7ED3\u679C\u3002" })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("fieldset", { className: "gm-fb-answer-options", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("legend", { children: "\u9009\u62E9\u5904\u7406\u65B9\u5411" }),
+              FB_ANSWER_OPTIONS.map((option) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gm-fb-answer-option" + (fbAnswerDecision === option.id ? " is-on" : ""), children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+                  "input",
+                  {
+                    type: "radio",
+                    name: `gm-fb-answer-${fbDetailItem.id}`,
+                    value: option.id,
+                    checked: fbAnswerDecision === option.id,
+                    onChange: () => {
+                      setFbAnswerDecision(option.id);
+                      setFbAnswerError("");
+                    }
+                  }
+                ),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: option.label }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: option.description })
+                ] })
+              ] }, option.id))
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gm-fb-answer-field", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: fbAnswerDecision === "custom" ? "\u4F60\u7684\u51B3\u5B9A\uFF08\u5FC5\u586B\uFF09" : "\u8865\u5145\u56DE\u7B54\uFF08\u53EF\u9009\uFF09" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+                "textarea",
+                {
+                  rows: 4,
+                  maxLength: 800,
+                  value: fbAnswerText,
+                  "aria-invalid": Boolean(fbAnswerError),
+                  placeholder: fbAnswerDecision === "custom" ? "\u5199\u6E05\u4F60\u7684\u9009\u62E9\u6216\u65B9\u6848\uFF0C\u4F8B\u5982\uFF1A\u9009 B\uFF0C\u5148\u4E0D\u8981\u6539\u9ED8\u8BA4\u884C\u4E3A\u3002" : fbAnswerDecision === "decline" ? "\u53EF\u8865\u5145\u4E0D\u5904\u7406\u7684\u539F\u56E0\uFF0C\u4F8B\u5982\uFF1A\u5148\u89C2\u5BDF\u4E00\u5468\u3002" : "\u53EF\u8865\u5145\u540C\u610F\u8303\u56F4\uFF0C\u4F8B\u5982\uFF1A\u53EA\u7EE7\u7EED\u5904\u7406\u5EFA\u8BAE\u91CC\u7684\u7B2C\u4E00\u6B65\u3002",
+                  onChange: (event) => {
+                    setFbAnswerText(event.target.value);
+                    setFbAnswerError("");
+                  }
+                }
+              ),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("small", { children: [
+                [...fbAnswerText].length,
+                " / 800"
+              ] })
+            ] }),
+            fbAnswerError && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gm-fb-answer-error", role: "alert", children: fbAnswerError }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fb-answer-actions", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn is-primary", disabled: fbAnswerBusy, onClick: () => void submitFbAnswer(), children: fbAnswerBusy ? "\u63D0\u4EA4\u4E2D\u2026" : "\u63D0\u4EA4\u56DE\u7B54\u5E76\u91CD\u65B0\u6392\u961F" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: "\u53EA\u5199\u56DE\u51B3\u5B9A\uFF0C\u4E0D\u4F1A\u7ACB\u523B\u4FEE\u6539\u4EE3\u7801\u3002" })
+            ] })
+          ] }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("dl", { className: "gm-fb-detail-facts", children: [
             /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "\u5BF9\u8C61" }),
@@ -1596,7 +1923,7 @@ function MemoryPanel() {
             fbReports.find((r) => r.name === fbDetail.name)?.archived && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-fb-archived", children: "\u5DF2\u5F52\u6863" })
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: fbDetail.name.replace(/\.md$/, "") }),
-          fbReport?.name === fbDetail.name ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", { className: "gm-fb-report-text", children: fbReport.text }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fb-loading", children: [
+          fbReport?.name === fbDetail.name ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gm-detail-body gm-fb-report-doc", children: renderMemoryBody(fbReport.text) }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fb-loading", children: [
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-skeleton is-heading" }),
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-skeleton is-row" }),
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-skeleton is-row is-short" })
@@ -2316,19 +2643,22 @@ var STYLES = `
 /* \u53CD\u9988\u5DE5\u4F5C\u533A\u5728\u4E3B\u680F\uFF1B\u53F3\u4FA7\u53EA\u627F\u63A5\u5355\u6761\u8BE6\u60C5\u3002 */
 .gm-fb-main-head{display:flex;align-items:center;justify-content:space-between;gap:18px;}
 .gm-fb-heading{display:flex;flex-direction:column;gap:2px;}
-.gm-fb-kicker{color:var(--gm-muted);font-size:10px;font-weight:700;letter-spacing:.11em;}
-.gm-fb-heading h2{margin:0;font-size:23px;font-weight:720;letter-spacing:-.035em;line-height:1.2;}
+.gm-fb-kicker{color:var(--gm-accent-ink);font-size:10px;font-weight:720;letter-spacing:.12em;}
+.gm-fb-heading h2{margin:0;font-size:26px;font-weight:730;letter-spacing:-.04em;line-height:1.16;}
 .gm-fb-refresh{min-height:36px!important;margin:0;padding:0 12px;font-size:11.5px;}
-.gm-fb-main-scroll{padding-top:28px;}
-.gm-fb-workspace{display:flex;flex-direction:column;gap:17px;width:100%;max-width:1040px;}
-.gm-fb-overview{display:flex;flex-direction:column;gap:13px;padding-bottom:18px;border-bottom:1px solid var(--gm-line-strong);}
+.gm-fb-main-scroll{padding-top:25px;}
+.gm-fb-workspace{display:flex;flex-direction:column;gap:15px;width:100%;max-width:1040px;}
+.gm-fb-overview{display:flex;flex-direction:column;gap:11px;padding-bottom:3px;}
+.gm-fb-overview-top{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 16px;}
 .gm-fb-overview>p{max-width:72ch;margin:0;color:var(--gm-muted);font-size:12px;line-height:1.7;text-wrap:pretty;}
-.gm-fb-view-tabs{display:flex;align-items:center;gap:4px;}
-.gm-fb-view-tabs button{display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:0 14px;border:0;border-radius:10px;background:transparent;color:var(--gm-secondary);font-size:12px;font-weight:640;transition:background .15s ease,color .15s ease;}
-.gm-fb-view-tabs button span{color:var(--gm-muted);font-size:10px;font-weight:620;font-variant-numeric:tabular-nums;}
+.gm-fb-view-tabs{display:inline-flex;align-items:center;gap:2px;padding:3px;border:1px solid var(--gm-line);border-radius:12px;background:color-mix(in srgb,var(--gm-panel) 76%,transparent);}
+.gm-fb-view-tabs button{display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:0 12px;border:0;border-radius:9px;background:transparent;color:var(--gm-secondary);font-size:12px;font-weight:650;transition:background .18s ease,color .18s ease,box-shadow .18s ease,transform .12s ease;}
+.gm-fb-view-tabs button>span{display:inline-grid;place-items:center;min-width:20px;height:19px;padding:0 5px;border-radius:6px;background:color-mix(in srgb,var(--gm-ink) 6%,transparent);color:var(--gm-muted);font-size:9.5px;font-weight:700;font-variant-numeric:tabular-nums;}
 .gm-fb-view-tabs button:hover{background:color-mix(in srgb,var(--gm-ink) 5%,transparent);color:var(--gm-ink);}
-.gm-fb-view-tabs button.is-active{background:var(--gm-accent-wash-strong);color:var(--gm-accent-ink);}
-.gm-fb-scope-tabs{display:inline-flex;align-self:flex-start;gap:2px;padding:3px;border:1px solid var(--gm-line);border-radius:10px;background:var(--gm-panel);}
+.gm-fb-view-tabs button:active{transform:translateY(1px);}
+.gm-fb-view-tabs button.is-active{background:var(--gm-panel-strong);color:var(--gm-accent-ink);box-shadow:0 1px 5px color-mix(in srgb,var(--gm-ink) 8%,transparent),inset 0 0 0 1px color-mix(in srgb,var(--gm-accent) 16%,var(--gm-line));}
+.gm-fb-view-tabs button.is-active>span{background:var(--gm-accent-wash-strong);color:var(--gm-accent-ink);}
+.gm-fb-scope-tabs{display:inline-flex;align-items:center;gap:2px;padding:3px;border:1px solid var(--gm-line);border-radius:10px;background:var(--gm-panel);}
 .gm-fb-scope-tabs button{display:inline-flex;align-items:center;gap:5px;min-height:29px;padding:0 10px;border:0;border-radius:7px;background:transparent;color:var(--gm-muted);font-size:10.5px;font-weight:620;}
 .gm-fb-scope-tabs button span{font-variant-numeric:tabular-nums;}
 .gm-fb-scope-tabs button.is-active{background:var(--gm-panel-strong);color:var(--gm-ink);box-shadow:0 1px 4px color-mix(in srgb,var(--gm-ink) 8%,transparent);}
@@ -2336,11 +2666,37 @@ var STYLES = `
 .gm-fb-error{border:1px solid color-mix(in srgb,var(--gm-danger) 28%,var(--gm-line));background:var(--gm-danger-wash);color:var(--gm-danger);}
 .gm-fb-notice{border:1px solid color-mix(in srgb,var(--gm-ok) 25%,var(--gm-line));background:color-mix(in srgb,var(--gm-ok) 7%,transparent);color:var(--gm-ok);}
 .gm-fb-loading{display:flex;flex-direction:column;gap:8px;padding:4px 0;}
-.gm-fb-toolbar{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 8px 6px 12px;border:1px solid var(--gm-line);border-radius:12px;background:var(--gm-panel);}
+.gm-fb-result-panel{display:flex;flex-direction:column;gap:10px;padding:13px 14px 12px;border:1px solid var(--gm-line);border-radius:14px;background:linear-gradient(135deg,var(--gm-panel),color-mix(in srgb,var(--gm-paper) 82%,var(--gm-panel)));}
+.gm-fb-result-head{display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.gm-fb-result-head>div{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 9px;min-width:0;}
+.gm-fb-result-head strong{color:var(--gm-ink);font-size:11.5px;font-weight:710;letter-spacing:.01em;}
+.gm-fb-result-head span{color:var(--gm-muted);font-size:10.5px;line-height:1.5;}
+.gm-fb-clear-filter{flex:none;min-height:28px;padding:0 6px;border:0;border-radius:7px;background:transparent;color:var(--gm-accent-ink);font-size:10.5px;font-weight:680;transition:background .16s ease,color .16s ease;}
+.gm-fb-clear-filter:hover{background:var(--gm-accent-wash-strong);}
+.gm-fb-filters{display:flex;flex-wrap:wrap;gap:6px;align-items:center;}
+.gm-fb-chip{display:inline-flex;align-items:center;gap:5px;min-height:32px;padding:0 7px 0 6px;border:1px solid var(--gm-line);border-radius:9px;background:color-mix(in srgb,var(--gm-panel-strong) 58%,transparent);color:var(--gm-secondary);font-size:10.5px;font-weight:620;white-space:nowrap;transition:background .16s ease,border-color .16s ease,color .16s ease,box-shadow .16s ease,transform .12s ease;}
+.gm-fb-chip:hover{border-color:var(--gm-line-strong);background:var(--gm-panel-strong);color:var(--gm-ink);}
+.gm-fb-chip:active{transform:translateY(1px);}
+.gm-fb-chip.is-zero:not(.is-on){color:var(--gm-muted);}
+.gm-fb-chip.is-on{border-color:color-mix(in srgb,var(--gm-accent) 40%,var(--gm-line));background:var(--gm-accent-wash-strong);color:var(--gm-accent-ink);font-weight:700;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gm-accent) 7%,transparent);}
+.gm-fb-filter-dot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--gm-muted);box-shadow:0 0 0 2px color-mix(in srgb,var(--gm-muted) 12%,transparent);}
+.gm-fb-filter-dot.is-all{background:conic-gradient(var(--gm-accent) 0 25%,var(--gm-ok) 0 50%,var(--gm-secondary) 0 75%,var(--gm-muted) 0);box-shadow:none;}
+.gm-fb-filter-dot.is-new,.gm-fb-filter-dot.is-triaging,.gm-fb-filter-dot.is-ask{background:var(--gm-accent);box-shadow:0 0 0 2px var(--gm-accent-wash-strong);}
+.gm-fb-filter-dot.is-fixed{background:var(--gm-ok);box-shadow:0 0 0 2px color-mix(in srgb,var(--gm-ok) 12%,transparent);}
+.gm-fb-filter-dot.is-blocked{background:var(--gm-danger);box-shadow:0 0 0 2px var(--gm-danger-wash);}
+.gm-fb-filter-dot.is-wontfix{background:var(--gm-faint);box-shadow:none;}
+.gm-fb-chip-count{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 4px;border-radius:5px;background:color-mix(in srgb,var(--gm-ink) 6%,transparent);color:var(--gm-muted);font-size:9px;font-weight:720;font-variant-numeric:tabular-nums;}
+.gm-fb-chip.is-on .gm-fb-chip-count{background:color-mix(in srgb,var(--gm-accent) 13%,var(--gm-panel-strong));color:var(--gm-accent-ink);}
+.gm-fb-filter-note{margin:0;color:var(--gm-muted);font-size:10px;line-height:1.55;}
+.gm-fb-toolbar{display:flex;align-items:center;gap:9px;min-height:48px;padding:6px 8px 6px 11px;border:1px solid var(--gm-line);border-radius:13px;background:var(--gm-panel);}
 .gm-fb-select-all{min-height:32px;padding:0 10px;border:1px solid var(--gm-line-strong);border-radius:8px;background:var(--gm-panel-strong);color:var(--gm-secondary);font-size:11px;font-weight:650;}
 .gm-fb-select-all:hover:not(:disabled){border-color:color-mix(in srgb,var(--gm-accent) 42%,var(--gm-line));color:var(--gm-accent-ink);}
-.gm-fb-select-all:disabled,.gm-fb-batch-actions .gm-btn:disabled{opacity:.45;cursor:default;}
+.gm-fb-select-all:disabled,.gm-fb-collapse-all:disabled,.gm-fb-batch-actions .gm-btn:disabled{opacity:.45;cursor:default;}
 .gm-fb-selected-count{margin-right:auto;color:var(--gm-muted);font-size:11px;}
+.gm-fb-collapse-all{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 8px;border:0;border-radius:8px;background:transparent;color:var(--gm-secondary);font-size:10.5px;font-weight:650;white-space:nowrap;transition:background .16s ease,color .16s ease;}
+.gm-fb-collapse-all:hover:not(:disabled){background:color-mix(in srgb,var(--gm-ink) 5%,transparent);color:var(--gm-ink);}
+.gm-fb-collapse-icon{width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-135deg) translate(-1px,-1px);transition:transform .18s ease;}
+.gm-fb-collapse-icon.is-expand{transform:rotate(45deg);}
 .gm-fb-batch-actions{display:flex;align-items:center;gap:6px;}
 .gm-fb-batch-actions .gm-btn{min-height:32px;padding:0 11px;font-size:11px;}
 .gm-fb-confirm{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--gm-danger) 32%,var(--gm-line));border-radius:11px;background:var(--gm-danger-wash);}
@@ -2356,37 +2712,60 @@ var STYLES = `
 .gm-fb-check input:checked+span::after{content:"";display:block;width:8px;height:4px;margin:-1px 0 0 3px;border-left:1.5px solid var(--gm-on-accent);border-bottom:1.5px solid var(--gm-on-accent);transform:rotate(-45deg);}
 .gm-fb-check input:focus-visible+span{outline:2px solid var(--gm-accent);outline-offset:2px;}
 .gm-fb-check.is-readonly{display:inline-flex;width:auto;height:auto;padding:2px 5px;border:1px solid var(--gm-line);border-radius:5px;color:var(--gm-muted);font-size:9px;cursor:default;}
+.gm-fb-date-groups{display:flex;flex-direction:column;gap:8px;min-width:0;}
+.gm-fb-date-group{min-width:0;}
+.gm-fb-date-toggle{display:flex;align-items:center;gap:11px;width:100%;min-height:48px;padding:8px 12px;border:1px solid var(--gm-line);border-radius:12px;background:color-mix(in srgb,var(--gm-panel) 72%,transparent);color:inherit;text-align:left;transition:background .16s ease,border-color .16s ease,box-shadow .16s ease;}
+.gm-fb-date-toggle:hover{border-color:var(--gm-line-strong);background:var(--gm-panel-strong);}
+.gm-fb-date-toggle:active{transform:translateY(1px);}
+.gm-fb-date-group.is-collapsed .gm-fb-date-toggle{background:color-mix(in srgb,var(--gm-panel) 58%,transparent);}
+.gm-fb-date-chevron{flex:none;width:8px;height:8px;margin-inline:2px 1px;border-right:1.5px solid var(--gm-muted);border-bottom:1.5px solid var(--gm-muted);transform:rotate(45deg) translate(-1px,-1px);transition:transform .18s ease,border-color .18s ease;}
+.gm-fb-date-group.is-collapsed .gm-fb-date-chevron{transform:rotate(-45deg);}
+.gm-fb-date-toggle:hover .gm-fb-date-chevron{border-color:var(--gm-accent-ink);}
+.gm-fb-date-copy{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 auto;}
+.gm-fb-date-title{color:var(--gm-ink);font-size:12.5px;font-weight:710;letter-spacing:-.01em;line-height:1.35;}
+.gm-fb-date-summary{overflow:hidden;color:var(--gm-muted);font-size:10px;line-height:1.45;text-overflow:ellipsis;white-space:nowrap;}
+.gm-fb-date-count{display:inline-flex;align-items:baseline;gap:3px;flex:none;color:var(--gm-secondary);font-size:12px;font-weight:720;font-variant-numeric:tabular-nums;}
+.gm-fb-date-count small{color:var(--gm-muted);font-size:9.5px;font-weight:620;}
+.gm-fb-date-body{padding-top:5px;animation:gm-fb-day-in .18s ease-out;}
+@keyframes gm-fb-day-in{from{opacity:0;transform:translateY(-3px);}to{opacity:1;transform:none;}}
 .gm-fb-timeline{list-style:none;display:flex;flex-direction:column;gap:0;margin:0;padding:0;}
-.gm-fb-timeline-item{position:relative;display:grid;grid-template-columns:18px 14px minmax(0,1fr);align-items:start;gap:11px;min-width:0;padding:4px 0;}
+.gm-fb-timeline-item{position:relative;display:grid;grid-template-columns:18px 14px minmax(0,1fr);align-items:start;gap:11px;min-width:0;padding:3px 0;}
 .gm-fb-timeline-item:not(:last-child)::before{content:"";position:absolute;left:36px;top:20px;bottom:-12px;width:1px;background:var(--gm-line-strong);}
 .gm-fb-timeline-item>.gm-fb-check{margin-top:15px;}
 .gm-fb-event-mark{z-index:1;width:9px;height:9px;margin:18px auto 0;border:2px solid var(--gm-accent);border-radius:50%;background:var(--gm-paper);box-shadow:0 0 0 3px var(--gm-accent-wash);}
 .gm-fb-timeline-item.is-report .gm-fb-event-mark{border-color:var(--gm-secondary);box-shadow:0 0 0 3px color-mix(in srgb,var(--gm-ink) 6%,transparent);}
 .gm-fb-timeline-item.is-user .gm-fb-event-mark{border-color:var(--gm-muted);background:var(--gm-panel);box-shadow:none;}
-.gm-fb-timeline-main{display:flex;flex-direction:column;gap:5px;min-width:0;padding:11px 13px 12px;border:0;border-radius:11px;background:transparent;color:inherit;text-align:left;transition:background .15s ease,box-shadow .15s ease;}
+.gm-fb-timeline-main{display:flex;flex-direction:column;gap:5px;min-width:0;padding:11px 13px 12px;border:0;border-radius:11px;background:transparent;color:inherit;text-align:left;transition:background .16s ease,box-shadow .16s ease,transform .12s ease;}
 button.gm-fb-timeline-main{cursor:pointer;}
 .gm-fb-timeline-main:hover{background:color-mix(in srgb,var(--gm-ink) 4%,transparent);}
+button.gm-fb-timeline-main:active{transform:translateY(1px);}
 .gm-fb-timeline-item.is-selected .gm-fb-timeline-main{background:var(--gm-accent-wash-strong);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gm-accent) 24%,transparent);}
 .gm-fb-timeline-item.is-archived .gm-fb-timeline-main{opacity:.72;}
 .gm-fb-event-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;color:var(--gm-muted);font-size:10px;line-height:1.4;}
 .gm-fb-event-meta time{font-family:var(--gm-mono);font-size:9.5px;}
+.gm-fb-event-kind{font-weight:650;letter-spacing:.02em;}
 .gm-fb-event-title{color:var(--gm-ink);font-size:14px;font-weight:680;letter-spacing:-.012em;line-height:1.45;overflow-wrap:anywhere;}
 .gm-fb-event-summary{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;color:var(--gm-secondary);font-size:12px;line-height:1.62;overflow-wrap:anywhere;}
 .gm-fb-event-summary.is-strong{color:var(--gm-ink);font-weight:560;}
 .gm-fb-event-progress,.gm-fb-item-progress{display:flex;align-items:baseline;gap:7px;min-width:0;padding:6px 9px;border-left:2px solid color-mix(in srgb,var(--gm-accent) 55%,var(--gm-line));border-radius:0 7px 7px 0;background:var(--gm-accent-wash);color:var(--gm-secondary);font-size:11px;line-height:1.55;text-align:left;}
 .gm-fb-event-progress b,.gm-fb-item-progress b{flex:none;color:var(--gm-accent-ink);font-size:9.5px;font-weight:700;letter-spacing:.04em;}
+.gm-fb-event-progress.is-fixed,.gm-fb-item-progress.is-fixed{border-left-color:color-mix(in srgb,var(--gm-ok) 62%,var(--gm-line));background:color-mix(in srgb,var(--gm-ok) 8%,transparent);}
+.gm-fb-event-progress.is-fixed b,.gm-fb-item-progress.is-fixed b{color:var(--gm-ok);}
+.gm-fb-event-progress.is-blocked,.gm-fb-item-progress.is-blocked{border-left-color:color-mix(in srgb,var(--gm-danger) 55%,var(--gm-line));background:var(--gm-danger-wash);}
+.gm-fb-event-progress.is-blocked b,.gm-fb-item-progress.is-blocked b{color:var(--gm-danger);}
+.gm-fb-event-progress.is-wontfix,.gm-fb-item-progress.is-wontfix{border-left-color:var(--gm-line-strong);background:color-mix(in srgb,var(--gm-ink) 5%,transparent);}
+.gm-fb-event-progress.is-wontfix b,.gm-fb-item-progress.is-wontfix b{color:var(--gm-secondary);}
 .gm-fb-event-progress{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .gm-fb-item-progress{width:fit-content;max-width:100%;overflow:hidden;white-space:nowrap;}
 .gm-fb-event-foot{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin-top:2px;color:var(--gm-muted);font-size:10px;line-height:1.5;}
 .gm-fb-archived{padding:1px 5px;border:1px solid var(--gm-line-strong);border-radius:5px;color:var(--gm-muted);font-size:9px;font-weight:650;}
-.gm-fb-filters{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding-top:2px;}
-.gm-fb-chip{min-height:30px;padding:0 10px;border:1px solid var(--gm-line);border-radius:9px;background:transparent;color:var(--gm-secondary);font-size:10.5px;transition:background .15s ease,border-color .15s ease,color .15s ease;}
-.gm-fb-chip:hover{border-color:var(--gm-line-strong);background:color-mix(in srgb,var(--gm-ink) 4%,transparent);}
-.gm-fb-chip.is-on{border-color:color-mix(in srgb,var(--gm-accent) 38%,var(--gm-line));background:var(--gm-accent-wash-strong);color:var(--gm-accent-ink);font-weight:670;}
 .gm-fb-list{list-style:none;display:flex;flex-direction:column;gap:0;margin:0;padding:0;border-top:1px solid var(--gm-line);}
+.gm-fb-date-body>.gm-fb-list{border-top:0;}
 .gm-fb-item{display:grid;grid-template-columns:18px minmax(0,1fr);align-items:start;gap:11px;min-width:0;padding:13px 10px;border-bottom:1px solid var(--gm-line);background:transparent;transition:background .15s ease;}
+.gm-fb-list .gm-fb-item:last-child{border-bottom:0;}
 .gm-fb-item:hover{background:color-mix(in srgb,var(--gm-ink) 3.5%,transparent);}
 .gm-fb-item.is-selected{background:var(--gm-accent-wash-strong);}
+.gm-fb-item.is-archived .gm-fb-row-main{opacity:.72;}
 .gm-fb-item>.gm-fb-check{margin-top:2px;}
 .gm-fb-row-main{display:flex;flex-direction:column;gap:4px;min-width:0;padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer;}
 .gm-fb-item-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;}
@@ -2394,17 +2773,33 @@ button.gm-fb-timeline-main{cursor:pointer;}
 .gm-fb-item-meta{color:var(--gm-muted);font-size:10px;line-height:1.55;overflow-wrap:anywhere;}
 .gm-fb-item-detail{overflow:hidden;color:var(--gm-secondary);font-size:11.5px;line-height:1.6;text-overflow:ellipsis;white-space:nowrap;}
 .gm-fb-badge{flex:none;padding:2px 6px;border:1px solid var(--gm-line);border-radius:6px;color:var(--gm-secondary);font-size:9.5px;font-weight:650;white-space:nowrap;}
-.gm-fb-badge.is-new,.gm-fb-badge.is-ask{border-color:color-mix(in srgb,var(--gm-accent) 34%,var(--gm-line));background:var(--gm-accent-wash);color:var(--gm-accent-ink);}
+.gm-fb-badge.is-new,.gm-fb-badge.is-triaging,.gm-fb-badge.is-ask{border-color:color-mix(in srgb,var(--gm-accent) 34%,var(--gm-line));background:var(--gm-accent-wash);color:var(--gm-accent-ink);}
+.gm-fb-badge.is-triaging{background:color-mix(in srgb,var(--gm-accent) 5%,transparent);}
 .gm-fb-badge.is-fixed{border-color:color-mix(in srgb,var(--gm-ok) 28%,var(--gm-line));background:color-mix(in srgb,var(--gm-ok) 8%,transparent);color:var(--gm-ok);}
-.gm-fb-badge.is-blocked{border-color:var(--gm-line-strong);background:color-mix(in srgb,var(--gm-ink) 7%,transparent);color:var(--gm-secondary);}
+.gm-fb-badge.is-blocked{border-color:color-mix(in srgb,var(--gm-danger) 28%,var(--gm-line));background:var(--gm-danger-wash);color:var(--gm-danger);}
+.gm-fb-badge.is-wontfix{border-color:var(--gm-line);background:color-mix(in srgb,var(--gm-ink) 4%,transparent);color:var(--gm-muted);}
 .gm-fb-empty{margin:0;padding:18px 2px;color:var(--gm-muted);font-size:11.5px;line-height:1.62;}
+.gm-fb-empty-state{display:flex;align-items:flex-start;gap:12px;padding:22px 20px;border:1px dashed var(--gm-line-strong);border-radius:14px;background:color-mix(in srgb,var(--gm-panel) 60%,transparent);}
+.gm-fb-empty-mark{flex:none;width:28px;height:28px;margin-top:1px;border:1px solid var(--gm-line-strong);border-radius:9px;background:linear-gradient(145deg,var(--gm-panel-strong),var(--gm-panel));position:relative;}
+.gm-fb-empty-mark::before,.gm-fb-empty-mark::after{content:"";position:absolute;left:7px;right:7px;height:1px;background:var(--gm-line-strong);}
+.gm-fb-empty-mark::before{top:10px;}
+.gm-fb-empty-mark::after{top:16px;right:11px;}
+.gm-fb-empty-copy{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1 1 auto;}
+.gm-fb-empty-copy strong{color:var(--gm-ink);font-size:12.5px;font-weight:690;line-height:1.45;}
+.gm-fb-empty-copy span{max-width:56ch;color:var(--gm-muted);font-size:11px;line-height:1.65;text-wrap:pretty;}
+.gm-fb-empty-state>.gm-btn{flex:none;min-height:32px;padding:0 11px;font-size:11px;}
 .gm-fb-report-manage-list{list-style:none;display:flex;flex-direction:column;gap:0;margin:0;padding:0;border-top:1px solid var(--gm-line);}
-.gm-fb-report-row{display:grid;grid-template-columns:18px minmax(0,1fr);align-items:center;gap:11px;padding:12px 10px;border-bottom:1px solid var(--gm-line);}
+.gm-fb-date-body>.gm-fb-report-manage-list{border-top:0;}
+.gm-fb-report-row{display:grid;grid-template-columns:18px minmax(0,1fr);align-items:center;gap:11px;padding:12px 10px;border-bottom:1px solid var(--gm-line);transition:background .15s ease;}
+.gm-fb-report-row:last-child{border-bottom:0;}
+.gm-fb-report-row:hover{background:color-mix(in srgb,var(--gm-ink) 3.5%,transparent);}
 .gm-fb-report-row.is-selected{background:var(--gm-accent-wash-strong);}
-.gm-fb-report-main{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer;}
+.gm-fb-report-row.is-archived .gm-fb-report-main{opacity:.72;}
+.gm-fb-report-main{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:2px 0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer;}
 .gm-fb-report-main>span:first-child{display:flex;flex-direction:column;gap:3px;}
 .gm-fb-report-main strong{color:var(--gm-ink);font-size:13px;font-weight:650;}
 .gm-fb-report-main small,.gm-fb-report-main>span:last-child{color:var(--gm-muted);font-size:10px;}
+.gm-fb-report-main:hover>span:last-child{color:var(--gm-accent-ink);}
 
 .gm-fb-detail h2{margin:0;color:var(--gm-ink);font-size:24px;font-weight:720;letter-spacing:-.035em;line-height:1.28;overflow-wrap:anywhere;text-wrap:balance;}
 .gm-fb-detail-head{display:flex;align-items:center;flex-wrap:wrap;gap:6px;color:var(--gm-muted);font-size:10px;}
@@ -2414,12 +2809,43 @@ button.gm-fb-timeline-main{cursor:pointer;}
 .gm-fb-detail-section p{margin:0;color:var(--gm-secondary);font-size:12.5px;line-height:1.78;white-space:pre-wrap;overflow-wrap:anywhere;}
 .gm-fb-detail-section p strong{color:var(--gm-ink);font-weight:680;}
 .gm-fb-detail-section.is-resolution{border-left:2px solid color-mix(in srgb,var(--gm-accent) 58%,var(--gm-line));}
+.gm-fb-answer-form{display:flex;flex-direction:column;gap:14px;padding:16px;border:1px solid color-mix(in srgb,var(--gm-accent) 30%,var(--gm-line));border-radius:14px;background:linear-gradient(155deg,var(--gm-accent-wash),color-mix(in srgb,var(--gm-paper) 86%,var(--gm-panel)));}
+.gm-fb-answer-head{display:flex;flex-direction:column;gap:4px;}
+.gm-fb-answer-head>span{color:var(--gm-accent-ink);font-size:9.5px;font-weight:720;letter-spacing:.09em;}
+.gm-fb-answer-head h3{margin:0;color:var(--gm-ink);font-size:15px;font-weight:720;letter-spacing:-.015em;line-height:1.35;}
+.gm-fb-answer-head p{margin:0;color:var(--gm-secondary);font-size:11px;line-height:1.65;text-wrap:pretty;}
+.gm-fb-answer-options{display:flex;flex-direction:column;gap:6px;min-width:0;margin:0;padding:0;border:0;}
+.gm-fb-answer-options legend{margin-bottom:6px;padding:0;color:var(--gm-muted);font-size:9.5px;font-weight:700;letter-spacing:.06em;}
+.gm-fb-answer-option{display:flex;align-items:flex-start;gap:9px;min-width:0;padding:9px 10px;border:1px solid var(--gm-line);border-radius:10px;background:color-mix(in srgb,var(--gm-panel-strong) 58%,transparent);cursor:pointer;transition:background .16s ease,border-color .16s ease,box-shadow .16s ease;}
+.gm-fb-answer-option:hover{border-color:var(--gm-line-strong);background:var(--gm-panel-strong);}
+.gm-fb-answer-option.is-on{border-color:color-mix(in srgb,var(--gm-accent) 42%,var(--gm-line));background:var(--gm-panel-strong);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gm-accent) 9%,transparent);}
+.gm-fb-answer-option input{flex:none;width:15px;height:15px;margin:2px 0 0;accent-color:var(--gm-accent);cursor:pointer;}
+.gm-fb-answer-option>span{display:flex;flex-direction:column;gap:2px;min-width:0;}
+.gm-fb-answer-option strong{color:var(--gm-ink);font-size:11.5px;font-weight:680;line-height:1.45;}
+.gm-fb-answer-option small{color:var(--gm-muted);font-size:10px;line-height:1.5;}
+.gm-fb-answer-field{display:flex;flex-direction:column;gap:6px;color:var(--gm-secondary);font-size:10.5px;font-weight:650;}
+.gm-fb-answer-field textarea{width:100%;min-height:94px;resize:vertical;padding:10px 11px;border:1px solid var(--gm-line-strong);border-radius:10px;background:var(--gm-panel-strong);color:var(--gm-ink);font-size:11.5px;font-weight:500;line-height:1.65;}
+.gm-fb-answer-field textarea::placeholder{color:var(--gm-faint);}
+.gm-fb-answer-field textarea[aria-invalid="true"]{border-color:color-mix(in srgb,var(--gm-danger) 48%,var(--gm-line-strong));}
+.gm-fb-answer-field small{align-self:flex-end;color:var(--gm-muted);font-size:9.5px;font-weight:520;font-variant-numeric:tabular-nums;}
+.gm-fb-answer-error{margin:0;padding:8px 10px;border:1px solid color-mix(in srgb,var(--gm-danger) 28%,var(--gm-line));border-radius:9px;background:var(--gm-danger-wash);color:var(--gm-danger);font-size:10.5px;line-height:1.55;}
+.gm-fb-answer-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;}
+.gm-fb-answer-actions .gm-btn{min-height:36px;padding:0 13px;font-size:11px;}
+.gm-fb-answer-actions>small{flex:1 1 150px;color:var(--gm-muted);font-size:9.5px;line-height:1.5;}
+.gm-fb-answer-saved{display:flex;flex-direction:column;gap:6px;padding:14px 15px;border:1px solid color-mix(in srgb,var(--gm-ok) 26%,var(--gm-line));border-radius:13px;background:color-mix(in srgb,var(--gm-ok) 6%,var(--gm-paper));}
+.gm-fb-answer-saved-head{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--gm-muted);font-size:9.5px;font-weight:700;letter-spacing:.06em;}
+.gm-fb-answer-saved-head time{font-family:var(--gm-mono);font-weight:500;letter-spacing:0;}
+.gm-fb-answer-saved>strong{color:var(--gm-ink);font-size:11.5px;font-weight:690;}
+.gm-fb-answer-saved>p{margin:0;color:var(--gm-secondary);font-size:11.5px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere;}
+.gm-fb-answer-saved>small{padding-top:2px;color:var(--gm-ok);font-size:10px;font-weight:620;line-height:1.5;}
 .gm-fb-detail-facts{display:flex;flex-direction:column;margin:0;border-top:1px solid var(--gm-line);}
 .gm-fb-detail-facts>div{display:grid;grid-template-columns:72px minmax(0,1fr);gap:10px;padding:9px 1px;border-bottom:1px solid var(--gm-line);font-size:10.5px;line-height:1.55;}
 .gm-fb-detail-facts dt{color:var(--gm-muted);}
 .gm-fb-detail-facts dd{margin:0;color:var(--gm-secondary);overflow-wrap:anywhere;}
 .gm-fb-detail-facts code{font-family:var(--gm-mono);font-size:9.5px;}
-.gm-fb-report-text{max-height:none;margin:0;overflow:visible;padding:16px;border:1px solid var(--gm-line);border-radius:12px;background:var(--gm-paper);color:var(--gm-secondary);font-family:var(--gm-mono);font-size:10.5px;line-height:1.72;white-space:pre-wrap;overflow-wrap:anywhere;}
+.gm-fb-report-doc{padding:19px 20px 22px;border:1px solid var(--gm-line);border-radius:14px;background:var(--gm-paper);color:var(--gm-secondary);font-size:13px;line-height:1.82;}
+.gm-fb-report-doc :is(h3,h4,h5){color:var(--gm-ink);}
+.gm-fb-report-doc h3:first-child{margin-top:0;}
 
 .gm-preview-panel{gap:14px;}
 .gm-preview-panel .gm-fields{grid-template-columns:1fr;}
@@ -2470,6 +2896,7 @@ button.gm-fb-timeline-main{cursor:pointer;}
   .gm-fb-toolbar{flex-wrap:wrap;}
   .gm-fb-selected-count{flex:1 1 140px;}
   .gm-fb-confirm{align-items:flex-start;flex-direction:column;}
+  .gm-fb-date-summary{max-width:48ch;}
   .gm-fb-timeline-item{grid-template-columns:18px 12px minmax(0,1fr);gap:9px;}
   .gm-fb-timeline-item:not(:last-child)::before{left:33px;}
 }
@@ -2509,14 +2936,26 @@ button.gm-fb-timeline-main{cursor:pointer;}
   .gm-status-facts>div{flex-direction:row;align-items:center;justify-content:space-between;padding:10px 0;border-left:0!important;}
   .gm-status-facts>div+div{border-top:1px solid var(--gm-line);}
   .gm-fb-heading h2{font-size:21px;}
+  .gm-fb-overview-top{align-items:flex-start;}
   .gm-fb-view-tabs{width:100%;}
   .gm-fb-view-tabs button{flex:1;justify-content:center;padding:0 8px;}
-  .gm-fb-toolbar{padding:9px;}
-  .gm-fb-selected-count{order:3;flex-basis:100%;}
-  .gm-fb-batch-actions{flex:1;justify-content:flex-end;}
+  .gm-fb-result-panel{padding:11px 11px 10px;}
+  .gm-fb-filters{flex-wrap:nowrap;overflow-x:auto;margin-inline:-3px;padding:2px 3px 5px;scroll-snap-type:x proximity;scrollbar-width:none;}
+  .gm-fb-filters::-webkit-scrollbar{display:none;}
+  .gm-fb-chip{flex:none;min-height:34px;scroll-snap-align:start;}
+  .gm-fb-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px 8px;padding:8px;}
+  .gm-fb-select-all{grid-column:1;grid-row:1;justify-self:start;}
+  .gm-fb-collapse-all{grid-column:2;grid-row:1;justify-self:end;}
+  .gm-fb-selected-count{grid-column:1/-1;grid-row:2;min-width:0;flex:none;}
+  .gm-fb-batch-actions{grid-column:1/-1;grid-row:3;justify-content:stretch;}
   .gm-fb-batch-actions .gm-btn{flex:1;}
   .gm-fb-confirm>div:last-child{width:100%;}
   .gm-fb-confirm>div:last-child .gm-btn{flex:1;}
+  .gm-fb-date-toggle{gap:9px;padding:9px 10px;}
+  .gm-fb-date-summary{max-width:34ch;}
+  .gm-fb-empty-state{flex-wrap:wrap;padding:18px 16px;}
+  .gm-fb-empty-state>.gm-btn{margin-left:40px;}
+  .gm-fb-report-doc{padding:16px 16px 18px;}
   .gm-fb-detail h2{font-size:22px;}
 }
 

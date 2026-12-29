@@ -28,7 +28,7 @@
 - **与既定拍板冲突**：长期记忆/文档里明记「不立项勿重提」的、用户明令否过的、与既定方向反着的 → `wontfix`，resolution 引用决定出处；
 - **收益不配成本**：真问题但收益小、影响面极小、或要大动才能修对 → 可 `wontfix`（resolution 写「不值得：…」）；
 - **超出夜间范畴**：大改、高风险、要动工具面/预设组合/需要冷重启的 → `blocked` 留人，不硬啃；
-- **拿不准**（2026-12-25 用户令「遇到无法判断的保留到白天询问」）：证据不足、两可、或要动用户习惯/产品方向只有用户能裁的 → `status=ask`、resolution 写清「拿不准什么、需要用户裁决什么」，**不硬判不硬修**——晨报「白天问」段单列，白天用户裁决后主会话把条目改到相应状态；
+- **拿不准**（2026-12-25 用户令「遇到无法判断的保留到白天询问」）：证据不足、两可、或要动用户习惯/产品方向只有用户能裁的 → `status=ask`、resolution 写清「拿不准什么、需要用户裁决什么」，**不硬判不硬修**——晨报「白天问」段单列。用户在记忆面板回答后，条目会带 `daytimeAnswer` 回到 `status=new`，resolution 末尾追加「白天回答｜选择｜用户原话」；下一晚必须把这条回答当作用户裁决优先执行，不要重复拿同一个问题再问。`proceed` = 同意建议继续处理，`decline` = 不处理（直接按用户决定收口，不做代码改动），`custom` = 按用户自由文本里的明确方案处理；若回答缺少落地所需信息，才可再次 `ask` 并只问缺口；
 - **建议类**（kind=missing/excess/change）默认多一分怀疑：采纳与否都要写出理由——写不出采纳理由的建议不修（拿不准 → `ask`）；
 - 判断结果一律进 `resolution`——面板上要看得见「为什么不动它/为什么等你裁」。
 
@@ -51,7 +51,7 @@
 - 分支 `selfevo/<今日YYYY-MM-DD>`（当晚第一条时从当前 HEAD 建；已存在则续用）。
 - **路径精确暂存**：`git add` 只加本条改过的文件；工作树里其它在途改动（并行会话的、用户没提交的）一律不碰不提交。混在同一文件里挑块用 `scripts/stage-hunks.mjs`、挑行用 `scripts/stage-lines.mjs`。
 - 提交信息 conventional 风格（`fix(wenxue): …` / `feat(sidecar): …`），正文写明消化的是哪条反馈（条目 id）。
-- 回写条目：`status=fixed`、`resolution=<提交号 + 一句验证结果>`——走 `scripts/gaea-feedback-resolve.mjs --map <map.json> --commits <标签>=<提交号>,…`，别手改 JSON（2026-12-27 白天批固化：状态迁移白名单——缺省只动 `new`，冻结的 blocked / 待定的 ask 不会被顺手改掉；提交号占位缺值整批不写；逐条 tmp + rename 原子写，`updatedAt` 自动刷新；`--dry-run` 先看）。map 形状：`{"<id>": {"status": "fixed", "resolution": "修了 {{标签}}…"}}`，给待定条目补进展用 `{"append": true, "resolution": "…"}` 并在 `--from` 里带上它的现行状态。
+- 回写条目：`status=fixed`、`resolution=<提交号 + 一句验证结果>`——走 `scripts/gaea-feedback-resolve.mjs --map <map.json> --commits <标签>=<提交号>,…`，别手改 JSON（2026-12-27 白天批固化：状态迁移白名单——缺省只动 `new`，冻结的 blocked / 待定的 ask 不会被顺手改掉；提交号占位缺值整批不写；逐条 tmp + rename 原子写，`updatedAt` 自动刷新；`--dry-run` 先看）。map 形状：`{"<id>": {"status": "fixed", "resolution": "修了 {{标签}}…"}}`，给待定条目补进展用 `{"append": true, "resolution": "…"}` 并在 `--from` 里带上它的现行状态。面板白天回答也把条目置回 `new`，但其 `daytimeAnswer` 是用户裁决，不是夜间代理的进度补注——消化时以它为准，最终收口仍走本脚本写清提交号或 wontfix 原因。
   - 写进 `resolution` 与晨报的文字同样要脱敏：提交号、路径、验证结论可以写，令牌 / 密钥 / 密码值不行（池文件与晨报原样显示在面板上）。
   - **盘是唯一真源**（2026-12-26 起）：宿主每次读写前重扫 `model/*.json`——直接改盘即时可见，模型再提同签名反馈时并入不会覆盖夜间回写（此前池是启动时扫进内存的副本：夜间改盘要等宿主重载才可见，并入还会拿内存旧副本盖掉 `fixed` 状态与 `resolution`）。
 
@@ -85,7 +85,7 @@
 ## 3. 收尾
 
 - 池里不该留 `triaging` 残留（修完落 fixed、核实不过/不值得落 wontfix、拿不准落 ask、修不动落 blocked，没排上的保持 `new`）；`ask` 的条目白天由用户裁决，主会话再把它改到相应状态（fixed/wontfix/blocked）并按裁决处理。
-- 晨报落盘后即收工；**不合并主线、不清分支**——合入 `V5.0.x` 由用户晨间看报下令，主会话执行并补 progress 记账。
+- 晨报落盘后即收工；**不合并主线、不清分支**——合入 `V5.0.x` 由用户晨间看报下令，主会话执行并补 progress 记账。`ask` 由用户白天在记忆面板「反馈与晨报 → 回答白天问」提交后回 `new`，不要求主会话再手改状态。
 
 ## 附：条目 JSON 形状（供程序化读写）
 
@@ -98,6 +98,7 @@
   "status": "new|triaging|fixed|wontfix|blocked|ask", "resolution": "",
   "occurrences": 1,
   "context": { "preset": "", "sessionId": "", "rootSessionId": "", "model": "", "sessionIds": [], "source": "model|developer" },
+  "daytimeAnswer": { "decision": "proceed|decline|custom", "text": "用户回答（可选字段，回答过白天问才出现）", "answeredAt": "ISO" },
   "createdAt": "ISO", "updatedAt": "ISO"
 }
 ```
