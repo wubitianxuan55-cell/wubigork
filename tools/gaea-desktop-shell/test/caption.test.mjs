@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { CAPTION_CHANNELS, CAPTION_HEIGHT, captionColor, captionFallback } from '../src/caption.js'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 
-test('caption height equals the official desktop\'s Windows title bar height', () => {
-  // 官方常量在基座里：apps/desktop/src/windows-layout.ts 的 WINDOWS_TITLEBAR_HEIGHT；网页侧让位规则按它写死
+test('caption height equals the official desktop\'s Windows title bar height', { skip: !existsSync(join(root, 'deepseek-harness', 'apps', 'desktop', 'src', 'windows-layout.ts')) }, () => {
+  // 官方常量在基座里：apps/desktop/src/windows-layout.ts 的 WINDOWS_TITLEBAR_HEIGHT；网页侧让位规则按它写死。
+  // 基座克隆（deepseek-harness/）不入库——干净树 / 别的检出里没有它时这条跳过：
+  // 本机开发树有克隆才做对账，别让它的缺席把干净树验证整步撞红（2026-12-29 发版线钉）。
   const official = readFileSync(join(root, 'deepseek-harness', 'apps', 'desktop', 'src', 'windows-layout.ts'), 'utf8')
   const value = Number(/export const WINDOWS_TITLEBAR_HEIGHT = (\d+)/.exec(official)?.[1])
   assert.ok(Number.isInteger(value), 'official WINDOWS_TITLEBAR_HEIGHT not found')
