@@ -246,9 +246,26 @@ func (t LibraryTool) measureAdd(s *workcost.Store, p costLibraryArgs) (string, e
 	syncMeasureLibrary(s)
 	var out strings.Builder
 	out.WriteString(clHead(p.DryRun, "measure_add"))
+	// 查重一次载入（fbmy9b5jgl-0）：此前每条一次全表扫描（330 条 × 全库 =
+	// 批量慢的主因之一），现在整库读一次、内存里逐条对名。
+	all, _ := s.MeasureItems("", "", 0)
+	similar := func(name string) []workcost.MeasureItem {
+		needle := strings.TrimSpace(name)
+		var same []workcost.MeasureItem
+		for _, it := range all {
+			if strings.Contains(it.Name, needle) {
+				same = append(same, it)
+				if len(same) >= 4 {
+					break
+				}
+			}
+		}
+		return same
+	}
 	n := 0
+	var batch []workcost.MeasureItem
 	for i, m := range items {
-		if same, _ := s.MeasureItems(strings.TrimSpace(m.Name), "", 4); len(same) > 0 {
+		if same := similar(m.Name); len(same) > 0 {
 			fmt.Fprintf(&out, "⚠ measures[%d]：库里已有名称含「%s」的计量项目——先确认不是该沿用那一条：\n", i, strings.TrimSpace(m.Name))
 			for _, it := range same {
 				fmt.Fprintf(&out, "  - **%s %s**｜%s｜%s\n", it.Code, it.Name, it.Unit, it.Source)
@@ -259,14 +276,22 @@ func (t LibraryTool) measureAdd(s *workcost.Store, p costLibraryArgs) (string, e
 				strings.TrimSpace(m.Name), strings.TrimSpace(m.Unit), m.Features, m.Rule, m.Work)
 			continue
 		}
-		saved, err := s.SaveMeasureItem(workcost.MeasureItem{Name: m.Name, Unit: m.Unit, Features: m.Features,
+		batch = append(batch, workcost.MeasureItem{Name: m.Name, Unit: m.Unit, Features: m.Features,
 			Rule: m.Rule, Work: m.Work, Parent: strings.TrimSpace(m.Parent)})
+	}
+	if !p.DryRun && len(batch) > 0 {
+		// 整批单事务（fbmy9b5jgl-0）：任一条失败整批回滚（不留半批状态——
+		// 此前超时中断后一半已落库却无回执），码位顺序发放，回执按入参序
+		// 逐条给码，中断后照回执即可对账续跑。
+		saved, err := s.SaveMeasureItems(batch)
 		if err != nil {
-			return "", fmt.Errorf("measures[%d]（%s）落库失败: %w", i, strings.TrimSpace(m.Name), err)
+			return "", fmt.Errorf("整批未落库（单事务回滚，可原样重发）: %w", err)
 		}
-		n++
-		fmt.Fprintf(&out, "已新增计量项目 **%s %s**｜%s｜%s（造价库计量库可查，后面的项目 measure 检索得到）\n",
-			saved.Code, saved.Name, saved.Unit, saved.Source)
+		for _, it := range saved {
+			n++
+			fmt.Fprintf(&out, "已新增计量项目 **%s %s**｜%s｜%s（造价库计量库可查，后面的项目 measure 检索得到）\n",
+				it.Code, it.Name, it.Unit, it.Source)
+		}
 	}
 	if len(items) > 1 {
 		if p.DryRun {

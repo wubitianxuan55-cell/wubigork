@@ -210,3 +210,75 @@ func (s *Store) nextMeasureCode(ex executor) (string, error) {
 	}
 	return fmt.Sprintf("M%03d", n+1), nil
 }
+
+// SaveMeasureItems 批量落补充项目（fbmy9b5jgl-0）：单事务整批提交。此前工具层
+// 逐条走 SaveMeasureItem——每条「取码 + INSERT + 删关联标记 + 重建清单关联」
+// 各自为政，330 条实测约 0.9–1s/条，MCP 客户端超时后一半已落库却无回执，续跑
+// 无从对账。现在码位一次取起点、事务内顺序发放（M%03d 宽度自然扩到四位），
+// 清单关联整批只重建一次；任一条失败整批回滚，不产生半批状态。码只做新增
+// 分配（带 code 的改写仍走单条 SaveMeasureItem）。返回按入参序带回分配的码。
+func (s *Store) SaveMeasureItems(items []MeasureItem) ([]MeasureItem, error) {
+	if s == nil || !s.Available() {
+		return nil, errors.New("造价库不可用")
+	}
+	if len(items) == 0 {
+		return nil, nil
+	}
+	clean := make([]MeasureItem, 0, len(items))
+	for _, it := range items {
+		it.Name, it.Unit, it.Features, it.Rule, it.Work = strings.TrimSpace(it.Name), strings.TrimSpace(it.Unit),
+			strings.TrimSpace(it.Features), strings.TrimSpace(it.Rule), strings.TrimSpace(it.Work)
+		if it.Name == "" || it.Unit == "" {
+			return nil, errors.New("计量项目要有名称和计量单位")
+		}
+		if it.Code != "" {
+			return nil, fmt.Errorf("批量新增只分配新码，不接受自带 code（%s）——改写已有项走单条 SaveMeasureItem", it.Code)
+		}
+		clean = append(clean, it)
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	maxCode, err := s.nextMeasureCode(tx)
+	if err != nil {
+		return nil, err
+	}
+	// nextMeasureCode 返回的已是「下一个可用码号」（内部 max+1），直接作起点
+	// 顺序发放——不要再 +1（首版 off-by-one 被回归当场抓住）。
+	base := 0
+	if _, err := fmt.Sscanf(maxCode, "M%d", &base); err != nil {
+		return nil, err
+	}
+	for i := range clean {
+		clean[i].Code = fmt.Sprintf("M%0*d", codeWidth(base+i), base+i)
+		clean[i].Source = MeasureSourceSupplement
+		clean[i].Builtin = false
+		clean[i].UpdatedAt = time.Now().Format("2006-01-02 15:04:05")
+		if _, err := tx.Exec(`INSERT INTO gf_measure_items(`+measureCols+`) VALUES(?,?,?,?,?,?,?,?,?,0,?)`,
+			clean[i].Code, clean[i].Name, clean[i].Unit, clean[i].Features, clean[i].Rule, clean[i].Work,
+			clean[i].Appendix, clean[i].Source, clean[i].Parent, clean[i].UpdatedAt); err != nil {
+			return nil, fmt.Errorf("计量项目 %s（%s）落库失败: %w", clean[i].Code, clean[i].Name, err)
+		}
+	}
+	if _, err := tx.Exec(`DELETE FROM gf_measure_meta WHERE key='bill_links_v1'`); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	if err := s.EnsureBillMeasureLinks(); err != nil {
+		return clean, err
+	}
+	return clean, nil
+}
+
+// codeWidth 码位最小宽度：≤999 三位（M001 起），跨过 999 起自然扩四位（fbmy8s0o38-0
+// 同款口径——宽度跟随数量，不截断）。
+func codeWidth(n int) int {
+	if n >= 1000 {
+		return 4
+	}
+	return 3
+}
