@@ -34,3 +34,22 @@ func TestParsePageSegments(t *testing.T) {
 		}
 	}
 }
+
+// pageInSegments（fbmy8hiwi8-0 / fbmy8pyp4e-0 回归）：pages 区间命中判定，
+// 含端点、多段任一命中即真。
+func TestPageInSegments(t *testing.T) {
+	segs := [][2]int{{1, 2}, {10, 12}}
+	for _, page := range []int{1, 2, 10, 11, 12} {
+		if !pageInSegments(page, segs) {
+			t.Errorf("page %d 应命中", page)
+		}
+	}
+	for _, page := range []int{0, 3, 9, 13, 100} {
+		if pageInSegments(page, segs) {
+			t.Errorf("page %d 不应命中", page)
+		}
+	}
+	if pageInSegments(5, nil) {
+		t.Error("空区间表应全不命中")
+	}
+}

@@ -259,7 +259,12 @@ func (t *DocRenderTool) Execute(ctx context.Context, args json.RawMessage) (stri
 	// 每页内容索引（2026-12-09 反馈 fb1796284340323875500-3：vision 核对页码
 	// 靠猜，一次任务多烧 2~3 次调用）。pdftotext 可用且文档有文字层时给每页
 	// 开头摘要；扫描件无文字层则省略，不阻断渲染交付。
-	if idx := docRenderPageIndex(pdfPath); idx != nil {
+	// 指定 pages 时索引只列所选页（2026-12-29 fbmy8hiwi8-0 / fbmy8pyp4e-0：
+	// 322 页手册抽样渲 2 页，整簿索引 3 万+字符挤占上下文，无增量收益）。
+	if idx := docRenderPageIndex(pdfPath, segs); idx != nil {
+		if first != 0 {
+			resp["page_index_note"] = "page_index 只列本次所选页（页码仍是全档页号）；要整簿索引不带 pages 重调一次"
+		}
 		resp["page_index"] = idx
 	}
 	out, _ := json.Marshal(resp)
@@ -268,8 +273,9 @@ func (t *DocRenderTool) Execute(ctx context.Context, args json.RawMessage) (stri
 
 // docRenderPageIndex doc_render 回执的 page_index：pdftotext 逐页文本取每页
 // 开头 48 字（空白归一）。扫描件（无文字层）或 pdftotext 不可用时返回 nil；
-// 页码恒为 1-based 全档页号，与 PNG 命名 page-N.png 对齐。
-func docRenderPageIndex(pdfPath string) []map[string]any {
+// 页码恒为 1-based 全档页号，与 PNG 命名 page-N.png 对齐。segs 非空时只产
+// 所选页的条目（fbmy8hiwi8-0：指定 pages 抽样渲染不需要整簿索引）。
+func docRenderPageIndex(pdfPath string, segs [][2]int) []map[string]any {
 	pages, err := docmd.PDFPageTexts(pdfPath)
 	if err != nil || len(pages) == 0 || len(pages) > 400 {
 		return nil
@@ -277,6 +283,9 @@ func docRenderPageIndex(pdfPath string) []map[string]any {
 	idx := make([]map[string]any, 0, len(pages))
 	hasText := false
 	for i, pg := range pages {
+		if len(segs) > 0 && !pageInSegments(i+1, segs) {
+			continue
+		}
 		fields := strings.Fields(pg)
 		if len(fields) == 0 {
 			idx = append(idx, map[string]any{"page": i + 1, "head": ""}) // 空白页保号
@@ -294,4 +303,14 @@ func docRenderPageIndex(pdfPath string) []map[string]any {
 		return nil
 	}
 	return idx
+}
+
+// pageInSegments 报告 1-based 页号是否落在任一 pages 区间内（含端点）。
+func pageInSegments(page int, segs [][2]int) bool {
+	for _, s := range segs {
+		if page >= s[0] && page <= s[1] {
+			return true
+		}
+	}
+	return false
 }
