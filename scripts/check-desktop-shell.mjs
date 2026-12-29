@@ -258,6 +258,8 @@ const CHECKS = [
     ok: (t) => {
       const open = /const openBoard=async b=>\{[^\n]*\};/.exec(t)
       if (!open) return false
+      const css = /const CSS = `([\s\S]*?)`/.exec(t)?.[1] || ''
+      const literalColor = /#[0-9a-f]{3,8}\b|(?:rgba?|hsla?)\(|(?<![-\w])(?:white|black|red|blue|green|yellow|orange|purple|pink|gray|grey)(?![-\w])/i.test(css)
       return /const __GAEA_BOARD_HOME_IDS=\{chat:1,code:1,"gaea-cost":1,"gaea-proposal":1\};/.test(t)
         && /selectPanel\(__GAEA_BOARD_HOME_IDS\[b\.id\]\?"gaea-board-home":b\.id\)/.test(open[0])
         && !/startSession\(|openWorkspace\(|toggleSidebar|switchBoard|createBoardWorkspace\(/.test(open[0])
@@ -265,11 +267,21 @@ const CHECKS = [
         && /export const BOARD_HOME_LABELS = \['聊天', '编程', '造价', '方案'\] as const/.test(t)
         && /BOARD_PRESET: Record<string, string> = \{ 聊天: 'chat', 编程: 'code', 造价: 'cost', 方案: 'proposal' \}/.test(t)
         && /"data-gaea-new-session":true,onClick:newSession,/.test(t)
-        // 造价 / 方案的启动器面板（一挂出来就起会话）已撤：客户端里不留组件、不登记官方面板清单
-        && !/\bCostLaunch\b|\bstartCostConversation\b|sidebar\.panellist/.test(stripJsComments(costClient))
-        && !/\bProposalLaunch\b|\bstartProposalConversation\b|sidebar\.panellist/.test(stripJsComments(proposalClient))
+        && !literalColor
+        // 造价 / 方案的启动器面板（一挂出来就起会话）已撤：客户端里不留组件。
+        // 数据库主区面板（2026-12-29 用户令「首页增加各自的数据库入口」）合法登记 main + panellist——
+        // 面板 id、复用的库组件与首页直达钮钉死
+        && !/\bCostLaunch\b|\bstartCostConversation\b/.test(stripJsComments(costClient))
+        && !/\bProposalLaunch\b|\bstartProposalConversation\b/.test(stripJsComments(proposalClient))
+        && /key: COST_DB_PANEL_ID \}, CostPanel\)/.test(stripJsComments(costClient))
+        && /id: COST_DB_PANEL_ID, order: 60, label: '造价数据库'/.test(stripJsComments(costClient))
+        && /key: PROPOSAL_DB_PANEL_ID \}, ProposalPanel\)/.test(stripJsComments(proposalClient))
+        && /id: PROPOSAL_DB_PANEL_ID, order: 61, label: '方案库'/.test(stripJsComments(proposalClient))
+        && /data-gaea-board-home-db/.test(stripJsComments(boardHome))
+        && /造价: \{ id: 'gaea-cost-db'/.test(stripJsComments(boardHome))
+        && /方案: \{ id: 'gaea-proposal-db'/.test(stripJsComments(boardHome))
     },
-    fail: '点板块不再新建会话、切到各自板块的首页（用户令）：fork 的 openBoard 只切板块 + selectPanel（会话型的 聊天 / 编程 / 造价 / 方案 开 gaea-board-home，其余开自带面板），不许再开工作区、起会话、折叠 / 展开左列；板块本体在 gaea-desktop client/boardHome.tsx（main 槽 gaea-board-home）；造价 / 方案的启动器面板不许回潮' },
+    fail: '点板块不再新建会话、切到各自板块的首页（用户令）：fork 的 openBoard 只切板块 + selectPanel（会话型的 聊天 / 编程 / 造价 / 方案 开 gaea-board-home，其余开自带面板），不许再开工作区、起会话、折叠 / 展开左列；板块本体在 gaea-desktop client/boardHome.tsx（main 槽 gaea-board-home），颜色只许走主题令牌；造价 / 方案的启动器面板不许回潮；数据库入口 = 各库插件的主区面板（gaea-cost-db / gaea-proposal-db）+ 首页直达钮（data-gaea-board-home-db）' },
 
   // ---- 5. 官方桌面同款 ----
   { id: 'caption-official', group: '官方对齐', text: () => main + preload + caption,
@@ -364,7 +376,10 @@ const BREAKS = {
     (t) => t.replace(/const next = adopt\(await request\('POST', change\)\)\s+markSynced\(\)/, "const next = adopt(await request('POST', change))"),
     (t) => t.replace(/return whenBoardAssignmentsSynced\(\)\s+\.then\(\(\) => \{\s+const store = readBoardAssignments\(\)/, 'return Promise.resolve().then(() => { const store = readBoardAssignments()'),
   ],
-  'board-click-no-session': (t) => t.replace('selectPanel(__GAEA_BOARD_HOME_IDS[b.id]?"gaea-board-home":b.id)', 'selectPanel(b.id)'),
+  'board-click-no-session': [
+    (t) => t.replace('selectPanel(__GAEA_BOARD_HOME_IDS[b.id]?"gaea-board-home":b.id)', 'selectPanel(b.id)'),
+    (t) => t.replace('.gbm-new {', '.gbm-new { color: #123456;'),
+  ],
   'caption-official': (t) => t.replace("titleBarStyle: 'hidden'", "titleBarStyle: 'default'"),
   'no-platform-mark': (t) => t.replace("root.dataset.windowsTitlebar = ''", "root.dataset.windowsTitlebar = ''; root.dataset.platform = 'win32'"),
   'menu-hidden-accelerators': (t) => t.replace("{ label: '页内查找…', visible: false, accelerator: 'CmdOrCtrl+F'", "{ label: '页内查找…', accelerator: 'CmdOrCtrl+F'"),

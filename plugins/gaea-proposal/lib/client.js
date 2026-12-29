@@ -25,6 +25,7 @@ var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: tru
 // plugins/gaea-proposal/client/index.tsx
 var index_exports = {};
 __export(index_exports, {
+  PROPOSAL_DB_PANEL_ID: () => PROPOSAL_DB_PANEL_ID,
   apply: () => apply,
   inject: () => inject
 });
@@ -34,6 +35,7 @@ var import_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primit
 var import_jsx_runtime = require("react/jsx-runtime");
 var API = "/gaea/papi";
 var SEARCH_PAGE = 30;
+var PROPOSAL_DB_PANEL_ID = "gaea-proposal-db";
 var TAB_META = [
   { key: "archive", label: "\u65B9\u6848\u6E05\u5355", hint: "\u65B9\u6848\u3001\u6807\u9898\u6811\u4E0E\u6B63\u6587", icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconListPenOutlineRegular, { size: 16 }) },
   { key: "search", label: "\u5185\u5BB9\u68C0\u7D22", hint: "\u5168\u6587\u547D\u4E2D\u4E0E\u7AE0\u8282\u5B9A\u4F4D", icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconSearchOutlineRegular, { size: 16 }) },
@@ -2679,7 +2681,25 @@ function ProposalTabGate({ sessionId, useSessions }) {
   }, [preset, sessionId]);
   return null;
 }
+function ProposalDbPanelIcon() {
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", { x: "3.5", y: "4", width: "17", height: "4.6", rx: "1.1" }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M5.5 8.6V18a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8.6" }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M10 12.5h4" })
+  ] });
+}
 function apply(ctx) {
+  ctx.slots.inject(
+    "main",
+    () => ctx.slots.register({ name: "main", key: PROPOSAL_DB_PANEL_ID }, ProposalPanel)
+  );
+  ctx.slots.inject(
+    "sidebar.panellist",
+    () => ctx.slots.register(
+      { name: "sidebar.panellist", id: PROPOSAL_DB_PANEL_ID, order: 61, label: "\u65B9\u6848\u5E93" },
+      ProposalDbPanelIcon
+    )
+  );
   gateCtx = ctx;
   ctx.slots.inject(
     "conversation.session.header.actions",

@@ -29,6 +29,11 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives'
 const API = '/gaea/api'
 
+// 「造价数据库」主区面板 id（2026-12-29 用户令「造价模式和方案模式首页增加各自的数据库入口」）：
+// 与会话右栏页签（cost-db，按预设门卫挂载）同一份 CostPanel 双宿主——main 槽按面板 key 登记，
+// 造价板块首页（gaea-desktop boardHome）的数据库直达钮 selectPanel 直达，不用先进会话。
+export const COST_DB_PANEL_ID = 'gaea-cost-db'
+
 type TabKey = 'projects' | 'quotas' | 'resources' | 'logs'
 type SortDir = 'asc' | 'desc'
 type BillSortKey =
@@ -4290,7 +4295,30 @@ function CostPanel() {
   )
 }
 
+// 面板清单图标（工具箱同款手绘 svg 口径，18px currentColor）
+function CostDbPanelIcon() {
+  return (
+    <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <ellipse cx="12" cy="5.5" rx="7" ry="2.8" />
+      <path d="M5 5.5v6.5c0 1.55 3.13 2.8 7 2.8s7-1.25 7-2.8V5.5" />
+      <path d="M5 12v6.5c0 1.55 3.13 2.8 7 2.8s7-1.25 7-2.8V12" />
+    </svg>
+  )
+}
+
 function apply(ctx: any) {
+  // 「造价数据库」主区面板（2026-12-29 用户令）：main 槽按面板 key 登记 + sidebar.panellist 图标
+  // 同 id——板块首页数据库直达钮 selectPanel(gaea-cost-db) 即到，官方面板清单里也多一项可钉。
+  // 与会话右栏页签同一份 CostPanel 组件，两边互不影响（组件零会话依赖，数据走 /gaea/api 代理）。
+  ctx.slots.inject('main', () =>
+    ctx.slots.register({ name: 'main', key: COST_DB_PANEL_ID }, CostPanel),
+  )
+  ctx.slots.inject('sidebar.panellist', () =>
+    ctx.slots.register(
+      { name: 'sidebar.panellist', id: COST_DB_PANEL_ID, order: 60, label: '造价数据库' },
+      CostDbPanelIcon,
+    ),
+  )
   // 2026-12-28 起造价板块不再有自己的启动器面板（原先 main 槽里那张 CostLaunch 一挂出来就自动起一个
   // 造价会话，官方面板清单里也有一项「造价」）——用户令「点击板块不再新建会话，切到各自板块的首页」：
   // 点造价开的是 Gaea 的板块首页（gaea-desktop 的 gaea-board-home，「新会话」按造价预设建档），

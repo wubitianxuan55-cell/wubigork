@@ -128,6 +128,30 @@ export default {
     const synced = qa('.gbm-ws strong').map((el) => el.textContent)
     t('宿主那份变了（别的端改的）：拉一次就跟上', JSON.stringify(synced) === JSON.stringify(['Gaea', '别的项目']), JSON.stringify(synced))
     t('拉回来的也落进本地缓存（下次首屏用的是宿主那一份）', JSON.stringify(JSON.parse(window.localStorage.getItem('gaea.board-workspaces.v1')).assignments['ws-other']) === JSON.stringify(['编程']))
+
+    // 数据库直达（2026-12-29 用户令「造价模式和方案模式首页增加各自的数据库入口」）：
+    // 造价 / 方案首页有库面板直达钮、其余板块没有；点了 selectPanel 到各自库面板
+    await act(async () => {
+      window.__GAEA_BOARD__ = '造价'
+      window.dispatchEvent(new window.CustomEvent('gaea-board-changed'))
+      await sleep(60)
+    })
+    t('造价首页有数据库直达钮（造价数据库）', qa('[data-gaea-board-home-db]').length === 1 && text().includes('造价数据库'), text().slice(0, 200))
+    await click(qa('[data-gaea-board-home-db]')[0])
+    t('点数据库直达：selectPanel 到造价库面板', state.layoutPanel === 'gaea-cost-db', String(state.layoutPanel))
+    await act(async () => {
+      window.__GAEA_BOARD__ = '方案'
+      window.dispatchEvent(new window.CustomEvent('gaea-board-changed'))
+      await sleep(60)
+    })
+    await click(qa('[data-gaea-board-home-db]')[0])
+    t('方案首页同款：直达方案库面板', state.layoutPanel === 'gaea-proposal-db', String(state.layoutPanel))
+    await act(async () => {
+      window.__GAEA_BOARD__ = '编程'
+      window.dispatchEvent(new window.CustomEvent('gaea-board-changed'))
+      await sleep(60)
+    })
+    t('编程 / 聊天首页没有数据库直达钮', qa('[data-gaea-board-home-db]').length === 0, String(qa('[data-gaea-board-home-db]').length))
   },
   variants: {
     // 全新浏览器配置（本地缓存为空）对着一张健康的宿主表，宿主第一次应答被闸住（2026-12-28 实测的原型：

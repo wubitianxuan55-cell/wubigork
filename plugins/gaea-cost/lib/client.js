@@ -25,6 +25,7 @@ var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: tru
 // plugins/gaea-cost/client/index.tsx
 var index_exports = {};
 __export(index_exports, {
+  COST_DB_PANEL_ID: () => COST_DB_PANEL_ID,
   apply: () => apply,
   inject: () => inject
 });
@@ -33,6 +34,7 @@ var import_react = require("react");
 var import_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
 var import_jsx_runtime = require("react/jsx-runtime");
 var API = "/gaea/api";
+var COST_DB_PANEL_ID = "gaea-cost-db";
 var EMPTY_TOTALS = {
   direct: 0,
   labor: 0,
@@ -4146,7 +4148,25 @@ function CostPanel() {
     ] })
   ] });
 }
+function CostDbPanelIcon() {
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ellipse", { cx: "12", cy: "5.5", rx: "7", ry: "2.8" }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M5 5.5v6.5c0 1.55 3.13 2.8 7 2.8s7-1.25 7-2.8V5.5" }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M5 12v6.5c0 1.55 3.13 2.8 7 2.8s7-1.25 7-2.8V12" })
+  ] });
+}
 function apply(ctx) {
+  ctx.slots.inject(
+    "main",
+    () => ctx.slots.register({ name: "main", key: COST_DB_PANEL_ID }, CostPanel)
+  );
+  ctx.slots.inject(
+    "sidebar.panellist",
+    () => ctx.slots.register(
+      { name: "sidebar.panellist", id: COST_DB_PANEL_ID, order: 60, label: "\u9020\u4EF7\u6570\u636E\u5E93" },
+      CostDbPanelIcon
+    )
+  );
   gateCtx = ctx;
   ctx.slots.inject(
     "conversation.session.header.actions",

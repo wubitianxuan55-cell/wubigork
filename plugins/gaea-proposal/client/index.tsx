@@ -22,6 +22,11 @@ import {
 const API = '/gaea/papi'
 const SEARCH_PAGE = 30
 
+// 「方案库」主区面板 id（2026-12-29 用户令「造价模式和方案模式首页增加各自的数据库入口」）：
+// 与会话右栏页签（proposal-db，按预设门卫挂载）同一份 ProposalPanel 双宿主——main 槽按面板
+// key 登记，方案板块首页（gaea-desktop boardHome）的数据库直达钮 selectPanel 直达。
+export const PROPOSAL_DB_PANEL_ID = 'gaea-proposal-db'
+
 type TabKey = 'archive' | 'search' | 'index'
 type LoadPhase = 'idle' | 'loading' | 'ready' | 'failed'
 type ArchivePane = 'list' | 'tree' | 'reader'
@@ -2938,7 +2943,30 @@ function ProposalTabGate({ sessionId, useSessions }: { sessionId?: string; useSe
   return null
 }
 
+// 面板清单图标（工具箱同款手绘 svg 口径，18px currentColor）
+function ProposalDbPanelIcon() {
+  return (
+    <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3.5" y="4" width="17" height="4.6" rx="1.1" />
+      <path d="M5.5 8.6V18a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8.6" />
+      <path d="M10 12.5h4" />
+    </svg>
+  )
+}
+
 function apply(ctx: any) {
+  // 「方案库」主区面板（2026-12-29 用户令）：main 槽按面板 key 登记 + sidebar.panellist 图标
+  // 同 id——板块首页数据库直达钮 selectPanel(gaea-proposal-db) 即到，官方面板清单里也多一项可钉。
+  // 与会话右栏页签同一份 ProposalPanel 组件，两边互不影响（数据走 /gaea/papi 代理，零会话依赖）。
+  ctx.slots.inject('main', () =>
+    ctx.slots.register({ name: 'main', key: PROPOSAL_DB_PANEL_ID }, ProposalPanel),
+  )
+  ctx.slots.inject('sidebar.panellist', () =>
+    ctx.slots.register(
+      { name: 'sidebar.panellist', id: PROPOSAL_DB_PANEL_ID, order: 61, label: '方案库' },
+      ProposalDbPanelIcon,
+    ),
+  )
   // 2026-12-28 起方案板块不再有自己的启动器面板（原先 main 槽里那张 ProposalLaunch 一挂出来就自动起一个
   // 方案会话，官方面板清单里也有一项「方案」）——用户令「点击板块不再新建会话，切到各自板块的首页」：
   // 点方案开的是 Gaea 的板块首页（gaea-desktop 的 gaea-board-home，「新会话」按方案预设建档），
