@@ -1,4 +1,13 @@
 
+## 2026-12-29 晚三：import_project 三级树「综合单价」约 5000 行静默截断修复（用户报）
+
+- **根因**：`workcost/projectimport_sheets.go` 的 `maxSheetRows = 5000`——综合单价 / 工料机 / 清单 / 工程量四张数据表的扫描行数都被它夹取，超出部分**静默截断**（回执无任何提示）。注释自陈按「几百个清单项」的假设写成（"真实项目离它还远"）；且 sheetMaxRow 先 GetRows 整表读入内存再夹取——截断省不了任何资源、纯粹丢数；工具描述「样表槽位数量没有上限」与代码相反。
+- **修法**：数据面四调用点改走新的 `sheetMaxRowAll`（实际行数、不设上限）；带 limit 的 `sheetMaxRow` 只留给表头探测这类定界读取（60 / 400 帽保留）；常量删除。同类扫查：clone_rows 的 5000 是操作参数显式报错帽、workcost 检索 ExactKeywordCap 是结果帽——语义不同、无静默丢数。
+- **回归（量具有牙，负向实证）**：新 `projectimport_sheetcap_test.go` 两用例——1800 组清单合成簿（5403 行）断言最后一组定额与消耗行在场、5100 条资源表断言末条读到。暂存修复跑旧代码两发红（清单 1666/1800、资源 4998/5100——复现用户报的 ~5000 行截断），恢复修复后全绿；workcost 包与全 sidecar 33 包绿。顺手 gofmt 归位 workbook_recon.go（6832894 批遗留的 map 对齐漂移，纯空白）。
+- **生效**：gaea-cost 1.7.1；exe 已重建换装（`.exe~c` 备份一份）——**运行中旁车仍是旧映像，本修复与 chart_gen 一并等重启收口；用户重导那份工作簿要在重启后**。
+
+---
+
 ## 2026-12-29 晚二：造价库 / 方案库主区面板 + 板块首页数据库直达 + 收编 12-28 晚遗留批
 
 - **收编遗留批（4ead303）**：工作树里躺着 12-28 19:5x 的未提交批（来源会话未留交接、当晚热重载已在跑）：板块首页视觉重设计（四板块 identity/motif/令牌、RECENT_LIMIT 4→6、守门 literalColor 颜色令牌钉与负向样）+ 反馈白天问（记忆面板选择并输入回答，answer 回写→new 重新排队、主补丁重载触发行）。收编前核验：feedback host smoke 121 绿、memory 面板冒烟绿、desktop-shell 守门绿；外来文件 mtime 均 12-28（无活跃并行会话在写）。**profile 侧 package.json / pnpm-lock 的插件页/市场回写（better-sidebar 0.37、dsh-context 0.101.2、dshmarket 1.89 等）按纪律不入库、留工作树。**

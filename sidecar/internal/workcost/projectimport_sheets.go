@@ -16,10 +16,6 @@ import (
 // maxProbeCols 扫描表头/数据时的列上限（模版最宽 19 列，留余量）。
 const maxProbeCols = 20
 
-// maxSheetRows 各表扫描的行数上限。空白模版默认 30 组 × 11 行，groups 可调；
-// 上限按「几百个清单项的测算」留足，真实项目离它还远。
-const maxSheetRows = 5000
-
 // ── 封面 ────────────────────────────────────────────────────────────
 
 // parseCover 从封面提取项目名/地点/工期/组价口径自述。
@@ -330,7 +326,7 @@ func parseResourceSheet(f *excelize.File, sheet string, b *ProjectBundle) {
 	cNote := colIndex(header, false, "备注")
 
 	// 行数上限按空白模版的规模留足（默认 30 组 × 11 行；groups 可调到数百组）。
-	maxRow := sheetMaxRow(f, sheet, maxSheetRows)
+	maxRow := sheetMaxRowAll(f, sheet)
 	for r := hdr + 1; r <= maxRow; r++ {
 		code := cellAt(f, sheet, r, cCode)
 		title := cellAt(f, sheet, r, cTitle)
@@ -441,7 +437,7 @@ func parseUnitPriceSheet(f *excelize.File, sheet string, b *ProjectBundle) error
 		cell, _ := excelize.CoordinatesToCellName(col, r)
 		return formulaOf(f, sheet, cell)
 	}
-	maxRow := sheetMaxRow(f, sheet, maxSheetRows)
+	maxRow := sheetMaxRowAll(f, sheet)
 	seenItems := map[string]bool{}
 	// 当前清单组 / 定额块：空 = 上方的结构行不可用（缺编码、被跳过），其后的行
 	// 不得错挂到上一组 / 上一块。
@@ -663,7 +659,7 @@ func parseBillSheet(f *excelize.File, sheet string, b *ProjectBundle) {
 			break
 		}
 	}
-	maxRow := sheetMaxRow(f, sheet, maxSheetRows)
+	maxRow := sheetMaxRowAll(f, sheet)
 	for r := hdr + 1; r <= maxRow; r++ {
 		title := strings.TrimSpace(cellAt(f, sheet, r, cTitle))
 		code := strings.TrimSpace(cellAt(f, sheet, r, cCode))
@@ -1032,7 +1028,7 @@ func parseQuantitySheet(f *excelize.File, sheet string, b *ProjectBundle) {
 	cUnit := colIndex(header, false, "单位")
 	cNote := colIndex(header, false, "备注")
 
-	maxRow := sheetMaxRow(f, sheet, maxSheetRows)
+	maxRow := sheetMaxRowAll(f, sheet)
 	for r := hdr + 1; r <= maxRow; r++ {
 		code := strings.TrimSpace(cellAt(f, sheet, r, cCode))
 		title := strings.TrimSpace(cellAt(f, sheet, r, cTitle))
@@ -1147,7 +1143,8 @@ func formulaOf(f *excelize.File, sheet, cell string) string {
 	return strings.TrimSpace(fo)
 }
 
-// sheetMaxRow 取 sheet 实际最大行（带上限保护与最小兜底）。
+// sheetMaxRow 取 sheet 实际最大行（带上限保护与最小兜底）。只给表头探测这类
+// 定界读取用；数据面的行数一律走 sheetMaxRowAll，不许设上限。
 func sheetMaxRow(f *excelize.File, sheet string, limit int) int {
 	rows, err := f.GetRows(sheet)
 	if err != nil {
@@ -1158,6 +1155,18 @@ func sheetMaxRow(f *excelize.File, sheet string, limit int) int {
 		return limit
 	}
 	return n
+}
+
+// sheetMaxRowAll 取 sheet 实际最大行，不设上限。2026-12-29 用户报：综合单价
+// 表 5000 行处静默截断——旧 maxSheetRows=5000 的夹取在「几百个清单项」的假设下
+// 写成，真实项目远超；且 GetRows 本就整表读入内存，夹取省不了任何资源、纯粹
+// 丢数。数据面（综合单价 / 工料机 / 清单 / 工程量）一律本函数，行数没有上限。
+func sheetMaxRowAll(f *excelize.File, sheet string) int {
+	rows, err := f.GetRows(sheet)
+	if err != nil {
+		return 0
+	}
+	return len(rows)
 }
 
 // ── 备查/暂列行识别（V5 修订 2026-12-23 丰宁 2632 反馈 B2）──

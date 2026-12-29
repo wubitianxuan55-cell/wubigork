@@ -38,18 +38,18 @@ type ReconIssue struct {
 }
 
 var reconKindLabel = map[string]string{
-	"quota_range": "定额行金额 ≠ 明细行金额合计",
-	"item_range":  "清单行金额 ≠ Σ(定额行金额 × 换算系数)",
-	"recompute":   "清单行金额 ≠ 按明细行重算",
-	"fee_split":   "清单行三费拆分 K+L+M ≠ 金额",
-	"qty_ref":     "综合单价「清单工程量」≠ 清单表工程量",
-	"bill_ref":    "清单表综合单价 ≠ 综合单价表",
-	"bill_amount": "清单表合价 ≠ 工程量 × 综合单价",
-	"bill_total":  "清单表直接费合计 ≠ 各行合价之和",
-	"total":       "费用汇总直接费 ≠ 清单表合价合计",
-	"empty_price": "工料机价格表有编码没有单价",
-	"dup_quota":   "同一清单重复挂同一条定额",
-	"coef_family": "换算系数与定额单位族不符（疑似 ×10/×100 错位）",
+	"quota_range":  "定额行金额 ≠ 明细行金额合计",
+	"item_range":   "清单行金额 ≠ Σ(定额行金额 × 换算系数)",
+	"recompute":    "清单行金额 ≠ 按明细行重算",
+	"fee_split":    "清单行三费拆分 K+L+M ≠ 金额",
+	"qty_ref":      "综合单价「清单工程量」≠ 清单表工程量",
+	"bill_ref":     "清单表综合单价 ≠ 综合单价表",
+	"bill_amount":  "清单表合价 ≠ 工程量 × 综合单价",
+	"bill_total":   "清单表直接费合计 ≠ 各行合价之和",
+	"total":        "费用汇总直接费 ≠ 清单表合价合计",
+	"empty_price":  "工料机价格表有编码没有单价",
+	"dup_quota":    "同一清单重复挂同一条定额",
+	"coef_family":  "换算系数与定额单位族不符（疑似 ×10/×100 错位）",
 	"dim_mismatch": "清单与定额量纲不同族（借用口径待确认）",
 }
 
