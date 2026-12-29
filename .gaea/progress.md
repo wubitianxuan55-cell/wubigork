@@ -1,4 +1,13 @@
 
+## 2026-12-29 晚四：measure_add M999 后码位溢出修复（用户报）——比报的更重：是静默覆写丢数
+
+- **根因**：`nextMeasureCode` 只认 `length(code)=4` 的 M 码（`MAX(code) WHERE length=4 AND LIKE 'M___'`），M999 之后 `Sprintf("M%03d", 1000)` 仍发 M1000——但它不在 MAX 过滤圈里，下一发还是 M1000。**SaveMeasureItem 是 ON CONFLICT DO UPDATE 的 upsert：新增的计量项目悄悄互相顶掉（同一槽反复覆写），不是报错，是静默数据丢失。**
+- **修法**：授码按「先宽度后码序」取最大（字符串 MAX 在混合宽度下 M999 > M1000，不能用 MAX）：`ORDER BY length(code) DESC, code DESC LIMIT 1` + `GLOB 'M[0-9]*'`；解析改 `Sscanf("M%d")`（宽度无关）；999 之后自然扩成 M1000、M1001…（不回绕）。全库无其他 M 码宽度假设（billmeasure 只 HasPrefix("M")；内置项是国标码不走 M 段）。
+- **回归（负向实证有牙）**：`measure_code_overflow_test.go` 两用例——灌满 M001…M999 后连发两发：第一发 M1000、第二发 M1001、回读 M1000 仍是「甲」（旧实现第二发重复 M1000 并把「甲」覆写成「乙」= 数据丢失实证）；空表发 M001（COALESCE 兜底子查询防 ErrNoRows）、段中有洞按最大后继发（M003 在册 → M004）。暂存修复跑旧代码红、恢复后绿；全 sidecar 33 包绿。
+- **生效**：gaea-cost 1.7.2；exe 重建换装（`.exe~d` 备份）——运行中旁车仍是旧映像，**与 chart_gen、5000 行截断修复一并等重启收口**。重启后用户库里的既有 M 码不受影响（授码从现存最大后继继续）。
+
+---
+
 ## 2026-12-29 晚三：import_project 三级树「综合单价」约 5000 行静默截断修复（用户报）
 
 - **根因**：`workcost/projectimport_sheets.go` 的 `maxSheetRows = 5000`——综合单价 / 工料机 / 清单 / 工程量四张数据表的扫描行数都被它夹取，超出部分**静默截断**（回执无任何提示）。注释自陈按「几百个清单项」的假设写成（"真实项目离它还远"）；且 sheetMaxRow 先 GetRows 整表读入内存再夹取——截断省不了任何资源、纯粹丢数；工具描述「样表槽位数量没有上限」与代码相反。

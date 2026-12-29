@@ -190,15 +190,21 @@ func (s *Store) DeleteMeasureItem(code string) error {
 	return err
 }
 
-// nextMeasureCode 发 M + 三位流水。
+// nextMeasureCode 发 M + 流水：三位起步（M001…M999），999 之后自然扩成四位
+// （M1000…）——码位不够就扩宽，不回绕。旧实现只认 length(code)=4 的码，M999
+// 之后每次都再发 M1000：SaveMeasureItem 是 ON CONFLICT DO UPDATE 的 upsert，
+// 同一槽被反复覆盖，新增的计量项目悄悄互相顶掉（2026-12-29 用户报）。
+// 取最大改按「先宽度后码序」排序——字符串 MAX 在混合宽度下 M999 > M1000，不能用。
 func (s *Store) nextMeasureCode(ex executor) (string, error) {
 	var max string
-	if err := ex.QueryRow(`SELECT COALESCE(MAX(code),'') FROM gf_measure_items WHERE length(code)=4 AND code LIKE 'M___'`).Scan(&max); err != nil {
+	if err := ex.QueryRow(
+		`SELECT COALESCE((SELECT code FROM gf_measure_items WHERE code GLOB 'M[0-9]*' ORDER BY length(code) DESC, code DESC LIMIT 1), '')`,
+	).Scan(&max); err != nil {
 		return "", err
 	}
 	n := 0
 	if max != "" {
-		if _, err := fmt.Sscanf(max, "M%03d", &n); err != nil {
+		if _, err := fmt.Sscanf(max, "M%d", &n); err != nil {
 			return "", err
 		}
 	}
