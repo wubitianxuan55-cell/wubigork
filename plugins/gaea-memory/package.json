@@ -1,6 +1,6 @@
 {
   "name": "gaea-memory",
-  "version": "1.3.1",
+  "version": "1.5.0",
   "description": "Gaea 自建记忆中枢（V4 mnemo 蓝本）：一条记忆一个 Markdown 文件、目录即归属——全局 / 模式 / 工作空间三层硬隔离；会话开头注入固化正文与三层索引，正文由模型按需 memory_search；remember 写入恒过确认卡（宿主审批卡优先，完全权限会话回落问答卡）；检索=字面 bm25 + 本地向量 → RRF → 本地精排。挂一级导轨「记忆库」。",
   "private": true,
   "type": "module",
