@@ -272,7 +272,10 @@ func xlsxLayoutDeepChecksRows(f *excelize.File, sheet string, rows [][]string) [
 		}
 	}
 	if _, _, r2, _, ok := definedNameDims(defined, sheet, "_xlnm._FilterDatabase"); ok {
-		if r2 < lastRow {
+		// 表尾合计/说明行不算「未覆盖内容」（fbmy8hiwir-0：筛选只包数据行是
+		// 正确表设计，合计/说明留在筛选外）；筛选线之外出现多格实质数据的行
+		// 才维持「扩行没跟随」告警。
+		if r2 < lastRow && hasSubstantialRowsBeyond(rows, r2) {
 			out = append(out, fmt.Sprintf("    ⚠ 筛选范围只覆盖到第 %d 行，实际内容 %d 行——扩行没跟随（xlsx_apply op=set_auto_filter, range=auto 修）\n", r2, lastRow))
 		}
 	}
@@ -790,4 +793,51 @@ func splitFindings(fs []xlsxedit.AuditFinding) (errs, refs, caches, empties []xl
 		}
 	}
 	return errs, refs, caches, empties
+}
+
+// hasSubstantialRowsBeyond 筛选线（1-based 行号 filterEnd）之后是否存在
+// 「多格实质数据」的行——表尾合计/小计/说明/备注/编制校对署名行与空行不算
+// （fbmy8hiwir-0：筛选只包数据行是正确表设计）。判定：填充格 > 5 且不带
+// 表尾特征词，或多个数字格但完全没有特征词时也放行？——从简：填充格 ≤ 5
+// 且任一格含特征词，或整行空，算表尾行；其余算实质数据。
+func hasSubstantialRowsBeyond(rows [][]string, filterEnd int) bool {
+	for i := filterEnd; i < len(rows); i++ {
+		if xlsxRowLooksFooterish(rows[i]) {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+// xlsxAuditFooterishTokens 表尾行特征词（合计类与署名/说明类，覆盖中英文）。
+var xlsxAuditFooterishTokens = []string{
+	"合计", "小计", "总计", "共", "说明", "备注", "注：", "注:", "编制", "校对",
+	"审核", "批准", "日期", "total", "subtotal", "note",
+}
+
+// xlsxRowLooksFooterish 单行是否长得像表尾合计/说明行：全空；或填充格很少
+// （≤5）且任一填充格带特征词（合计行「合计 + 几个数字格」、说明行「说明：…」
+// 都落在这里）。数字格再多也不推翻——合计行本身就是一排数字。
+func xlsxRowLooksFooterish(r []string) bool {
+	filled := 0
+	keyword := false
+	for _, c := range r {
+		v := strings.TrimSpace(c)
+		if v == "" {
+			continue
+		}
+		filled++
+		lv := strings.ToLower(v)
+		for _, tok := range xlsxAuditFooterishTokens {
+			if strings.Contains(lv, tok) {
+				keyword = true
+				break
+			}
+		}
+	}
+	if filled == 0 {
+		return true
+	}
+	return filled <= 5 && keyword
 }

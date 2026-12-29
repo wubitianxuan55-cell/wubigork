@@ -149,3 +149,41 @@ func TestLayoutDeepChecksZeroShownUsesStoredValue(t *testing.T) {
 		t.Fatalf("数值格 A3（存 0.05、格式 [Red]#,##0）应报——颜色段里的字母不是日期时间格式码:\n%s", out)
 	}
 }
+
+// TestFilterRangeFooterRowsNotUncovered（fbmy8hiwir-0 回归）：筛选只包数据行
+// 是正确表设计——表尾合计/说明行不再触发「扩行没跟随」告警；筛选线外出现
+// 多格实质数据行仍要报。
+func TestFilterRangeFooterRowsNotUncovered(t *testing.T) {
+	f := excelize.NewFile()
+	sheet := "Sheet1"
+	for r := 1; r <= 10; r++ {
+		for c := 1; c <= 3; c++ {
+			cell, _ := excelize.CoordinatesToCellName(c, r)
+			_ = f.SetCellValue(sheet, cell, r*10+c)
+		}
+	}
+	// 表尾合计行（1 个关键词格 + 数字格）与说明行、空行——都不算未覆盖内容。
+	_ = f.SetCellValue(sheet, "A11", "合计")
+	_ = f.SetCellValue(sheet, "B11", 165)
+	_ = f.SetCellValue(sheet, "C11", 330)
+	_ = f.SetCellValue(sheet, "A12", "说明：数据来源见原始文件目录。")
+	if err := f.AutoFilter(sheet, "A1:C10", []excelize.AutoFilterOptions{}); err != nil {
+		t.Fatalf("set autofilter: %v", err)
+	}
+	rows, err := f.GetRows(sheet)
+	if err != nil {
+		t.Fatalf("get rows: %v", err)
+	}
+	if got := xlsxLayoutDeepChecksRows(f, sheet, rows); strings.Contains(strings.Join(got, ""), "筛选范围") {
+		t.Errorf("表尾合计/说明行不应触发筛选告警: %v", got)
+	}
+	// 筛选线外出现多格实质数据行（漏扩的真实形态）→ 告警恢复。
+	_ = f.SetCellValue(sheet, "A13", 13)
+	_ = f.SetCellValue(sheet, "B13", "新增设备行")
+	_ = f.SetCellValue(sheet, "C13", 999)
+	_ = f.SetCellValue(sheet, "D13", "m²")
+	rows, _ = f.GetRows(sheet)
+	if got := xlsxLayoutDeepChecksRows(f, sheet, rows); !strings.Contains(strings.Join(got, ""), "筛选范围") {
+		t.Errorf("筛选线外的实质数据行应报扩行没跟随: %v", got)
+	}
+}
