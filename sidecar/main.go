@@ -38,6 +38,7 @@ import (
 	"gaea-sidecar/internal/costlib"
 	"gaea-sidecar/internal/costtools"
 	"gaea-sidecar/internal/db"
+	"gaea-sidecar/internal/diagtools"
 	"gaea-sidecar/internal/evidence"
 	"gaea-sidecar/internal/filetools"
 	"gaea-sidecar/internal/memcap"
@@ -192,6 +193,10 @@ func main() {
 	reg(xlsxApplyTool.Name(), xlsxApplyTool.Description(), json.RawMessage(xlsxApplyTool.Schema()), false, xlsxApplyTool.Execute)
 	reg(xlsxRecalcTool.Name(), xlsxRecalcTool.Description(), json.RawMessage(xlsxRecalcTool.Schema()), false, xlsxRecalcTool.Execute)
 	reg(xlsxAuditTool.Name(), xlsxAuditTool.Description(), json.RawMessage(xlsxAuditTool.Schema()), true, xlsxAuditTool.Execute)
+	// 统计图（2026-12-29 用户令）：matplotlib 出图，只落工作区文件（可恢复），不闸。
+	// 图型带造价语境（量差归因瀑布 / 敏感性 tornado）；与方案 exe 同一 diagtools 包。
+	chartTool := diagtools.NewChartGen(workRoot)
+	reg(chartTool.Name(), chartTool.Description(), json.RawMessage(chartTool.Schema()), false, chartTool.Execute)
 
 	// 文件工具族（2026-12-27 用户令：造价/方案屏蔽上游 read/edit/write/glob/pwsh
 	// 后的替换口——V4 同类工具移植，见 internal/filetools）：read_file（分页/

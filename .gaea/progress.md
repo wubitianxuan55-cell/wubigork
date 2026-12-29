@@ -1,4 +1,14 @@
 
+## 2026-12-29 晚：造价旁车挂 chart_gen 统计图（用户令「可以增加」）+ verify-all 撞锁根因钉死（多重旁车实例持旧映像）
+
+- **接线**：root `sidecar/main.go` 注册 `diagtools.NewChartGen`（与方案 exe 同包；造价 exe 从此 25 主件 + COM 7；只落工作区文件、不闸、ReadOnlyHint=false）；造价 persona 补 chart_gen 工具面说明（图型族、量差归因瀑布 / 敏感性 tornado、落纸口径）与**图表纪律**（数字与口径只从测算簿 / 造价库 / 审计回执取——禁编数禁心算合计，合计交给表格公式或工具；选型映射：构成占比 pie/donut、分项对比 bar/hbar、量差归因 waterfall、敏感性 tornado、趋势 line，选不出合适图型就用表格不硬画；标签短语化，长解释进表格或正文不进图）——只写模型可控参数（chart_gen 无配色参数，焦点色属引擎侧不进 persona，与方案侧构图纪律同一原则）；「认工作区锚的」清单补 chart_gen（其 schema 认 workspace 锚）。开放数 24 → 25。造价侧无 allow 过滤（旁车注册即对会话开放），接线 = exe 注册 + persona 两处，蒸馏自 diagram-design 的部分只剩纪律文本。
+- **守门与版本**：check-patch-yaml 造价段钉子「开放二十四个」→「二十五个」，新增 chart_gen / 图表纪律两枚正钉；gaea-cost 1.5.0 → 1.6.0（新工具 = minor）。go vet / gofmt 清、diagtools 包测试过。
+- **新 exe 实证（stdio 握手 mcp-smoke）**：tools/list 32 件（25 主件含 chart_gen + COM 7），活库只读冒烟通。换装走「build 到 .new → 双改名」毫秒级空窗（用户造价会话在跑，运行中旁车不动）。
+- **verify-all 撞锁根因（新钉）**：12-25 补的机制（persona 行编辑催生新旁车实例、旧实例不死）使同一 exe 路径有多个持有者、且持有者握的可能是**改名前的旧映像**——rotateBusyExes 的「rm exe~ → rename exe→exe~」在 rm 失败（exe~ 被开机实例 33228 持 12-28 09:52 映像）时被 catch 吞掉、rename 落到已存在路径也失败 → 重建仍撞锁；本次 verify-all 在「旁车 vet + build」步红即此。**旋转 dance 失败被静默吞是盲区，值得给 rotateBusyExes 失败加输出**（记档，下次动 verify-all 时加）。处置：预建换装已就位，待重启收口；重启后旧持有者退场、`gaea-cost-sidecar.exe~`（09:52）与 `.exe~b`（13:08）可删（exe~b 不在轮换清理名内，手删）。
+- **待重启生效（一次冷重启全量到位）**：① 造价会话工具面 +chart_gen（新 exe 已在规范路径）；② 造价 persona 图表纪律与 25 件口径；③ 备份清理。重启后活体：`node scripts/route-probe.mjs qwenox qwen4-heretic --preset cost --json` 读 request/header.tools 应含 mcp__gaea-cost__chart_gen；`node scripts/persona-probe.mjs --preset cost --needle 图表纪律 --expect 禁编数,量差归因` 验送达。**重启待用户窗口**（20:06 用户造价会话在写，未动）。
+
+---
+
 ## 2026-12-29：方案 persona 补 diagram_gen 构图纪律（蒸馏开源 diagram-design）+ 新量具 persona-probe + 重载边界勘正
 
 用户问「diagram-design 开源图表技能（cathrynlavery，GitHub 热榜第一 Claude 技能）是加入方案模式的技能里面还是蒸馏给工具」→ 定蒸馏不装技能，当日落地文本级；代码级（figure_layout.go / diagramgen.go 配色与布局常量吸收）留待下次动 diagtools 顺路做、不单独立项。

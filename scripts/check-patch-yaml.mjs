@@ -38,8 +38,8 @@ if (!costPersona?.config?.complete || !costPersona?.config?.prefix?.includes('mc
   console.error('FAIL: cost persona must be complete:true（整份替换）并带造价工具面说明')
   process.exit(1)
 }
-// M2.7：工具面说明必须随开通状态走（八工具含 xlsx 三件套 + confirm 纪律 + 办公栈未开通如实告知）
-for (const needle of ['mcp__gaea-cost__cost_project_apply', '，开放二十四个', 'cad_ask（读图轻形态', 'ask=true 追加视觉问答', 'cost_library', 'confirm:true', 'xlsx_apply（对既有 .xlsx 应用操作集', 'xlsx_recalc（LibreOffice 公式重算写回缓存值——第 1 道门）', 'office_generate（受控 Markdown 生成 docx/pptx/xlsx/md/pdf', 'COM 实时档七件', 'cost-estimation-playbook']) {
+// M2.7：工具面说明必须随开通状态走（工具含 xlsx 三件套 + chart_gen 统计图 + confirm 纪律）
+for (const needle of ['mcp__gaea-cost__cost_project_apply', '，开放二十五个', 'cad_ask（读图轻形态', 'ask=true 追加视觉问答', 'cost_library', 'confirm:true', 'xlsx_apply（对既有 .xlsx 应用操作集', 'xlsx_recalc（LibreOffice 公式重算写回缓存值——第 1 道门）', 'chart_gen（matplotlib 统计图', '图表纪律（chart_gen 画前自检', 'office_generate（受控 Markdown 生成 docx/pptx/xlsx/md/pdf', 'COM 实时档七件', 'cost-estimation-playbook']) {
   if (!costPersona?.config?.prefix?.includes(needle)) {
     console.error('FAIL: cost persona missing M2.4 tool-face note: ' + needle)
     process.exit(1)
