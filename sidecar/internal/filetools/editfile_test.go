@@ -244,3 +244,31 @@ func TestReplaceInContentKernel(t *testing.T) {
 		t.Errorf("replace_all = %q n=%d err=%v", got, n, err)
 	}
 }
+
+// TestEditFileMissingModeHintNamesAppendEnd（fbmy8qaohc-0 回归）：模型本意
+// append_end 漏传 mode 时，报错要点名「没带 mode」与 append_end 用法——原报错
+// 让模型误判成「append_end 强制 old_string」。append_end 本体豁免另见
+// insert_mode_test.go。
+func TestEditFileMissingModeHintNamesAppendEnd(t *testing.T) {
+	dir := t.TempDir()
+	writeTemp(t, dir, "a.md", "content\n")
+
+	_, err := NewEditFileTool(dir).Execute(context.Background(), mustArgs(t, map[string]any{
+		"path": "a.md", "new_string": "appended",
+	}))
+	if err == nil {
+		t.Fatal("replace 缺 old_string 必须拒")
+	}
+	for _, want := range []string{"没带 mode", "append_end", "insert_before"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error miss %q: %v", want, err)
+		}
+	}
+	// append_end 带 mode 时不该再要 old_string（行为面，挡口径回潮）。
+	out, err := NewEditFileTool(dir).Execute(context.Background(), mustArgs(t, map[string]any{
+		"path": "a.md", "mode": "append_end", "new_string": "appended",
+	}))
+	if err != nil || !strings.Contains(out, "appended") {
+		t.Fatalf("append_end 免 old_string: out=%q err=%v", out, err)
+	}
+}

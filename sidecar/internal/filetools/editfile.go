@@ -81,7 +81,10 @@ func (e EditFileTool) Execute(ctx context.Context, args json.RawMessage) (string
 			return "", fmt.Errorf("append_end 需要 new_string（追加内容）")
 		}
 	} else if p.OldString == "" {
-		return "", fmt.Errorf("old_string is required and must be non-empty (pass new_string:\"\" to delete text, or use write_file to create a file)")
+		// fbmy8qaohc-0（2026-12-29 安装工程册会话，日志 seq 1775 实证）：模型
+		// 本意 append_end 却漏传 mode，默认按 replace 校验 old_string 报错——
+		// 模型据此误判「append_end 强制 old_string」。报错点名 mode 没带。
+		return "", fmt.Errorf("old_string is required and must be non-empty (pass new_string:\"\" to delete text, or use write_file to create a file)。本次调用没带 mode，按默认 replace 校验；若本意是追加到文末请带 mode:\"append_end\"（此时不需要 old_string），插入用 mode:\"insert_before\"/\"insert_after\"")
 	}
 	resolved, err := resolvePath(e.workDir, p.Path)
 	if err != nil {
