@@ -85,6 +85,7 @@ func (BashTool) Schema() json.RawMessage {
 "type":"object",
 "properties":{
   "cmd":{"type":"string","description":"命令行（Git Bash 语法：ls/cat/grep/find 等；绝对路径建议）"},
+  "command":{"type":"string","description":"cmd 的别名（同等接受；优先用 cmd）"},
   "cwd":{"type":"string","description":"建议带 cwd=<会话工作目录的绝对路径>；不给时命令在旁车启动根（宿主仓库根，不是会话工作区）执行。POSIX 根锚定路径（/tmp、/foo）会被拒——传盘符绝对路径（D:/... 或 C:/...）或 MSYS 形态（/d/foo）"},
   "timeout_ms":{"type":"integer","description":"可选：超时毫秒（默认 300000，上限 600000）；超时后整棵进程树收尾"}
 },
@@ -162,8 +163,9 @@ func heredocTruncFailure(command string) error {
 }
 
 // bashKnownArg bash 的合法参数名（缺 cmd 的报错据此区分「字段名写错」与
-// 「发来的是数据对象」——V4 bashKnownArg 同构，字段面换成 V5 的三个）。
-var bashKnownArg = map[string]bool{"cmd": true, "cwd": true, "timeout_ms": true}
+// 「发来的是数据对象」——V4 bashKnownArg 同构，字段面换成 V5 的四个；
+// command 是 cmd 的接受别名，fbmy8pbgel-0 族）。
+var bashKnownArg = map[string]bool{"cmd": true, "command": true, "cwd": true, "timeout_ms": true}
 
 // isJSONScalar 报告一段 JSON 原文是不是标量（数字 / 字符串 / 布尔 / null）。
 // V4 同款移植。
@@ -209,6 +211,9 @@ func emptyCommandError(args json.RawMessage) error {
 		raw = append(raw[:120], []rune("…")...)
 	}
 	guide := "cmd 缺失或值为空，把命令字符串放进 cmd 字段重试。"
+	if _, ok := keys["command"]; ok {
+		guide = "cmd 与 command 别名都缺失或为空，把命令字符串放进 cmd 字段重试。"
+	}
 	switch {
 	case dataObject:
 		guide = "收到的参数是一个数据对象（键不是 bash 的参数，值都是标量），不是命令——bash 只收 cmd（一条命令字符串）。" +
@@ -279,11 +284,21 @@ func killProcessTree(cmd *exec.Cmd) {
 func (t BashTool) Execute(ctx context.Context, args json.RawMessage) (string, error) {
 	var p struct {
 		Cmd       string `json:"cmd"`
+		Command   string `json:"command"`
 		Cwd       string `json:"cwd,omitempty"`
 		TimeoutMs int    `json:"timeout_ms,omitempty"`
 	}
 	if err := json.Unmarshal(args, &p); err != nil {
 		return "", fmt.Errorf("bash 参数解析失败: %w", err)
+	}
+	// command 别名（fbmy8pbgel-0 / fbmy8qaogt-0 / fbmy8k8yuz-0 / fbmy8n7luf-0，
+	// 2026-12-29 三册实测：上游 tool-bash 的参数名是 command，模型两套名字
+	// 混用，schema 名是 cmd——一册 60+ 发 25+ 次被「cmd is required」打断）。
+	// 收下别名并在回执点名，让模型收敛到 cmd。
+	aliasUsed := false
+	if strings.TrimSpace(p.Cmd) == "" && strings.TrimSpace(p.Command) != "" {
+		p.Cmd = p.Command
+		aliasUsed = true
 	}
 	if strings.TrimSpace(p.Cmd) == "" {
 		return "", emptyCommandError(args)
@@ -374,19 +389,51 @@ func (t BashTool) Execute(ctx context.Context, args json.RawMessage) (string, er
 	if runErr == nil && heredocTruncated(text) {
 		return text, heredocTruncFailure(p.Cmd)
 	}
+	if aliasUsed {
+		return head + "\n（本次命令体按 command 别名接收——参数名请统一用 cmd）\n" + text, nil
+	}
 	return head + "\n" + text, nil
 }
 
-// decodeConsole 命令输出解码：合法 UTF-8 原样（Git Bash 工具链默认 UTF-8），
-// 否则按 GB18030 兜底（Windows 原生 exe 的输出）。
+// decodeConsole 命令输出解码：合法 UTF-8 原样（Git Bash 工具链默认 UTF-8）。
+// 非 UTF-8 时按判别信号分派——数「合法三字节 CJK 序列」（E3–E9 开头+两个续
+// 字节，UTF-8 中文每字一个；GBK 字节对极难碰巧组成这种序列）：有两个以上且
+// 比无效字节多，判 UTF-8 主体混入杂字节，按 UTF-8 解、杂字节替换为 U+FFFD
+// （fbmy8pbgnm-0：grep 扫过混编码目录时 UTF-8 中文曾被整块 GB18030 解成
+// 「瀹ゅ宸ョ▼」）；否则判 GBK/GB18030 输出，走 GB18030 兜底（Windows 原生
+// exe 的输出——按无效字节占比判会被「ASCII 占多数的 GBK 日志」击穿）。
+// GB18030 解码失败按原样返回。
 func decodeConsole(b []byte) string {
 	if utf8.Valid(b) {
 		return string(b)
 	}
+	cjk := 0
+	for i := 0; i+2 < len(b); i++ {
+		if b[i] >= 0xE3 && b[i] <= 0xE9 && b[i+1]&0xC0 == 0x80 && b[i+2]&0xC0 == 0x80 {
+			cjk++
+		}
+	}
 	if d, err := simplifiedchinese.GB18030.NewDecoder().Bytes(b); err == nil {
+		if bad := invalidUTF8Bytes(b); cjk >= 2 && cjk*3 >= bad {
+			return strings.ToValidUTF8(string(b), "\uFFFD")
+		}
 		return string(d)
 	}
 	return string(b)
+}
+
+// invalidUTF8Bytes 数按 UTF-8 严格解码时报错的字节个数（RuneError,size=1 的
+// 逐字节累计）。
+func invalidUTF8Bytes(b []byte) int {
+	bad := 0
+	for i := 0; i < len(b); {
+		r, size := utf8.DecodeRune(b[i:])
+		if r == utf8.RuneError && size == 1 {
+			bad++
+		}
+		i += size
+	}
+	return bad
 }
 
 // ── 写时封顶的输出缓冲（V4 bash.go boundedOutput 蒸馏，刀6/v4.374）─────────

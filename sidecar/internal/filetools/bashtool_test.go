@@ -711,8 +711,9 @@ func TestHeredocWarningMatcher(t *testing.T) {
 //
 // 三条移植自 V4，行为本体在 bashtool.go emptyCommandError（V4 bash.go 同款）。
 // 与 V4 的差异逐处注明：V4 结构化 tool.Failure{Code:CodeValidationError} → V5
-// 裸 error；V4 合法字段是 command，V5 是 cmd——故「键名错」形态在 V5 改用
-// {"command":…}（V4 的字段名恰是 V5 的错键）。
+// 裸 error；V4 合法字段是 command，V5 是 cmd——「键名错」形态样本沿革：
+// 首版用 {"command":…}（V4 的字段名恰是 V5 的错键），2026-12-30 起 command
+// 成了 cmd 的接受别名（fbmy8pbgel-0 族），改用真未知键 {"cmdline":…}。
 
 // TestBash_EmptyCommandReportsReceivedKeys 实测反馈⑥：空参数错误必须报实收
 // 参数面——第一次就暴露「0 键」vs「键名错」两种形态，并原样回显参数体。
@@ -724,7 +725,7 @@ func TestBash_EmptyCommandReportsReceivedKeys(t *testing.T) {
 		want string
 	}{
 		{"空对象", `{}`, "0 个参数键"},
-		{"键名错", `{"command":"echo hi"}`, "1 个参数键（command）"},
+		{"键名错", `{"cmdline":"echo hi"}`, "1 个参数键（cmdline）"},
 		{"cmd 空串", `{"cmd":"","cwd":""}`, "2 个参数键"},
 	}
 	for _, tc := range cases {
@@ -766,13 +767,15 @@ func TestBash_EmptyBodyGivesTheProvenWayOut(t *testing.T) {
 			t.Errorf("空体话术应含 %q，实得: %v", want, err)
 		}
 	}
-	_, err = b.Execute(bg(), json.RawMessage(`{"command":"echo hi"}`))
+	_, err = b.Execute(bg(), json.RawMessage(`{"cmdline":"echo hi"}`))
 	if err == nil {
 		t.Fatal("缺 cmd 必须报错")
 	}
 	if strings.Contains(err.Error(), "命令没发出来") {
 		t.Errorf("键名错的形态不应套空体话术，实得: %v", err)
 	}
+	// command 不再当错键样本——它是 cmd 的接受别名（fbmy8pbgel-0 族，
+	// 2026-12-30），别名接受与回执点名见 bashtool_alias_test.go。
 }
 
 // TestBash_MissingCommandDataObject 2026-11-27 AI 反馈 #2（包2 会话日志实锤）：
@@ -805,9 +808,9 @@ func TestBash_MissingCommandDataObject(t *testing.T) {
 		t.Fatalf("键多时应按序列前 12 个并说明总数，实得: %v", err)
 	}
 	// 键名写错（单个未知键）不是数据对象，仍走通用话术。
-	// （V4 原例 {"cmd":"echo hi"} 在 V5 是合法调用——V4 的字段名 command 才是
-	// V5 的错键，故改例；断言同语义。）
-	_, err = b.Execute(bg(), json.RawMessage(`{"command":"echo hi"}`))
+	// （样本沿革：V4 原例 {"cmd":"echo hi"} 在 V5 合法，改 {"command":…}；
+	// 2026-12-30 起 command 也是接受别名，再改 {"cmdline":…}——真未知键。）
+	_, err = b.Execute(bg(), json.RawMessage(`{"cmdline":"echo hi"}`))
 	if err == nil || strings.Contains(err.Error(), "数据对象") {
 		t.Fatalf("单个错键不应套数据对象话术，实得: %v", err)
 	}
