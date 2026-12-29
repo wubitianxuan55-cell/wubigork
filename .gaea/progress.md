@@ -1,4 +1,15 @@
 
+## 2026-12-29：方案 persona 补 diagram_gen 构图纪律（蒸馏开源 diagram-design）+ 新量具 persona-probe + 重载边界勘正
+
+用户问「diagram-design 开源图表技能（cathrynlavery，GitHub 热榜第一 Claude 技能）是加入方案模式的技能里面还是蒸馏给工具」→ 定蒸馏不装技能，当日落地文本级；代码级（figure_layout.go / diagramgen.go 配色与布局常量吸收）留待下次动 diagtools 顺路做、不单独立项。
+
+- **定案**：该技能产出自包含 HTML+SVG（PNG 导出靠 Playwright）——进不了方案 docx 交付链（旁车无浏览器渲染底座，SVG→PNG 走 soffice/WPS 不可靠）；方案 persona 已按图件类型分派工具（diagram_gen / chart_gen / site_plan / map_figure / Sculta / image_gen），再装一个教手写 SVG 的技能是口径分裂；其 54 种图型大半是软件/产品语境。真正值钱的是视觉纪律，蒸馏进工具口径。
+- **落地（profile 补丁方案 persona，diagram_gen 条目后新增「构图纪律」段）**：删减至上（一图一事、节点超 9 拆两张、连线超 12 先并同类路、文字/表格能讲清不画图）＋标签短语化（节点 2~8 字、边注不超过 6 字、长句进正文不进图）＋画前先定语义再选型（层级 framework、时序因果 flow、层数多或单列过长 layout=horizontal S 形折排）＋edges 只画有语义依赖、装饰性连线不画。只写模型可控的（kind/layout/nodes/edges）；配色与间距属引擎侧，不进 persona。
+- **重载边界勘正（记档，更正 12-27 起的粗口径）**：纯补丁内容变更（persona 文案行）触发的重组只就地提交配置，**不重导入没改文件的插件 lib——引擎托管登记全程不动**（qwenox `owned:true` 未变、卡片零变化）；「重组清托管登记」发生在 lib 文件盘上已变、被重导入时（12-22 llama 新端点、12-27 批内 lib 在改的场景）。重组成功时静默（只 warn restart-required / 模块滞后）——日志无新行 ≠ 没生效。qwenox 在跑时可放心落 persona 补丁（apply-persona-runtime-context 头注释「有引擎在跑时别落」按此放宽）。
+- **新量具 `scripts/persona-probe.mjs`**：persona 改动活体验证——真开指定预设会话、让模型从系统提示原样背出目标段落（--needle 段落开头词）、--expect 短语逐条核对、跑完自动归档（不做 selectModel、默认模型不动）。本批两轮：首轮背前 60 字逐字命中（expect 取宽于引文窗口报假阴性，头注释已记自查口径）；次轮整段 243 字逐字命中、六短语全在场。会话日志里没有 persona 正文（798 份近期日志 0 命中），没有它就验不到。check-patch-yaml 全绿；qwenox 在跑（用户实例）零影响。
+
+---
+
 ## 2026-12-28 午后：DSH 基座 0.3.0-rc.4 → 0.4.0-rc.1（官方 latest）+ 归属同步闸门修复；3094 已 11:42 / 12:55 两次冷启动；**V5.0.19 已发版推送**
 
 用户令「gaea内的dsh升级到官方最新版，自检插件同步适配」。
