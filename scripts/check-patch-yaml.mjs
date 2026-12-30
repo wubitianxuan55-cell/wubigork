@@ -143,6 +143,68 @@ if (!JSON.stringify(propSkills?.config?.customSkillDirs || []).includes('gaea-pr
 }
 console.log('mcp-proposal:', mcpProp.config.command, 'db:', mcpProp.config.env.GAEA_PROPOSAL_DB)
 
+// 方案 · GIS 变体（2026-12-30 用户令「输入框 GIS 开关」）：由 scripts/build-patch-gis.mjs 从
+// preset-proposal 幂等再生。本块钉两件事——①行清单与 preset-proposal 逐行一致（只许多一行
+// mcp-gis）；②persona = 方案 persona 的工具面说明行逐字一致 + 追加【GIS 工具面】段（其余不动）。
+// 手改 preset-proposal 不重跑再生脚本时这里红。
+{
+  const fail = (message) => {
+    console.error('FAIL: ' + message)
+    process.exit(1)
+  }
+  const gisPreset = ins.insert.find((p) => p.config && p.config.id === 'proposal-gis')
+  if (!gisPreset) fail('preset-proposal-gis missing（跑 scripts/build-patch-gis.mjs 再生）')
+  if (gisPreset.config.name !== '方案 · GIS') fail('preset-proposal-gis 的 name 必须是「方案 · GIS」')
+  const base = propPreset.config.plugins
+  const gis = gisPreset.config.plugins
+  const missing = base.filter((b) => !gis.some((row) => row.id === b.id))
+  if (missing.length) fail('preset-proposal-gis 缺 preset-proposal 的行: ' + missing.map((r) => r.id).join(','))
+  const extra = gis.filter((row) => !base.some((b) => b.id === row.id))
+  if (extra.length !== 1 || extra[0].id !== 'mcp-gis') {
+    fail('preset-proposal-gis 只允许比 preset-proposal 多一行 mcp-gis: ' + extra.map((r) => r.id).join(',') || '(无)')
+  }
+  for (const row of base) {
+    if (row.id === 'persona') continue // persona 刻意带【GIS 工具面】段——走下面的段级对账
+    const twin = gis.find((r) => r.id === row.id)
+    if (JSON.stringify(twin) !== JSON.stringify(row)) {
+      fail(`preset-proposal-gis 行与 preset-proposal 漂移: ${row.id}（改过方案预设后要重跑 scripts/build-patch-gis.mjs）`)
+    }
+  }
+  const basePrefix = propPersona.config.prefix
+  const gisPersona = gis.find((p) => p.id === 'persona')
+  const gisPrefix = gisPersona?.config?.prefix || ''
+  const marker = '\n\n【GIS 工具面（本变体独有' // 解析后的 prefix 无块标量缩进
+  const at = gisPrefix.indexOf(marker)
+  if (at < 0) fail('preset-proposal-gis persona 缺【GIS 工具面】段（重跑 scripts/build-patch-gis.mjs）')
+  const rest = gisPrefix.slice(at + marker.length)
+  const end = rest.indexOf('\n\n')
+  if (end < 0) fail('preset-proposal-gis persona 的【GIS 工具面】段没有收尾（重跑 scripts/build-patch-gis.mjs）')
+  const rebuilt = gisPrefix.slice(0, at) + rest.slice(end)
+  if (rebuilt !== basePrefix) fail('preset-proposal-gis persona 与 proposal persona 漂移（重跑 scripts/build-patch-gis.mjs）')
+  for (const needle of ['mcp__gis__create_web_map', '全量 90 件', 'basemap="Gaode"', '无比例尺/指北针', 'CRS 原生单位', 'buffer 500=500 度', 'WKT 串上游有 abspath 污染缺陷', '禁用 AI 生图（image_gen）冒充地理图件', 'map_figure=高德底图的区位/点位/路线示意合成图']) {
+    if (!gisPrefix.includes(needle)) fail('preset-proposal-gis persona 缺 GIS 纪律句: ' + needle)
+  }
+  const mcpGis = gis.find((p) => p.id === 'mcp-gis')
+  const gisCmd = String(mcpGis?.config?.command || '').replace(/\\/g, '/')
+  const gisArg0 = String(mcpGis?.config?.args?.[0] || '').replace(/\\/g, '/')
+  if (
+    !mcpGis ||
+    mcpGis.config?.serverName !== 'gis' ||
+    mcpGis.config?.transport !== 'stdio' ||
+    mcpGis.config?.failOnStartupError !== false ||
+    !gisCmd.endsWith('runtime/gis-mcp/.venv/Scripts/python.exe') ||
+    !gisArg0.endsWith('plugins/gaea-proposal/gis/gaea-server.py') ||
+    (mcpGis.config?.toolCallTimeoutMs ?? 0) < 60000
+  ) {
+    fail('mcp-gis row malformed（venv python + gaea-server.py 入口 / failOnStartupError:false / 超时 ≥60s）')
+  }
+  // venv 缺席只警告不拦（干净树验证没有它；主树装好后为准）
+  if (!fs.existsSync(String(mcpGis.config?.command))) {
+    console.warn(`WARN: gis venv python 不在本机（${mcpGis.config.command}）——干净树属预期，主树跑 scripts/install-gis-mcp.mjs`)
+  }
+  console.log('proposal-gis rows:', gis.map((p) => p.id ?? p.name).join(', '))
+}
+
 // 文学预设（M4.2）：persona complete + mcp-wenxue 行 + 技能目录；**无命令行**（文学不挂 bash/pwsh）
 const wxPreset = ins.insert.find((p) => p.config && p.config.id === 'wenxue')
 if (!wxPreset) {

@@ -2,7 +2,7 @@
 // proposal list -> collapsible heading tree -> section reader, with full-text
 // search and index/ops inspection. Data goes through /gaea/papi/* to the
 // proposal sidecar. Metadata edits and deletes remain panel-confirmed writes.
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Component, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import {
   Button,
   IconCheckCircleOutlineRegular,
@@ -2936,7 +2936,8 @@ function ProposalTabGate({ sessionId, useSessions }: { sessionId?: string; useSe
     return values && typeof values.agentPreset === 'string' ? values.agentPreset : undefined
   })
   useEffect(() => {
-    syncProposalDbTab(sessionId, preset === 'proposal')
+    // 方案 · GIS 变体（proposal-gis）同享方案库页签——GIS 是方案的附加工具面，不是另一个板块
+    syncProposalDbTab(sessionId, preset === 'proposal' || preset === 'proposal-gis')
     // 门卫卸载（会话删除/槽回收）时退订自己的意图；还想挂页签的会话不受影响。
     return () => syncProposalDbTab(sessionId, false)
   }, [preset, sessionId])
@@ -2951,6 +2952,113 @@ function ProposalDbPanelIcon() {
       <path d="M5.5 8.6V18a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8.6" />
       <path d="M10 12.5h4" />
     </svg>
+  )
+}
+
+// —— GIS 开关（2026-12-30 用户令「安装在方案模式下，在输入框区域增加 gis 按钮，勾选后可以在
+// 当前会话使用」）。通道=上游预设切换（proposal ↔ proposal-gis「方案 · GIS」，后者=preset-proposal
+// 全集 + mcp-gis 全量 90 件，cordis.patch.yml 由 scripts/build-patch-gis.mjs 幂等再生）。上游契约：
+// 首条 turn/start 落地即永久锁死预设（agentPresetSelectable recorded→started，agent-preset-registry
+// select() 抛 agent-preset/locked）——与用户口径「新建会话时勾选」一致；锁死后本钮消失，
+// 当前预设由会话头标签继续显示。挂 conversation.input.right（提交按钮前，上游无默认占主的
+// list 槽）。接线形状照 dsh-wubi client.js:8684 的在产实现：**inject 函数式** (sessionId) => props
+// 注身份；会话状态走模块级捕获的 ctx.sessions.list store（useSyncExternalStore 订阅读投影
+// agentPreset / agentPresetSelectable——input.right 槽没有 useSessions props，那是
+// header.actions 槽 owner 自带的 extras）；select 经 remote:agentPresets face（gateway 对宿主
+// 每个 remote 命名空间扁平安装 remote:<ns>，同 ui-agent-preset seat-store 的 select 通道）。
+const GIS_TOGGLE_ID = 'gaea-gis-toggle'
+const PRESET_GIS = 'proposal-gis'
+const subscribeNoop = () => () => {}
+
+// 错误边界（wubi RewindSafe 同款）：本槽组件抛错不许冲进输入条
+class GisSafe extends Component<{ children: ReactNode }, { failed: boolean }> {
+  constructor(props: { children: ReactNode }) { super(props); this.state = { failed: false } }
+  static getDerivedStateFromError() { return { failed: true } }
+  componentDidCatch(error: unknown) { try { console.error('[gaea-proposal] gis slot:', error) } catch { /* ignore */ } }
+  render() { return this.state.failed ? null : this.props.children }
+}
+
+function GisToggle({ sessionId, gisSelect, sessionsStore }: {
+  sessionId?: string
+  gisSelect?: (agent: string, preset: string) => Promise<string>
+  sessionsStore?: { subscribe: (cb: () => void) => () => void; getSnapshot: () => any }
+}) {
+  const readProjection = (key: string) => {
+    if (!sessionsStore || !sessionId) return undefined
+    return sessionsStore.getSnapshot()?.byId?.[sessionId]?.projectionValues?.[key]
+  }
+  const preset = useSyncExternalStore(
+    sessionsStore?.subscribe ?? subscribeNoop,
+    () => readProjection('agentPreset'),
+  )
+  const selectable = useSyncExternalStore(
+    sessionsStore?.subscribe ?? subscribeNoop,
+    () => readProjection('agentPresetSelectable') === true,
+  )
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  if (!sessionId || !gisSelect || !sessionsStore) return null
+  if (preset !== 'proposal' && preset !== PRESET_GIS) return null // 只在方案两预设的会话里出现
+  if (!selectable) return null // 首回合已发出（锁死）：消失；当前预设看会话头标签
+  const active = preset === PRESET_GIS
+  const onToggle = async () => {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      await gisSelect(sessionId, active ? 'proposal' : PRESET_GIS)
+    } catch (reason) {
+      const message = reason instanceof Error ? reason.message : String(reason)
+      setError(message)
+      console.warn('[gaea-proposal] GIS toggle failed:', message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      disabled={busy}
+      aria-pressed={active}
+      title={active
+        ? 'GIS 已启用（首回合发出后锁定）。点击切回方案。'
+        : '启用 GIS 制图（交互地图/空间分析 90 件，高德中文底图/图例/比例尺/图层控制内建）；首回合发出前可开关'}
+      style={{
+        height: 26,
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 5,
+        padding: '0 8px',
+        border: `.5px solid ${active
+          ? 'color-mix(in srgb, var(--dsw-alias-state-business-primary) 42%, transparent)'
+          : 'var(--dsw-alias-border-l4)'}`,
+        borderRadius: 7,
+        background: active
+          ? 'color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent)'
+          : 'var(--dsw-alias-bg-base)',
+        color: active ? 'var(--dsw-alias-state-business-primary)' : 'var(--dsw-alias-label-secondary)',
+        fontSize: 10.5,
+        fontWeight: active ? 650 : 500,
+        cursor: busy ? 'default' : 'pointer',
+        whiteSpace: 'nowrap',
+        opacity: busy ? 0.6 : 1,
+      }}
+    >
+      GIS
+      <span
+        style={{
+          width: 6,
+          height: 6,
+          borderRadius: 3,
+          background: active ? 'var(--dsw-alias-state-business-primary)' : 'var(--dsw-alias-label-tertiary)',
+          boxShadow: active
+            ? '0 0 0 3px color-mix(in srgb, var(--dsw-alias-state-business-primary) 14%, transparent)'
+            : 'none',
+        }}
+      />
+      {error ? <span style={{ color: 'var(--dsw-alias-state-error-primary)', fontSize: 9 }}>!</span> : null}
+    </button>
   )
 }
 
@@ -2975,8 +3083,32 @@ function apply(ctx: any) {
   ctx.slots.inject('conversation.session.header.actions', () =>
     ctx.slots.register({ name: 'conversation.session.header.actions', id: 'proposal-db-gate', order: 901 }, ProposalTabGate),
   )
+  // GIS 开关（见 GisToggle 上方注释；接线形状照 dsh-wubi client.js:8684 在产实现——
+  // inject 函数式按会话注身份，store 从 ctx.sessions.list 模块级捕获，face 缺席只少按钮）
+  try {
+    const presetsRemote = ctx['remote:agentPresets']
+    const sessionsStore = ctx.sessions?.list
+    if (!presetsRemote || !sessionsStore) {
+      console.warn('[gaea-proposal] GIS toggle disabled:', !presetsRemote ? 'no remote:agentPresets face' : 'no sessions store')
+    } else {
+      ctx.slots.inject('conversation.input.right', () => ctx.slots.register({
+        name: 'conversation.input.right',
+        id: GIS_TOGGLE_ID,
+        order: 20,
+        inject: (sessionId: string) => ({
+          sessionId,
+          gisSelect: (agent: string, preset: string) => presetsRemote.select(agent, preset),
+          sessionsStore,
+        }),
+      }, (props: any) => (<GisSafe><GisToggle {...props} /></GisSafe>)))
+    }
+  } catch (error) {
+    console.warn('[gaea-proposal] gis toggle register failed:', error)
+  }
+  try { (window as any).__GAEA_GIS_APPLY__ = ((window as any).__GAEA_GIS_APPLY__ || 0) + 1 } catch { /* ignore */ }
 }
 
 // 启动器撤下后本包不再直接取 uiWorkspace（方案新会话由 gaea-desktop 的板块首页起）
-export const inject = ['slots']
+// sessions：GIS 开关订阅 ctx.sessions.list 读会话投影；remote:agentPresets：预设切换通道
+export const inject = ['slots', 'sessions', 'remote:agentPresets']
 export { apply }

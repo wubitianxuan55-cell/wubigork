@@ -2676,7 +2676,7 @@ function ProposalTabGate({ sessionId, useSessions }) {
     return values && typeof values.agentPreset === "string" ? values.agentPreset : void 0;
   });
   (0, import_react.useEffect)(() => {
-    syncProposalDbTab(sessionId, preset === "proposal");
+    syncProposalDbTab(sessionId, preset === "proposal" || preset === "proposal-gis");
     return () => syncProposalDbTab(sessionId, false);
   }, [preset, sessionId]);
   return null;
@@ -2687,6 +2687,104 @@ function ProposalDbPanelIcon() {
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M5.5 8.6V18a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8.6" }),
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M10 12.5h4" })
   ] });
+}
+var GIS_TOGGLE_ID = "gaea-gis-toggle";
+var PRESET_GIS = "proposal-gis";
+var subscribeNoop = () => () => {
+};
+var GisSafe = class extends import_react.Component {
+  constructor(props) {
+    super(props);
+    this.state = { failed: false };
+  }
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(error) {
+    try {
+      console.error("[gaea-proposal] gis slot:", error);
+    } catch {
+    }
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+};
+function GisToggle({ sessionId, gisSelect, sessionsStore }) {
+  const readProjection = (key) => {
+    if (!sessionsStore || !sessionId) return void 0;
+    return sessionsStore.getSnapshot()?.byId?.[sessionId]?.projectionValues?.[key];
+  };
+  const preset = (0, import_react.useSyncExternalStore)(
+    sessionsStore?.subscribe ?? subscribeNoop,
+    () => readProjection("agentPreset")
+  );
+  const selectable = (0, import_react.useSyncExternalStore)(
+    sessionsStore?.subscribe ?? subscribeNoop,
+    () => readProjection("agentPresetSelectable") === true
+  );
+  const [busy, setBusy] = (0, import_react.useState)(false);
+  const [error, setError] = (0, import_react.useState)("");
+  if (!sessionId || !gisSelect || !sessionsStore) return null;
+  if (preset !== "proposal" && preset !== PRESET_GIS) return null;
+  if (!selectable) return null;
+  const active = preset === PRESET_GIS;
+  const onToggle = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await gisSelect(sessionId, active ? "proposal" : PRESET_GIS);
+    } catch (reason) {
+      const message = reason instanceof Error ? reason.message : String(reason);
+      setError(message);
+      console.warn("[gaea-proposal] GIS toggle failed:", message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+    "button",
+    {
+      type: "button",
+      onClick: onToggle,
+      disabled: busy,
+      "aria-pressed": active,
+      title: active ? "GIS \u5DF2\u542F\u7528\uFF08\u9996\u56DE\u5408\u53D1\u51FA\u540E\u9501\u5B9A\uFF09\u3002\u70B9\u51FB\u5207\u56DE\u65B9\u6848\u3002" : "\u542F\u7528 GIS \u5236\u56FE\uFF08\u4EA4\u4E92\u5730\u56FE/\u7A7A\u95F4\u5206\u6790 90 \u4EF6\uFF0C\u9AD8\u5FB7\u4E2D\u6587\u5E95\u56FE/\u56FE\u4F8B/\u6BD4\u4F8B\u5C3A/\u56FE\u5C42\u63A7\u5236\u5185\u5EFA\uFF09\uFF1B\u9996\u56DE\u5408\u53D1\u51FA\u524D\u53EF\u5F00\u5173",
+      style: {
+        height: 26,
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 5,
+        padding: "0 8px",
+        border: `.5px solid ${active ? "color-mix(in srgb, var(--dsw-alias-state-business-primary) 42%, transparent)" : "var(--dsw-alias-border-l4)"}`,
+        borderRadius: 7,
+        background: active ? "color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent)" : "var(--dsw-alias-bg-base)",
+        color: active ? "var(--dsw-alias-state-business-primary)" : "var(--dsw-alias-label-secondary)",
+        fontSize: 10.5,
+        fontWeight: active ? 650 : 500,
+        cursor: busy ? "default" : "pointer",
+        whiteSpace: "nowrap",
+        opacity: busy ? 0.6 : 1
+      },
+      children: [
+        "GIS",
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          "span",
+          {
+            style: {
+              width: 6,
+              height: 6,
+              borderRadius: 3,
+              background: active ? "var(--dsw-alias-state-business-primary)" : "var(--dsw-alias-label-tertiary)",
+              boxShadow: active ? "0 0 0 3px color-mix(in srgb, var(--dsw-alias-state-business-primary) 14%, transparent)" : "none"
+            }
+          }
+        ),
+        error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { color: "var(--dsw-alias-state-error-primary)", fontSize: 9 }, children: "!" }) : null
+      ]
+    }
+  );
 }
 function apply(ctx) {
   ctx.slots.inject(
@@ -2705,8 +2803,32 @@ function apply(ctx) {
     "conversation.session.header.actions",
     () => ctx.slots.register({ name: "conversation.session.header.actions", id: "proposal-db-gate", order: 901 }, ProposalTabGate)
   );
+  try {
+    const presetsRemote = ctx["remote:agentPresets"];
+    const sessionsStore = ctx.sessions?.list;
+    if (!presetsRemote || !sessionsStore) {
+      console.warn("[gaea-proposal] GIS toggle disabled:", !presetsRemote ? "no remote:agentPresets face" : "no sessions store");
+    } else {
+      ctx.slots.inject("conversation.input.right", () => ctx.slots.register({
+        name: "conversation.input.right",
+        id: GIS_TOGGLE_ID,
+        order: 20,
+        inject: (sessionId) => ({
+          sessionId,
+          gisSelect: (agent, preset) => presetsRemote.select(agent, preset),
+          sessionsStore
+        })
+      }, (props) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GisSafe, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GisToggle, { ...props }) })));
+    }
+  } catch (error) {
+    console.warn("[gaea-proposal] gis toggle register failed:", error);
+  }
+  try {
+    window.__GAEA_GIS_APPLY__ = (window.__GAEA_GIS_APPLY__ || 0) + 1;
+  } catch {
+  }
 }
-var inject = ["slots"];
+var inject = ["slots", "sessions", "remote:agentPresets"];
 
   })(require, module, module.exports);
   } catch (e) { (window).__GAEA_PROPOSAL_ERROR__ = 'factory: ' + String(e && (e.stack || e.message || e)); }

@@ -67,6 +67,10 @@ steps.push(
   ['check-patch-yaml', [node, 'scripts/check-patch-yaml.mjs'], root],
   // 守门块的负向自测（2026-12-26 审计接链：写完后从没被调用，用例 F 烂了四天没人知道）
   ['patch 守门负向', [node, 'scripts/check-patch-yaml-selfhost-neg.mjs'], root],
+  // 方案 · GIS 变体守门块的负向自测（2026-12-30 GIS 开关批：漂移再生纪律有牙）
+  ['GIS 守门负向', [node, 'scripts/check-patch-yaml-gis-neg.mjs'], root],
+  // 方案 · GIS 变体块 ↔ preset-proposal 幂等再生对账（改过方案预设没再生时这里红）
+  ['GIS 块再生对账', [node, 'scripts/build-patch-gis.mjs', '--check'], root],
   // 席位预设的模型表 ↔ 引擎实际提供的模型（2026-12-18：Grok 席因声明 grok-4.7 而 CLI 只给
   // grok-4.6/4.5 连续缺席）。只发 session/new，不花令牌；引擎未装/未登录如实 SKIP。
   ['acp-seat-models', [node, 'scripts/check-acp-seat-models.mjs'], root],
