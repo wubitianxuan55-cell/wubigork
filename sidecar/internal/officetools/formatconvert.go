@@ -614,6 +614,15 @@ func formatExcelReceipt(output string, images, aiFix bool, r docmd.ExcelReceipt)
 		}
 		b.WriteString("）：这些行的数字列是空的——在线识别实测会漏掉工程量为 1 的格子，请对照原件核对")
 	}
+	// 质量门（fbmy8n7ltf-0 轻量版，白天裁决同意）：空工作表与疑似重复行两道
+	// 确定性告警——在线识别对空白/极淡页产出空表、对密集表格偶发同内容行连发，
+	// 都属「产物不可直接采信」的信号。
+	if len(r.EmptySheets) > 0 {
+		fmt.Fprintf(&b, "\n〔质量门〕空工作表 %d 个（%s）——这些页大概率没转出内容（空白/极淡页或识别失败），对照原件确认是否漏转", len(r.EmptySheets), strings.Join(r.EmptySheets, "、"))
+	}
+	if r.DupRows >= 8 {
+		fmt.Fprintf(&b, "\n〔质量门〕疑似重复行 %d 处（与紧邻上一行形态完全相同的数据行）——OCR 幻觉的常见形态是同内容行连发，对照原件核对这些行", r.DupRows)
+	}
 	return b.String()
 }
 

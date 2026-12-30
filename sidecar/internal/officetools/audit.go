@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"regexp"
 	"sort"
@@ -41,7 +42,7 @@ func (t *XlsxAuditTool) Description() string {
 		"回执第一行是健康体检：打开性（zip 与 XML 是否完好，坏了直接报打不开）、公式格里有多少没有缓存值、定义名（含表级归属）/ 数据验证 / 合并格等结构面。" +
 		"V5 追加结构体检：认出三级树测算样表就查序号连续性（清单 n / 定额 n.b / 明细 n.b.k）、大纲级别×行型、行型内样式与原型行（三色规范）、折叠初始态——openpyxl 批量脚本弄坏的非公式面公式零错误也查得出来。" +
 		"V5 追加版面深检：打印区域/筛选/数据校验覆盖实际内容范围、合并格压数据区、wrap 长文本行高不足、数字格式把 (0,1) 小数显示成 0（#,##0 显示 0.05 的坑）。" +
-		"交付纪律：公式错误必须为零——xlsx_recalc 的回执已附同款审计，重算后零错误即达交付门，不必紧接着重复调用；" +
+		"交付纪律：公式错误必须为零——xlsx_recalc 的回执已附同款审计，重算后零错误即达结构门，不必紧接着重复调用（结构门不含内容核对：静态数值表/扫描转表交付前加 checks=[arithmetic] 做算理对账）；" +
 		"重算后又改过文件、或要复核不是自己重算的文件时用本工具。" +
 		"生成公式表时公式优先，不要用脚本算完把数值硬编码进单元格。"
 }
@@ -52,8 +53,9 @@ func (t *XlsxAuditTool) Schema() json.RawMessage {
   "type":"object",
   "required":["path"],
   "properties":{
-    "path":{"type":"string","description":"目标 .xlsx 路径（工作区相对或绝对路径，建议绝对路径）"},
-    "limit":{"type":"integer","description":"最多展示多少条发现（缺省 40，超出部分给计数）"}
+  "path":{"type":"string","description":"目标 .xlsx 路径（工作区相对或绝对路径，建议绝对路径）"},
+  "limit":{"type":"integer","description":"最多展示多少条发现（缺省 40，超出部分给计数）"},
+  "checks":{"type":"array","items":{"type":"string","enum":["arithmetic"]},"description":"可选追加检查：arithmetic=内容算理门——对「合计/小计/总计」行做纵向加减对账（上方数据块同列求和 vs 合计格，差 >0.01 点名列与差值）；不选时只做结构与公式门（静态数值簿的「零错误」不含内容核对）"}
   }
 }`)
 }
@@ -62,8 +64,9 @@ func (t *XlsxAuditTool) Schema() json.RawMessage {
 // 本就是纯文本，包装层去掉）。
 func (t *XlsxAuditTool) Execute(_ context.Context, args json.RawMessage) (string, error) {
 	var in struct {
-		Path  string `json:"path"`
-		Limit int    `json:"limit"`
+		Path   string   `json:"path"`
+		Limit  int      `json:"limit"`
+		Checks []string `json:"checks"`
 	}
 	if err := json.Unmarshal(args, &in); err != nil {
 		return "", fmt.Errorf("xlsx_audit 参数解析失败: %w", err)
@@ -98,7 +101,18 @@ func (t *XlsxAuditTool) Execute(_ context.Context, args json.RawMessage) (string
 		layout = nil // 版面检查失败不拦审计（诚实缺省，无版面段）
 	}
 	structure := xlsxStructureNotes(path)
-	return head + healthLine + "\n" + formatAuditReport(rep, in.Limit) + strings.Join(structure, "") + strings.Join(layout, ""), nil
+	// 内容算理门（fbmy8pbgp0-0，白天裁决同意）：可选 checks=[arithmetic]——对
+	// 「合计/小计/总计」行做纵向加减对账，算不平的列逐一点名。不选时不跑
+	// （静态数值簿的「零错误」此前只覆盖结构与公式，内容正确性未覆盖——回执
+	// 措辞已区分）。
+	extra := ""
+	for _, c := range in.Checks {
+		if strings.EqualFold(strings.TrimSpace(c), "arithmetic") {
+			extra = xlsxArithmeticCheck(path)
+			break
+		}
+	}
+	return head + healthLine + "\n" + formatAuditReport(rep, in.Limit) + strings.Join(structure, "") + strings.Join(layout, "") + extra, nil
 }
 
 // xlsxFileFingerprint 文件指纹（2026-11-21 造价门实测 5.1：同轮改文件后复检，
@@ -617,7 +631,7 @@ type auditTail struct {
 }
 
 var auditTailStandalone = auditTail{
-	clean: "，零错误零异常，达到交付门。\n",
+	clean: "，结构门通过（零错误零异常）——内容算理未校验：静态数值表/扫描转表用 checks=[arithmetic] 追加对账。\n",
 	rest: func(total, shown, limit int) string {
 		return fmt.Sprintf("…其余 %d 条未展示（limit=%d）；先修复错误值与自引用，再 xlsx_recalc 后复审。\n", total-shown, limit)
 	},
@@ -840,4 +854,105 @@ func xlsxRowLooksFooterish(r []string) bool {
 		return true
 	}
 	return filled <= 5 && keyword
+}
+
+// ── 内容算理门（fbmy8pbgp0-0，2026-12-30 白天裁决同意）────────────────────
+//
+// xlsxArithmeticCheck 对每个工作表做纵向加减对账：找到「合计/小计/总计」行，
+// 对该行每个数字格把上方数据块（跳过其它合计类行与文本行）同列数字求和对比，
+// 差超过 0.01 就点名。扫描转表/手工填表的算术错（漏行、错行、小数点）用这个
+// 抓——此前「零错误零异常」只覆盖结构与公式，内容算理完全未覆盖。
+
+// auditTotalRowRe 合计类行标签：首格文本含这些词之一即按合计行处理。
+var auditTotalRowRe = regexp.MustCompile(`(?i)(合计|小计|总计|total|subtotal)`)
+
+// xlsxArithmeticCheck 全簿算理对账；返回可直接拼接的回执段（无合计行也给一句说明）。
+func xlsxArithmeticCheck(path string) string {
+	f, err := excelize.OpenFile(path)
+	if err != nil {
+		return "\n── 内容算理门：打开失败，未跑（" + err.Error() + "）──\n"
+	}
+	defer func() { _ = f.Close() }()
+	sheets := f.GetSheetList()
+	var out []string
+	findings := 0
+	const maxFindings = 20
+	for _, sheet := range sheets {
+		rows, err := f.GetRows(sheet)
+		if err != nil || len(rows) < 2 {
+			continue
+		}
+		for r, row := range rows {
+			if r == 0 || !rowHasTotalLabel(row) {
+				continue
+			}
+			for c, cell := range row {
+				total, ok := parseAuditNum(cell)
+				if !ok {
+					continue
+				}
+				var sum float64
+				var counted int
+				for r2 := 0; r2 < r; r2++ {
+					if r2 >= len(rows) || rowHasTotalLabel(rows[r2]) {
+						continue
+					}
+					if r2 >= len(rows) || c >= len(rows[r2]) {
+						continue
+					}
+					if v, ok2 := parseAuditNum(rows[r2][c]); ok2 {
+						sum += v
+						counted++
+					}
+				}
+				if counted == 0 {
+					continue
+				}
+				if diff := total - sum; math.Abs(diff) > 0.01 {
+					col, _ := excelize.CoordinatesToCellName(c+1, r+1)
+					out = append(out, fmt.Sprintf("  - %s!%s 合计 %.2f ≠ 上方 %d 行同列和 %.2f（差 %+.2f）\n", sheet, col, total, counted, sum, diff))
+					findings++
+					if findings >= maxFindings {
+						out = append(out, "  - …其余算理不平未展示（上限 20 条）——先修已列出的\n")
+						return "\n── 内容算理门（checks=[arithmetic]）：发现 " + fmt.Sprint(findings) + " 处算不平 ──\n" + strings.Join(out, "")
+					}
+				}
+			}
+		}
+	}
+	if findings > 0 {
+		return fmt.Sprintf("\n── 内容算理门（checks=[arithmetic]）：发现 %d 处算不平 ──\n%s", findings, strings.Join(out, ""))
+	}
+	return "\n── 内容算理门（checks=[arithmetic]）：对账通过（无算不平；无合计行的表无对账对象）──\n"
+}
+
+// rowHasTotalLabel 行内任一前 3 格含合计类词即算合计行。
+func rowHasTotalLabel(row []string) bool {
+	for i, c := range row {
+		if i >= 3 {
+			break
+		}
+		if auditTotalRowRe.MatchString(strings.TrimSpace(c)) {
+			return true
+		}
+	}
+	return false
+}
+
+// parseAuditNum 宽松解析数字格：去千分位/空格/全角，失败回 not-ok。
+func parseAuditNum(cell string) (float64, bool) {
+	v := strings.TrimSpace(cell)
+	v = strings.ReplaceAll(v, ",", "")
+	v = strings.ReplaceAll(v, "，", "")
+	v = strings.ReplaceAll(v, " ", "")
+	v = strings.ReplaceAll(v, "¥", "")
+	v = strings.ReplaceAll(v, "￥", "")
+	if v == "" {
+		return 0, false
+	}
+	f, err := strconv.ParseFloat(v, 64)
+	if err != nil {
+		return 0, false
+	}
+	return f, true
 }

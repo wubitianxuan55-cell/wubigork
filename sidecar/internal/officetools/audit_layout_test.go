@@ -187,3 +187,59 @@ func TestFilterRangeFooterRowsNotUncovered(t *testing.T) {
 		t.Errorf("筛选线外的实质数据行应报扩行没跟随: %v", got)
 	}
 }
+
+// TestArithmeticCheck（fbmy8pbgp0-0 回归）：内容算理门三形态——算不平点名
+// （列名、账面 vs 逐行和、差值）；对账通过给通过句；无合计行给无对象说明。
+func TestArithmeticCheck(t *testing.T) {
+	f := excelize.NewFile()
+	sheet := "Sheet1"
+	// 明细 3 行（A 序号文本、B/C 数字列），合计行：B 对、C 错（账面 999 vs 和 60）。
+	rows := [][]string{
+		{"序号", "金额", "数量"},
+		{"1", "10", "20"},
+		{"2", "20", "20"},
+		{"3", "30", "20"},
+		{"合计", "60", "999"},
+	}
+	for r, row := range rows {
+		for c, v := range row {
+			cell, _ := excelize.CoordinatesToCellName(c+1, r+1)
+			_ = f.SetCellValue(sheet, cell, v)
+		}
+	}
+	path := filepath.Join(t.TempDir(), "arith.xlsx")
+	if err := f.SaveAs(path); err != nil {
+		t.Fatal(err)
+	}
+	got := xlsxArithmeticCheck(path)
+	if !strings.Contains(got, "算不平") || !strings.Contains(got, "C5") {
+		t.Errorf("应点名 C5 算不平: %s", got)
+	}
+	if strings.Contains(got, "B5") {
+		t.Errorf("B 列账平不应报: %s", got)
+	}
+	// 修平后 → 对账通过。
+	f2 := excelize.NewFile()
+	_ = f2.SetCellValue(sheet, "A1", "金额")
+	_ = f2.SetCellValue(sheet, "A2", 5.5)
+	_ = f2.SetCellValue(sheet, "A3", 4.5)
+	_ = f2.SetCellValue(sheet, "A4", "合计")
+	_ = f2.SetCellValue(sheet, "A5", 10)
+	path2 := filepath.Join(t.TempDir(), "arith-ok.xlsx")
+	if err := f2.SaveAs(path2); err != nil {
+		t.Fatal(err)
+	}
+	if got := xlsxArithmeticCheck(path2); !strings.Contains(got, "对账通过") {
+		t.Errorf("应通过对账: %s", got)
+	}
+	// 无合计行 → 无对账对象说明。
+	f3 := excelize.NewFile()
+	_ = f3.SetCellValue(sheet, "A1", 1)
+	path3 := filepath.Join(t.TempDir(), "arith-none.xlsx")
+	if err := f3.SaveAs(path3); err != nil {
+		t.Fatal(err)
+	}
+	if got := xlsxArithmeticCheck(path3); !strings.Contains(got, "无对账对象") {
+		t.Errorf("应说明无对账对象: %s", got)
+	}
+}

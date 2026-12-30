@@ -198,3 +198,41 @@ func mustOpenZip(t *testing.T, path string) *zip.Reader {
 	t.Cleanup(func() { _ = r.Close() })
 	return &r.Reader
 }
+
+// TestXlsxInspect_DuplicateRowsAndEmptySheets（fbmy8n7ltf-0 质量门回归）：
+// 相邻同内容数据行按对计数（≥2 非空格、全空分隔行不计）；零贡献工作表进
+// EmptySheets。
+func TestXlsxInspect_DuplicateRowsAndEmptySheets(t *testing.T) {
+	row := func(r int, a, b string) string {
+		return `<row r="` + fmt.Sprint(r) + `"><c r="A` + fmt.Sprint(r) + `" t="inlineStr"><is><t>` + a + `</t></is></c><c r="B` + fmt.Sprint(r) + `" t="inlineStr"><is><t>` + b + `</t></is></c></row>`
+	}
+	empty := `<row r="9"/>`
+	path := writeXLSX(t, map[string]string{
+		"xl/workbook.xml": `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"` +
+			` xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>` +
+			`<sheet name="数据" sheetId="1" r:id="rId1"/><sheet name="空白" sheetId="2" r:id="rId2"/></sheets></workbook>`,
+		"xl/_rels/workbook.xml.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+			`<Relationship Id="rId1" Type="` + xlsxWorkRel + `" Target="worksheets/sheet1.xml"/>` +
+			`<Relationship Id="rId2" Type="` + xlsxWorkRel + `" Target="worksheets/sheet2.xml"/></Relationships>`,
+		"xl/worksheets/sheet1.xml": xlsxMainNS + `<sheetData>` +
+			row(1, "项目", "金额") +
+			row(2, "土方开挖", "5776.41") +
+			row(3, "土方开挖", "5776.41") +
+			row(4, "土方开挖", "5776.41") +
+			empty +
+			row(5, "土方回填", "1200.00") +
+			`</sheetData></worksheet>`,
+		"xl/worksheets/sheet2.xml": xlsxMainNS + `<sheetData></sheetData></worksheet>`,
+	})
+	rec, err := xlsxInspect(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 同内容相邻对：行 2→3、3→4 两对（行 4→5 内容不同、行间空行不计）。
+	if rec.DupRows != 2 {
+		t.Errorf("DupRows = %d, want 2", rec.DupRows)
+	}
+	if len(rec.EmptySheets) != 1 || rec.EmptySheets[0] != "空白" {
+		t.Errorf("EmptySheets = %v, want [空白]", rec.EmptySheets)
+	}
+}

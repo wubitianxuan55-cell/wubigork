@@ -59,6 +59,11 @@ type ExcelReceipt struct {
 	// SuspectCount 是总行数。
 	Suspects     []string
 	SuspectCount int
+	// EmptySheets 一个非空格子都没有的工作表名（在线识别对空白/极淡页会产出空表）。
+	EmptySheets []string
+	// DupRows 与紧邻上一行内容形态完全相同的数据行数（OCR 幻觉的常见形态：
+	// 同内容行连续复制；真实表格的全空分隔行不计入）。
+	DupRows int
 	// Pages PDF 页数（图片输入=图片张数；读不到页数时为 0）。
 	Pages int
 	// OnlineOCR 走了 WPS 在线识别。

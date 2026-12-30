@@ -321,5 +321,5 @@ func cadResolveWithin(root, want string) (string, error) {
 // SummarizeProject 现算汇总的导出面（面板 HTTP 调用）。
 func SummarizeProject(store *workcost.Store, projectID int64) (string, error) {
 	t := &Tool{store: store, searcher: workcost.NewSearcher(store, nil, nil, nil)}
-	return t.runSummary(projectID)
+	return t.runSummary(projectID, false)
 }

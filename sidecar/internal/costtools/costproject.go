@@ -66,7 +66,7 @@ func (t *Tool) Schema() json.RawMessage {
 "type":"object",
 "required":["action"],
 "properties":{
-  "action":{"type":"string","enum":["projects","items","summary","quotas","quota","resources","bills"],"description":"projects=项目列表；items=某项目清单行（需 project_id）；summary=现算汇总（逐行综合单价/合价/人材机拆分+项目取费链——金额一律以它为准，不要自建 SQL 算价链）；quotas=定额检索（specialty/keyword 过滤）；quota=单个定额详情（含含量行，需 code）；resources=工料机资源检索（kind/keyword 过滤）；bills=跨项目清单行检索（keyword/specialty 过滤，project_id 可限定项目）"},
+  "action":{"type":"string","enum":["projects","items","summary","quotas","quota","resources","bills"],"description":"projects=项目列表；items=某项目清单行（需 project_id）；summary=现算汇总（逐行综合单价/合价/人材机拆分+项目取费链——金额一律以它为准，不要自建 SQL 算价链；totals_only=true 只回汇总面，千行级项目对账用它）；quotas=定额检索（specialty/keyword 过滤）；quota=单个定额详情（含含量行，需 code）；resources=工料机资源检索（kind/keyword 过滤）；bills=跨项目清单行检索（keyword/specialty 过滤，project_id 可限定项目）"},
   "project_id":{"type":"integer","description":"项目 id（action=items/summary 必填；bills 可选）"},
   "code":{"type":"string","description":"定额编码（action=quota 必填）"},
   "specialty":{"type":"string","description":"定额专业过滤（可选）"},
@@ -75,7 +75,8 @@ func (t *Tool) Schema() json.RawMessage {
   "keyword":{"type":"string","description":"检索词（可选）：编码精确命中优先；名称或规格含它即可召回；别名自动展开（砼↔混凝土）；同义说法经本机向量引擎召回（标〈语义〉；引擎未就绪时回执注明、此时只有字面，同义说法可能漏——稍后重试）。无匹配回执会列词面相近候选"},
   "exact":{"type":"boolean","description":"仅字面匹配（配合 keyword，quotas/resources）：名称/规格/编码里含这个词的才召回，不混语义近似；按编码稳定排序，可配合 offset 翻页，回执给字面匹配总数——全量盘点、批量改造前读全库用这个"},
   "limit":{"type":"integer","description":"返回条数上限（默认 50，上限 200；回执给总数与是否还有更多）"},
-  "offset":{"type":"integer","description":"翻页起点（quotas/resources 的列表模式、以及 exact=true 的字面匹配生效）：跳过前 N 条再取；回执「还有更多」时按提示的 offset 续读，翻到 hasMore 消失即拿全量"}
+  "offset":{"type":"integer","description":"翻页起点（quotas/resources 的列表模式、以及 exact=true 的字面匹配生效）：跳过前 N 条再取；回执「还有更多」时按提示的 offset 续读，翻到 hasMore 消失即拿全量"},
+  "totals_only":{"type":"boolean","description":"仅 action=summary：紧凑模式——只回项目汇总（直接费/人材机/取费链/含税合计与控制价占比）、分部小计、快照对账结论与现算警告，不带逐行明细（千行级项目单次回执从百 KB 降到几 KB）；逐行明细用 action=items 或不带本参数的 summary"}
 }
 }`)
 }
@@ -93,6 +94,7 @@ func (t *Tool) Execute(ctx context.Context, args json.RawMessage) (string, error
 		Exact     bool   `json:"exact"`
 		Limit     int    `json:"limit"`
 		Offset    int    `json:"offset"`
+		TotalsOnly bool `json:"totals_only"`
 	}
 	if err := json.Unmarshal(args, &p); err != nil {
 		return "", fmt.Errorf("cost_project 参数解析失败: %w", err)
@@ -194,7 +196,7 @@ func (t *Tool) Execute(ctx context.Context, args json.RawMessage) (string, error
 		if p.ProjectID <= 0 {
 			return "", fmt.Errorf("action=summary 需要 project_id（先用 action=projects 列项目）")
 		}
-		return t.runSummary(p.ProjectID)
+		return t.runSummary(p.ProjectID, p.TotalsOnly)
 	case "quotas":
 		// 多取一条判断「还有更多」；列表模式（无检索词）另给总数，offset 翻页续读
 		// （2026-11-27 复盘 P2/P15：列表可分页自证穷尽，不必前缀扫描）。
@@ -541,7 +543,7 @@ func (t *Tool) projectExists(id int64) (bool, error) {
 // 管理费=直接费×率；利润=(直接费+管理费)×率；规费=直接费×率；税前=四项显式
 // 相加；税=税前×率。手填价行人材机归属约定=**整价归材料**（无组价依据时唯一
 // 能保持 人+材+机=合价 恒等式的口径，此前靠模型自定——2026-11-21 拍板入文档）。
-func (t *Tool) runSummary(projectID int64) (string, error) {
+func (t *Tool) runSummary(projectID int64, totalsOnly bool) (string, error) {
 	s := t.store
 	if !s.Available() {
 		return "", fmt.Errorf("工料机造价库不可用（Hephaestus.db 未就绪）")
@@ -585,6 +587,9 @@ func (t *Tool) runSummary(projectID int64) (string, error) {
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "项目 #%d %s 现算汇总（%d 行，口径=库内现算链，人材机综合单价不含管利税）：\n", proj.ID, proj.Name, len(items))
+	// 逐行明细走独立缓冲：totals_only=true（fbmy9b5jhj-0）时不并入回执——千行级
+	// 项目的逐行拆分曾把单次回执顶到百 KB 触发落盘 spill；紧凑模式只留汇总面。
+	rows := &strings.Builder{}
 	var direct, sumLabor, sumMaterial, sumMachine, sumOther float64
 	unpriced := 0
 	warnSeen := map[string]bool{}
@@ -620,7 +625,7 @@ func (t *Tool) runSummary(projectID int64) (string, error) {
 		}
 		if !pr.Priced {
 			unpriced++
-			fmt.Fprintf(&b, "%s → 无现算（缺定额挂接/悬空，cost_audit 会点名）\n", row)
+			fmt.Fprintf(rows, "%s → 无现算（缺定额挂接/悬空，cost_audit 会点名）\n", row)
 			continue
 		}
 		direct += total
@@ -638,12 +643,12 @@ func (t *Tool) runSummary(projectID int64) (string, error) {
 		}
 		divAmount[div] += total
 		divRows[div]++
-		fmt.Fprintf(&b, "%s 综合单价=%.2f 合价=%.2f（人=%.2f 材=%.2f 机=%.2f", row, unit, total, labor, material, machine)
+		fmt.Fprintf(rows, "%s 综合单价=%.2f 合价=%.2f（人=%.2f 材=%.2f 机=%.2f", row, unit, total, labor, material, machine)
 		if other > 0 {
-			fmt.Fprintf(&b, " 其他=%.2f", other)
+			fmt.Fprintf(rows, " 其他=%.2f", other)
 		}
 		if d := strings.TrimSpace(it.Division); d != "" {
-			fmt.Fprintf(&b, " 分部=%s", d)
+			fmt.Fprintf(rows, " 分部=%s", d)
 		}
 		// 与导入快照（原表综合单价）对账（2026-11-26 造价反馈三批：三场都在
 		// 「工作簿 ↔ 库现算」的尾差上手工逐行对了几轮）。差到分就逐行点名。
@@ -654,12 +659,17 @@ func (t *Tool) runSummary(projectID int64) (string, error) {
 				if math.Abs(diff) <= 0.011 {
 					snapTiny++
 				}
-				fmt.Fprintf(&b, " 导入快照=%.2f（差 %+.2f）", it.ListPrice, diff)
+				fmt.Fprintf(rows, " 导入快照=%.2f（差 %+.2f）", it.ListPrice, diff)
 			}
 		}
-		b.WriteString("）\n")
+		rows.WriteString("）\n")
 	}
-	if unpriced > 0 {
+	if !totalsOnly {
+		b.WriteString(rows.String())
+	} else {
+		fmt.Fprintf(&b, "（totals_only 紧凑模式：逐行明细未列——无现算 %d 行未计入合计，明细用 action=items 或不带 totals_only 的 summary）\n", unpriced)
+	}
+	if unpriced > 0 && !totalsOnly {
 		fmt.Fprintf(&b, "（另有 %d 行无现算，未计入合计）\n", unpriced)
 	}
 	if snapDiff > 0 {

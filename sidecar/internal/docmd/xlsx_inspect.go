@@ -167,6 +167,9 @@ const (
 // 的列掩码供疑似缺格判断。
 func xlsxInspectSheet(rc io.Reader, sst []string, name string, rec *ExcelReceipt) error {
 	rec.Sheets++
+	cellsBefore, rowsBefore := rec.Cells, rec.Rows
+	prevSig, hasPrev, dupHere := "", false, 0
+	var rowSig strings.Builder
 	var (
 		masks                             []xlsxRowMask
 		cur                               xlsxRowMask
@@ -176,6 +179,12 @@ func xlsxInspectSheet(rc io.Reader, sst []string, name string, rec *ExcelReceipt
 		inCell, inValue, inInline, inText bool
 		inline                            strings.Builder
 	)
+	defer func() {
+		if rec.Cells == cellsBefore && rec.Rows == rowsBefore {
+			rec.EmptySheets = append(rec.EmptySheets, name)
+		}
+		rec.DupRows += dupHere
+	}()
 	err := xlsxWalk(rc, func(se xml.StartElement) {
 		switch se.Name.Local {
 		case "row":
@@ -230,9 +239,22 @@ func xlsxInspectSheet(rc io.Reader, sst []string, name string, rec *ExcelReceipt
 				return
 			}
 			inCell = false
-			xlsxCountCell(xlsxCell{col: cellCol, t: cellT, v: cellV}, sst, rec, &cur, &maxCol)
+			xlsxCountCell(xlsxCell{col: cellCol, t: cellT, v: cellV}, sst, rec, &cur, &maxCol, &rowSig)
 		case "row":
 			masks = append(masks, cur)
+			// 重复行计数（fbmy8n7ltf-0 质量门）：与本行上一条非空行**内容完全相同**的
+			// 数据行——OCR 幻觉的常见形态是同内容行连续复制。按内容签名比（列形态
+			// 相同的整齐表不误报），非空格 ≥2 才参与，全空分隔行不计。
+			if cur.nonEmpty > 0 {
+				sig := rowSig.String()
+				if hasPrev && sig == prevSig && cur.nonEmpty >= 2 {
+					dupHere++
+				}
+				prevSig, hasPrev = sig, true
+			} else {
+				prevSig, hasPrev = "", false
+			}
+			rowSig.Reset()
 		}
 	})
 	if err != nil {
@@ -259,11 +281,13 @@ type xlsxCell struct {
 }
 
 // xlsxCountCell 把一个格子记进统计与行掩码。空白格（只有换行 / 空格的也算）不算非空。
-func xlsxCountCell(cell xlsxCell, sst []string, rec *ExcelReceipt, row *xlsxRowMask, maxCol *int) {
+func xlsxCountCell(cell xlsxCell, sst []string, rec *ExcelReceipt, row *xlsxRowMask, maxCol *int, rowSig *strings.Builder) {
 	value, kind := xlsxCellValue(cell, sst)
 	if kind == xlsxCellEmpty || strings.TrimSpace(value) == "" {
 		return
 	}
+	rowSig.WriteString(value)
+	rowSig.WriteByte(31)
 	rec.Cells++
 	if cell.col > *maxCol {
 		*maxCol = cell.col
