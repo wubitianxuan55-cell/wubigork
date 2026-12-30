@@ -2732,6 +2732,9 @@ function ProjectsWorkspace({ refreshKey, onChanged }: { refreshKey: number; onCh
                 <span>量 {quantity(activeItem.quantity)}</span>
                 <span>{activeItem.division || '分部未标注'}</span>
               </div>
+              {activeItem.feature && (
+                <div className="gcl-bill-feature" style={{ margin: '10px 12px 0', whiteSpace: 'pre-wrap' }}>{activeItem.feature}</div>
+              )}
               <div className="gcl-detail-actions">
                 <Button size="sm" variant="outline" icon={<IconEditOutlineRegular size={13} />} onClick={() => setBillEditing((value) => !value)}>
                   {billEditing ? '收起编辑' : '编辑清单项'}

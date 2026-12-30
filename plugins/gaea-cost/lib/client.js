@@ -2441,6 +2441,7 @@ function ProjectsWorkspace({ refreshKey, onChanged }) {
                 ] }),
                 /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: activeItem.division || "\u5206\u90E8\u672A\u6807\u6CE8" })
               ] }),
+              activeItem.feature && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-bill-feature", style: { margin: "10px 12px 0", whiteSpace: "pre-wrap" }, children: activeItem.feature }),
               /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-detail-actions", children: [
                 /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconEditOutlineRegular, { size: 13 }), onClick: () => setBillEditing((value) => !value), children: billEditing ? "\u6536\u8D77\u7F16\u8F91" : "\u7F16\u8F91\u6E05\u5355\u9879" }),
                 /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconTrashOutlineRegular, { size: 13 }), onClick: askDeleteBill, children: "\u5220\u9664" })
