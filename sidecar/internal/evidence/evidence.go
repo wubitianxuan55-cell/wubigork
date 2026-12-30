@@ -39,6 +39,30 @@ type Record struct {
 	Note         string          `json:"note,omitempty"`
 }
 
+// evClock 本进程共用的单调纳秒源。本机 time.Now 的步进实测约 0.5ms（连取 20 万次
+// 出现 5 次重复值），背靠背落的两张卡会拿到同一个值——而 ev-ID 与基线文件名都拿它
+// 当身份：回滚查找按「同 id 取文件序第一条」解析（拿错卡 → 偶发「不可回滚」，或
+// 「回滚了同 id 的另一张卡、本体没动」）；基线文件同名会互相覆盖（回滚时回放错
+// 快照）。撞卡的实例还不止一个 recorder：apply / cost_library / panel 各持自己的
+// Recorder 写同一目录（2026-12-30 TestAuditRegression 偶发 FAIL I 两种形态的实证
+// 根因），所以计数必须进程级共享，per-recorder 不够。跨进程不设防：生产里同一
+// workRoot 的证据写只发生在旁车一个进程。
+var evClock struct {
+	mu   sync.Mutex
+	last int64
+}
+
+func evNanos() int64 {
+	evClock.mu.Lock()
+	defer evClock.mu.Unlock()
+	n := time.Now().UnixNano()
+	if n <= evClock.last {
+		n = evClock.last + 1
+	}
+	evClock.last = n
+	return n
+}
+
 // Recorder 追加式证据卡写入器（单进程内复用；目录懒建）。mu 护 file 的懒初始化
 // （2026-12-19 审计）：session 记录器被并发工具调用共用，无锁时并发首写会各起
 // 一个 journal 文件名且对 file 字段无同步读写（数据竞态）。
@@ -99,7 +123,7 @@ func (r *Recorder) Baseline(target string, before any) (string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", fmt.Errorf("创建回滚目录失败: %w", err)
 	}
-	name := fmt.Sprintf("%s-%d.before.json", sanitizeTarget(target), time.Now().UnixNano())
+	name := fmt.Sprintf("%s-%d.before.json", sanitizeTarget(target), evNanos())
 	p := filepath.Join(dir, name)
 	b, err := json.Marshal(before)
 	if err != nil {
@@ -118,7 +142,7 @@ func (r *Recorder) Write(rec Record) (string, error) {
 		return "", err
 	}
 	if rec.ID == "" {
-		rec.ID = fmt.Sprintf("ev-%d", time.Now().UnixNano())
+		rec.ID = fmt.Sprintf("ev-%d", evNanos())
 	}
 	rec.At = time.Now().Format(time.RFC3339)
 	if rec.Actor == "" {
