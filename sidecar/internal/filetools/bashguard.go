@@ -57,7 +57,10 @@ type deleteVerdict struct {
 // guardRecursiveDelete 在命令起跑前分类递归删除目标。workDir 是本次调用实际
 // 的 cmd.Dir（状态锚已解析；空串=进程 cwd，与 exec 语义一致）。
 // shellPowerShell 为 true 时按 PowerShell 词法归类。
+// 段间带 cd 语义：`cd X` 分段更新当前目录，rm 相对目标按最新目录解析
+// （fbmyab7wd1-0：`cd D:/项目 && rm -rf 草稿/_x` 的相对目标此前被拼到启动根误判）。
 func guardRecursiveDelete(command, workDir string, shellPowerShell bool) deleteVerdict {
+	curDir := workDirOrCwd(workDir)
 	for _, seg := range splitShellSegments(command) {
 		seg = strings.TrimSpace(seg)
 		if seg == "" {
@@ -65,6 +68,13 @@ func guardRecursiveDelete(command, workDir string, shellPowerShell bool) deleteV
 		}
 		fields := splitShellFields(seg)
 		if len(fields) == 0 {
+			continue
+		}
+		// cd 段更新「当前目录」：rm 的相对目标按它解析——此前恒用起始 cwd，
+		// `cd X && rm -rf rel` 的 X 被无视，相对目标被拼到启动根误判工作区内
+		// （fbmyab7wd1-0：D:/项目 目录里的 rm -rf 草稿/_xx 被判成 C:AIGaea草稿）。
+		if dir, ok := leadingCdDir(fields, curDir); ok {
+			curDir = dir
 			continue
 		}
 		ext := analyzeDeleteCommand(fields[0], fields[1:], shellPowerShell)
@@ -86,7 +96,7 @@ func guardRecursiveDelete(command, workDir string, shellPowerShell bool) deleteV
 					"(variable/glob/command substitution/pipeline input): re-run with explicit literal paths " +
 					"so the delete can be checked"}
 			}
-			if v := classifyDeleteTarget(raw, workDir); v.reject {
+			if v := classifyDeleteTarget(raw, curDir); v.reject {
 				return v
 			}
 		}
@@ -590,4 +600,36 @@ func rejectDelete(raw, resolved, what string) deleteVerdict {
 			"Delete a specific child path directly with rm; .trash/ is not required for ordinary "+
 			"deletes. If the whole workspace must be reset, ask the user to do it",
 		raw, resolved, what)}
+}
+
+// leadingCdDir 识别「cd <dir>」形态的分段并解析出切换后的目录（fbmyab7wd1-0）。
+// 只有整段就是 cd（可带引号目标）才算；cd 后带 && 串联命令的形态已被
+// splitShellSegments 拆开，走到这里的段要么纯 cd、要么不是。非 cd 段 ok=false。
+// 解析：绝对路径原样；~ 按家目录；相对路径按 from（进入该段前的当前目录）。
+func leadingCdDir(fields []string, from string) (string, bool) {
+	name := strings.ToLower(fields[0])
+	if name != "cd" {
+		return "", false
+	}
+	rest := strings.TrimSpace(strings.Join(fields[1:], " "))
+	rest = strings.Trim(rest, `"'`)
+	if rest == "" || rest == "-" || rest == "~" {
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Clean(home), true
+		}
+		return from, true
+	}
+	rest = strings.TrimPrefix(rest, "~/")
+	if home, err := os.UserHomeDir(); err == nil && strings.HasPrefix(rest, "~") && len(rest) > 1 {
+		rest = filepath.Join(home, strings.TrimPrefix(rest, "~"))
+	}
+	if filepath.IsAbs(rest) {
+		return filepath.Clean(rest), true
+	}
+	if runtime.GOOS == "windows" {
+		if vol := msysDrivePath(rest); vol != "" {
+			return filepath.Clean(vol), true
+		}
+	}
+	return filepath.Clean(filepath.Join(workDirOrCwd(from), rest)), true
 }

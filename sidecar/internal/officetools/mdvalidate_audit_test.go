@@ -296,3 +296,23 @@ func TestAuditImagesRefTitleAndEncoding(t *testing.T) {
 		}
 	}
 }
+
+// TestMDVNeutralizeStdRefParen（fbmya7toi8-0 回归）：标准号带括号形态
+// 「（GB 36600-2018）表1」「（HJ 25.5-2018）表3」——标准号括在括号里、表号跟在
+// 括号后，此前不在中和面里，被误判孤立引用硬伤。括号外普通「表3-2」不受影响。
+func TestMDVNeutralizeStdRefParen(t *testing.T) {
+	mustNotContain := func(line, token string) {
+		t.Helper()
+		got := mdvNeutralizeCompounds(line)
+		if strings.Contains(got, token) {
+			t.Errorf("标准表号应被中和（%q）: %q", token, got)
+		}
+	}
+	mustNotContain("《土壤环境质量 建设用地土壤污染风险管控标准（试行）》（GB 36600-2018）表1第二类用地筛选值", "表1")
+	mustNotContain("按《地下水污染健康风险评估工作指南》（HJ 25.5-2018）表3执行", "表3")
+	// 正文自身题注（章号-序号形态）不受中和影响，仍参与对账。
+	got := mdvNeutralizeCompounds("对照表3-2与图1-1")
+	if !strings.Contains(got, "表3-2") || !strings.Contains(got, "图1-1") {
+		t.Errorf("正文题注不应被中和: %q", got)
+	}
+}

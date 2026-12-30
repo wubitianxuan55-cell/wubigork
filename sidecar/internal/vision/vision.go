@@ -285,7 +285,9 @@ func xaiOAuthToken() string {
 	}
 	var doc struct {
 		Credential struct {
-			AccessToken string `json:"access_token"`
+			// 字段名是 access（不是 access_token）——首版 tag 写错导致令牌恒空、
+			// 兜底静默跳过（fbmya7t1su / fbmyab7wbf 两场现场复现钉的）。
+			AccessToken string `json:"access"`
 		} `json:"credential"`
 	}
 	if err := json.Unmarshal(raw, &doc); err != nil {

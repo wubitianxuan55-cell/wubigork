@@ -139,9 +139,11 @@ var mdvCompoundPrefixes = []string{
 }
 
 // reMDVStdRef 标准条文里的表/图号前缀：「GB 36600-2018 表 1」「HJ 25.1 表 2」
-// 「DB51/2362 表 4.2」引的是外部标准的表图，不参与本文档题注对账（实测两条被判
-// 孤立引用硬伤）。前缀须含数字，「附录A 表 3」这类不受影响。
-var reMDVStdRef = regexp.MustCompile(`[A-Z]{1,8}[0-9]*(?:/[A-Z0-9]{1,8})?(?:[. ]?[0-9]+)*(?:[-–—][0-9]+)*\s*(表|图)`)
+// 「DB51/2362 表 4.2」——以及标准号括在括号里的形态「（GB 36600-2018）表1」
+// （fbmya7toi8-0：表号跟在闭合括号后，此前不在中和面，被误判孤立引用硬伤）。
+// 引的是外部标准的表图，不参与本文档题注对账。前缀须含数字，「附录A 表 3」
+// 这类不受影响。
+var reMDVStdRef = regexp.MustCompile(`[A-Z]{1,8}[0-9]*(?:/[A-Z0-9]{1,8})?(?:[. ]?[0-9]+)*(?:[-–—][0-9]+)*\s*[）)]?\s*(表|图)`)
 
 func mdvNeutralizeCompounds(ln string) string {
 	for _, w := range mdvCompoundPrefixes {

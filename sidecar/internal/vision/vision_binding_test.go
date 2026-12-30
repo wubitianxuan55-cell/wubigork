@@ -227,3 +227,27 @@ func TestRecognizeImage_CloudFallback(t *testing.T) {
 		}
 	})
 }
+
+// TestXaiOAuthToken（fbmya7t1su / fbmyab7wbf 回归）：xai-oauth.json 的令牌字段
+// 名是 credential.access（不是 access_token）——首版 tag 写错令牌恒空、兜底静默
+// 跳过；缺文件/缺字段回空串=兜底不可用（调用方保留原错误）。
+func TestXaiOAuthToken(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("DSH_HOME", home)
+	t.Setenv("GAEA_MODEL_CENTER_DIR", "")
+	t.Setenv("XAI_OAUTH_TOKEN", "")
+	if got := xaiOAuthToken(); got != "" {
+		t.Errorf("无令牌文件应回空: %q", got)
+	}
+	if err := os.WriteFile(filepath.Join(home, "xai-oauth.json"),
+		[]byte(`{"credential":{"access":"tok-123","refresh_token":"r"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := xaiOAuthToken(); got != "tok-123" {
+		t.Errorf("got %q, want tok-123（access 字段）", got)
+	}
+	t.Setenv("XAI_OAUTH_TOKEN", "env-first")
+	if got := xaiOAuthToken(); got != "env-first" {
+		t.Errorf("env 直供优先: %q", got)
+	}
+}
