@@ -3,12 +3,14 @@ package vision
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // 移植自 V4 internal/gaea/vision/vision_binding_test.go（2026-12-27 测试移植批）。
@@ -174,4 +176,54 @@ func TestRecognizeImage_UnboundNoAuthHeader(t *testing.T) {
 	if gotAuth != "" {
 		t.Errorf("Authorization = %q, want 空（本地免鉴权不带头）", gotAuth)
 	}
+}
+
+// TestRecognizeImage_CloudFallback（fbmy8k8yj9-0 回归，2026-12-30 白天裁决）：
+// 本地未绑定 + 订阅令牌在 → 走云端兜底腿，回执标注来源；无令牌 → 保留原错误；
+// 令牌在而云端也失败 → 两个原因一起带出。
+func TestRecognizeImage_CloudFallback(t *testing.T) {
+	path := writeTestPNG(t, t.TempDir())
+	orig := cloudRecognizeAt
+	t.Cleanup(func() { cloudRecognizeAt = orig })
+
+	t.Run("token+cloud-ok", func(t *testing.T) {
+		t.Setenv("XAI_OAUTH_TOKEN", "test-token")
+		cloudRecognizeAt = func(_ context.Context, baseURL, apiKey, model, _ string, _ string, _ time.Duration) (string, error) {
+			if baseURL != "https://api.x.ai/v1" {
+				t.Errorf("baseURL = %q", baseURL)
+			}
+			if apiKey != "test-token" {
+				t.Errorf("apiKey = %q", apiKey)
+			}
+			if model != "grok-4.7" {
+				t.Errorf("model = %q", model)
+			}
+			return "云端识别结果", nil
+		}
+		text, err := RecognizeImage(context.Background(), path, "这是什么")
+		if err != nil {
+			t.Fatalf("RecognizeImage: %v", err)
+		}
+		if !strings.Contains(text, "云端识别结果") || !strings.Contains(text, "xAI 云端兜底") {
+			t.Errorf("应带来源标注: %s", text)
+		}
+	})
+	t.Run("no-token-keeps-local-error", func(t *testing.T) {
+		t.Setenv("XAI_OAUTH_TOKEN", "")
+		os.Unsetenv("XAI_OAUTH_TOKEN")
+		_, err := RecognizeImage(context.Background(), path, "这是什么")
+		if err == nil || !strings.Contains(err.Error(), "未绑定识图引擎") {
+			t.Errorf("无令牌应保留原错误: %v", err)
+		}
+	})
+	t.Run("token+cloud-error-both", func(t *testing.T) {
+		t.Setenv("XAI_OAUTH_TOKEN", "test-token")
+		cloudRecognizeAt = func(context.Context, string, string, string, string, string, time.Duration) (string, error) {
+			return "", fmt.Errorf("云端 401")
+		}
+		_, err := RecognizeImage(context.Background(), path, "这是什么")
+		if err == nil || !strings.Contains(err.Error(), "未绑定识图引擎") || !strings.Contains(err.Error(), "云端兜底也不可用") || !strings.Contains(err.Error(), "云端 401") {
+			t.Errorf("应两个原因一起带出: %v", err)
+		}
+	})
 }

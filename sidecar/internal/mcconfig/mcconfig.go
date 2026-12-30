@@ -132,3 +132,30 @@ func EngineForCapability(name string) (baseURL, model string, models []string, o
 	}
 	return baseURL, cap.Model, models, true
 }
+
+// HomeDir Gaea 数据家（<仓库>/home/）——xai-oauth.json 这类「数据家顶层凭据」
+// 的定位口。推不出口径同 modelCenterDir（显式 $DSH_HOME → $GAEA_MODEL_CENTER_DIR
+// 的上级 → 装机布局推），返回 "" 按未配置处理。
+func HomeDir() string {
+	return homeDirFor(os.Getenv, os.Executable, os.Stat)
+}
+
+// HomeDirFor HomeDir 的纯函数形态（测试直接调）。
+func homeDirFor(getenv func(string) string, executable func() (string, error), stat func(string) (os.FileInfo, error)) string {
+	if home := strings.TrimSpace(getenv("DSH_HOME")); home != "" {
+		return home
+	}
+	if dir := strings.TrimSpace(getenv("GAEA_MODEL_CENTER_DIR")); dir != "" {
+		// <dir>=<home>/storages/gaea-modelcenter → 上两级。
+		return filepath.Clean(filepath.Join(dir, "..", ".."))
+	}
+	exe, err := executable()
+	if err != nil {
+		return ""
+	}
+	dir := filepath.Clean(filepath.Join(filepath.Dir(exe), "..", "..", "home"))
+	if st, err := stat(dir); err == nil && st.IsDir() {
+		return dir
+	}
+	return ""
+}

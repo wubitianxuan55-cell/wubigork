@@ -32,7 +32,7 @@ func (t *VisionTool) Name() string { return "vision" }
 
 // Description 与 V4 逐字一致（追加模型中心绑定与路径口径一句）。
 func (t *VisionTool) Description() string {
-	return "识别图片内容（识图）：读取本地图片，用本地视觉模型做内容识别、OCR、图注语义核对与关键要素盘点。支持自定义提示词，通常几秒，冷启动约 20 秒+。边界：视觉模型不适合判定文字重叠、出界、框内溢出等精确几何排版；chart_gen/diagram_gen 已自动返回确定性排版体检，自绘 matplotlib 图用 engineering-figures 技能脚本。vision 不得把自然语言猜测包装成排版合格结论。引擎=模型中心「能力包→识图」绑定（未绑定时如实报错，不编造）。image_path 支持工作区相对路径或绝对路径（建议绝对路径）。"
+	return "识别图片内容（识图）：读取本地图片，用本地视觉模型做内容识别、OCR、图注语义核对与关键要素盘点。支持自定义提示词，通常几秒，冷启动约 20 秒+。边界：视觉模型不适合判定文字重叠、出界、框内溢出等精确几何排版；chart_gen/diagram_gen 已自动返回确定性排版体检，自绘 matplotlib 图用 engineering-figures 技能脚本。vision 不得把自然语言猜测包装成排版合格结论。引擎=模型中心「能力包→识图」绑定；本地不可用（未绑定或引擎起不来）时自动走 xAI 云端识图兜底（订阅通道，与绘梦同源），回执标注来源——都不可用才如实报错，不编造。image_path 支持工作区相对路径或绝对路径（建议绝对路径）。"
 }
 
 // Schema 入参 JSON Schema（V4 内容一致）。

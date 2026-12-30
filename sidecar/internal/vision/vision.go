@@ -139,9 +139,26 @@ func BoundRuntime() (VisionRuntime, bool) {
 // RecognizeImage 识别本地图片文件内容，返回文本描述。
 // 后端由模型中心「识图」绑定驱动（改绑即生效）；未绑定如实报错。
 func RecognizeImage(ctx context.Context, imagePath, prompt string) (string, error) {
+	text, err := recognizeLocal(ctx, imagePath, prompt)
+	if err == nil {
+		return text, nil
+	}
+	// 云端兜底（fbmy8k8yj9-0，2026-12-30 白天裁决=本地识图不可用用云端）：令牌
+	// 缺失（ok=false）时保留原错误；令牌在而云端也失败时两个原因一起带出。
+	if cloudText, ok, cloudErr := cloudVisionFallback(ctx, imagePath, prompt); ok {
+		if cloudErr == nil {
+			return cloudText, nil
+		}
+		return "", fmt.Errorf("%v；云端兜底也不可用：%v", err, cloudErr)
+	}
+	return "", err
+}
+
+// recognizeLocal 本地链（模型中心「识图」绑定 → OpenAI 兼容端点）。
+func recognizeLocal(ctx context.Context, imagePath, prompt string) (string, error) {
 	r, ok := BoundRuntime()
 	if !ok {
-		return "", fmt.Errorf("模型中心未绑定识图引擎：在 模型中心→能力包→识图 绑定本地视觉模型（如 herdsman 的多模态档）后再用；本调用不编造图片内容")
+		return "", fmt.Errorf("模型中心未绑定识图引擎：在 模型中心→能力包→识图 绑定本地视觉模型（如 herdsman 的多模态档）后再用")
 	}
 	p, err := NewVisionProvider(r.Kind, VisionProviderConfig{BaseURL: r.BaseURL, Model: r.Model, APIKey: r.APIKey})
 	if err != nil {
@@ -240,4 +257,53 @@ func mimeByExt(path string) string {
 	default:
 		return "image/png"
 	}
+}
+
+// ── 云端识图兜底（fbmy8k8yj9-0，2026-12-30 白天裁决）──────────────────────
+//
+// 本地视觉模型不可用（未绑定 / 引擎起不来 / 资源守卫拦下）时，走 xAI 云端识图：
+// 订阅 token 与绘梦同源（XAI_OAUTH_TOKEN env → $DSH_HOME/xai-oauth.json 的
+// credential.access，dsh-xai-oauth 巡检续期直写永远最新），模型 grok-4.7（带视
+// 觉）。回执会注明来源；云端也不可用时原错误原样带出。
+
+// cloudRecognizeAt 测试注入缝（真身=RecognizeImageAt）。
+var cloudRecognizeAt = RecognizeImageAt
+
+// xaiOAuthToken 云端兜底的令牌：env 直供优先，否则读数据家顶层的 xai-oauth.json
+// （credential.access）。拿不到回空串=兜底不可用。
+func xaiOAuthToken() string {
+	if t := strings.TrimSpace(os.Getenv("XAI_OAUTH_TOKEN")); t != "" {
+		return t
+	}
+	home := mcconfig.HomeDir()
+	if home == "" {
+		return ""
+	}
+	raw, err := os.ReadFile(filepath.Join(home, "xai-oauth.json"))
+	if err != nil {
+		return ""
+	}
+	var doc struct {
+		Credential struct {
+			AccessToken string `json:"access_token"`
+		} `json:"credential"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return ""
+	}
+	return strings.TrimSpace(doc.Credential.AccessToken)
+}
+
+// cloudVisionFallback 本地链失败后的云端兜底。返回 (文本, 是否走了云端, 错误)：
+// ok=false 表示兜底不可用（无令牌），调用方保留原错误。
+func cloudVisionFallback(ctx context.Context, imagePath, prompt string) (string, bool, error) {
+	token := xaiOAuthToken()
+	if token == "" {
+		return "", false, nil
+	}
+	text, err := cloudRecognizeAt(ctx, "https://api.x.ai/v1", token, "grok-4.7", imagePath, prompt, 120*time.Second)
+	if err != nil {
+		return "", true, err
+	}
+	return text + "\n\n[识图来源：xAI 云端兜底——本地视觉模型不可用（未绑定或起不来）]", true, nil
 }

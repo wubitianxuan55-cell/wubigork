@@ -466,9 +466,13 @@ func (s *Store) ApplyProjectBundle(b *ProjectBundle) ApplyProjectResult {
 						q.Region = region
 					}
 				}
-				// 既有定额的头字段不因这次导入没带而被清空。
-				q.Specialty = firstNonEmpty(specialty, existing.Specialty)
-				q.Chapter = existing.Chapter
+			// 既有定额的头字段不因这次导入没带而被清空。
+			q.Specialty = firstNonEmpty(specialty, existing.Specialty)
+			// 分部回填（fbmy9b5ji3-0，2026-12-30 白天裁决同意=按反馈方向）：定额
+			// chapter 此前整批空着（11-30 拍板不抄清单字段是对的——不许**覆写**；
+			// 现口径=定额自己已有分部的保留，空着才继承本次所属清单行的分部——
+			// 4,509 条导入后 chapter 全空的缺口就是这条继承）。
+			q.Chapter = firstNonEmpty(existing.Chapter, it.Division)
 				q.DerivedFrom = firstNonEmpty(rr.Derived, existing.DerivedFrom)
 				if existing.OrigCode != "" {
 					q.OrigCode = existing.OrigCode

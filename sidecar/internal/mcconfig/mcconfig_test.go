@@ -66,3 +66,40 @@ func TestEngineForCapabilityUnboundIsQuiet(t *testing.T) {
 		t.Fatal("没有配置文件时绑定应当不存在")
 	}
 }
+
+
+// TestHomeDirFor（fbmy8k8yj9-0 配套）：数据家定位的三条口径——显式 DSH_HOME
+// 优先、模型中心目录上两级、装机布局推（runtime/bin → home）。
+func TestHomeDirFor(t *testing.T) {
+	repo := t.TempDir()
+	home := filepath.Join(repo, "home")
+	mc := filepath.Join(home, "storages", "gaea-modelcenter")
+	if err := os.MkdirAll(mc, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	exeOf := func() (string, error) { return filepath.Join(repo, "runtime", "bin", "sidecar.exe"), nil }
+
+	t.Run("显式 DSH_HOME 优先", func(t *testing.T) {
+		env := map[string]string{"DSH_HOME": filepath.Join(repo, "elsewhere")}
+		if got := homeDirFor(func(k string) string { return env[k] }, exeOf, os.Stat); got != filepath.Join(repo, "elsewhere") {
+			t.Fatalf("got %q", got)
+		}
+	})
+	t.Run("模型中心目录上两级", func(t *testing.T) {
+		env := map[string]string{"GAEA_MODEL_CENTER_DIR": mc}
+		if got := homeDirFor(func(k string) string { return env[k] }, exeOf, os.Stat); got != filepath.Clean(home) {
+			t.Fatalf("got %q want %q", got, filepath.Clean(home))
+		}
+	})
+	t.Run("装机布局推", func(t *testing.T) {
+		if got := homeDirFor(func(string) string { return "" }, exeOf, os.Stat); got != filepath.Clean(home) {
+			t.Fatalf("got %q want %q", got, filepath.Clean(home))
+		}
+	})
+	t.Run("推不出回空", func(t *testing.T) {
+		empty := t.TempDir()
+		if got := homeDirFor(func(string) string { return "" }, func() (string, error) { return filepath.Join(empty, "x.exe"), nil }, os.Stat); got != "" {
+			t.Fatalf("got %q want \"\"", got)
+		}
+	})
+}

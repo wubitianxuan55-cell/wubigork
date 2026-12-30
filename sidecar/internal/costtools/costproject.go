@@ -270,6 +270,14 @@ func (t *Tool) Execute(ctx context.Context, args json.RawMessage) (string, error
 		// 字段不动」的更新语义没法照抄原值，import_add 一不带就整行覆盖清空）。
 		fmt.Fprintf(&b, "定额 [%s] %s（%s，专业=%s，分部=%s，分类=%s，地区=%s，期=%s）：\n", q.Code, q.Title, q.Unit,
 			clDim(q.Specialty, "未标注"), clDim(q.Chapter, "未标注"), clDim(q.CategoryPath, "未归类"), clDim(q.Region, "未标注"), clDim(q.PriceDate, "无"))
+		// note/source 补显（fbmy9b5jij-0）：只读详情此前不带这两个文本字段，
+		// 「未给字段不动」的更新语义没法核验定额备注与来源。
+		if strings.TrimSpace(q.Note) != "" {
+			fmt.Fprintf(&b, "备注=%s\n", q.Note)
+		}
+		if strings.TrimSpace(q.Source) != "" {
+			fmt.Fprintf(&b, "来源=%s\n", q.Source)
+		}
 		for _, it := range q.Items {
 			fmt.Fprintf(&b, "- %s %s（%s）含量=%g 损耗=%g%%\n", it.ResourceCode, it.Title, it.Unit, it.Quantity, it.LossRate*100)
 		}

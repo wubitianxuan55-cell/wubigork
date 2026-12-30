@@ -225,6 +225,14 @@ func (t *XlsxApplyTool) applyEdit(rel, opsJSON string, recalc bool) (XlsxEditRes
 	if err != nil {
 		return XlsxEditResult{}, err
 	}
+	// 逐条摘要封顶（fbmy9b5jh2-0）：长文本批量写备注时逐 op 全文回显曾把单次
+	// 回执顶到 15–25KB。每条截 160 字留尾注；完整值在文件里，操作载荷本就随
+	// 证据卡的 Before 全量留存。
+	for i, s := range summary {
+		if r := []rune(s); len(r) > 160 {
+			summary[i] = string(r[:160]) + "…（长，完整值以文件为准）"
+		}
+	}
 	// 证据链：xlsx 应用后记录证据卡（Before=操作载荷，After=绝对路径+改后文件哈希；
 	// 回滚按基线快照整份盖回，守卫比对文件哈希）。
 	// recalc=true 时备注里的重算会再写一次文件：证据卡的「改后哈希」必须取最终
