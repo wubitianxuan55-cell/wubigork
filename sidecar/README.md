@@ -407,6 +407,13 @@ proposal_read / proposal_update / proposal_delete / proposal_export。
 
 **验证口径**：关键逻辑做变异检查（改坏一处 → 对应测试必须变红 → 还原；本批可数的 25 个变异体全杀：md_validate 标题 11 / 文学旁车 4 / PDF 第二读法 4 / 瀑布图标签 1 / 审计 wrap 5）；活体走「临时旁车 + MCP stdio」——与宿主拉起的是同一份 exe，但要照宿主的真实口径给 `DSH_HOME`，且验 `format_convert` 时关 WPS 通道（`GAEA_WPS_PDF=0`）免得验证去花用户的在线额度。`xlsx_audit` 的误报判定用 LibreOffice 把样表封面真渲染出来看过。
 
+## 检索回执带特征 / 规格 + 证据卡撞卡修复（2026-12-30，用户问「检索带不带特征/规格」顺藤摸出）
+
+- **`cost_project` 三个读口的行带截断文本**（`costtools/costproject.go`，gaea-cost 1.8.0）：这些字段本来就参与检索（关键词 LIKE + 向量文档），但回执行此前不回显——搜到了行却看不到「是不是本项目的工况 / 是哪一档规格」。**`bills` 跨项目清单检索每行带 `特征=`（截 80 rune，与 bill_template 特征样例同口径）**；**`items` 项目清单列表每行带 `特征=`（截 60 rune）**；**`resources` 工料机检索每行带 `规格=`（截 60 rune），无匹配时的词面相近候选行同**。真库依据：同标题不同规格常见（「ALC隔墙板安装」7 种规格、「30厚花岗岩铺贴」3 种）；特征均值 76 字节、最长 573 字节——截断防回执膨胀，完整原文在 xlsx 交付表与面板详情弹窗（1.7.3）。空字段不带段。**定额不涉及**：gf_quotas 没有工作内容字段（工作内容按 GB50500 挂计量库项目，`cost_library action=measure` 的回执本就全文带「项目特征 / 工程量计算规则 / 工作内容」）。
+- **定额精排文档补组成**（`workcost/search.go`）：`kindSpec.text` 加 store 参数——定额的精排文档此前传空、组成资源名缺席（嵌入索引有、精排模型看不到，`idx_gf_quota_items_quota` 索引查询取回）；现在精排文档与嵌入索引同一份正文口径（`QuotaIndexDoc` 含「组成：」）。
+- **证据卡撞卡修复**（`evidence/evidence.go`，随批钉出）：本机 `time.Now` 步进实测约 0.5ms（探针 20 万次连取 5 次重复值），ev-ID 与基线文件名此前裸用 `UnixNano`——**撞卡发生在两个 Recorder 实例之间**（apply / cost_library / panel 各持自己的 Recorder 写同一目录）：`TestAuditRegression` 偶发 FAIL I 两种形态实证——同 id 的回滚卡与 update_rates 卡撞车 → 查找取文件序第一条 →「不可回滚」；同 id 的 save_resource 卡与 update_rates 卡撞车 → 回执「已回滚 工料机」而费率没动（err=nil）。修法=**进程级单调纳秒钟 `evNanos()`**（同 tick 后续 +1），ev-ID 与基线文件名统一走它——基线文件同名会互相覆盖、回滚会回放错快照，同根因一并堵上。跨进程不设防（生产里同一 workRoot 的证据写只发生在旁车一个进程）。回归：逐张连写 / 并发 16 连写 / 跨实例后续写全数不同 ID + 基线文件同名互覆盖。**其余裸用 `UnixNano` 当身份的（officetools `xlsx-%d.before`、comhelper / cadask 临时名）同模式，本批不动、记档**。
+- 量具坑：`TestAuditRegression` 的失败随批内时序漂移换步（I / N 两处）、单跑 `--run` 时全绿——**跑全包并行批才暴露**；探针脚手架在 `work/tmp-nanoprobe`（一次性，不入库）。
+
 ## 配置
 
 | 项 | 含义 | 缺省 |

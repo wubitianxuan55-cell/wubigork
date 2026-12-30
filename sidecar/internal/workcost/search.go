@@ -175,7 +175,11 @@ type kindSpec[T any] struct {
 	key  func(T) string
 	// flags 从一行算命中标志：编码精确 / 名称含查询词 / 其它字段含查询词。
 	flags func(T, string) (exact, title, field bool)
-	text  func(T) string
+	// text 精排文档：与嵌入索引同一份正文口径（index.go 的 *IndexDoc）——精排模型
+	// 看到的字段不该比向量模型少（2026-12-30：定额此前传空，组成资源名在精排文档
+	// 里缺席）。带 store 是为了定额的组成资源名要联表取（idx_gf_quota_items_quota
+	// 索引查询，精排每回至多 searchRerankDocs 次）。
+	text func(s *Store, item T) string
 }
 
 // Quotas 检索消耗定额。
@@ -219,8 +223,10 @@ var quotaSpec = kindSpec[Quota]{
 		return eqAny(kw, q.Code, q.GCode, q.OrigCode), has(q.Title, kw),
 			has(q.Chapter, kw) || has(q.CategoryPath, kw) || has(q.Specialty, kw)
 	},
-	text: func(q Quota) string {
-		return QuotaIndexDoc(q.Code, q.GCode, q.Title, q.Specialty, q.Chapter, q.Unit, q.CategoryPath, "")
+	text: func(s *Store, q Quota) string {
+		titles, _ := s.quotaItemTitles([]string{q.Code})
+		return QuotaIndexDoc(q.Code, q.GCode, q.Title, q.Specialty, q.Chapter, q.Unit, q.CategoryPath,
+			strings.Join(titles[q.Code], "、"))
 	},
 }
 
@@ -262,7 +268,7 @@ var resourceSpec = kindSpec[Resource]{
 		return eqAny(kw, r.Code, r.GCode), has(r.Title, kw),
 			has(r.Spec, kw) || has(r.CategoryPath, kw) || has(r.Kind, kw)
 	},
-	text: func(r Resource) string {
+	text: func(_ *Store, r Resource) string {
 		return ResourceIndexDoc(r.Code, r.GCode, r.Title, r.Spec, r.Kind, r.Unit, r.CategoryPath)
 	},
 }
@@ -293,7 +299,7 @@ WHERE (i.title LIKE ? OR i.code LIKE ? OR COALESCE(i.gcode,'') LIKE ? OR i.featu
 	flags: func(it BillItem, kw string) (bool, bool, bool) {
 		return eqAny(kw, it.Code, it.GCode, it.StdCode, it.MeasureCode), has(it.Title, kw), has(it.Feature, kw) || has(it.Division, kw)
 	},
-	text: func(it BillItem) string {
+	text: func(_ *Store, it BillItem) string {
 		return BillIndexDoc(it.Code, it.GCode, it.StdCode, it.MeasureCode, it.Title, it.Feature, it.Unit, "", it.Specialty, it.Division)
 	},
 }
@@ -438,7 +444,7 @@ func runSearch[T any](ctx context.Context, h *Searcher, spec kindSpec[T], q Sear
 			tail := ordered[len(head):]
 			docs := make([]string, len(head))
 			for i, c := range head {
-				docs[i] = spec.text(byKey[c.ID])
+				docs[i] = spec.text(h.store, byKey[c.ID])
 			}
 			if sr, ok := r.(ScoredReranker); ok {
 				scored, err := sr.RerankScored(ctx, vecText, docs, len(docs))

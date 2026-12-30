@@ -25,7 +25,20 @@ import (
 	"sort"
 	"strings"
 
+	"gaea-sidecar/internal/strutil"
 	"gaea-sidecar/internal/workcost"
+)
+
+// 回执里特征 / 规格的截断上限（rune，含省略号）。这些字段参与检索（关键词 LIKE +
+// 向量文档），但回执行此前不回显——模型搜到了行却看不到「这条是不是本项目的工况」
+// 的原文（2026-12-30 用户点名）。上限防回执膨胀：真库特征均值 76 字节、最长 573
+// 字节（一条能顶十行的控制柜五装六调全描述），规格最长 166 字节；完整原文在 xlsx
+// 交付表与面板详情弹窗里。80 与 cost_library bill_template「项目特征样例」的截断
+// 口径一致。
+const (
+	clBillFeatureCap    = 80 // bills 跨项目检索：特征就是要看的主体，给得宽些
+	clItemFeatureCap    = 60 // items 项目全量列表：几百行逐行带，收得更紧
+	clResourceSpecCap   = 60 // resources：规格整体偏短（均值 63 字节）
 )
 
 // workcostNotFound 判定 store 错误是否为「编码不存在」（findings 语义）：
@@ -180,6 +193,11 @@ func (t *Tool) Execute(ctx context.Context, args json.RawMessage) (string, error
 			if sp := strings.TrimSpace(it.Specialty); sp != "" {
 				line += " 专业=" + sp
 			}
+			// 特征随行回显（2026-12-30）：特征参与检索、套定额时也是判断工况的依据，
+			// 只在列表里带截断文本；完整原文在 xlsx 与面板详情弹窗。
+			if f := strings.TrimSpace(it.Feature); f != "" {
+				line += " 特征=" + strutil.TruncateRunesEllipsis(f, clItemFeatureCap)
+			}
 			if quotas != "" {
 				line += fmt.Sprintf(" 定额=%s", quotas)
 			}
@@ -308,7 +326,11 @@ func (t *Tool) Execute(ctx context.Context, args json.RawMessage) (string, error
 			if sims := t.similarResources(ctx, p.Keyword, p.Kind, p.Region); len(sims) > 0 {
 				nb.WriteString("\n词面相近的候选：\n")
 				for _, r := range sims {
-					fmt.Fprintf(&nb, "- [%s] %s %s（%s，现行价=%.2f）\n", r.Code, r.Kind, r.Title, r.Unit, r.CurrentPrice)
+					line := fmt.Sprintf("- [%s] %s %s（%s，现行价=%.2f）", r.Code, r.Kind, r.Title, r.Unit, r.CurrentPrice)
+					if sp := strings.TrimSpace(r.Spec); sp != "" {
+						line += " 规格=" + strutil.TruncateRunesEllipsis(sp, clResourceSpecCap)
+					}
+					nb.WriteString(line + "\n")
 				}
 			}
 			return nb.String(), nil
@@ -323,8 +345,14 @@ func (t *Tool) Execute(ctx context.Context, args json.RawMessage) (string, error
 		for i, r := range resources {
 			// id=数字主键（铜陵反馈 #18：dedupe 的 keep_id/merge_ids 只吃数字 id，
 			// 只读口不给 id 时消歧链路当场卡死）。分类随详情口径回显（2026-11-27 复盘 P1）。
-			fmt.Fprintf(&b, "- [%s] %s %s（%s，现行价=%.2f，地区=%s，期=%s，分类=%s，id=%d）%s\n", r.Code, r.Kind, r.Title, r.Unit, r.CurrentPrice,
-				clDim(r.Region, "未标注"), clDim(r.PriceDate, "无"), clDim(r.CategoryPath, "未归类"), r.ID, clViaMark(hits[i].Via))
+			// 规格随行回显（2026-12-30）：同标题不同规格在库里常见（真库「ALC隔墙板安装」
+			// 7 种规格）——规格参与检索但回执不带时，同名行长得一样只能靠编码猜。
+			line := fmt.Sprintf("- [%s] %s %s（%s，现行价=%.2f，地区=%s，期=%s，分类=%s，id=%d）", r.Code, r.Kind, r.Title, r.Unit, r.CurrentPrice,
+				clDim(r.Region, "未标注"), clDim(r.PriceDate, "无"), clDim(r.CategoryPath, "未归类"), r.ID)
+			if sp := strings.TrimSpace(r.Spec); sp != "" {
+				line += " 规格=" + strutil.TruncateRunesEllipsis(sp, clResourceSpecCap)
+			}
+			b.WriteString(line + clViaMark(hits[i].Via) + "\n")
 		}
 		if p.Region == "" && p.Keyword == "" {
 			b.WriteString("同一种工料机按地区分行（每地区一行）：只看某地区带 region；查同身份各地区的行用 keyword=名称、不带 region。\n")
@@ -368,6 +396,11 @@ func (t *Tool) Execute(ctx context.Context, args json.RawMessage) (string, error
 			}
 			if len(it.QuotaCodes) > 0 {
 				line += " 定额=" + strings.Join(it.QuotaCodes, "+")
+			}
+			// 特征随行回显（2026-12-30）：跨项目检索按特征也能命中（关键词 LIKE + 向量
+			// 文档「项目特征：」段），命中后却看不到特征原文，没法判断是不是本项目工况。
+			if f := strings.TrimSpace(it.Feature); f != "" {
+				line += " 特征=" + strutil.TruncateRunesEllipsis(f, clBillFeatureCap)
 			}
 			if r := stdIdx[stdOfItem[it.ID]]; r != nil {
 				line += fmt.Sprintf("｜标准清单项 %s（%d 个项目有此清单项；拆解模板 cost_library action=bill_template name=%s）", r.StdCode, r.Projects, r.StdCode)
