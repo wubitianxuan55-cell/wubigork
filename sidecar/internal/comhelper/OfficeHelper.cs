@@ -1680,7 +1680,7 @@ static class Program
         System.Text.RegularExpressions.Match tagged = Tag.Match(source);
         if (tagged.Success) { tag = tagged.Groups[1].Value.Trim(); source = source.Remove(tagged.Index, tagged.Length).Trim(); }
         object made;
-        if (Omml == null || !Omml.TryGetValue((display ? "d:" : "i:") + source, out made) || !(made is string)) return false;
+        if (Omml == null || !Omml.TryGetValue((display ? "d:" : "i:") + source, out made) || !(made is string)) { return false; }
         dynamic spot = null;
         if (m.Length <= 250)
         {
@@ -1710,7 +1710,32 @@ static class Program
             omml = "<m:oMath><m:eqArr><m:eqArrPr><m:maxDist m:val=\"1\"/></m:eqArrPr><m:e>" + inner + "<m:r><m:t>#</m:t></m:r><m:r><m:rPr><m:nor/></m:rPr><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/></w:rPr><m:t>(" + System.Security.SecurityElement.Escape(tag) + ")</m:t></m:r></m:e></m:eqArr></m:oMath>";
         }
         spot.InsertXML(FlatDocument(display ? "<m:oMathPara><m:oMathParaPr><m:jc m:val=\"center\"/></m:oMathParaPr>" + omml + "</m:oMathPara>" : omml));
-        if ((int)range.OMaths.Count <= maths) return false;
+        if ((int)range.OMaths.Count <= maths)
+        {
+            // WPS can land the equation OUTSIDE the piece we were given — seen as an empty math
+            // zone at the document start (position 0), displayed as 「在此处键入公式。」: the first
+            // paragraph then merges with that placeholder display and its style is lost
+            // (fbmy5fbdcl-0). Take the stray out (only empty-text math zones elsewhere in the
+            // story — never a real equation) and fail loud: the formula stays as text, the note
+            // already says so.
+            try
+            {
+                int from = (int)range.Start, to = (int)range.End;
+                for (int k = doc.OMaths.Count; k >= 1; k--)
+                {
+                    dynamic om = doc.OMaths.Item(k);
+                    int pos = (int)om.Range.Start;
+                    if (pos >= from && pos <= to) continue;
+                    // The stray shows WPS's empty-zone display text as its content, so "empty"
+                    // must include the placeholder string itself (live probe: text =
+                    // 「在此处键入公式。」 at document start).
+                    string omText = ((string)om.Range.Text).Trim();
+                    if (omText.Length == 0 || omText.StartsWith("在此处键入")) om.Range.Delete();
+                }
+            }
+            catch (Exception error) { Trace("stray empty math zone, cleanup: " + error.Message.Trim()); }
+            return false;
+        }
         // The piece comes in as a paragraph: the mark it brought is taken out again, so the line stays one line.
         if ((int)range.Paragraphs.Count > paragraphs)
         {
@@ -1947,6 +1972,20 @@ static class Program
             if (!(bool)bars.GetPressedMso("EquationLaTexFormat")) { UserMode = 1; return; }
             bars.ExecuteMso("EquationUnicodeFormat");
             UserMode = 2;
+            // The Mso acts on the active document's cursor: on a document whose cursor sits in an
+            // empty spot it leaves an empty math zone behind (displayed 「在此处键入公式。」; the next
+            // text then merges into it with the style lost, fbmy5fbdcl-0). Sweep those at once.
+            try
+            {
+                dynamic adoc = app.ActiveDocument;
+                for (int k = adoc.OMaths.Count; k >= 1; k--)
+                {
+                    dynamic om = adoc.OMaths.Item(k);
+                    string t = ((string)om.Range.Text ?? "").Trim();
+                    if (t.Length == 0 || t.StartsWith("在此处键入")) om.Range.Delete();
+                }
+            }
+            catch (Exception) { }
         }
         catch (Exception) { UserMode = 3; }
     }
@@ -1966,6 +2005,33 @@ static class Program
             if (left > 0) InStory(built.Range, end, end + left).Delete();
         }
         catch (COMException error) { Trace("equation, taking the padding out: " + error.Message.Trim()); }
+    }
+
+    /// A build that came out empty or broken leaves its equation zone behind: in a Chinese
+    /// Word/WPS UI an empty zone displays 「在此处键入公式。」 and the next text written into
+    /// the paragraph merges into that display with the requested style lost (fbmy5fbdcl-0).
+    /// Take the zone out and put the linear text back in its place — the receipt note already
+    /// says the formula could not be built.
+    static void DissolveFailedMath(dynamic doc, dynamic spot, string written)
+    {
+        // WPS-in-Word-compat puts the added zone at the DOCUMENT START instead of the given
+        // spot (fbmy5fbdcl-0: an empty zone at position 0, displayed 「在此处键入公式。」, the
+        // first paragraph then merges into it and its style is lost) — the linear text stays
+        // where the spot is, so the fix is only to sweep the whole document for empty or
+        // placeholder-display zones and take them out. Never touches a real equation.
+        try
+        {
+            for (int k = doc.OMaths.Count; k >= 1; k--)
+            {
+                dynamic om = doc.OMaths.Item(k);
+                string t = ((string)om.Range.Text ?? "").Trim();
+                if (t.Length == 0 || t.StartsWith("在此处键入"))
+                {
+                    om.Range.Delete();
+                }
+            }
+        }
+        catch (Exception error) { Trace("failed math, dissolve sweep: " + error.Message.Trim()); }
     }
 
     static bool BuildOne(dynamic doc, dynamic range, int start, System.Text.RegularExpressions.Match m, bool display, string source, Dictionary<string, string> linear)
@@ -2006,13 +2072,18 @@ static class Program
             try { built.BuildUp(); }
             finally { if (padded > 0) Unpad(doc, built, padded); }
             bool good = true;
+            // An EMPTY zone (a Chinese Word/WPS UI displays it as 「在此处键入公式。」) is a failed
+            // build, not a built one: WPS-in-Word-compat mode can eat the content on OMaths.Add
+            // (fbmy5fbdcl-0). Take it back out before anything merges with that display.
+            try { string bt = ((string)math.OMaths[1].Range.Text ?? "").Trim(); if (bt.Length == 0 || bt.StartsWith("在此处键入")) good = false; } catch (COMException) { }
             if (!byWord) { try { good = ((string)math.OMaths[1].Range.Text ?? "").IndexOf('\\') < 0; } catch (COMException) { } }
+            if (!good) { DissolveFailedMath(doc, spot, written); return false; }
             if (display) { try { built.Type = 0; built.Justification = 1; } catch (COMException) { } }
             if (display) { try { Displays.Add(built.Range); } catch (Exception) { } }
             Cramped = true;
             return good;
         }
-        catch (COMException) { return false; }
+        catch (COMException) { DissolveFailedMath(doc, spot, written); return false; }
     }
 
     /// End of a batch in Word: the user's equation input is put back if it had to be switched.
