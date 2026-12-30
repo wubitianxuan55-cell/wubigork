@@ -865,6 +865,21 @@ var ROOT_CSS = `
 }
 .gcl-detail-body { padding: 12px 13px 28px; }
 .gcl-detail-kicker { color: var(--gcl-muted); font-family: var(--gcl-mono); font-size: 9.5px; }
+/* \u6E05\u5355\u8BE6\u60C5\u5F39\u7A97\u7684\u9879\u76EE\u7279\u5F81\uFF08\u4E0E\u5217\u8868\u683C\u7684\u622A\u65AD\u6837\u5F0F\u533A\u5206\uFF1A\u5B8C\u6574\u663E\u793A\u3001\u53EF\u6362\u884C\uFF09 */
+.gcl-detail-feature {
+  margin: 10px 12px 0;
+  padding: 8px 10px;
+  max-height: 40vh;
+  overflow-y: auto;
+  color: var(--gcl-secondary);
+  font-size: 11px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: var(--gcl-surface, rgba(127, 127, 127, 0.06));
+  border: 0.5px solid var(--gcl-line);
+  border-radius: 6px;
+}
 .gcl-meta-line { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 7px; color: var(--gcl-muted); font-size: 10px; }
 .gcl-detail-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .gcl-icon-button {
@@ -2441,7 +2456,7 @@ function ProjectsWorkspace({ refreshKey, onChanged }) {
                 ] }),
                 /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: activeItem.division || "\u5206\u90E8\u672A\u6807\u6CE8" })
               ] }),
-              activeItem.feature && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-bill-feature", style: { margin: "10px 12px 0", whiteSpace: "pre-wrap" }, children: activeItem.feature }),
+              activeItem.feature && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-detail-feature", children: activeItem.feature }),
               /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-detail-actions", children: [
                 /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconEditOutlineRegular, { size: 13 }), onClick: () => setBillEditing((value) => !value), children: billEditing ? "\u6536\u8D77\u7F16\u8F91" : "\u7F16\u8F91\u6E05\u5355\u9879" }),
                 /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconTrashOutlineRegular, { size: 13 }), onClick: askDeleteBill, children: "\u5220\u9664" })

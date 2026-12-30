@@ -1120,6 +1120,21 @@ const ROOT_CSS = `
 }
 .gcl-detail-body { padding: 12px 13px 28px; }
 .gcl-detail-kicker { color: var(--gcl-muted); font-family: var(--gcl-mono); font-size: 9.5px; }
+/* 清单详情弹窗的项目特征（与列表格的截断样式区分：完整显示、可换行） */
+.gcl-detail-feature {
+  margin: 10px 12px 0;
+  padding: 8px 10px;
+  max-height: 40vh;
+  overflow-y: auto;
+  color: var(--gcl-secondary);
+  font-size: 11px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: var(--gcl-surface, rgba(127, 127, 127, 0.06));
+  border: 0.5px solid var(--gcl-line);
+  border-radius: 6px;
+}
 .gcl-meta-line { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 7px; color: var(--gcl-muted); font-size: 10px; }
 .gcl-detail-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .gcl-icon-button {
@@ -2733,7 +2748,7 @@ function ProjectsWorkspace({ refreshKey, onChanged }: { refreshKey: number; onCh
                 <span>{activeItem.division || '分部未标注'}</span>
               </div>
               {activeItem.feature && (
-                <div className="gcl-bill-feature" style={{ margin: '10px 12px 0', whiteSpace: 'pre-wrap' }}>{activeItem.feature}</div>
+                <div className="gcl-detail-feature">{activeItem.feature}</div>
               )}
               <div className="gcl-detail-actions">
                 <Button size="sm" variant="outline" icon={<IconEditOutlineRegular size={13} />} onClick={() => setBillEditing((value) => !value)}>
