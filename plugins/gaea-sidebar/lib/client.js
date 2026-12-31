@@ -51,6 +51,7 @@ function __gaeaLoadSettled(){const api=__gaeaAssignApi();if(api){try{return api.
 // 把若干工作区记成「已定」（归属本体不动）
 function __gaeaSettle(ids){const api=__gaeaAssignApi();if(api&&typeof api.settle==="function"){try{Promise.resolve(api.settle(ids||[])).catch(()=>{});return}catch{}}try{const st=Object.assign({},__gaeaLoadSettled()||{});for(const id of ids||[])if(id)st[id]=true;__gaeaSaveAssignments(__gaeaLoadAssignments(),st)}catch{}}
 function __gaeaPresetStart(uw){return workspaceId=>__gaeaAssignWait().then(()=>{try{const meta=__GAEA_BOARD_META[__gaeaBoard];if(meta&&meta.preset&&meta.mode==="workspace"){const items=uw.workspaces.list.getSnapshot().items||[];let ws=workspaceId;if(!ws){if(meta.fixedWorkspace){ws=(items.find(w=>w.title==="default-workspace"||/default-workspace/i.test(w.path||""))||items[0]||{}).workspaceId}else{const asg=__gaeaLoadAssignments();ws=(items.find(w=>(asg[w.workspaceId]||[]).includes(meta.label))||{}).workspaceId}}if(!ws&&meta.label==="众神殿"&&items.length){ws=items[0].workspaceId;const asg=__gaeaLoadAssignments();const cur=Array.isArray(asg[ws])?asg[ws]:[];if(!cur.includes(meta.label)){asg[ws]=cur.concat([meta.label]);__gaeaSaveAssignments(asg);__gaeaSettle([ws]);try{window.dispatchEvent(new CustomEvent("gaea-board-assignments-changed"))}catch{}}}if(ws){return Promise.resolve(uw.startSession(ws,{agentPreset:meta.preset}))}}}catch(e){console.warn("gaea-sidebar preset startSession failed",e)}return uw.startSession(workspaceId)})}
+const __GAEA_PANEL_BOARD_MAP={chat:"聊天",code:"编程","gaea-cost":"造价","gaea-proposal":"方案","gaea-wenxue":"文学","gaea-dream":"绘梦","gaea-modelcenter":"模型中心","gaea-toolbox":"工具箱","gaea-memory":"记忆库","gaea-pantheon":"众神殿","gaea-assign":"工作区归属"};
 function GaeaRailWrap(props){
   const collapsed=!!props.collapsed;
   const width=typeof props.width==="number"?props.width:336;
@@ -209,6 +210,18 @@ function GaeaRailWrap(props){
   // gaea-open-board 事件由 gaea-desktop boardHomes 派发（活）；gaea-start-board-session
   // 与 gaea-open-session 两个监听无任何派发方，删（2026-12-19 审计）。
   react.useEffect(()=>{const onOpen=e=>{const label=e&&e.detail&&e.detail.label;const target=RAIL.find(b=>b.label===label);if(target){void openBoardRef.current(target);return}const tool=DSH.find(p=>p.label===label);if(tool)selectPanel(tool.id)};window.addEventListener("gaea-open-board",onOpen);return()=>{window.removeEventListener("gaea-open-board",onOpen)}},[]);
+  // 板块上下文跟随面板切换（2026-12-31 用户报「更多里切板块，工作空间没跟着切」）：
+  // board 旧状态只由导轨 openBoard 写；官方面板清单 / 更多菜单走上游 selectPanel，列还钉在旧板块。
+  // activePanelId 变到已知板块面板时反推板块并写回（工作区型带首个归属工作区后缀，与 openBoard 同口径；
+  // gaea-home 与 gaea-board-home 不映射——首页无板块上下文，板块首页本来就带着当前板块）。
+  react.useEffect(()=>{
+    const label=__GAEA_PANEL_BOARD_MAP[activePanelId];
+    if(!label||label===__gaeaBoard)return;
+    const meta=__GAEA_BOARD_META[label]||{};
+    if((meta.mode||"panel")!=="workspace"){__gaeaSetBoardState(label,null,null);return}
+    const first=(wsSnapRef.current.items||[]).find(w=>(assignments[w.workspaceId]||[]).includes(label));
+    __gaeaSetBoardState(label,first?String(first.path||"").replace(/[\/]+$/,"").split(/[\/]/).pop():null,first?first.workspaceId:null)
+  },[activePanelId]);
   const allowedWorkspaceKey=Array.from(allowedWorkspaceIds).sort().join("|");
   // 导轨常驻左侧不隐藏（2026-12-27 用户令）。根因：上游在标题栏覆盖条模式（桌面壳的
   // html[data-windows-titlebar]）下把「收起的侧栏」做成整列 0 宽——
