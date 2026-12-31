@@ -767,6 +767,8 @@ function EnginesTab({ engines, keyFlags, providers, onChanged, surface = 'engine
 }) {
   const isRuntime = surface === 'runtime'
   const [busyId, setBusyId] = useState('')
+  // 删除自定义引擎走两步式行内确认（2026-12-31 审计：一键删除会连名称/地址/Key 一起丢）
+  const [pendingDeleteId, setPendingDeleteId] = useState('')
   const [msg, setMsg] = useState('')
   const [urlDrafts, setUrlDrafts] = useState<Record<string, string>>({})
   const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({})
@@ -1120,7 +1122,12 @@ function EnginesTab({ engines, keyFlags, providers, onChanged, surface = 'engine
               <div key={c.id} className="gmc-row" style={{ gap: h(6), alignItems: 'center' }}>
                 <span>{c.label}</span>
                 <span className="gmc-dim">{c.baseUrl}</span>
-                <Button size="sm" variant="outline" disabled={busyId !== ''} onClick={() => void act(c.id, 'removeCustomEngine', {}, '已删除')}>删除</Button>
+                <Button size="sm" variant="outline" disabled={busyId !== ''}
+                  onClick={() => {
+                    if (pendingDeleteId !== c.id) { setPendingDeleteId(c.id); return }
+                    setPendingDeleteId('')
+                    void act(c.id, 'removeCustomEngine', {}, '已删除')
+                  }}>{pendingDeleteId === c.id ? '确认删除' : '删除'}</Button>
               </div>
             ))}
           </div>

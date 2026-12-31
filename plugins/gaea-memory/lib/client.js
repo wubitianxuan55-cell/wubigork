@@ -1976,7 +1976,7 @@ function MemoryPanel() {
                 " \u6761\u9650\u5236\u7EA7\u8BB0\u5FC6\uFF0C\u79C1\u5BC6\u4FDD\u62A4\u5F00\u7740\u65F6\u4E0D\u76F4\u63A5\u663E\u793A\uFF1B\u4F1A\u8BDD\u91CC\u6A21\u578B\u4ECD\u6309\u4E09\u5C42\u9694\u79BB\u6B63\u5E38\u62FF\u5230\u3002"
               ] }),
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn", onClick: () => setPreviewRevealed(true), children: "\u663E\u793A" })
-            ] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", { className: "gm-pre", children: preview.text || "\uFF08\u8FD9\u4E2A\u4F1A\u8BDD\u6CA1\u6709\u53EF\u89C1\u8BB0\u5FC6\uFF0C\u4E0D\u6CE8\u5165\u8BB0\u5FC6\u5757\uFF09" })
+            ] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", { className: "gm-pre", tabIndex: 0, children: preview.text || "\uFF08\u8FD9\u4E2A\u4F1A\u8BDD\u6CA1\u6709\u53EF\u89C1\u8BB0\u5FC6\uFF0C\u4E0D\u6CE8\u5165\u8BB0\u5FC6\u5757\uFF09" })
           ] })
         ] }),
         centerView === "memory" && !fbDetail && !utilityView && !composer && selected && (!detail || detail.key !== selected) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-detail-loading", "aria-label": "\u6B63\u5728\u8BFB\u53D6\u8BB0\u5FC6", children: [

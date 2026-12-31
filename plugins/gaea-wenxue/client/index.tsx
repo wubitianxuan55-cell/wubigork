@@ -4571,9 +4571,10 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
       <div
         className="wxl-privacy-mask"
         role="button"
-        tabIndex={-1}
+        tabIndex={0}
         aria-label="继续查看"
         onClick={() => setMasked(false)}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') setMasked(false) }}
       />
     )
   }

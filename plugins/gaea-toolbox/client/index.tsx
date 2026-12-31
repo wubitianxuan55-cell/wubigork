@@ -1748,6 +1748,8 @@ const STYLES = `
 /* root 是容器本身——容器查询规则不作用于容器元素，滚动权移交必须走普通媒体查询 */
 @media (max-width:700px){
   .gtb-root{overflow-y:auto;}
+  /* root 接管滚动后，absolute 的弹层遮罩贴在内容原点、滚走就看不见——fixed 回视口（2026-12-31 审计） */
+  .gtb-modal-backdrop{position:fixed;}
 }
 @container gaea-toolbox (max-width:700px){
   .gtb-shell{height:auto;min-height:100%;padding:8px 12px 16px;gap:10px;}

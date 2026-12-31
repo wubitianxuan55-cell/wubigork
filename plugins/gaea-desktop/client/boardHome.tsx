@@ -141,7 +141,10 @@ const CSS = `
   box-sizing: border-box;
   width: 100%;
   height: 100%;
-  overflow: auto;
+  /* 装饰线稿（gbm-motif）右缘越界是刻意的，但不能变成容器的横向死区（2026-12-31 审计：
+     ≤1120px 各档实测有 80–143px 可横向滚动的空白）——x 轴裁掉，与首页 gah-root 同口径 */
+  overflow-y: auto;
+  overflow-x: clip;
   color: var(--gbm-text);
   font-family: var(--gbm-sans);
   font-variant-numeric: tabular-nums;
@@ -239,7 +242,7 @@ const CSS = `
   align-items: center;
   gap: 10px;
   color: var(--gbm-copy);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.2;
   letter-spacing: .035em;
   white-space: nowrap;
@@ -363,7 +366,7 @@ const CSS = `
 }
 .gbm-stat span {
   color: var(--gbm-muted);
-  font-size: 9.5px;
+  font-size: 11px;
   line-height: 1.2;
   letter-spacing: .14em;
 }
@@ -501,7 +504,7 @@ const CSS = `
 .gbm-resume-copy { min-width: 0; display: grid; gap: 3px; }
 .gbm-resume-copy small {
   color: var(--gbm-muted);
-  font-size: 9.5px;
+  font-size: 11px;
   line-height: 1.15;
   letter-spacing: .08em;
 }
@@ -574,7 +577,7 @@ const CSS = `
 .gbm-quick-copy small {
   overflow: hidden;
   color: var(--gbm-muted);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 400;
   line-height: 1.3;
   text-overflow: ellipsis;
@@ -627,7 +630,7 @@ const CSS = `
 }
 .gbm-section-note {
   color: var(--gbm-muted);
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.3;
   letter-spacing: .03em;
   text-align: right;
@@ -682,7 +685,7 @@ const CSS = `
 .gbm-session-ws {
   overflow: hidden;
   color: var(--gbm-muted);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.25;
   letter-spacing: .035em;
   text-overflow: ellipsis;
@@ -692,7 +695,7 @@ const CSS = `
   flex: none;
   color: var(--gbm-muted);
   font-family: var(--gbm-latin);
-  font-size: 9.5px;
+  font-size: 11px;
   line-height: 1.2;
   letter-spacing: .025em;
   white-space: nowrap;
@@ -776,7 +779,7 @@ const CSS = `
 }
 .gbm-ws-count {
   color: var(--gbm-muted);
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.2;
   letter-spacing: .03em;
   white-space: nowrap;
@@ -884,7 +887,7 @@ const CSS = `
   border-top: 1px solid var(--gbm-line-soft);
   color: var(--gbm-muted);
   font-family: var(--gbm-latin);
-  font-size: 8.5px;
+  font-size: 11px;
   font-weight: 500;
   line-height: 1.45;
   letter-spacing: .14em;
@@ -1014,7 +1017,7 @@ const CSS = `
   .gbm-brand-mark { width: 31px; height: 31px; border-radius: 10px; }
   .gbm-brand-copy strong { font-size: 12px; }
   .gbm-brand-copy span { font-size: 8px; }
-  .gbm-status { gap: 8px; font-size: 10px; }
+  .gbm-status { gap: 8px; font-size: 12px; }
   .gbm-stage { padding: 28px 0 34px; gap: 24px; }
   .gbm-kicker { gap: 8px; font-size: 9.5px; letter-spacing: .12em; }
   .gbm-kicker-rule { width: 22px; }
@@ -1037,7 +1040,7 @@ const CSS = `
   .gbm-ws { border-radius: 21px; }
   .gbm-empty { margin-top: 25px; border-radius: 26px; }
   .gbm-empty-core { border-radius: 20px; }
-  .gbm-foot { margin-top: 22px; flex-direction: column; align-items: flex-start; gap: 5px; font-size: 8px; }
+  .gbm-foot { margin-top: 22px; flex-direction: column; align-items: flex-start; gap: 5px; font-size: 11px; }
   .gbm-foot span:last-child { text-align: left; }
 }
 @media (prefers-reduced-motion: reduce) {

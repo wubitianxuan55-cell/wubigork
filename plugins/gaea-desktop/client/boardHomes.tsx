@@ -569,7 +569,7 @@ export function GaeaHomePanel() {
               </button>
             </div>
 
-            <div className="gah-hero-foot" aria-hidden="true">
+            <div className="gah-hero-foot">
               <span>GAEA · FIELD INDEX</span>
               <span>从上次离开的地方继续，也可以重新开始。</span>
             </div>
@@ -782,16 +782,19 @@ const CONVERSATION_HOME_CSS = `
   color: var(--gbh-muted);
   transition: color 180ms cubic-bezier(.22, 1, .36, 1);
 }
-.gbh-quick-action:hover {
-  color: var(--gbh-ink);
-  border-color: color-mix(in srgb, var(--gbh-accent) 42%, var(--dsw-alias-border-l4));
-  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 88%, transparent);
-  box-shadow:
-    inset 0 1px 0 var(--gbh-sheen),
-    0 10px 24px color-mix(in srgb, var(--gbh-accent) 8%, transparent);
-  transform: translateY(-1px);
+/* hover 只给悬停指针（触屏上 :hover 会粘滞成假选中，2026-12-31 审计；gah/gbm 同口径） */
+@media (hover: hover) and (pointer: fine) {
+  .gbh-quick-action:hover {
+    color: var(--gbh-ink);
+    border-color: color-mix(in srgb, var(--gbh-accent) 42%, var(--dsw-alias-border-l4));
+    background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 88%, transparent);
+    box-shadow:
+      inset 0 1px 0 var(--gbh-sheen),
+      0 10px 24px color-mix(in srgb, var(--gbh-accent) 8%, transparent);
+    transform: translateY(-1px);
+  }
+  .gbh-quick-action:hover > svg { color: var(--gbh-accent); }
 }
-.gbh-quick-action:hover > svg { color: var(--gbh-accent); }
 .gbh-quick-action:active { transform: translateY(0) scale(.985); }
 .gbh-quick-action:focus-visible {
   outline: 2px solid var(--gbh-accent);

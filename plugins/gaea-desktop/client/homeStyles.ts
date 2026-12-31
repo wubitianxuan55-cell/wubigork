@@ -117,7 +117,7 @@ html[data-gaea-home-active] .dshp-dock { display: none !important; }
   align-items: center;
   gap: 13px;
   color: var(--gah-copy);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 450;
   line-height: 1.2;
   letter-spacing: .04em;
@@ -182,7 +182,7 @@ html[data-gaea-home-active] .dshp-dock { display: none !important; }
   align-items: center;
   gap: 12px;
   color: var(--gah-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 520;
   line-height: 1.3;
   letter-spacing: .10em;
@@ -253,7 +253,7 @@ html[data-gaea-home-active] .dshp-dock { display: none !important; }
   font-weight: 400;
   line-height: 1.9;
   letter-spacing: .005em;
-  text-wrap: balance;
+  text-wrap: pretty;
 }
 .gah-enter {
   appearance: none;
@@ -301,7 +301,7 @@ html[data-gaea-home-active] .dshp-dock { display: none !important; }
   border-top: 1px solid var(--gah-line-soft);
   color: var(--gah-muted);
   font-family: var(--gah-latin);
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 500;
   line-height: 1.45;
   letter-spacing: .13em;
@@ -431,7 +431,7 @@ html[data-gaea-home-active] .dshp-dock { display: none !important; }
 .gah-row-copy small {
   overflow: hidden;
   color: var(--gah-muted);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 430;
   line-height: 1.25;
   letter-spacing: .015em;
@@ -531,7 +531,7 @@ html[data-gaea-home-active] .dshp-dock { display: none !important; }
 .gah-tool-copy small {
   overflow: hidden;
   color: var(--gah-muted);
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 420;
   line-height: 1.25;
   text-overflow: ellipsis;
@@ -554,7 +554,7 @@ html[data-gaea-home-active] .dshp-dock { display: none !important; }
   gap: 24px;
   color: var(--gah-muted);
   font-family: var(--gah-latin);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 500;
   line-height: 1.4;
   letter-spacing: .13em;
@@ -643,10 +643,10 @@ html[data-gaea-home-active] .dshp-dock { display: none !important; }
   .gah-brand span { font-size: 8px; }
   .gah-head-rule,
   .gah-head-status > span:last-child { display: none; }
-  .gah-head-status { gap: 0; font-size: 10.5px; }
+  .gah-head-status { gap: 0; font-size: 12px; }
   .gah-stage { padding-top: 22px; }
   .gah-topography { top: 1%; right: -38%; width: 118vw; opacity: .12; }
-  .gah-kicker { gap: 9px; font-size: 10.5px; }
+  .gah-kicker { gap: 9px; font-size: 12px; }
   .gah-kicker-state { gap: 7px; }
   .gah-kicker-state::before { width: 18px; }
   .gah-preview { margin-top: 30px; }
@@ -657,7 +657,7 @@ html[data-gaea-home-active] .dshp-dock { display: none !important; }
   .gah-preview-copy { max-width: 26em; margin-top: 12px; font-size: 14px; line-height: 1.8; }
   .gah-enter { min-height: 44px; margin-top: 26px; padding-left: 18px; gap: 15px; font-size: 12px; }
   .gah-enter-arrow { width: 34px; height: 34px; }
-  .gah-hero-foot { margin-top: 30px; padding-top: 12px; font-size: 8.5px; }
+  .gah-hero-foot { margin-top: 30px; padding-top: 12px; font-size: 11px; }
   .gah-hero-foot span:last-child { display: none; }
   .gah-index { margin-top: 22px; padding-top: 22px; }
   .gah-index-head { padding-bottom: 10px; }
@@ -675,7 +675,7 @@ html[data-gaea-home-active] .dshp-dock { display: none !important; }
   .gah-tool-copy small,
   .gah-tool-arrow { display: none; }
   .gah-tool-copy strong { font-size: 12.5px; }
-  .gah-foot { margin-top: 22px; flex-direction: column; align-items: flex-start; gap: 5px; font-size: 8.5px; }
+  .gah-foot { margin-top: 22px; flex-direction: column; align-items: flex-start; gap: 5px; font-size: 11px; }
   .gah-foot span:last-child { text-align: left; }
 }
 

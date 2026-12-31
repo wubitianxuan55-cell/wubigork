@@ -157,7 +157,7 @@ html[data-gaea-home-active] .dshp-dock { display: none !important; }
   align-items: center;
   gap: 13px;
   color: var(--gah-copy);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 450;
   line-height: 1.2;
   letter-spacing: .04em;
@@ -222,7 +222,7 @@ html[data-gaea-home-active] .dshp-dock { display: none !important; }
   align-items: center;
   gap: 12px;
   color: var(--gah-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 520;
   line-height: 1.3;
   letter-spacing: .10em;
@@ -293,7 +293,7 @@ html[data-gaea-home-active] .dshp-dock { display: none !important; }
   font-weight: 400;
   line-height: 1.9;
   letter-spacing: .005em;
-  text-wrap: balance;
+  text-wrap: pretty;
 }
 .gah-enter {
   appearance: none;
@@ -341,7 +341,7 @@ html[data-gaea-home-active] .dshp-dock { display: none !important; }
   border-top: 1px solid var(--gah-line-soft);
   color: var(--gah-muted);
   font-family: var(--gah-latin);
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 500;
   line-height: 1.45;
   letter-spacing: .13em;
@@ -471,7 +471,7 @@ html[data-gaea-home-active] .dshp-dock { display: none !important; }
 .gah-row-copy small {
   overflow: hidden;
   color: var(--gah-muted);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 430;
   line-height: 1.25;
   letter-spacing: .015em;
@@ -571,7 +571,7 @@ html[data-gaea-home-active] .dshp-dock { display: none !important; }
 .gah-tool-copy small {
   overflow: hidden;
   color: var(--gah-muted);
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 420;
   line-height: 1.25;
   text-overflow: ellipsis;
@@ -594,7 +594,7 @@ html[data-gaea-home-active] .dshp-dock { display: none !important; }
   gap: 24px;
   color: var(--gah-muted);
   font-family: var(--gah-latin);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 500;
   line-height: 1.4;
   letter-spacing: .13em;
@@ -683,10 +683,10 @@ html[data-gaea-home-active] .dshp-dock { display: none !important; }
   .gah-brand span { font-size: 8px; }
   .gah-head-rule,
   .gah-head-status > span:last-child { display: none; }
-  .gah-head-status { gap: 0; font-size: 10.5px; }
+  .gah-head-status { gap: 0; font-size: 12px; }
   .gah-stage { padding-top: 22px; }
   .gah-topography { top: 1%; right: -38%; width: 118vw; opacity: .12; }
-  .gah-kicker { gap: 9px; font-size: 10.5px; }
+  .gah-kicker { gap: 9px; font-size: 12px; }
   .gah-kicker-state { gap: 7px; }
   .gah-kicker-state::before { width: 18px; }
   .gah-preview { margin-top: 30px; }
@@ -697,7 +697,7 @@ html[data-gaea-home-active] .dshp-dock { display: none !important; }
   .gah-preview-copy { max-width: 26em; margin-top: 12px; font-size: 14px; line-height: 1.8; }
   .gah-enter { min-height: 44px; margin-top: 26px; padding-left: 18px; gap: 15px; font-size: 12px; }
   .gah-enter-arrow { width: 34px; height: 34px; }
-  .gah-hero-foot { margin-top: 30px; padding-top: 12px; font-size: 8.5px; }
+  .gah-hero-foot { margin-top: 30px; padding-top: 12px; font-size: 11px; }
   .gah-hero-foot span:last-child { display: none; }
   .gah-index { margin-top: 22px; padding-top: 22px; }
   .gah-index-head { padding-bottom: 10px; }
@@ -715,7 +715,7 @@ html[data-gaea-home-active] .dshp-dock { display: none !important; }
   .gah-tool-copy small,
   .gah-tool-arrow { display: none; }
   .gah-tool-copy strong { font-size: 12.5px; }
-  .gah-foot { margin-top: 22px; flex-direction: column; align-items: flex-start; gap: 5px; font-size: 8.5px; }
+  .gah-foot { margin-top: 22px; flex-direction: column; align-items: flex-start; gap: 5px; font-size: 11px; }
   .gah-foot span:last-child { text-align: left; }
 }
 
@@ -907,7 +907,8 @@ var MOBILE_HOME_CSS = `
   --gmh-accent: var(--dsw-alias-state-business-primary);
   --gmh-ink: var(--dsw-alias-label-primary);
   --gmh-copy: var(--dsw-alias-label-secondary);
-  --gmh-muted: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary));
+  /* secondary\uFF1Atertiary \u5728\u6D45\u8272\u4E3B\u9898\u53EA\u6709 3.7:1\uFF0C\u529F\u80FD\u6027\u5C0F\u5B57\u8FC7\u4E0D\u4E86 AA\uFF082026-12-31 \u5BA1\u8BA1\uFF09 */
+  --gmh-muted: var(--dsw-alias-label-secondary);
   --gmh-line: var(--dsw-alias-border-l2);
   --gmh-line-soft: color-mix(in srgb, var(--gmh-line) 68%, transparent);
   --gmh-surface: var(--dsw-alias-bg-layer-1);
@@ -1029,7 +1030,7 @@ var MOBILE_HOME_CSS = `
   transition: transform 140ms cubic-bezier(.22, 1, .36, 1);
 }
 .gmh-enter:active { transform: scale(.985); }
-.gmh-enter-arrow { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 12px; background: color-mix(in srgb, var(--gmh-surface) 13%, transparent); }
+.gmh-enter-arrow { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 12px; background: color-mix(in srgb, var(--gmh-surface) 13%, transparent); }
 .gmh-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px; padding: 0 2px; }
 .gmh-section-head h2 { margin: 0; color: var(--gmh-ink); font-size: 14px; font-weight: 680; line-height: 1.3; letter-spacing: .005em; }
 .gmh-section-head span { color: var(--gmh-muted); font-size: 9.5px; line-height: 1.3; letter-spacing: .11em; font-variant-numeric: tabular-nums; }
@@ -1809,7 +1810,7 @@ function GaeaHomePanel() {
               /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "gah-enter-arrow", children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(BoardGlyph, { path: ARROW_GLYPH, size: 15 }) })
             ] })
           ] }, `preview-${previewBoard.id}`),
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "gah-hero-foot", "aria-hidden": "true", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "gah-hero-foot", children: [
             /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { children: "GAEA \xB7 FIELD INDEX" }),
             /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { children: "\u4ECE\u4E0A\u6B21\u79BB\u5F00\u7684\u5730\u65B9\u7EE7\u7EED\uFF0C\u4E5F\u53EF\u4EE5\u91CD\u65B0\u5F00\u59CB\u3002" })
           ] })
@@ -2025,16 +2026,19 @@ var CONVERSATION_HOME_CSS = `
   color: var(--gbh-muted);
   transition: color 180ms cubic-bezier(.22, 1, .36, 1);
 }
-.gbh-quick-action:hover {
-  color: var(--gbh-ink);
-  border-color: color-mix(in srgb, var(--gbh-accent) 42%, var(--dsw-alias-border-l4));
-  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 88%, transparent);
-  box-shadow:
-    inset 0 1px 0 var(--gbh-sheen),
-    0 10px 24px color-mix(in srgb, var(--gbh-accent) 8%, transparent);
-  transform: translateY(-1px);
+/* hover \u53EA\u7ED9\u60AC\u505C\u6307\u9488\uFF08\u89E6\u5C4F\u4E0A :hover \u4F1A\u7C98\u6EDE\u6210\u5047\u9009\u4E2D\uFF0C2026-12-31 \u5BA1\u8BA1\uFF1Bgah/gbm \u540C\u53E3\u5F84\uFF09 */
+@media (hover: hover) and (pointer: fine) {
+  .gbh-quick-action:hover {
+    color: var(--gbh-ink);
+    border-color: color-mix(in srgb, var(--gbh-accent) 42%, var(--dsw-alias-border-l4));
+    background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 88%, transparent);
+    box-shadow:
+      inset 0 1px 0 var(--gbh-sheen),
+      0 10px 24px color-mix(in srgb, var(--gbh-accent) 8%, transparent);
+    transform: translateY(-1px);
+  }
+  .gbh-quick-action:hover > svg { color: var(--gbh-accent); }
 }
-.gbh-quick-action:hover > svg { color: var(--gbh-accent); }
 .gbh-quick-action:active { transform: translateY(0) scale(.985); }
 .gbh-quick-action:focus-visible {
   outline: 2px solid var(--gbh-accent);
@@ -2684,7 +2688,10 @@ var CSS2 = `
   box-sizing: border-box;
   width: 100%;
   height: 100%;
-  overflow: auto;
+  /* \u88C5\u9970\u7EBF\u7A3F\uFF08gbm-motif\uFF09\u53F3\u7F18\u8D8A\u754C\u662F\u523B\u610F\u7684\uFF0C\u4F46\u4E0D\u80FD\u53D8\u6210\u5BB9\u5668\u7684\u6A2A\u5411\u6B7B\u533A\uFF082026-12-31 \u5BA1\u8BA1\uFF1A
+     \u22641120px \u5404\u6863\u5B9E\u6D4B\u6709 80\u2013143px \u53EF\u6A2A\u5411\u6EDA\u52A8\u7684\u7A7A\u767D\uFF09\u2014\u2014x \u8F74\u88C1\u6389\uFF0C\u4E0E\u9996\u9875 gah-root \u540C\u53E3\u5F84 */
+  overflow-y: auto;
+  overflow-x: clip;
   color: var(--gbm-text);
   font-family: var(--gbm-sans);
   font-variant-numeric: tabular-nums;
@@ -2782,7 +2789,7 @@ var CSS2 = `
   align-items: center;
   gap: 10px;
   color: var(--gbm-copy);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.2;
   letter-spacing: .035em;
   white-space: nowrap;
@@ -2906,7 +2913,7 @@ var CSS2 = `
 }
 .gbm-stat span {
   color: var(--gbm-muted);
-  font-size: 9.5px;
+  font-size: 11px;
   line-height: 1.2;
   letter-spacing: .14em;
 }
@@ -3044,7 +3051,7 @@ var CSS2 = `
 .gbm-resume-copy { min-width: 0; display: grid; gap: 3px; }
 .gbm-resume-copy small {
   color: var(--gbm-muted);
-  font-size: 9.5px;
+  font-size: 11px;
   line-height: 1.15;
   letter-spacing: .08em;
 }
@@ -3117,7 +3124,7 @@ var CSS2 = `
 .gbm-quick-copy small {
   overflow: hidden;
   color: var(--gbm-muted);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 400;
   line-height: 1.3;
   text-overflow: ellipsis;
@@ -3170,7 +3177,7 @@ var CSS2 = `
 }
 .gbm-section-note {
   color: var(--gbm-muted);
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.3;
   letter-spacing: .03em;
   text-align: right;
@@ -3225,7 +3232,7 @@ var CSS2 = `
 .gbm-session-ws {
   overflow: hidden;
   color: var(--gbm-muted);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.25;
   letter-spacing: .035em;
   text-overflow: ellipsis;
@@ -3235,7 +3242,7 @@ var CSS2 = `
   flex: none;
   color: var(--gbm-muted);
   font-family: var(--gbm-latin);
-  font-size: 9.5px;
+  font-size: 11px;
   line-height: 1.2;
   letter-spacing: .025em;
   white-space: nowrap;
@@ -3319,7 +3326,7 @@ var CSS2 = `
 }
 .gbm-ws-count {
   color: var(--gbm-muted);
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.2;
   letter-spacing: .03em;
   white-space: nowrap;
@@ -3427,7 +3434,7 @@ var CSS2 = `
   border-top: 1px solid var(--gbm-line-soft);
   color: var(--gbm-muted);
   font-family: var(--gbm-latin);
-  font-size: 8.5px;
+  font-size: 11px;
   font-weight: 500;
   line-height: 1.45;
   letter-spacing: .14em;
@@ -3557,7 +3564,7 @@ var CSS2 = `
   .gbm-brand-mark { width: 31px; height: 31px; border-radius: 10px; }
   .gbm-brand-copy strong { font-size: 12px; }
   .gbm-brand-copy span { font-size: 8px; }
-  .gbm-status { gap: 8px; font-size: 10px; }
+  .gbm-status { gap: 8px; font-size: 12px; }
   .gbm-stage { padding: 28px 0 34px; gap: 24px; }
   .gbm-kicker { gap: 8px; font-size: 9.5px; letter-spacing: .12em; }
   .gbm-kicker-rule { width: 22px; }
@@ -3580,7 +3587,7 @@ var CSS2 = `
   .gbm-ws { border-radius: 21px; }
   .gbm-empty { margin-top: 25px; border-radius: 26px; }
   .gbm-empty-core { border-radius: 20px; }
-  .gbm-foot { margin-top: 22px; flex-direction: column; align-items: flex-start; gap: 5px; font-size: 8px; }
+  .gbm-foot { margin-top: 22px; flex-direction: column; align-items: flex-start; gap: 5px; font-size: 11px; }
   .gbm-foot span:last-child { text-align: left; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -4578,6 +4585,16 @@ var MOBILE_PANEL_CSS = `
   html[data-gaea-phone] .gpl-table-wrap { border-radius: 16px; }
 }
 
+/* dsh-wubi \u60AC\u6D6E\u94AE\u5728\u624B\u673A\u6863\u538B\u4F4F\u5E95\u680F\u300C\u66F4\u591A\u300D\u9875\u7B7E\uFF082026-12-31 \u5BA1\u8BA1\uFF1A390\xD7844 \u5B9E\u6D4B
+   \u60AC\u6D6E\u94AE [289\u2013374px] \u76D6\u4F4F\u9875\u7B7E [310\u2013384px]\uFF09\u2014\u2014\u624B\u673A\u7AEF\u9762\u677F\u5165\u53E3\u5168\u5728\u5E95\u680F\u4E0E\u300C\u66F4\u591A\u300D\u91CC\uFF0C
+   \u8FD9\u4E2A\u684C\u9762\u60AC\u6D6E\u4EF6\u76F4\u63A5\u6536\u8D77 */
+html[data-gaea-phone] .dshp-launch { display: none !important; }
+
+/* \u9605\u8BFB\u65F6\u6536\u8F93\u5165\u6846\uFF082026-12-31 \u7528\u6237\u4EE4\uFF09\uFF1APhoneShell \u76EF\u4F1A\u8BDD\u6EDA\u52A8\u5BB9\u5668\u2014\u2014\u5F80\u4E0B\u6EDA\uFF08\u5728\u8BFB\uFF09
+   \u6302 data-gaea-reading\uFF0Ccomposer \u6458\u6389\uFF1B\u5F80\u4E0A\u6EDA / \u805A\u7126\u8F93\u5165 / \u952E\u76D8\u5F39\u51FA\u5373\u56DE\u3002composer
+   sticky \u5728\u6EDA\u5BB9\u5668\u5C3E\u90E8\u3001\u85CF\u5728\u89C6\u53E3\u5916\uFF0C\u6458\u6389\u4E0D\u52A8\u5F53\u524D\u9605\u8BFB\u4F4D\u7F6E\u3002 */
+html[data-gaea-phone][data-gaea-reading] [data-composer-seat] { display: none !important; }
+
 @media (max-width: 767px) and (prefers-reduced-motion: reduce) {
   html[data-gaea-phone] :is(
     .gdr-toolbar button, .gdr-home-primary, .gdr-home-secondary,
@@ -4684,9 +4701,10 @@ var PHONE_BAR_CSS = `
   transition: height 180ms cubic-bezier(.22, 1, .36, 1), opacity 140ms ease;
   font-family: var(--dsw-font-family, "PingFang SC", "Microsoft YaHei UI", sans-serif);
 }
-.gph-bar.is-kb { height: 0; opacity: 0; }
-/* \u6C89\u6D78 all\uFF1A\u9762\u677F\u7533\u8BF7\u771F\u5168\u5C4F\uFF08\u5982\u6587\u5B66\u5168\u5C4F\u9605\u8BFB\uFF09\uFF0C\u5E95\u680F\u8BA9\u4F4D */
-.gph-bar.is-immersive { height: 0; opacity: 0; pointer-events: none; }
+.gph-bar.is-kb { height: 0; opacity: 0; visibility: hidden; }
+/* \u6C89\u6D78 all\uFF1A\u9762\u677F\u7533\u8BF7\u771F\u5168\u5C4F\uFF08\u5982\u6587\u5B66\u5168\u5C4F\u9605\u8BFB\uFF09\uFF0C\u5E95\u680F\u8BA9\u4F4D\u3002visibility \u628A\u96F6\u5C3A\u5BF8\u94AE\u79FB\u51FA
+   \u7126\u70B9\u5E8F\uFF082026-12-31 \u5BA1\u8BA1\uFF1Aopacity:0 \u7684\u94AE\u4ECD\u5728 Tab \u5E8F\u91CC\uFF0C\u952E\u76D8\u4F1A\u843D\u5230\u4E94\u4E2A\u4E0D\u53EF\u89C1\u9875\u7B7E\u4E0A\uFF09 */
+.gph-bar.is-immersive { height: 0; opacity: 0; visibility: hidden; pointer-events: none; }
 .gph-tab {
   position: relative;
   flex: 1 1 0;
@@ -4704,7 +4722,7 @@ var PHONE_BAR_CSS = `
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font: inherit;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 560;
   line-height: 1.1;
   letter-spacing: .01em;
@@ -4738,7 +4756,7 @@ var PHONE_BAR_CSS = `
 .gph-tab:focus-visible { outline: 2px solid var(--gph-accent); outline-offset: -2px; }
 
 .gph-layer { position: fixed; inset: 0; z-index: 200; }
-.gph-scrim { position: absolute; inset: 0; background: var(--dsw-alias-bg-mask-1); opacity: 0; animation: gph-fade 200ms ease forwards; }
+.gph-scrim { position: absolute; inset: 0; background: var(--dsw-alias-bg-mask-1); opacity: 0; touch-action: none; animation: gph-fade 200ms ease forwards; }
 .gph-sheet {
   --gph-accent: var(--dsw-alias-state-business-primary);
   --gph-safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -4816,7 +4834,8 @@ var PHONE_BAR_CSS = `
 .gph-board-copy strong,
 .gph-board-copy small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gph-board-copy strong { font-size: 13.5px; font-weight: 650; line-height: 1.25; }
-.gph-board-copy small { color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary)); font-size: 10px; line-height: 1.3; }
+/* \u526F\u9898\u7528 secondary\uFF1Atertiary \u5728\u6D45\u8272\u4E3B\u9898\u53EA\u6709 3.7:1\uFF082026-12-31 \u5BA1\u8BA1\u5B9E\u6D4B\uFF09\uFF0CAA \u4E0D\u8FC7 */
+.gph-board-copy small { color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 1.3; }
 .gph-cell.is-active {
   border-color: color-mix(in srgb, var(--gph-accent) 42%, var(--dsw-alias-border-l2));
   background: color-mix(in srgb, var(--gph-accent) 10%, var(--dsw-alias-bg-layer-2));
@@ -4833,13 +4852,15 @@ var PHONE_BAR_CSS = `
   border-radius: 0;
   background: transparent;
   box-shadow: inset 1px 0 0 color-mix(in srgb, var(--dsw-alias-border-l2) 72%, transparent);
-  color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary));
-  opacity: .62;
+  /* secondary \u5E38\u4EAE + is-on \u65CB\u8F6C 45\xB0 \u505A\u7B2C\u4E8C\u7EBF\u7D22\uFF082026-12-31 \u5BA1\u8BA1\uFF1Atertiary\xD70.62 \u5728\u6D45\u8272
+     \u53EA\u6709 \u22482.1:1\uFF0C\u56FE\u9489\u8FD1\u4E4E\u4E0D\u53EF\u89C1\uFF0C\u4E14\u56FA\u5B9A\u6001\u539F\u5148\u53EA\u9760\u989C\u8272\u533A\u5206\uFF09 */
+  color: var(--dsw-alias-label-secondary);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
 }
-.gph-pin.is-on { color: var(--gph-accent); opacity: 1; }
+.gph-pin.is-on { color: var(--gph-accent); }
+.gph-pin.is-on svg { transform: rotate(45deg); }
 .gph-pin:active { background: color-mix(in srgb, var(--dsw-alias-label-primary) 9%, transparent); opacity: 1; }
 .gph-sheet-sub { margin: 16px 2px 8px; font-size: 12.5px; font-weight: 680; color: var(--dsw-alias-label-secondary); }
 .gph-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -5060,6 +5081,73 @@ function PhoneBar(props) {
       if (viewport) viewport.removeEventListener("resize", measure);
     };
   }, []);
+  const [reading, setReading] = (0, import_react6.useState)(false);
+  const readingRef = (0, import_react6.useRef)(false);
+  (0, import_react6.useEffect)(() => {
+    const reset = () => {
+      readingRef.current = false;
+      setReading(false);
+      document.documentElement.removeAttribute("data-gaea-reading");
+    };
+    if (!phone) {
+      reset();
+      return;
+    }
+    let lastScroller = null;
+    let lastTop = 0;
+    let shownAt = 0;
+    const apply2 = (on) => {
+      if (readingRef.current === on) return;
+      readingRef.current = on;
+      if (!on) shownAt = Date.now();
+      setReading(on);
+    };
+    const onPoll = () => {
+      const seat = document.querySelector("[data-composer-seat]");
+      if (!seat) {
+        lastScroller = null;
+        apply2(false);
+        return;
+      }
+      let el = seat;
+      while (el && el !== document.body) {
+        const oy = getComputedStyle(el).overflowY;
+        if (oy === "auto" || oy === "scroll") break;
+        el = el.parentElement;
+      }
+      const sc = el && el !== document.body ? el : null;
+      if (!sc) return;
+      const top = sc.scrollTop;
+      const dy = sc === lastScroller ? top - lastTop : 0;
+      lastScroller = sc;
+      lastTop = top;
+      const max = sc.scrollHeight - sc.clientHeight;
+      const nearBottom = max - top < 140;
+      if (dy < -10 && !nearBottom && Date.now() - shownAt > 800) apply2(true);
+      else if (nearBottom || dy > 30) apply2(false);
+    };
+    const onFocusIn = (event) => {
+      const seat = document.querySelector("[data-composer-seat]");
+      if (seat && event.target instanceof Node && seat.contains(event.target)) apply2(false);
+    };
+    const timer = setInterval(onPoll, 350);
+    document.addEventListener("focusin", onFocusIn);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("focusin", onFocusIn);
+      reset();
+    };
+  }, [phone]);
+  (0, import_react6.useEffect)(() => {
+    if (keyboard) {
+      readingRef.current = false;
+      setReading(false);
+    }
+  }, [keyboard]);
+  (0, import_react6.useEffect)(() => {
+    if (reading) document.documentElement.setAttribute("data-gaea-reading", "");
+    else document.documentElement.removeAttribute("data-gaea-reading");
+  }, [reading]);
   (0, import_react6.useEffect)(() => {
     const onPop = () => setSheet(!!(history.state && history.state[SHEET_HISTORY_KEY]));
     window.addEventListener("popstate", onPop);
@@ -5771,6 +5859,7 @@ function FeedbackTab(props) {
           "button",
           {
             type: "button",
+            "aria-pressed": type === t.value,
             className: `gfb-type${type === t.value ? " is-on" : ""}`,
             onClick: () => setType(t.value),
             children: t.label

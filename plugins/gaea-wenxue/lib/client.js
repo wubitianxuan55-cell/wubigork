@@ -4782,9 +4782,12 @@ function PrivacyMask({ armed }) {
     {
       className: "wxl-privacy-mask",
       role: "button",
-      tabIndex: -1,
+      tabIndex: 0,
       "aria-label": "\u7EE7\u7EED\u67E5\u770B",
-      onClick: () => setMasked(false)
+      onClick: () => setMasked(false),
+      onKeyDown: (e) => {
+        if (e.key === "Enter" || e.key === " " || e.key === "Escape") setMasked(false);
+      }
     }
   );
 }

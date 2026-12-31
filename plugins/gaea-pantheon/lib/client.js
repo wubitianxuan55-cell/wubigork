@@ -1777,7 +1777,7 @@ function V5IssueCanvas({
                 ] })
               ] }),
               /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-argument-workspace", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-argument-index", role: "list", "aria-label": "\u672C\u8F6E\u9648\u8BCD\u7D22\u5F15", children: visibleContributions.length ? visibleContributions.map((c) => {
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-argument-index", role: "group", "aria-label": "\u672C\u8F6E\u9648\u8BCD\u7D22\u5F15", children: visibleContributions.length ? visibleContributions.map((c) => {
                   const phaseLabel = c.phase === "moderation" ? c.purpose === "verdict" ? "\u7EC8\u5C40\u6C47\u603B" : "\u4E3B\u5E2D\u5C0F\u7ED3" : c.phase === "opening" ? "\u5F00\u573A\u9648\u8BCD" : "\u8BA8\u8BBA\u9648\u8BCD";
                   const active = focusedContribution?.id === c.id;
                   const consensus = c.protocol?.consensus ? c.protocol.consensus === "yes" ? "\u5171\u8BC6\u4E00\u81F4" : "\u4ECD\u6709\u5206\u6B67" : "";
@@ -1785,7 +1785,6 @@ function V5IssueCanvas({
                     "button",
                     {
                       type: "button",
-                      role: "listitem",
                       className: "gp5-argument-card" + (active ? " is-active" : ""),
                       "data-testid": "gp5-argument-card",
                       "data-seat-id": c.seatId,

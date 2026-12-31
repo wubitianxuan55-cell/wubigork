@@ -335,11 +335,14 @@ function GaeaRailWrap(props){
     // （fork-sidebar 的侧栏根监听收不到），单独挂 document 级捕获监听。
     const openWxNewbookDialog=()=>{
       if(document.getElementById("gaea-wx-newbook"))return;
-      const ov=document.createElement("div");
+      // 原生 <dialog>+showModal（2026-12-31 审计）：手搓 div 遮罩没有对话框语义（无 role/aria-modal/
+      // 焦点圈/背景 inert），showModal 全自带；Esc 走 cancel 事件，点背景走 click target===ov
+      const ov=document.createElement("dialog");
       ov.id="gaea-wx-newbook";
-      ov.style.cssText="position:fixed;inset:0;z-index:9999;background:var(--dsw-alias-bg-mask-1);display:flex;align-items:center;justify-content:center";
-      ov.innerHTML='<div style="background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l2);border-radius:10px;padding:16px;width:380px;font-size:13px;color:var(--dsw-alias-label-primary)">'
-        +'<div style="margin-bottom:8px;font-weight:600">新书名（将建在 C:\\AI\\tuwen 下）</div>'
+      ov.setAttribute("aria-label","新建书");
+      ov.style.cssText="max-width:none;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;padding:16px;width:380px;font-size:13px;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-1)";
+      ov.innerHTML='<div style="margin-bottom:8px;font-weight:600">新书名（将建在 C:\\AI\\tuwen 下）</div>'
+        +'<label for="gaea-wx-newbook-name" style="display:block;margin-top:6px;font-size:12px;color:var(--dsw-alias-label-secondary)">书名</label>'
         +'<input id="gaea-wx-newbook-name" placeholder="如 孺子帝" style="width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;font-size:13px;color:inherit;background:transparent"/>'
         +'<div style="margin-top:10px;display:flex;align-items:center;gap:8px">'
         +'<label for="gaea-wx-newbook-level" style="flex:none;font-size:12px;color:var(--dsw-alias-label-secondary)">成人等级</label>'
@@ -348,25 +351,32 @@ function GaeaRailWrap(props){
         +'</select></div>'
         +'<div id="gaea-wx-newbook-hint" style="margin-top:6px;font-size:11px;line-height:1.5;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))"></div>'
         +'<details style="margin-top:8px"><summary style="cursor:pointer;font-size:12px;color:var(--dsw-alias-label-secondary)">更多设定（可留空）</summary>'
-        +'<input id="gaea-wx-newbook-genre" placeholder="题材，如 都市异闻" style="margin-top:8px;width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;font-size:12.5px;color:inherit;background:transparent"/>'
-        +'<input id="gaea-wx-newbook-words" placeholder="目标字数，如 80 万" style="margin-top:8px;width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;font-size:12.5px;color:inherit;background:transparent"/>'
-        +'<textarea id="gaea-wx-newbook-intro" rows="3" placeholder="一句话简介" style="margin-top:8px;width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;font-size:12.5px;color:inherit;background:transparent;resize:vertical;font-family:inherit"></textarea>'
+        +'<input id="gaea-wx-newbook-genre" aria-label="题材" placeholder="题材，如 都市异闻" style="margin-top:8px;width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;font-size:12.5px;color:inherit;background:transparent"/>'
+        +'<input id="gaea-wx-newbook-words" aria-label="目标字数" placeholder="目标字数，如 80 万" style="margin-top:8px;width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;font-size:12.5px;color:inherit;background:transparent"/>'
+        +'<textarea id="gaea-wx-newbook-intro" rows="3" aria-label="一句话简介" placeholder="一句话简介" style="margin-top:8px;width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;font-size:12.5px;color:inherit;background:transparent;resize:vertical;font-family:inherit"></textarea>'
         +'</details>'
         +'<div style="margin-top:10px;display:flex;gap:8px;justify-content:flex-end">'
         +'<button id="gaea-wx-newbook-cancel" style="padding:4px 12px;border-radius:6px">取消</button>'
-        +'<button id="gaea-wx-newbook-ok" style="padding:4px 12px;border-radius:6px">创建</button></div></div>';
+        +'<button id="gaea-wx-newbook-ok" style="padding:4px 12px;border-radius:6px">创建</button></div>';
       document.body.appendChild(ov);
+      const bk=document.createElement("style");
+      bk.id="gaea-wx-newbook-backdrop";
+      bk.textContent="#gaea-wx-newbook::backdrop{background:var(--dsw-alias-bg-mask-1)}";
+      document.head.appendChild(bk);
+      ov.showModal();
       const inp=document.getElementById("gaea-wx-newbook-name");
       const level=document.getElementById("gaea-wx-newbook-level");
       const hint=document.getElementById("gaea-wx-newbook-hint");
       const HINTS={"全年龄":"无成人内容；亲密与暴力不直接呈现。","轻度（暗示级）":"亲密与暴力以暗示、淡出处理，无直接描写。","成人（限制级）":"可直接描写成人内容与暴力，以叙事必要为度。","深度成人（无限制）":"零限制档：题材零限制正面直写；本书武装失焦遮罩，会话注入执行契约。"};
-      const showHint=()=>{hint.textContent=HINTS[level.value]||"";};
+      const showHint=()=>{hint.textContent=HINTS[level.value]||"";hint.style.color="";};
       showHint();
       level.onchange=showHint;
+      // 空书名报错后，重新输入即撤红（2026-12-31 审计 #4）
+      inp.addEventListener("input",()=>{inp.removeAttribute("aria-invalid");showHint();});
       inp.focus();
-      const close=()=>{const n=document.getElementById("gaea-wx-newbook");if(n)n.remove();document.removeEventListener("keydown",wxNewbookKey,true);};
-      const wxNewbookKey=(ev)=>{if(ev.key==="Escape"){ev.stopPropagation();close();}};
-      document.addEventListener("keydown",wxNewbookKey,true);
+      const close=()=>{const n=document.getElementById("gaea-wx-newbook");if(n){try{if(n.open)n.close()}catch{}n.remove()}const b=document.getElementById("gaea-wx-newbook-backdrop");if(b)b.remove()};
+      // 原生 dialog 自己接 Esc（cancel 事件）：拦下转 close（节点与 backdrop 样式一并摘）
+      ov.addEventListener("cancel",(ev)=>{ev.preventDefault();close();});
       document.getElementById("gaea-wx-newbook-cancel").onclick=close;
       ov.addEventListener("click",(ev)=>{if(ev.target===ov)close();});
       const create=(clean,fields)=>{
@@ -389,7 +399,7 @@ function GaeaRailWrap(props){
       document.getElementById("gaea-wx-newbook-ok").onclick=()=>{
         const name=inp.value;
         const clean=name.replace(/[\/:*?"<>|]/g,"_").trim();
-        if(!clean){inp.focus();return;}
+        if(!clean){hint.textContent="请输入书名";hint.style.color="var(--dsw-alias-state-error-primary)";inp.setAttribute("aria-invalid","true");inp.focus();return;}
         const genre=document.getElementById("gaea-wx-newbook-genre");
         const words=document.getElementById("gaea-wx-newbook-words");
         const intro=document.getElementById("gaea-wx-newbook-intro");
@@ -418,7 +428,7 @@ function GaeaRailWrap(props){
     document.addEventListener("click",onNewbookClick,true);
     return()=>{observer.disconnect();root.removeEventListener("click",onNewSessionClick,true);root.removeEventListener("click",onAddWorkspaceClick,true);document.removeEventListener("click",onNewbookClick,true);};
   },[board,boardMode,allowedWorkspaceKey,allowedSessionKey]);
-  const styles=(0,react_jsx_runtime.jsx)("style",{children:"[data-gaea-rail]{position:relative;background:linear-gradient(180deg,color-mix(in srgb,var(--dsw-alias-bg-layer-2) 68%,transparent),color-mix(in srgb,var(--dsw-alias-bg-base) 92%,transparent));box-shadow:inset -1px 0 0 color-mix(in srgb,var(--dsw-alias-label-primary) 5%,transparent);}[data-gaea-rail-home]{transition:background-color 240ms cubic-bezier(.22,.78,.22,1),transform 220ms cubic-bezier(.22,.78,.22,1),box-shadow 260ms cubic-bezier(.22,.78,.22,1);}[data-gaea-rail-home]:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 6%,var(--dsw-alias-bg-layer-1))!important;transform:translateY(-1px);}[data-gaea-rail-home]:active{transform:scale(.94);}[data-gaea-rail-item]{transition:background-color 240ms cubic-bezier(.22,.78,.22,1),color 200ms cubic-bezier(.22,.78,.22,1),transform 220ms cubic-bezier(.22,.78,.22,1),box-shadow 260ms cubic-bezier(.22,.78,.22,1);}[data-gaea-rail-item] svg{display:block;transition:transform 320ms cubic-bezier(.22,.78,.22,1),opacity 220ms cubic-bezier(.22,.78,.22,1);}[data-gaea-rail-item]:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 5.5%,transparent)!important;color:var(--dsw-alias-label-primary)!important;}[data-gaea-rail-item]:hover svg{transform:translateY(-1px) scale(1.045);}[data-gaea-rail-item]:active{transform:scale(.94);}[data-gaea-rail-item]:focus-visible,[data-gaea-rail-home]:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px;}[data-gaea-rail-item][data-gaea-rail-active=true]{color:var(--dsw-alias-label-primary)!important;}[data-gaea-rail-item][data-gaea-rail-active=true]:hover{background:color-mix(in srgb,var(--dsw-alias-state-business-primary) 14%,var(--dsw-alias-bg-layer-1))!important;}[data-gaea-rail-item][data-gaea-rail-active=true] svg{transform:scale(1.035);}[data-gaea-rail-divider]{height:1px;width:24px;background:linear-gradient(90deg,transparent,var(--dsw-alias-border-l2) 24%,var(--dsw-alias-border-l2) 76%,transparent);margin:6px 0;flex:none;}[data-gaea-board-header]{border-bottom:1px solid var(--dsw-alias-border-l2);background:linear-gradient(180deg,color-mix(in srgb,var(--dsw-alias-bg-layer-2) 38%,transparent),transparent);}[data-gaea-board-header-button]:hover,[data-gaea-new-session]:hover{background:var(--dsw-alias-interactive-bg-hover)!important;}[data-gaea-new-session]{transition:background-color 140ms ease,transform 140ms ease;}[data-gaea-new-session]:active{transform:scale(.985);}@media (prefers-reduced-motion:reduce){[data-gaea-rail-home],[data-gaea-rail-item],[data-gaea-rail-item] svg,[data-gaea-new-session]{transition:none!important;}}[data-gaea-rail] div:has(>[data-slot='settings.launcher']){flex-direction:column;height:auto;width:56px;align-items:center;gap:8px;padding:6px 0 8px;}[data-gaea-rail] [data-dshm-footer-group]{flex-direction:column;height:auto;width:auto;gap:8px;align-items:center;}"});
+  const styles=(0,react_jsx_runtime.jsx)("style",{children:"[data-gaea-rail]{position:relative;background:linear-gradient(180deg,color-mix(in srgb,var(--dsw-alias-bg-layer-2) 68%,transparent),color-mix(in srgb,var(--dsw-alias-bg-base) 92%,transparent));box-shadow:inset -1px 0 0 color-mix(in srgb,var(--dsw-alias-label-primary) 5%,transparent);}[data-gaea-rail-home]{transition:background-color 240ms cubic-bezier(.22,.78,.22,1),transform 220ms cubic-bezier(.22,.78,.22,1),box-shadow 260ms cubic-bezier(.22,.78,.22,1);}@media (hover:hover) and (pointer:fine){[data-gaea-rail-home]:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 6%,var(--dsw-alias-bg-layer-1))!important;transform:translateY(-1px);}}[data-gaea-rail-home]:active{transform:scale(.94);}[data-gaea-rail-item]{transition:background-color 240ms cubic-bezier(.22,.78,.22,1),color 200ms cubic-bezier(.22,.78,.22,1),transform 220ms cubic-bezier(.22,.78,.22,1),box-shadow 260ms cubic-bezier(.22,.78,.22,1);}[data-gaea-rail-item] svg{display:block;transition:transform 320ms cubic-bezier(.22,.78,.22,1),opacity 220ms cubic-bezier(.22,.78,.22,1);}@media (hover:hover) and (pointer:fine){[data-gaea-rail-item]:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 5.5%,transparent)!important;color:var(--dsw-alias-label-primary)!important;}[data-gaea-rail-item]:hover svg{transform:translateY(-1px) scale(1.045);}}[data-gaea-rail-item]:active{transform:scale(.94);}[data-gaea-rail-item]:focus-visible,[data-gaea-rail-home]:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px;}[data-gaea-rail-item][data-gaea-rail-active=true]{color:var(--dsw-alias-label-primary)!important;}@media (hover:hover) and (pointer:fine){[data-gaea-rail-item][data-gaea-rail-active=true]:hover{background:color-mix(in srgb,var(--dsw-alias-state-business-primary) 14%,var(--dsw-alias-bg-layer-1))!important;}}[data-gaea-rail-item][data-gaea-rail-active=true] svg{transform:scale(1.035);}[data-gaea-rail-divider]{height:1px;width:24px;background:linear-gradient(90deg,transparent,var(--dsw-alias-border-l2) 24%,var(--dsw-alias-border-l2) 76%,transparent);margin:6px 0;flex:none;}[data-gaea-board-header]{border-bottom:1px solid var(--dsw-alias-border-l2);background:linear-gradient(180deg,color-mix(in srgb,var(--dsw-alias-bg-layer-2) 38%,transparent),transparent);}@media (hover:hover) and (pointer:fine){[data-gaea-board-header-button]:hover,[data-gaea-new-session]:hover{background:var(--dsw-alias-interactive-bg-hover)!important;}}[data-gaea-new-session]{transition:background-color 140ms ease,transform 140ms ease;}[data-gaea-new-session]:active{transform:scale(.985);}@media (prefers-reduced-motion:reduce){[data-gaea-rail-home],[data-gaea-rail-item],[data-gaea-rail-item] svg,[data-gaea-new-session]{transition:none!important;}}[data-gaea-rail] div:has(>[data-slot='settings.launcher']){flex-direction:column;height:auto;width:56px;align-items:center;gap:8px;padding:6px 0 8px;}[data-gaea-rail] [data-dshm-footer-group]{flex-direction:column;height:auto;width:auto;gap:8px;align-items:center;}"});
   const fullCanvasStyle=(0,react_jsx_runtime.jsx)("style",{children:"html:is([data-gaea-cost-view=active],[data-gaea-proposal-view=active],[data-gaea-wenxue-view=active]) [data-conversation-content] [data-composer-seat]{display:none!important}"});
   const brand=renderSlot("sidebar.brand.mark",{size:24},{fallback:(0,react_jsx_runtime.jsx)("span",{style:{fontSize:17,fontWeight:700},children:"G"})});
   const rail=(0,react_jsx_runtime.jsxs)("div",{"data-gaea-rail":true,style:{width:56,flexShrink:0,display:"flex",flexDirection:"column",alignItems:"center",padding:"9px 0 10px",gap:2,overflowY:"auto",borderRight:"1px solid var(--dsw-alias-border-l2)",height:"100%",boxSizing:"border-box"},children:[

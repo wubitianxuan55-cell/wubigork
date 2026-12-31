@@ -213,10 +213,10 @@ const SAVED = { chat: { provider: 'p1', model: 'deepseek-v4-pro', reasoningEffor
   //（2026-12-19 审计；同日复核：手搭夹具曾漏掉三席）。
   const boards = res.value.boards
   const boardPresets = boards.map((b) => b.preset)
-  check('预设夹具读到真实补丁里的 13 行预设', PRESET_ENTRIES.length === 13, String(PRESET_ENTRIES.length))
+  check('预设夹具读到真实补丁里的 14 行预设', PRESET_ENTRIES.length === 14, String(PRESET_ENTRIES.length))
   check('板块清单照运行树预设（同序，红队与 ACP 席不进）', res.value.defaultModel.model === 'deepseek-flash'
-    && boardPresets.join(',') === 'standard,chat,code,cost,pantheon,proposal,wenxue,pantheon-gaea', JSON.stringify(boards))
-  check('板块展示名：同板块多预设可区分', boards.map((b) => b.board).join(',') === '编程·标准,聊天,编程,造价,众神殿,方案,文学,众神殿·Gaea', JSON.stringify(boards.map((b) => b.board)))
+    && boardPresets.join(',') === 'standard,chat,code,cost,pantheon,proposal,proposal-gis,wenxue,pantheon-gaea', JSON.stringify(boards))
+  check('板块展示名：同板块多预设可区分', boards.map((b) => b.board).join(',') === '编程·标准,聊天,编程,造价,众神殿,方案,方案 · GIS,文学,众神殿·Gaea', JSON.stringify(boards.map((b) => b.board)))
   // 手搭边角：没见过的预设亮声明 name、没声明亮 id；disabled 只经 getter（父链禁用）
   // 也认；非预设条目与别的插件名不进；没 loader.entries 时回空清单
   {

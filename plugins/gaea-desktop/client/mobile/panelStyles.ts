@@ -632,6 +632,16 @@ export const MOBILE_PANEL_CSS = `
   html[data-gaea-phone] .gpl-table-wrap { border-radius: 16px; }
 }
 
+/* dsh-wubi 悬浮钮在手机档压住底栏「更多」页签（2026-12-31 审计：390×844 实测
+   悬浮钮 [289–374px] 盖住页签 [310–384px]）——手机端面板入口全在底栏与「更多」里，
+   这个桌面悬浮件直接收起 */
+html[data-gaea-phone] .dshp-launch { display: none !important; }
+
+/* 阅读时收输入框（2026-12-31 用户令）：PhoneShell 盯会话滚动容器——往下滚（在读）
+   挂 data-gaea-reading，composer 摘掉；往上滚 / 聚焦输入 / 键盘弹出即回。composer
+   sticky 在滚容器尾部、藏在视口外，摘掉不动当前阅读位置。 */
+html[data-gaea-phone][data-gaea-reading] [data-composer-seat] { display: none !important; }
+
 @media (max-width: 767px) and (prefers-reduced-motion: reduce) {
   html[data-gaea-phone] :is(
     .gdr-toolbar button, .gdr-home-primary, .gdr-home-secondary,

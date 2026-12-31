@@ -2024,7 +2024,7 @@ function ModelPicker({ value, onChange, models }) {
   const known = models.some((m) => m.id === value);
   if (manual || value !== "" && !known && models.length === 0) {
     return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-row", style: { gap: h(6) }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Input, { value, onChange: (e) => onChange(e.target.value), placeholder: "\u6A21\u578B id\uFF08\u624B\u8F93\uFF09", className: "gdr-input" }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Input, { value, onChange: (e) => onChange(e.target.value), placeholder: "\u6A21\u578B id\uFF08\u624B\u8F93\uFF09", "aria-label": "\u6A21\u578B id\uFF08\u624B\u8F93\uFF09", className: "gdr-input" }),
       models.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", onClick: () => {
         setManual(false);
         onChange(models[0].id);
@@ -2237,6 +2237,7 @@ function StudioTab({ binding, engines, onSwitchEngine, form, setForm, results, g
           "textarea",
           {
             className: "gdr-textarea",
+            "aria-label": "\u753B\u9762\u63CF\u8FF0",
             value: form.prompt,
             onChange: (e) => setForm({ prompt: e.target.value }),
             placeholder: "\u63CF\u8FF0\u753B\u9762\uFF1A\u4E3B\u4F53\u3001\u6784\u56FE\u3001\u98CE\u683C\u3001\u5149\u7EBF\u2026\u2026\u6216\u70B9\u300C\u6A21\u677F\u5E93\u300D\u9009\u8D77\u70B9",
@@ -2262,8 +2263,8 @@ function StudioTab({ binding, engines, onSwitchEngine, form, setForm, results, g
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-mode-row", children: [
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-dim", children: "\u751F\u6210\u6A21\u5F0F" }),
             /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-row", style: { gap: h(6) }, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: `gdr-mode${form.mode === "txt2img" ? " is-active" : ""}`, onClick: () => setForm({ mode: "txt2img" }), children: "\u6587\u751F\u56FE" }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: `gdr-mode${form.mode === "img2img" ? " is-active" : ""}`, onClick: () => setForm({ mode: "img2img" }), children: "\u56FE\u751F\u56FE" })
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", "aria-pressed": form.mode === "txt2img", className: `gdr-mode${form.mode === "txt2img" ? " is-active" : ""}`, onClick: () => setForm({ mode: "txt2img" }), children: "\u6587\u751F\u56FE" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", "aria-pressed": form.mode === "img2img", className: `gdr-mode${form.mode === "img2img" ? " is-active" : ""}`, onClick: () => setForm({ mode: "img2img" }), children: "\u56FE\u751F\u56FE" })
             ] })
           ] }),
           isImg2Img && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-field", children: [
@@ -2537,8 +2538,8 @@ function TemplateModal({ open, onClose, onApply, customTemplates, onSaveCustom, 
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: currentPrompt.trim() ? `\u5F53\u524D\u63D0\u793A\u8BCD ${currentPrompt.trim().length} \u5B57\u7B26\uFF0C\u4FDD\u5B58\u540E\u53EF\u5728\u300C\u81EA\u5B9A\u4E49\u6A21\u677F\u300D\u4E2D\u590D\u7528\u3002` : "\u5148\u5728\u753B\u9762\u63CF\u8FF0\u4E2D\u5199\u5165\u63D0\u793A\u8BCD\u3002" })
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-tpl-save-row", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Input, { value: customLabel, onChange: (e) => setCustomLabel(e.target.value), placeholder: "\u6A21\u677F\u540D\uFF08\u5FC5\u586B\uFF09", className: "gdr-input" }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Input, { value: customDesc, onChange: (e) => setCustomDesc(e.target.value), placeholder: "\u4E00\u53E5\u8BDD\u7528\u9014\uFF08\u53EF\u9009\uFF09", className: "gdr-input" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Input, { value: customLabel, onChange: (e) => setCustomLabel(e.target.value), placeholder: "\u6A21\u677F\u540D\uFF08\u5FC5\u586B\uFF09", "aria-label": "\u6A21\u677F\u540D", className: "gdr-input" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Input, { value: customDesc, onChange: (e) => setCustomDesc(e.target.value), placeholder: "\u4E00\u53E5\u8BDD\u7528\u9014\uFF08\u53EF\u9009\uFF09", "aria-label": "\u4E00\u53E5\u8BDD\u7528\u9014", className: "gdr-input" }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", disabled: !customLabel.trim() || !currentPrompt.trim(), onClick: saveCustom, children: "\u5B58\u4E3A\u6A21\u677F" })
       ] })
     ] })
@@ -2843,6 +2844,7 @@ function DreamPanel() {
     setCustomTemplates(next);
   }, [form, customTemplates]);
   const onDeleteCustomTemplate = (0, import_react.useCallback)((id) => {
+    if (!window.confirm("\u5220\u9664\u8FD9\u4E2A\u81EA\u5B9A\u4E49\u6A21\u677F\uFF1F\u5220\u9664\u540E\u4E0D\u53EF\u6062\u590D\u3002")) return;
     const next = loadCustomTemplates().filter((t) => t.id !== id);
     saveCustomTemplates(next);
     setCustomTemplates(next);
@@ -2886,6 +2888,7 @@ function DreamPanel() {
     }
   }, [form, generating, binding, galleryLoaded, pullGallery]);
   const onDelete = (0, import_react.useCallback)(async (item) => {
+    if (!window.confirm("\u5220\u9664\u8FD9\u5F20\u751F\u6210\u56FE\uFF1F\u5220\u9664\u540E\u4E0D\u53EF\u6062\u590D\u3002")) return;
     try {
       await rpc("deleteAsset", { id: item.id });
       setResults((prev) => prev.filter((x) => x.id !== item.id));

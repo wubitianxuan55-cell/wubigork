@@ -103,9 +103,10 @@ export const PHONE_BAR_CSS = `
   transition: height 180ms cubic-bezier(.22, 1, .36, 1), opacity 140ms ease;
   font-family: var(--dsw-font-family, "PingFang SC", "Microsoft YaHei UI", sans-serif);
 }
-.gph-bar.is-kb { height: 0; opacity: 0; }
-/* 沉浸 all：面板申请真全屏（如文学全屏阅读），底栏让位 */
-.gph-bar.is-immersive { height: 0; opacity: 0; pointer-events: none; }
+.gph-bar.is-kb { height: 0; opacity: 0; visibility: hidden; }
+/* 沉浸 all：面板申请真全屏（如文学全屏阅读），底栏让位。visibility 把零尺寸钮移出
+   焦点序（2026-12-31 审计：opacity:0 的钮仍在 Tab 序里，键盘会落到五个不可见页签上） */
+.gph-bar.is-immersive { height: 0; opacity: 0; visibility: hidden; pointer-events: none; }
 .gph-tab {
   position: relative;
   flex: 1 1 0;
@@ -123,7 +124,7 @@ export const PHONE_BAR_CSS = `
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font: inherit;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 560;
   line-height: 1.1;
   letter-spacing: .01em;
@@ -157,7 +158,7 @@ export const PHONE_BAR_CSS = `
 .gph-tab:focus-visible { outline: 2px solid var(--gph-accent); outline-offset: -2px; }
 
 .gph-layer { position: fixed; inset: 0; z-index: 200; }
-.gph-scrim { position: absolute; inset: 0; background: var(--dsw-alias-bg-mask-1); opacity: 0; animation: gph-fade 200ms ease forwards; }
+.gph-scrim { position: absolute; inset: 0; background: var(--dsw-alias-bg-mask-1); opacity: 0; touch-action: none; animation: gph-fade 200ms ease forwards; }
 .gph-sheet {
   --gph-accent: var(--dsw-alias-state-business-primary);
   --gph-safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -235,7 +236,8 @@ export const PHONE_BAR_CSS = `
 .gph-board-copy strong,
 .gph-board-copy small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gph-board-copy strong { font-size: 13.5px; font-weight: 650; line-height: 1.25; }
-.gph-board-copy small { color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary)); font-size: 10px; line-height: 1.3; }
+/* 副题用 secondary：tertiary 在浅色主题只有 3.7:1（2026-12-31 审计实测），AA 不过 */
+.gph-board-copy small { color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 1.3; }
 .gph-cell.is-active {
   border-color: color-mix(in srgb, var(--gph-accent) 42%, var(--dsw-alias-border-l2));
   background: color-mix(in srgb, var(--gph-accent) 10%, var(--dsw-alias-bg-layer-2));
@@ -252,13 +254,15 @@ export const PHONE_BAR_CSS = `
   border-radius: 0;
   background: transparent;
   box-shadow: inset 1px 0 0 color-mix(in srgb, var(--dsw-alias-border-l2) 72%, transparent);
-  color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary));
-  opacity: .62;
+  /* secondary 常亮 + is-on 旋转 45° 做第二线索（2026-12-31 审计：tertiary×0.62 在浅色
+     只有 ≈2.1:1，图钉近乎不可见，且固定态原先只靠颜色区分） */
+  color: var(--dsw-alias-label-secondary);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
 }
-.gph-pin.is-on { color: var(--gph-accent); opacity: 1; }
+.gph-pin.is-on { color: var(--gph-accent); }
+.gph-pin.is-on svg { transform: rotate(45deg); }
 .gph-pin:active { background: color-mix(in srgb, var(--dsw-alias-label-primary) 9%, transparent); opacity: 1; }
 .gph-sheet-sub { margin: 16px 2px 8px; font-size: 12.5px; font-weight: 680; color: var(--dsw-alias-label-secondary); }
 .gph-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

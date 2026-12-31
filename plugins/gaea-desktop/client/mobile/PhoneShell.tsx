@@ -226,6 +226,84 @@ export function PhoneBar(props: any) {
     }
   }, [])
 
+    // 滚动探测用轮询（350ms 读一次 scrollTop 增量）：实测这台机上会话滚容器改 scrollTop
+    // 不派发 scroll 事件（capture / 节点监听都收不到，2026-12-31 对照实验钉死），轮询读
+    // 回来的位置对任何滚动实现都成立。方向映射：打开会话停在最底部（最新一条），往上滚
+    // = 回看内容 = 在读，收输入框；滚回底部附近或明确往下赶 = 要交互，输入框回来。
+    // 流式回复的自动跟滚贴着底部，正好恒在场。键盘弹出与聚焦输入（快捷开始预填）强制回来。
+    // 只在手机档生效：面板 / 首页没有 composer，轮询被 seat 过滤掉，什么都不做。
+    const [reading, setReading] = useState(false)
+    const readingRef = useRef(false)
+    useEffect(() => {
+      const reset = () => {
+        readingRef.current = false
+        setReading(false)
+        document.documentElement.removeAttribute('data-gaea-reading')
+      }
+      if (!phone) {
+        reset()
+        return
+      }
+      let lastScroller: Element | null = null
+      let lastTop = 0
+      let shownAt = 0
+      const apply = (on: boolean) => {
+        if (readingRef.current === on) return
+        readingRef.current = on
+        if (!on) shownAt = Date.now()
+        setReading(on)
+      }
+      const onPoll = () => {
+        const seat = document.querySelector('[data-composer-seat]')
+        if (!seat) {
+          lastScroller = null
+          apply(false)
+          return
+        }
+        let el: HTMLElement | null = seat
+        while (el && el !== document.body) {
+          const oy = getComputedStyle(el).overflowY
+          if (oy === 'auto' || oy === 'scroll') break
+          el = el.parentElement
+        }
+        const sc = el && el !== document.body ? el : null
+        if (!sc) return
+        const top = sc.scrollTop
+        const dy = sc === lastScroller ? top - lastTop : 0
+        lastScroller = sc
+        lastTop = top
+        const max = sc.scrollHeight - sc.clientHeight
+        const nearBottom = max - top < 140
+        // 宽限护栏：显示（布局长回 196px）会引来上游滚动位置回拽（负增量），800ms 内不许
+        // 再判成「阅读」，否则显示→回拽→再隐藏会打振荡
+        if (dy < -10 && !nearBottom && Date.now() - shownAt > 800) apply(true)
+        else if (nearBottom || dy > 30) apply(false)
+      }
+      const onFocusIn = (event: Event) => {
+        const seat = document.querySelector('[data-composer-seat]')
+        if (seat && event.target instanceof Node && seat.contains(event.target)) apply(false)
+      }
+      const timer = setInterval(onPoll, 350)
+      document.addEventListener('focusin', onFocusIn)
+      return () => {
+        clearInterval(timer)
+        document.removeEventListener('focusin', onFocusIn)
+        reset()
+      }
+    }, [phone])
+  // 键盘弹出 = 正在输入：composer 必须在场
+  useEffect(() => {
+    if (keyboard) {
+      readingRef.current = false
+      setReading(false)
+    }
+  }, [keyboard])
+
+  useEffect(() => {
+    if (reading) document.documentElement.setAttribute('data-gaea-reading', '')
+    else document.documentElement.removeAttribute('data-gaea-reading')
+  }, [reading])
+
   useEffect(() => {
     // 「更多」面板占一条历史记录：系统返回键收面板而不是退出壳
     const onPop = () => setSheet(!!(history.state && history.state[SHEET_HISTORY_KEY]))

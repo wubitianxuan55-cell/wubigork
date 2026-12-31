@@ -232,7 +232,7 @@ function ModelPicker({ value, onChange, models }: {
   if (manual || (value !== '' && !known && models.length === 0)) {
     return (
       <div className="gdr-row" style={{ gap: h(6) }}>
-        <Input value={value} onChange={(e: any) => onChange(e.target.value)} placeholder="模型 id（手输）" className="gdr-input" />
+        <Input value={value} onChange={(e: any) => onChange(e.target.value)} placeholder="模型 id（手输）" aria-label="模型 id（手输）" className="gdr-input" />
         {models.length > 0 && (
           <Button size="sm" variant="outline" onClick={() => { setManual(false); onChange(models[0].id) }}>选单</Button>
         )}
@@ -478,6 +478,7 @@ function StudioTab({ binding, engines, onSwitchEngine, form, setForm, results, g
           <label className="gdr-field">
             <textarea
               className="gdr-textarea"
+              aria-label="画面描述"
               value={form.prompt}
               onChange={(e) => setForm({ prompt: e.target.value })}
               placeholder="描述画面：主体、构图、风格、光线……或点「模板库」选起点"
@@ -502,8 +503,8 @@ function StudioTab({ binding, engines, onSwitchEngine, form, setForm, results, g
               <div className="gdr-mode-row">
                 <span className="gdr-dim">生成模式</span>
                 <div className="gdr-row" style={{ gap: h(6) }}>
-                  <button type="button" className={`gdr-mode${form.mode === 'txt2img' ? ' is-active' : ''}`} onClick={() => setForm({ mode: 'txt2img' })}>文生图</button>
-                  <button type="button" className={`gdr-mode${form.mode === 'img2img' ? ' is-active' : ''}`} onClick={() => setForm({ mode: 'img2img' })}>图生图</button>
+                  <button type="button" aria-pressed={form.mode === 'txt2img'} className={`gdr-mode${form.mode === 'txt2img' ? ' is-active' : ''}`} onClick={() => setForm({ mode: 'txt2img' })}>文生图</button>
+                  <button type="button" aria-pressed={form.mode === 'img2img'} className={`gdr-mode${form.mode === 'img2img' ? ' is-active' : ''}`} onClick={() => setForm({ mode: 'img2img' })}>图生图</button>
                 </div>
               </div>
               {isImg2Img && (
@@ -798,8 +799,8 @@ function TemplateModal({ open, onClose, onApply, customTemplates, onSaveCustom, 
             <span>{currentPrompt.trim() ? `当前提示词 ${currentPrompt.trim().length} 字符，保存后可在「自定义模板」中复用。` : '先在画面描述中写入提示词。'}</span>
           </div>
           <div className="gdr-tpl-save-row">
-            <Input value={customLabel} onChange={(e: any) => setCustomLabel(e.target.value)} placeholder="模板名（必填）" className="gdr-input" />
-            <Input value={customDesc} onChange={(e: any) => setCustomDesc(e.target.value)} placeholder="一句话用途（可选）" className="gdr-input" />
+            <Input value={customLabel} onChange={(e: any) => setCustomLabel(e.target.value)} placeholder="模板名（必填）" aria-label="模板名" className="gdr-input" />
+            <Input value={customDesc} onChange={(e: any) => setCustomDesc(e.target.value)} placeholder="一句话用途（可选）" aria-label="一句话用途" className="gdr-input" />
             <Button size="sm" disabled={!customLabel.trim() || !currentPrompt.trim()} onClick={saveCustom}>存为模板</Button>
           </div>
         </div>
@@ -1160,6 +1161,7 @@ function DreamPanel() {
   }, [form, customTemplates])
 
   const onDeleteCustomTemplate = useCallback((id: string) => {
+    if (!window.confirm('删除这个自定义模板？删除后不可恢复。')) return
     const next = loadCustomTemplates().filter((t) => t.id !== id)
     saveCustomTemplates(next)
     setCustomTemplates(next)
@@ -1205,6 +1207,8 @@ function DreamPanel() {
   }, [form, generating, binding, galleryLoaded, pullGallery])
 
   const onDelete = useCallback(async (item: any) => {
+    // 删除不可恢复（生成图没有再生成的参数快照之外的来源），先确认（2026-12-31 审计）
+    if (!window.confirm('删除这张生成图？删除后不可恢复。')) return
     try {
       await rpc('deleteAsset', { id: item.id })
       setResults((prev) => prev.filter((x) => x.id !== item.id))

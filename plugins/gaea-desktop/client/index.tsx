@@ -397,6 +397,7 @@ function FeedbackTab(props: any) {
             <button
               key={t.value}
               type="button"
+              aria-pressed={type === t.value}
               className={`gfb-type${type === t.value ? ' is-on' : ''}`}
               onClick={() => setType(t.value)}
             >

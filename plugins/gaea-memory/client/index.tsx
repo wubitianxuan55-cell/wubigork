@@ -2100,7 +2100,7 @@ function MemoryPanel() {
                         <button type="button" className="gm-btn" onClick={() => setPreviewRevealed(true)}>显示</button>
                       </div>
                     ) : (
-                      <pre className="gm-pre">{preview.text || '（这个会话没有可见记忆，不注入记忆块）'}</pre>
+                      <pre className="gm-pre" tabIndex={0}>{preview.text || '（这个会话没有可见记忆，不注入记忆块）'}</pre>
                     )}
                   </>
                 )}

@@ -3057,7 +3057,7 @@ function GisToggle({ sessionId, gisSelect, sessionsStore }: {
             : 'none',
         }}
       />
-      {error ? <span style={{ color: 'var(--dsw-alias-state-error-primary)', fontSize: 9 }}>!</span> : null}
+      {error ? <span title={error} aria-label={`GIS 开关出错：${error}`} style={{ color: 'var(--dsw-alias-state-error-primary)', fontSize: 9 }}>!</span> : null}
     </button>
   )
 }

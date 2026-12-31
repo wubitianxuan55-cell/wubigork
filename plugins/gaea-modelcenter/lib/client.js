@@ -2040,6 +2040,7 @@ function CapabilitiesTab({ engines, caps, onChanged }) {
 function EnginesTab({ engines, keyFlags, providers, onChanged, surface = "engines", refreshSignal = 0, onRuntimeSummary }) {
   const isRuntime = surface === "runtime";
   const [busyId, setBusyId] = (0, import_react.useState)("");
+  const [pendingDeleteId, setPendingDeleteId] = (0, import_react.useState)("");
   const [msg, setMsg] = (0, import_react.useState)("");
   const [urlDrafts, setUrlDrafts] = (0, import_react.useState)({});
   const [keyDrafts, setKeyDrafts] = (0, import_react.useState)({});
@@ -2398,7 +2399,23 @@ function EnginesTab({ engines, keyFlags, providers, onChanged, surface = "engine
       customs.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-stack", style: { marginTop: h(8), gap: h(6) }, children: customs.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { gap: h(6), alignItems: "center" }, children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: c.label }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-dim", children: c.baseUrl }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", disabled: busyId !== "", onClick: () => void act(c.id, "removeCustomEngine", {}, "\u5DF2\u5220\u9664"), children: "\u5220\u9664" })
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          import_dsh_client_ui_primitives.Button,
+          {
+            size: "sm",
+            variant: "outline",
+            disabled: busyId !== "",
+            onClick: () => {
+              if (pendingDeleteId !== c.id) {
+                setPendingDeleteId(c.id);
+                return;
+              }
+              setPendingDeleteId("");
+              void act(c.id, "removeCustomEngine", {}, "\u5DF2\u5220\u9664");
+            },
+            children: pendingDeleteId === c.id ? "\u786E\u8BA4\u5220\u9664" : "\u5220\u9664"
+          }
+        )
       ] }, c.id)) })
     ] }),
     view === "local" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [

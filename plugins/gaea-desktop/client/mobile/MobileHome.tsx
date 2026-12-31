@@ -20,7 +20,8 @@ const MOBILE_HOME_CSS = `
   --gmh-accent: var(--dsw-alias-state-business-primary);
   --gmh-ink: var(--dsw-alias-label-primary);
   --gmh-copy: var(--dsw-alias-label-secondary);
-  --gmh-muted: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary));
+  /* secondary：tertiary 在浅色主题只有 3.7:1，功能性小字过不了 AA（2026-12-31 审计） */
+  --gmh-muted: var(--dsw-alias-label-secondary);
   --gmh-line: var(--dsw-alias-border-l2);
   --gmh-line-soft: color-mix(in srgb, var(--gmh-line) 68%, transparent);
   --gmh-surface: var(--dsw-alias-bg-layer-1);
@@ -142,7 +143,7 @@ const MOBILE_HOME_CSS = `
   transition: transform 140ms cubic-bezier(.22, 1, .36, 1);
 }
 .gmh-enter:active { transform: scale(.985); }
-.gmh-enter-arrow { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 12px; background: color-mix(in srgb, var(--gmh-surface) 13%, transparent); }
+.gmh-enter-arrow { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 12px; background: color-mix(in srgb, var(--gmh-surface) 13%, transparent); }
 .gmh-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px; padding: 0 2px; }
 .gmh-section-head h2 { margin: 0; color: var(--gmh-ink); font-size: 14px; font-weight: 680; line-height: 1.3; letter-spacing: .005em; }
 .gmh-section-head span { color: var(--gmh-muted); font-size: 9.5px; line-height: 1.3; letter-spacing: .11em; font-variant-numeric: tabular-nums; }

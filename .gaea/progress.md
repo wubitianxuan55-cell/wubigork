@@ -12,7 +12,6 @@
 - **版本与提交（同树多批精确切分）**：gaea-toolbox 1.3.0（工作树版本线里还压着未提交的审计 backdrop 修复与图标批两处在途改动——package.json 用 stage-lines 只挑版本行、index.tsx 用 stage-hunks 挑三个自有 hunk、lib/client.js 构建产物整件随包〔其内同时含审计批 backdrop 的编译结果，该批的 index.tsx 源码 hunk 留在树上随审计批提交〕）；用户侧页面重载拿新包。
 
 
-
 ## 2026-12-31 晚：自建插件图标批（用户令「给自建的每个插件增加图标，不要现在这种全一个样」）
 
 - **机制（官方通道）**：宿主 `dsh-app-boot/src/package-meta.ts` `readPluginMeta`——package.json `"icon"` 字段（相对路径，仅包根 specifier 读）或包导出 `./icon` 资源；SVG/PNG/JPEG/WebP ≤256KiB、须留在包目录内；宿主读文件转 base64 data URI，`PackageArtwork` `<img>` 渲染；未声明 = `PluginArtworkDefault` 全一个样默认件（现状即此）。本库现无任何带 icon 的参照件（grep 全仓零命中）。
@@ -23,6 +22,16 @@
 - **验证**：守门两步绿 + 16 件全绿；实机 15/15 在装件全部带差异化图标（第 16 件未装载），页面 reload 后仍持久；unlag 行复原在列。**未提交**（与审计修复批同树，提交按路径精确暂存）。
 
 
+
+## 2026-12-31：全 UI 审计 + 修复批（用户令「使用技能对现在的gaea的UI进行一次审计」→「就这」→ 补审全自有面并当场修；手机端阅读收输入框=用户令）
+
+- **审计链**：`interface-review` 按其规则转手 → `better-interface` 仓库级编排 → 七域技能（accessibility/layout/writing/typography/colors/ui/motion）全装载。**范围**：首页启动器（gah）/ 板块首页（gbm）/ fork 侧栏导轨 / 会话空态（gbh）/ 手机档（gph/gmh）+ 三路并行子代理补审剩余自有面（手机档六件 / 管理面板四件 / 内容面板七件，agent 报告逐条对源码核实）。**实测**（3094 活体）：22 档宽度扫查 1920→320 全档零文档横向溢出、手机模式阈值 767/768、对比度 9 对 canvas 实测 14.3–14.4:1（光模式全过）、键盘 Tab 走查、弹窗取证、`Noto Serif SC` 本机在场。
+- **两个 HIGH 全修**：①手机档 `dshp-launch` 悬浮钮压住底栏「更多」页签（390×844 实测盖 64px）——`html[data-gaea-phone] .dshp-launch{display:none!important}`（panelStyles）；②板块首页容器横向死区 ≤1120 各档 80–143px——`.gbm-root` 改 `overflow-x: clip`（首页 gah 本就 hidden，实机复审归零）。
+- **fork 弹窗改造**：文学「新建书」手搓 div 遮罩 → 原生 `<dialog>+showModal()`（自带 Esc/背景 inert/焦点圈），书名补 `<label>`、题材/字数/简介补 aria-label、**空书名行内报「请输入书名」**（error 令牌色 + aria-invalid + 重新输入撤红）——实机复验 DIALOG 标签 / label / 空名提示 / Esc 全过。导轨四处 `:hover` 包 `@media(hover:hover)`。
+- **子代理核实后修的**：模型中心删自定义引擎两步确认（1.6.1）；绘梦删图/删模板 `window.confirm` + 主提示词 aria-label + 模式钮 aria-pressed（1.3.6）；工具箱手机档弹层 backdrop fixed（1.2.2，原来滚走就看不见）；记忆库注入块 `<pre>` tabIndex（1.5.1）；文学隐私遮罩 tabIndex 0 + 键盘恢复（1.9.2）；方案 GIS 开关错误补 title/aria-label（1.9.2）；众神殿陈词索引 role=list→group（1.4.9）；桌面反馈类型钮 aria-pressed（desktop 1.8.1）。**降档/搁置**：B#11 modelcenter 100vw popover（`100%` 锚到 190–250px 触发行会把桌面 370px 弹层压窄——坏修法，搁置）；hover 门控与微字号在四面板的同类散点记档未修。
+- **手机档对比度两条 HIGH**（子代理算的，实测坐实）：DSH `label-tertiary` 浅色 3.7:1、图钉钮 tertiary×0.62 ≈2.1:1——板块副题/`--gmh-muted`/底栏页签换 secondary，图钉常亮 + is-on 旋转 45° 第二线索，页签 10.5→12px；沉浸/键盘底栏补 `visibility:hidden`（opacity:0 的隐形页签还在 Tab 序）；scrim `touch-action:none`；首页进入箭头补 flex:none。
+- **手机端阅读收输入框（用户令「手机端阅读时不要出现输入框」）**：PhoneShell 350ms 轮询会话滚容器 scrollTop 增量判定——**往上滚=回看内容=在读 → `html[data-gaea-reading]` → composer display:none（panelStyles）；滚回底部附近或明确往下=要交互 → 回来**；键盘弹出/聚焦输入强制回来；显示后 800ms 宽限防上游滚动回拽打振荡。**调试钉死的硬事实（[[iab-live-verify-3094]] 补十二）**：这台机会话滚容器改 scrollTop **不派发 scroll 事件**（capture/节点监听全聋、手动 dispatch 能通）+ 滚容器节点随重渲染整体替换——一切 scroll 监听方案死路，轮询是唯一活路；一步 1900px 程序化跳变会撞回拽振荡，验证必须走渐进步进。
+- **版本**：gaea-sidebar 1.6.3 / desktop 1.8.2 / modelcenter 1.6.1 / toolbox 1.2.2 / memory 1.5.1 / dream 1.3.6 / wenxue 1.9.2 / proposal 1.9.2 / pantheon 1.4.9（全 patch 档随批升版，未提交）。**验证**：九包重建 + check-panel-bundles / check-desktop-shell 40 条 / panel smoke 33 场景全绿；实机复审：死区归零、弹窗五项、空名提示、阅读收放双向全过。**未提交**（工作树含另一会话的在途改动：profiles 四件、modelcenter.test.mjs、gis `__pycache__`、项目文件台账.md——提交时按路径精确暂存）。**待用户**：手测手机阅读收放手感（350ms 轮询 + 800ms 宽限的手感是否合意）；搁置项拍板（B#11 popover、四面板 hover 门控与微字号散点、B#3 弹层焦点圈、B#4 归属写失败静默、B#5/6 键盘契约、B#8 记忆浮层常驻、B#9/10 错误截断、C#7 五面板微字号、C#8 dream 弹层焦点圈、C#11 头部错误截断）。
 
 ## 2026-12-30 下午：GIS 线立项落地——gis-mcp 接入方案板块 + 输入框 GIS 开关（用户三令：搜 arcgis 插件与开源替代 → 「可以，安装在方案模式下，在输入框区域增加gis按钮，勾选后可以在当前会话使用」 → 「工具可以全带，反正是按需勾选加入会话的」）
 

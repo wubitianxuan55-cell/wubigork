@@ -1623,14 +1623,14 @@ function V5IssueCanvas({
                       </label>
                     </div>
                     <div className="gp5-argument-workspace">
-                      <div className="gp5-argument-index" role="list" aria-label="本轮陈词索引">
+                      <div className="gp5-argument-index" role="group" aria-label="本轮陈词索引">
                         {visibleContributions.length ? visibleContributions.map((c) => {
                           const phaseLabel = c.phase === 'moderation' ? (c.purpose === 'verdict' ? '终局汇总' : '主席小结') : c.phase === 'opening' ? '开场陈词' : '讨论陈词'
                           const active = focusedContribution?.id === c.id
                           const consensus = c.protocol?.consensus ? (c.protocol.consensus === 'yes' ? '共识一致' : '仍有分歧') : ''
                           return (
                             <button
-                              key={c.id} type="button" role="listitem"
+                              key={c.id} type="button"
                               className={'gp5-argument-card' + (active ? ' is-active' : '')}
                               data-testid="gp5-argument-card" data-seat-id={c.seatId}
                               aria-pressed={active} onClick={() => setFocusContributionId(c.id)}

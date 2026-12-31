@@ -2781,7 +2781,7 @@ function GisToggle({ sessionId, gisSelect, sessionsStore }) {
             }
           }
         ),
-        error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { color: "var(--dsw-alias-state-error-primary)", fontSize: 9 }, children: "!" }) : null
+        error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { title: error, "aria-label": `GIS \u5F00\u5173\u51FA\u9519\uFF1A${error}`, style: { color: "var(--dsw-alias-state-error-primary)", fontSize: 9 }, children: "!" }) : null
       ]
     }
   );
