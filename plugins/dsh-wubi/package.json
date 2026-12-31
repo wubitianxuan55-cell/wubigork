@@ -1,6 +1,7 @@
 {
   "name": "dsh-wubi",
-  "version": "2.5.1",
+  "version": "2.5.2",
+  "icon": "icon.svg",
   "description": "dsh-wubi — gaea 独立维护的 DeepSeek Harness Web 本机评测插件，源自 dsh-purge 1.1.71（保留原作者署名）；本线适配 dsh 0.3.0-rc.2 起、现钉 0.4.0-rc.1（gaea V5）",
   "type": "module",
   "main": "lib/index.js",

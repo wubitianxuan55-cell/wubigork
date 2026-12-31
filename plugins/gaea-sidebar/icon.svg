@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="gaea-sidebar">
+  <rect x="1" y="1" width="22" height="22" rx="5.5" fill="#dadee4"/>
+  <g fill="none" stroke="#46392e" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4.6 5.4h14.8a1.8 1.8 0 0 1 1.8 1.8v9.6a1.8 1.8 0 0 1-1.8 1.8H4.6a1.8 1.8 0 0 1-1.8-1.8V7.2a1.8 1.8 0 0 1 1.8-1.8Z M9.4 5.6v12.8"/>
+  </g>
+  <path d="M13.6 9.2a1 1 0 1 1 0 2 1 1 0 0 1 0-2Z M17.2 9.2a1 1 0 1 1 0 2 1 1 0 0 1 0-2Z M13.6 12.8a1 1 0 1 1 0 2 1 1 0 0 1 0-2Z M17.2 12.8a1 1 0 1 1 0 2 1 1 0 0 1 0-2Z" fill="#8f5b3b"/>
+</svg>

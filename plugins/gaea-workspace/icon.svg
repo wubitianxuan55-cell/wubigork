@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="gaea-workspace">
+  <rect x="1" y="1" width="22" height="22" rx="5.5" fill="#e5dcc8"/>
+  <g fill="none" stroke="#46392e" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3.8 7.6a2 2 0 0 1 2-2h4.1l1.9 2.1h6.4a2 2 0 0 1 2 2v7.7a2 2 0 0 1-2 2H5.8a2 2 0 0 1-2-2V7.6Z"/>
+  </g>
+  <g fill="none" stroke="#8f5b3b" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 11v4.6 M9.7 13.3h4.6"/>
+  </g>
+</svg>

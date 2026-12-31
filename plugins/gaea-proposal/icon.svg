@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="gaea-proposal">
+  <rect x="1" y="1" width="22" height="22" rx="5.5" fill="#ecd6cd"/>
+  <g fill="none" stroke="#46392e" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9.2 4H6.8A2.8 2.8 0 0 0 4 6.8v10.4A2.8 2.8 0 0 0 6.8 20h10.4a2.8 2.8 0 0 0 2.8-2.8v-2.6 M7.6 16l3.3-3.3 2.5 1.8 2.4-3.7"/>
+  </g>
+  <path d="M17 7.6a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3Z" fill="#8f5b3b"/>
+</svg>

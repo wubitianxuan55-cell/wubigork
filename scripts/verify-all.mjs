@@ -56,6 +56,10 @@ steps.push(
   // 一半（改动未提交）不会误红；发版时 HEAD 里有「代码提交晚于最后一次升版」的插件就会拦下。
   ['插件版本守门', [node, 'scripts/check-plugin-versions.mjs', '--strict'], root, { note: true }],
   ['插件版本守门自测', [node, 'scripts/check-plugin-versions.mjs', '--self-test'], root],
+  // 插件图标守门（2026-12-31 用户令「给自建的每个插件增加图标，不要现在这种全一个样」）：
+  // 每件入库插件必须声明 package.json icon 且文件在盘（宿主 package-meta 官方通道的硬规则）。
+  ['插件图标守门', [node, 'scripts/check-plugin-icons.mjs', '--strict'], root, { note: true }],
+  ['插件图标守门自测', [node, 'scripts/check-plugin-icons.mjs', '--self-test'], root],
   // V4 测试移植台账（2026-12-27 用户令「V4 的工具测试要一起移植过来」）：移植范围内的 V4 测试按
   // 函数名对账，「缺且无处置」超过 budget 即红（budget 只能往下调；文件工具切换批七件工具只跟来
   // 7% 的 V4 测试、没人发现，就是没有这道对账）。

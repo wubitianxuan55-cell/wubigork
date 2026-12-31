@@ -13,6 +13,17 @@
 
 
 
+## 2026-12-31 晚：自建插件图标批（用户令「给自建的每个插件增加图标，不要现在这种全一个样」）
+
+- **机制（官方通道）**：宿主 `dsh-app-boot/src/package-meta.ts` `readPluginMeta`——package.json `"icon"` 字段（相对路径，仅包根 specifier 读）或包导出 `./icon` 资源；SVG/PNG/JPEG/WebP ≤256KiB、须留在包目录内；宿主读文件转 base64 data URI，`PackageArtwork` `<img>` 渲染；未声明 = `PluginArtworkDefault` 全一个样默认件（现状即此）。本库现无任何带 icon 的参照件（grep 全仓零命中）。
+- **落地**：16 件入库自建插件各写 `icon.svg` + package.json `"icon": "icon.svg"`——14 件 gaea-* + dsh-wubi（键盘）+ dsh-workspace-settings（滑杆，未装载本 profile、装上即显）。8 件 glyph 复用导轨 `__GAEA_RAIL_GLYPHS`（造价/方案/文学/绘梦/记忆/模型中心/工具箱/众神殿，观感与导轨一致），6 件新设计（sidebar/desktop/feedback/speech/sidepanel/workspace）。**每件独立色底瓦片**（24×24 rx5.5，16 档-muted 色相）——`<img>` SVG 不继承页面主题色，米色调瓦片 + 深棕 ink (#46392e) + Gaea 棕 accent (#8f5b3b) 保证明暗主题都可读且件件可辨。生成器 `work/tmp-icons/gen-icons.mjs`（一次性）。
+- **守门**：新 `scripts/check-plugin-icons.mjs`（--strict 接 verify-all 现 41 步；照宿主规则校验声明/相对路径/包内/扩展名/≤256KiB/文件在盘；自测 8 夹具=1 正向+7 负向全中，切块内存法）。16 件 patch 升版（cost 1.9.2 / proposal 1.9.3 / wenxue 1.9.3 / dream 1.3.7 / memory 1.5.2 / modelcenter 1.6.2 / toolbox 1.2.3 / pantheon 1.4.10 / sidebar 1.6.4 / desktop 1.8.3 / feedback 1.3.1 / speech 1.1.1 / sidepanel 1.1.1 / workspace 1.1.1 / wubi 2.5.2 / workspace-settings 1.2.1）。
+- **生效机制（实测钉死）**：宿主 meta 缓存按 `pluginPackages.resolution` 代际——**主补丁注释行重载不换代号**，图标不现身；**插件页对任一 bundle 做一次启用开关翻转（setBundleEnabled → applyPackageChange → refreshPackages）即重算 resolution**，meta 重读、图标全量上身且跨页面 reload 持久。本批为触发重组动过主补丁注释行两次（图标批 + 恢复 unlag 行）。
+- **事故与复原（记纪律）**：为触发 resolution 重算翻转了 **dsh-unlag**（解除卡顿）的包级启用开关——关生效、复原那一下没打上（行消失），profile bundles 行被写掉；经 git diff 定位（diff 里混着另一会话的在途改动，只精确回插 `"dsh-unlag",` 行到 `"dsh-video-preview",` 之后）+ 主补丁重触发，**行已复原实测在列**。教训：**在用户活体上用「开关翻转」当重算杠杆时，翻转后的复原必须当场以行在列为准核验，不能凭第二次点击 succeed 就算**。
+- **验证**：守门两步绿 + 16 件全绿；实机 15/15 在装件全部带差异化图标（第 16 件未装载），页面 reload 后仍持久；unlag 行复原在列。**未提交**（与审计修复批同树，提交按路径精确暂存）。
+
+
+
 ## 2026-12-30 下午：GIS 线立项落地——gis-mcp 接入方案板块 + 输入框 GIS 开关（用户三令：搜 arcgis 插件与开源替代 → 「可以，安装在方案模式下，在输入框区域增加gis按钮，勾选后可以在当前会话使用」 → 「工具可以全带，反正是按需勾选加入会话的」）
 
 - **选型**：DSH 市场 arcgis 两件都硬依赖本机带许可的 ArcGIS Pro（未装、商业许可）→ 不立项；**gis-mcp 0.17.0**（MIT，213 star）胜出——Shapely/GeoPandas/Rasterio/PySAL 底座 88+ 件，`create_web_map`（folium）正中核心需求「交互地图 + 图例/比例尺/多图层」；QGIS 留作「标准图幅 PDF 成图」触发条件（headless 路线，不接桌面 MCP）。**上游零改动钉版消费**（venv `runtime/gis-mcp/.venv`，**Python 3.12**——fiona 1.9.6/rasterio 1.3.9/numpy<2 钉选族无 cp313 轮子，3.13 装不上实证），Gaea 侧只做适配层：`plugins/gaea-proposal/gis/gaea-server.py` **仅替换 create_web_map 一件**（补 `L.control.scale` 公制比例尺——README 宣称实际没有；修 WKT 被 abspath 污染的上游缺陷；加 `basemap="Gaode"/"Gaode-Satellite"` 中文底图），其余 87 件原样上游；安装脚本 `scripts/install-gis-mcp.mjs`（uv 3.12 + 清华源 + 导入自检，--force 可重建）。端到端冒烟 `work/tmp-gis-mcp/smoke-e2e.py`（宿主同款子进程 stdio MCP，9 项断言 ALL GREEN）。

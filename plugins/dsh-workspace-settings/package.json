@@ -1,6 +1,7 @@
 {
   "name": "dsh-workspace-settings",
-  "version": "1.2.0",
+  "version": "1.2.1",
+  "icon": "icon.svg",
   "type": "module",
   "description": "Per-workspace session defaults for DeepSeek Harness: mode (agent preset), permission preset, model, reasoning effort and Chat work-details preferences, saved per workspace and applied to new sessions.",
   "author": "Thunderunruly",
