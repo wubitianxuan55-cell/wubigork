@@ -1,6 +1,6 @@
 {
   "name": "gaea-modelcenter",
-  "version": "1.6.2",
+  "version": "1.7.0",
   "icon": "icon.svg",
   "description": "Gaea 自建：模型中心真面板——板块绑定（预设模型热生效）/能力包绑定/引擎注册表（纯宿主，社区插件形态）。",
   "private": true,
