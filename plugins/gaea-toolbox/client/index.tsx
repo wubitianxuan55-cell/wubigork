@@ -4,6 +4,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { nativeToolDescriptionZh } from './native-copy.zh'
 import { skillDescriptionZh } from './skill-copy.zh'
+import { mcpToolDescriptionZh } from './mcp-copy.zh'
 
 const PANEL_ID = 'gaea-toolbox'
 
@@ -529,15 +530,17 @@ export function ToolboxPanel() {
     const add = (server: string, tool: FaceTool | ProbeTool, coverageId: string, fallbackFull?: string) => {
       const full = ('full' in tool && tool.full) || fallbackFull || `mcp__${server}__${tool.name}`
       const key = full.toLowerCase()
+      // 自建旁车的说明在展示层转中文（后端英文原样，见 mcp-copy.zh.ts）
+      const description = mcpToolDescriptionZh(server, tool.name, tool.description || '')
       let entry = map.get(key)
       if (!entry) {
-        entry = { key, name: tool.name, full, server, description: tool.description || '', readOnly: false, hits: 0, coverage: new Set() }
+        entry = { key, name: tool.name, full, server, description, readOnly: false, hits: 0, coverage: new Set() }
         map.set(key, entry)
       }
       entry.hits += 1
       entry.coverage.add(coverageId)
       entry.readOnly ||= !!tool.readOnly
-      if ((tool.description || '').length > entry.description.length) entry.description = tool.description
+      if (description.length > entry.description.length) entry.description = description
     }
     for (const preset of mergedPresets) {
       for (const [server, tools] of Object.entries(preset.face?.mcp || {})) {
@@ -648,7 +651,8 @@ export function ToolboxPanel() {
       const full = ('full' in tool && tool.full) || fallbackFull || `mcp__${server}__${tool.name}`
       const key = full.toLowerCase()
       if (!entry.tools.has(key)) {
-        entry.tools.set(key, { name: tool.name, full, server, description: tool.description || '', readOnly: !!tool.readOnly })
+        // 自建旁车的说明在展示层转中文（后端英文原样，见 mcp-copy.zh.ts）
+        entry.tools.set(key, { name: tool.name, full, server, description: mcpToolDescriptionZh(server, tool.name, tool.description || ''), readOnly: !!tool.readOnly })
       }
     }
     for (const preset of mergedPresets) {

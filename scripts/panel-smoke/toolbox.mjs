@@ -26,6 +26,12 @@ const COST_TOOL = { name: 'read', description: 'Read a UTF-8 text file and retur
 const COST_MCP = [
   { name: 'cost_project', full: 'mcp__gaea-cost__cost_project', description: '只读读口', readOnly: true },
   { name: 'cost_project_apply', full: 'mcp__gaea-cost__cost_project_apply', description: '写入口', readOnly: false },
+  // 自建旁车里 V4 移植的英文说明件——展示层要转中文（后端英文不动）
+  { name: 'read_file', full: 'mcp__gaea-cost__read_file', description: 'Read a text file with optional line offset/limit. By default each line is prefixed with its absolute 1-based line number.', readOnly: true },
+]
+const SCULTA_MCP = [
+  // 第三方旁车：说明保持原样，不许被自建旁车译文表误伤
+  { name: 'eval', full: 'mcp__sculta__eval', description: 'Evaluate a script in the sandbox.', readOnly: false },
 ]
 const WENXUE_MCP = [
   { name: 'wenxue_count', full: 'mcp__gaea-wenxue__wenxue_count', description: '字数统计', readOnly: true },
@@ -63,7 +69,7 @@ const facePresets = () => [
     name: 'Gaea · 众神殿',
     order: 50,
     native: [SHARED_TOOL],
-    mcp: {},
+    mcp: { sculta: SCULTA_MCP },
     skills: [],
   },
 ]
@@ -79,7 +85,7 @@ const inventory = () => ({
 })
 
 const PROBE = {
-  'preset-cost/mcp-cost': { ok: true, count: 2, ms: 80, tools: COST_MCP.map((tool) => ({ name: tool.name, description: tool.description, readOnly: tool.readOnly })) },
+  'preset-cost/mcp-cost': { ok: true, count: 3, ms: 80, tools: COST_MCP.map((tool) => ({ name: tool.name, description: tool.description, readOnly: tool.readOnly })) },
   'preset-cost/mcp-wenxue': { ok: true, count: 4, ms: 60, tools: WENXUE_MCP.map((tool) => ({ name: tool.name, description: tool.description, readOnly: tool.readOnly })) },
   'preset-proposal/mcp-proposal': { ok: false, error: '探活超时（9000ms）', ms: 9000 },
 }
@@ -137,15 +143,19 @@ export default {
     const buttonIn = (root, label) => [...root.querySelectorAll('button')].find((button) => (button.textContent || '').trim().startsWith(label))
 
     // 工具目录：原生与 MCP 都按唯一能力聚合，同名工具只出现一次并标覆盖板块。
-    t('工具目录：独立工具计数为 2 原生 + 6 MCP', text().includes('原生 2 · MCP 6') && text().includes('129') === false, text().slice(0, 420))
+    t('工具目录：独立工具计数为 2 原生 + 7 MCP', text().includes('原生 2 · MCP 8') && text().includes('129') === false, text().slice(0, 420))
     t('工具目录：四项概览在', qa('.gtb-metric').length === 4 && text().includes('独立工具') && text().includes('在线连接') && text().includes('独立技能'))
     const allCodes = toolCodes()
-    t('工具目录：8 项唯一工具全部展示', allCodes.length === 8, allCodes.join(','))
+    t('工具目录：10 项唯一工具全部展示', allCodes.length === 10, allCodes.join(','))
     t('工具目录：共用工具只出现一次', allCodes.filter((name) => name === 'shared_tool').length === 1, allCodes.join(','))
     t('工具目录：MCP 使用唯一完整函数名', allCodes.includes('mcp__gaea-cost__cost_project') && allCodes.includes('mcp__gaea-wenxue__wenxue_book') && !allCodes.includes('cost_project'), allCodes.join(','))
     t('工具目录：只读徽标保留', qa('.gtb-tool-entity .gtb-badge').some((badge) => (badge.textContent || '').trim() === '只读'))
     const readRow = qa('.gtb-tool-entity').find((row) => [...row.querySelectorAll('code')].some((code) => (code.textContent || '').trim() === 'read'))
     t('工具目录：原生英文说明只在展示层显示为中文', readRow && readRow.textContent.includes('读取 UTF-8 文本文件') && !readRow.textContent.includes('Read a UTF-8') && COST_TOOL.description === 'Read a UTF-8 text file and return line-numbered content.', readRow && readRow.textContent)
+    const mcpReadFileRow = qa('.gtb-tool-entity').find((row) => [...row.querySelectorAll('code')].some((code) => (code.textContent || '').trim() === 'mcp__gaea-cost__read_file'))
+    t('工具目录：自建旁车英文说明只在展示层显示为中文', mcpReadFileRow && mcpReadFileRow.textContent.includes('读文本文件，可选行偏移') && !mcpReadFileRow.textContent.includes('Read a text file'), mcpReadFileRow && mcpReadFileRow.textContent)
+    const scultaRow = qa('.gtb-tool-entity').find((row) => [...row.querySelectorAll('code')].some((code) => (code.textContent || '').trim() === 'mcp__sculta__eval'))
+    t('工具目录：第三方旁车说明原样保留不被译文表误伤', scultaRow && scultaRow.textContent.includes('Evaluate a script in the sandbox.'), scultaRow && scultaRow.textContent)
     const sharedRow = qa('.gtb-tool-entity').find((row) => [...row.querySelectorAll('code')].some((code) => (code.textContent || '').trim() === 'shared_tool'))
     t('工具目录：共用工具标出全部覆盖板块', sharedRow && sharedRow.textContent.includes('造价') && sharedRow.textContent.includes('方案') && sharedRow.textContent.includes('Gaea · 众神殿'), sharedRow && sharedRow.textContent)
     t('工具目录：裸运行 id 与 preset- 合成同一板块，不再按预设翻倍', qa('.gtb-index').length === 2 && qa('.gtb-group').length === 0)
@@ -153,34 +163,38 @@ export default {
     await click(filterButton('原生'))
     t('工具目录：原生筛选只留 2 项', toolCodes().length === 2 && toolCodes().includes('shared_tool') && !toolCodes().some((name) => name.startsWith('mcp__')), toolCodes().join(','))
     await click(filterButton('MCP'))
-    t('工具目录：MCP 筛选只留 6 项', toolCodes().length === 6 && toolCodes().every((name) => name.startsWith('mcp__')), toolCodes().join(','))
+    t('工具目录：MCP 筛选只留 8 项', toolCodes().length === 8 && toolCodes().every((name) => name.startsWith('mcp__')), toolCodes().join(','))
     await click(filterButton('全部'))
 
     const searchInput = qa('.gtb-filter input')[0]
     await setValue(searchInput, '读取 UTF-8')
     await act(async () => { await sleep(30) })
     t('工具目录：中文译文可被搜索命中', toolCodes().length === 1 && toolCodes()[0] === 'read', toolCodes().join(','))
+    await setValue(searchInput, '按结构整节返回')
+    await act(async () => { await sleep(30) })
+    t('工具目录：自建旁车中文译文也可被搜索命中', toolCodes().length === 1 && toolCodes()[0] === 'mcp__gaea-cost__read_file', toolCodes().join(','))
     await setValue(searchInput, '完全不存在的工具')
     await act(async () => { await sleep(30) })
     t('工具目录：无结果时给空态与清除入口', qa('.gtb-empty').length === 1 && text().includes('没有找到匹配的内容'))
     await click(qa('.gtb-empty button').find((button) => (button.textContent || '').trim() === '清除筛选'))
     await act(async () => { await sleep(30) })
-    t('工具目录：清除筛选恢复 8 项', toolCodes().length === 8)
+    t('工具目录：清除筛选恢复 10 项', toolCodes().length === 10)
 
     const boardButton = (label) => qa('.gtb-board-flat button').find((button) => (button.textContent || '').trim() === label)
     await click(boardButton('方案'))
     t('工具目录：板块筛选按真实覆盖范围收敛', toolCodes().length === 1 && toolCodes()[0] === 'shared_tool', toolCodes().join(','))
     await click(boardButton('全部'))
-    t('工具目录：恢复全部板块后完整清单回来', toolCodes().length === 8)
+    t('工具目录：恢复全部板块后完整清单回来', toolCodes().length === 10)
 
-    // MCP：三条唯一连接，探活失败如实显示，详情默认折叠，停用→启用往返。
+    // MCP：四条唯一连接（sculta 为运行树只读卡），探活失败如实显示，详情默认折叠，停用→启用往返。
     await click(nav('MCP'))
     await act(async () => { await sleep(60) })
-    t('MCP：三条连接按服务各展示一张卡', qa('.gtb-mcp-card').length === 3 && text().includes('gaea-cost') && text().includes('gaea-wenxue') && text().includes('gaea-proposal'))
-    t('MCP：在位工具数与耗时来自探活', text().includes('在位 · 2 个工具 · 80ms') && text().includes('在位 · 4 个工具 · 60ms'), text().slice(0, 500))
+    t('MCP：四条连接按服务各展示一张卡', qa('.gtb-mcp-card').length === 4 && text().includes('gaea-cost') && text().includes('gaea-wenxue') && text().includes('gaea-proposal') && text().includes('sculta'))
+    t('MCP：在位工具数与耗时来自探活', text().includes('在位 · 3 个工具 · 80ms') && text().includes('在位 · 4 个工具 · 60ms'), text().slice(0, 500))
     t('MCP：失败原因按所属板块如实展示', text().includes('方案探活未通过') && text().includes('探活超时（9000ms）'), text().slice(0, 600))
     const detailNodes = qa('.gtb-tool-details')
-    t('MCP：工具清单直接平铺且含六个函数', detailNodes.length === 2 && qa('details').length === 0 && qa('.gtb-tools code').length === 6, String(detailNodes.length))
+    t('MCP：工具清单直接平铺且含八个函数', detailNodes.length === 3 && qa('details').length === 0 && qa('.gtb-tools code').length === 8, String(detailNodes.length))
+    t('MCP：连接卡工具清单同样只在展示层转中文且第三方不动', [...qa('.gtb-tools code')].some((code) => (code.textContent || '').trim() === 'read_file') && [...qa('.gtb-tools')].find((list) => list.textContent.includes('read_file')).textContent.includes('读文本文件，可选行偏移') && [...qa('.gtb-tools')].find((list) => list.textContent.includes('eval')).textContent.includes('Evaluate a script in the sandbox.'), qa('.gtb-tools').map((n) => n.textContent.slice(0, 80)).join('|'))
     const disableButtons = () => qa('.gtb-mcp-card > .gtb-mcp-head button').filter((button) => (button.textContent || '').trim() === '停用')
     t('MCP：三条登记连接都有停用入口', disableButtons().length === 3, String(disableButtons().length))
     await click(disableButtons()[0])
@@ -192,7 +206,7 @@ export default {
     await click(enableButtons()[0])
     t('MCP 启用：toggleMcp 提交 enable:true', lastCall('toggleMcp') && lastCall('toggleMcp').payload.enable === true, JSON.stringify(lastCall('toggleMcp')))
     await act(async () => { await sleep(80) })
-    t('MCP 启用后：恢复在位状态', text().includes('在位 · 2 个工具'))
+    t('MCP 启用后：恢复在位状态', text().includes('在位 · 3 个工具'))
 
     // 技能：列表保持紧凑，正文与管理范围只在详情弹窗里显示。
     await click(nav('技能'))
@@ -226,9 +240,9 @@ export default {
       async steps({ t, qa, text, act, sleep }) {
         t('首次探活未返回：概览用占位而不是假 0', qa('.gtb-metric-pending').length === 2 && text().includes('正在握手') && text().includes('探活进行中'), text().slice(0, 420))
         t('首次探活未返回：工具页签显示省略号', (qa('.gtb-nav-count')[0].textContent || '').trim() === '…')
-        t('首次探活未返回：仍展示已读取的运行树工具面', qa('.gtb-tool-entity').length === 8 && text().includes('正在探活 MCP 服务'), `rows=${qa('.gtb-tool-entity').length}`)
+        t('首次探活未返回：仍展示已读取的运行树工具面', qa('.gtb-tool-entity').length === 10 && text().includes('正在探活 MCP 服务'), `rows=${qa('.gtb-tool-entity').length}`)
         await act(async () => { await sleep(450) })
-        t('探活返回：占位替换为真实计数', qa('.gtb-metric-pending').length === 0 && text().includes('原生 2 · MCP 6') && (qa('.gtb-nav-count')[0].textContent || '').trim() === '8')
+        t('探活返回：占位替换为真实计数', qa('.gtb-metric-pending').length === 0 && text().includes('原生 2 · MCP 8') && (qa('.gtb-nav-count')[0].textContent || '').trim() === '10')
       },
     },
   },

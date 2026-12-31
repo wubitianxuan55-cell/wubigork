@@ -1,3 +1,11 @@
+## 2026-12-31 晚：工具箱自建旁车工具中文说明（用户令「工具箱里面，我们自己的工具采用中文说明显示（后端不改变英文说明）」）
+
+- **范围拿准（活体面实勘）**：工具箱里「我们自己的工具」= 三旁车 MCP（gaea-cost 32 / gaea-proposal 37 / wenxue 25）+ 自建原生件（ai_feedback / remember / memory_search / pantheon 十件 / image_gen）。自建原生件与绝大多数旁车工具的后端说明本来就是中文——工具箱真正显示英文的只有 V4 移植的文件工具族 7 件（bash / edit_file / file_search / list_files / move_file / read_file / write_file，cost / proposal 两旁车同源同文）。
+- **落地（纯展示层，后端一字不动）**：新 plugins/gaea-toolbox/client/mcp-copy.zh.ts——译文按工具名一张表（同源 Go 代码同名同义）+ 三旁车 allowlist（gaea-cost / gaea-proposal / wenxue），第三方旁车（sculta / gis）不在名单内原样保留；接 index.tsx 两处（工具目录 mcpTools 的 add + MCP 连接卡 addTool）。模型看到的仍是旁车英文原文；工具目录搜索可命中中文译文。
+- **验证**：面板冒烟夹具补钉（gaea-cost read_file 英文说明→显示中文且可搜「按结构整节返回」；sculta eval 第三方不被译文表误伤；独立工具计数 2 原生 + 8 MCP）——toolbox 场景 42 + pending 变体 6 全绿，全套 33 场景绿；3094 活体实测两处：MCP 连接卡 gaea-cost 32 件零英文残留、gis / sculta 原样英文；工具目录 mcp__gaea-cost__read_file 与 mcp__gaea-proposal__read_file 均中文。lib/client.js 已重建（145.3KB），页面重载即生效，3094 未重启。
+- **版本与提交（同树多批精确切分）**：gaea-toolbox 1.3.0（工作树版本线里还压着未提交的审计 backdrop 修复与图标批两处在途改动——package.json 用 stage-lines 只挑版本行、index.tsx 用 stage-hunks 挑三个自有 hunk、lib/client.js 构建产物整件随包〔其内同时含审计批 backdrop 的编译结果，该批的 index.tsx 源码 hunk 留在树上随审计批提交〕）；用户侧页面重载拿新包。
+
+
 
 ## 2026-12-30 下午：GIS 线立项落地——gis-mcp 接入方案板块 + 输入框 GIS 开关（用户三令：搜 arcgis 插件与开源替代 → 「可以，安装在方案模式下，在输入框区域增加gis按钮，勾选后可以在当前会话使用」 → 「工具可以全带，反正是按需勾选加入会话的」）
 
