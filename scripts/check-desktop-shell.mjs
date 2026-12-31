@@ -176,11 +176,12 @@ const CHECKS = [
 
   // ---- 4b. 左列与导轨（2026-12-27 用户令：导轨常驻左侧不隐藏；插件 / 插件市场回到工作区列表上方） ----
   { id: 'rail-resident-titlebar', group: '左列与导轨', text: () => sidebarFork,
-    ok: (t) => /if\(!document\.documentElement\.hasAttribute\("data-windows-titlebar"\)\)return;\s*const frame=document\.querySelector\('\[class\*="_frame"\]\[data-sidebar-collapsed="true"\]'\);/.test(t)
-      && /if\(cols&&\/\^0px\\s\/\.test\(cols\)\)frame\.style\.gridTemplateColumns=RAIL\+"px"\+cols\.slice\(3\);/.test(t)
-      && /frame\.style\.setProperty\("--dsh-windows-sidebar-width",RAIL\+"px"\)/.test(t)
-      && /observer\.observe\(frame\|\|document\.body,\{attributes:true,subtree:!frame,attributeFilter:\["style","data-sidebar-collapsed"\]\}\)/.test(t),
-    fail: '桌面壳（标题栏覆盖条模式）下上游把收起的侧栏做成整列 0 宽，一级导轨会被夹没：fork 必须在该模式的收起态把布局框第一列改回 56px（盯 style 属性），导轨才常驻左侧' },
+    ok: (t) => /const frame=document\.querySelector\('\[class\*="_frame"\]\[data-sidebar-collapsed="true"\]'\);/.test(t)
+      && /if\(cols&&\/\^56px\\s\/\.test\(cols\)\)frame\.style\.gridTemplateColumns="0px"\+cols\.slice\(4\);/.test(t)
+      && /frame\.style\.setProperty\("--dsh-windows-sidebar-width","0px"\)/.test(t)
+      && /observer\.observe\(frame\|\|document\.body,\{attributes:true,subtree:!frame,attributeFilter:\["style","data-sidebar-collapsed"\]\}\)/.test(t)
+      && /\[data-gaea-collapsed\] \[data-gaea-rail\]\{position:fixed!important/.test(t),
+    fail: '导轨已悬浮化（2026-12-31 用户令「导轨默认隐藏，只有鼠标过来才弹出」）：收起态首列必须归零（旧 56px 留位观察器已反转，壳/浏览器两模式都不许留空白列），触发带与导轨在收起态下 fixed 逃出 0px 列裁剪，悬停弹出照常工作' },
   { id: 'panels-above-workspaces', group: '左列与导轨', text: () => sidebarFork,
     ok: (t) => {
       const seed = /const NO_PANELS=\[([^\]]*)\]/.exec(t)
@@ -192,7 +193,10 @@ const CHECKS = [
         && !unpinned.includes('gaea-cost') && !unpinned.includes('gaea-proposal')
         && !t.includes('[data-gaea-official-workspace] [class*=_panelList]{display:none')
         && /collapsed&&DSH\.map\(p=>railButton\(p\.id,p\.label/.test(t)
-        && /"data-gaea-tool-rows":true/.test(t) && /children:\[boardHeader,panelSection,toolRows,sidebarFoot\]/.test(t)
+        // 左列统一（2026-12-31 用户选「显示全部工作空间」）：入口面板占位分支已撤，全部板块同构渲染工作区列（官方树不过滤）
+        && !/children:\[boardHeader,panelSection,toolRows,sidebarFoot\]/.test(t)
+        && !/"data-gaea-tool-rows":true/.test(t)
+        && /"data-gaea-official-workspace":true/.test(t)
     },
     fail: '插件 / 插件市场 / 自动化任务 / 上下文洞察在左列官方面板清单里（工作区列表上方，钉住、清单不再被 CSS 藏掉）；导轨只在收起态保留它们；Gaea 自己的面板与首页不钉（入口在导轨）；造价 / 方案已没有可钉的启动器面板，种子表里不留死 id' },
   { id: 'shell-min-width', group: '左列与导轨', text: () => read(`${SHELL}/src/window-state.js`),
@@ -266,7 +270,7 @@ const CHECKS = [
         && /ctx\.slots\.register\(\{ name: 'main', key: BOARD_HOME_PANEL_ID \}, BoardHomePanel\)/.test(t)
         && /export const BOARD_HOME_LABELS = \['聊天', '编程', '造价', '方案'\] as const/.test(t)
         && /BOARD_PRESET: Record<string, string> = \{ 聊天: 'chat', 编程: 'code', 造价: 'cost', 方案: 'proposal' \}/.test(t)
-        && /"data-gaea-new-session":true,onClick:newSession,/.test(t)
+        && /root\.addEventListener\("click",onNewSessionClick,true\)/.test(t)
         && !literalColor
         // 造价 / 方案的启动器面板（一挂出来就起会话）已撤：客户端里不留组件。
         // 数据库主区面板（2026-12-29 用户令「首页增加各自的数据库入口」）合法登记 main + panellist——
