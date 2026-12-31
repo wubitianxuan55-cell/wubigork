@@ -1,3 +1,9 @@
+## 2026-12-31 晚：工具箱外部件也转中文（用户令「sculta 和 gis 是外部件，也显示中文，方便查看」）
+
+- **接续上一节**：外部件 sculta（4 件）与 gis（90 件）也进展示层译文——mcp-copy.zh.ts 加按服务器整表（SERVER_TOOL_DESCRIPTION_ZH，先查），旁车三件的共享名表不变；接线（index.tsx 两处）零改动，函数按 server 先查整表再走 allowlist。原文从真服务取全（stdio initialize → tools/list，face 里 200 字截断不够用）：sculta-mcp.exe 与 plugins/gaea-proposal/gis/gaea-server.py 各拉一次。译文只转说明性散文，函数名 / 参数 / 枚举（queen / rook / knn、driver、how / predicate 等）保留英文原文写法；sculta eval 的 2200 字 DSL 全文压成结构化摘要（基本体 / 操作 / 上限分组 + 标识符原样），完整语法以原文为准。
+- **验证**：面板冒烟 sculta 断言翻转（外部件按整表转中文）42 绿、全套 33 场景绿；3094 活体（页面重载）MCP 连接卡 sculta 4 件 / gis 90 件全中文零英文残留，工具目录中文搜索「泰森」命中 mcp__gis__voronoi。
+- **版本**：gaea-toolbox 1.3.1（patch——文案覆盖面扩充）。
+
 ## 2026-12-31 晚：工具箱自建旁车工具中文说明（用户令「工具箱里面，我们自己的工具采用中文说明显示（后端不改变英文说明）」）
 
 - **范围拿准（活体面实勘）**：工具箱里「我们自己的工具」= 三旁车 MCP（gaea-cost 32 / gaea-proposal 37 / wenxue 25）+ 自建原生件（ai_feedback / remember / memory_search / pantheon 十件 / image_gen）。自建原生件与绝大多数旁车工具的后端说明本来就是中文——工具箱真正显示英文的只有 V4 移植的文件工具族 7 件（bash / edit_file / file_search / list_files / move_file / read_file / write_file，cost / proposal 两旁车同源同文）。

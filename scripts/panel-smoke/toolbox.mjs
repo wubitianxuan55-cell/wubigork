@@ -30,7 +30,7 @@ const COST_MCP = [
   { name: 'read_file', full: 'mcp__gaea-cost__read_file', description: 'Read a text file with optional line offset/limit. By default each line is prefixed with its absolute 1-based line number.', readOnly: true },
 ]
 const SCULTA_MCP = [
-  // 第三方旁车：说明保持原样，不许被自建旁车译文表误伤
+  // 外部件：按服务器整表在展示层转中文（原文仍是英文，模型侧不变）
   { name: 'eval', full: 'mcp__sculta__eval', description: 'Evaluate a script in the sandbox.', readOnly: false },
 ]
 const WENXUE_MCP = [
@@ -155,7 +155,7 @@ export default {
     const mcpReadFileRow = qa('.gtb-tool-entity').find((row) => [...row.querySelectorAll('code')].some((code) => (code.textContent || '').trim() === 'mcp__gaea-cost__read_file'))
     t('工具目录：自建旁车英文说明只在展示层显示为中文', mcpReadFileRow && mcpReadFileRow.textContent.includes('读文本文件，可选行偏移') && !mcpReadFileRow.textContent.includes('Read a text file'), mcpReadFileRow && mcpReadFileRow.textContent)
     const scultaRow = qa('.gtb-tool-entity').find((row) => [...row.querySelectorAll('code')].some((code) => (code.textContent || '').trim() === 'mcp__sculta__eval'))
-    t('工具目录：第三方旁车说明原样保留不被译文表误伤', scultaRow && scultaRow.textContent.includes('Evaluate a script in the sandbox.'), scultaRow && scultaRow.textContent)
+    t('工具目录：外部件按服务器整表显示中文', scultaRow && scultaRow.textContent.includes('运行 Sculta-Pipe 参数化建模脚本') && !scultaRow.textContent.includes('Evaluate a script'), scultaRow && scultaRow.textContent)
     const sharedRow = qa('.gtb-tool-entity').find((row) => [...row.querySelectorAll('code')].some((code) => (code.textContent || '').trim() === 'shared_tool'))
     t('工具目录：共用工具标出全部覆盖板块', sharedRow && sharedRow.textContent.includes('造价') && sharedRow.textContent.includes('方案') && sharedRow.textContent.includes('Gaea · 众神殿'), sharedRow && sharedRow.textContent)
     t('工具目录：裸运行 id 与 preset- 合成同一板块，不再按预设翻倍', qa('.gtb-index').length === 2 && qa('.gtb-group').length === 0)
@@ -194,7 +194,7 @@ export default {
     t('MCP：失败原因按所属板块如实展示', text().includes('方案探活未通过') && text().includes('探活超时（9000ms）'), text().slice(0, 600))
     const detailNodes = qa('.gtb-tool-details')
     t('MCP：工具清单直接平铺且含八个函数', detailNodes.length === 3 && qa('details').length === 0 && qa('.gtb-tools code').length === 8, String(detailNodes.length))
-    t('MCP：连接卡工具清单同样只在展示层转中文且第三方不动', [...qa('.gtb-tools code')].some((code) => (code.textContent || '').trim() === 'read_file') && [...qa('.gtb-tools')].find((list) => list.textContent.includes('read_file')).textContent.includes('读文本文件，可选行偏移') && [...qa('.gtb-tools')].find((list) => list.textContent.includes('eval')).textContent.includes('Evaluate a script in the sandbox.'), qa('.gtb-tools').map((n) => n.textContent.slice(0, 80)).join('|'))
+    t('MCP：连接卡工具清单同样只在展示层转中文（自建旁车与外部件都转）', [...qa('.gtb-tools code')].some((code) => (code.textContent || '').trim() === 'read_file') && [...qa('.gtb-tools')].find((list) => list.textContent.includes('read_file')).textContent.includes('读文本文件，可选行偏移') && [...qa('.gtb-tools')].find((list) => list.textContent.includes('eval')).textContent.includes('运行 Sculta-Pipe 参数化建模脚本'), qa('.gtb-tools').map((n) => n.textContent.slice(0, 80)).join('|'))
     const disableButtons = () => qa('.gtb-mcp-card > .gtb-mcp-head button').filter((button) => (button.textContent || '').trim() === '停用')
     t('MCP：三条登记连接都有停用入口', disableButtons().length === 3, String(disableButtons().length))
     await click(disableButtons()[0])
