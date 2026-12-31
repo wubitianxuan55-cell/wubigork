@@ -8,7 +8,7 @@
 //
 // 哪些板块拿这一面当首页见 BOARD_HOME_LABELS：会话型的四个（聊天 / 编程 / 造价 / 方案）。文学
 // （书架）与众神殿自带主区面板，那就是它们的首页；造价 / 方案原来的启动器面板（CostLaunch /
-// ProposalLaunch）随之撤下。fork-sidebar 的 openBoard 只负责切板块 + selectPanel。
+// ProposalLaunch）随之撤下。gaea-sidebar 的 openBoard 只负责切板块 + selectPanel。
 // 归属读的是各端共用的那一份（_shared/client/boardAssignments.ts）。
 import { useMemo, useState } from 'react'
 import { CONVERSATION_BOARDS, LAUNCHER_BOARDS, BoardGlyph, useActiveBoard } from './boardHomes.tsx'
@@ -17,10 +17,10 @@ import { ASSIGN_PANEL_ID } from './workspaceAssign.tsx'
 
 export const BOARD_HOME_PANEL_ID = 'gaea-board-home'
 // 拿这一面当首页的板块：会话型的四个（聊天 / 编程 / 造价 / 方案）。文学（书架）与众神殿自带
-// 主区面板，那就是它们的首页；入口面板型板块本来就只开面板。fork-sidebar 的
-// __GAEA_BOARD_HOME_IDS 与这一份同值（check-desktop-shell 对账）。
+// 主区面板，那就是它们的首页；入口面板型板块本来就只开面板。gaea-sidebar 的
+// BOARD_HOME_IDS 与这一份同值（check-desktop-shell 对账）。
 export const BOARD_HOME_LABELS = ['聊天', '编程', '造价', '方案'] as const
-// 这些板块新建会话用的预设（与 fork 的 __GAEA_BOARD_META 同值）
+// 这些板块新建会话用的预设（与 gaea-sidebar client/boards.ts 的 BOARD_META 同值）
 const BOARD_PRESET: Record<string, string> = { 聊天: 'chat', 编程: 'code', 造价: 'cost', 方案: 'proposal' }
 const RECENT_LIMIT = 6
 
@@ -100,7 +100,7 @@ export function setBoardHomeCtx(ctx: any): void {
 const service = (name: string) => (typeof homeCtx?.get === 'function' ? homeCtx.get(name) : homeCtx?.[name])
 
 // 板块名下的工作区：与左列工作区树同一口径（归属里有这个板块的）；聊天在谁都没归属时
-// 退回 default-workspace（fork 的 openBoard 也是这条规则）
+// 退回 default-workspace（gaea-sidebar 的新会话策略也是这条规则）
 function boardWorkspaces(board: string, items: WorkspaceItem[], assignments: Record<string, string[]>): WorkspaceItem[] {
   const assigned = items.filter((w) => (assignments[w.workspaceId] || []).includes(board))
   if (board !== '聊天' || assigned.length) return assigned
@@ -1148,7 +1148,7 @@ export function BoardHomePanel(props: { useWorkspaces?: any; useSessions?: any }
       console.warn('[gaea-desktop] 板块首页打不开数据库面板：', error)
     }
   }
-  // 空态里的「新建工作区」：fork-sidebar 把板块默认工作区的首建桥挂在这个全局名上（板块名同名的
+  // 空态里的「新建工作区」：gaea-sidebar 把板块默认工作区的首建桥挂在这个全局名上（板块名同名的
   // 目录不在默认工作区根下就建一个、注册成工作区并归入本板块）。桥不在（侧栏包没起）就退回去归属。
   const createWorkspace = async () => {
     const create = (window as unknown as { __gaeaBoardCreateWorkspace?: (label: string) => Promise<string> }).__gaeaBoardCreateWorkspace

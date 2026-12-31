@@ -6,7 +6,7 @@
 // /api/gaea-board-assignments；localStorage 的 gaea.board-workspaces.v1 只是首屏缓存与旧数据来源）。
 // 写后照旧广播 gaea-board-assignments-changed，左列过滤器即时重算。settled 栏记「归属已定过」，
 // 左列启动时的自动归入只碰没定过的——否则取消掉的归属重启就会被扫回当前板块。
-// 入口在一级导轨（fork 的 RAIL / __GAEA_BOARD_META），这里只登记面板本体。
+// 入口在悬浮导轨（gaea-sidebar 的 RAIL / BOARD_META），这里只登记面板本体。
 //
 // 主槽的标准 props 里带 useWorkspaces（与左列同一个快照钩子）。
 import { useMemo, useState } from 'react'
@@ -34,7 +34,7 @@ function normalizePath(value: unknown): string {
   return p
 }
 
-// 文学树另纳入书库根下的工作区（fork 的路径规则）：它们不靠归属也列在「文学」下，标签画成固定
+// 文学树另纳入书库根下的工作区（gaea-sidebar 左列过滤器的路径规则）：它们不靠归属也列在「文学」下，标签画成固定
 function libraryFixed(item: WorkspaceItem): boolean {
   const np = normalizePath(item.path)
   return np === LIBRARY_ROOT || np.startsWith(LIBRARY_ROOT + '/') || String(item.title || '').trim() === '文学'

@@ -4616,22 +4616,9 @@ var PHONE_CSS = `
     min-width: 44px; min-height: 44px; margin: -8px;
   }
 
-  /* \u62BD\u5C49\uFF1A\u56FE\u6807\u8F68\u6539\u6A2A\u6761\u7F6E\u4E8E\u9876\u90E8\uFF08\u677F\u5757\u5207\u6362\u53E6\u7531\u5E95\u680F\u627F\u62C5\uFF09\uFF0C\u4F1A\u8BDD\u6811\u62FF\u5168\u5BBD */
+  /* \u62BD\u5C49\uFF1A\u653E\u5BBD\uFF08\u677F\u5757\u5207\u6362\u53E6\u7531\u5E95\u680F\u627F\u62C5\uFF09\uFF0C\u91CC\u9762\u662F\u5B98\u65B9\u4FA7\u680F\u7684\u5BBD\u7248\u5E03\u5C40\u2014\u2014\u6839\u8282\u70B9\u62FF\u6EE1\u62BD\u5C49\u5BBD */
   [class*="_frame"][data-sidebar-drawer] [class*="_sidebarCol"] { width: min(86vw, 340px) !important; }
   [class*="_sidebarCol"] > [data-slot] > div { width: auto !important; flex-direction: column !important; }
-  [data-gaea-rail] {
-    width: auto !important; height: auto !important; flex: none !important;
-    flex-direction: row !important; align-items: center !important;
-    box-sizing: border-box; padding: 5px 8px !important; gap: 3px !important;
-    overflow-x: auto !important; overflow-y: hidden !important;
-    border-right: none !important; border-bottom: 1px solid var(--dsw-alias-border-l2);
-    scrollbar-width: none;
-  }
-  [data-gaea-rail]::-webkit-scrollbar { display: none; }
-  [data-gaea-rail] > div[style*="flex: 1"] { display: none !important; }
-  [data-gaea-rail] [data-gaea-rail-divider] { width: 1px; height: 22px; margin: 0 3px; flex: none; }
-  [data-gaea-rail] [data-gaea-rail-item], [data-gaea-rail] [data-gaea-rail-home] { margin: 0 !important; flex: none; }
-  [data-gaea-official-workspace] { width: 100% !important; flex: 1 1 auto !important; min-height: 0; }
   /* \u62BD\u5C49\u91CC\u7684\u6536\u8D77\u94AE\u4E0E\u4F1A\u8BDD\u6811\u884C\u5185\u7684\u5C0F\u94AE\uFF08\xB7\xB7\xB7 / \uFF0B\uFF09\uFF1A\u547D\u4E2D\u533A\u653E\u5927\uFF0C\u5360\u4F4D\u4E0D\u53D8 */
   button[data-sidebar-toggle] { min-width: 44px; min-height: 44px; margin: -8px; }
   [data-sidebar-scrollport] [role="treeitem"] button[aria-label]:not([data-row-key]) {
@@ -4998,26 +4985,56 @@ function savePins(pins) {
 function shellFrame() {
   return document.querySelector('[class*="_frame"][data-sidebar-drawer]');
 }
+function drawerToggle() {
+  const frame = shellFrame();
+  if (!frame) return null;
+  const toggles = [...frame.querySelectorAll("button[data-sidebar-toggle]")];
+  return toggles.find((button) => !button.closest('[class*="_sidebarCol"]')) || toggles[0] || null;
+}
+var POLL_MS = 50;
 function ensureDrawerClosed() {
   const start = performance.now();
   let clicks = 0;
   const tick = () => {
     const frame = shellFrame();
     if (!frame || frame.hasAttribute("data-sidebar-collapsed") || performance.now() - start > 2e3) return;
-    const toggle = frame.querySelector("button[data-sidebar-toggle], [data-gaea-board-header-button]");
+    const toggle = drawerCloseToggle();
     if (toggle && clicks < 4) {
       clicks += 1;
       toggle.click();
     }
-    requestAnimationFrame(tick);
+    setTimeout(tick, POLL_MS);
   };
-  requestAnimationFrame(tick);
+  setTimeout(tick, POLL_MS);
 }
 function openDrawer() {
   const frame = shellFrame();
   if (frame && !frame.hasAttribute("data-sidebar-collapsed")) return;
-  const opener = frame ? frame.querySelector("button[data-sidebar-opener]") : null;
-  if (opener) opener.click();
+  drawerToggle()?.click();
+}
+function drawerCloseToggle() {
+  const frame = shellFrame();
+  if (!frame) return null;
+  const toggles = [...frame.querySelectorAll("button[data-sidebar-toggle]")];
+  return toggles.find((button) => !!button.closest('[class*="_sidebarCol"]')) || toggles[0] || null;
+}
+function accountTrigger() {
+  const frame = shellFrame();
+  const column = frame ? frame.querySelector('[class*="_sidebarCol"]') : null;
+  if (!column) return null;
+  const triggers = [...column.querySelectorAll('button[aria-haspopup="menu"]')].filter((button) => !button.hasAttribute("data-context-menu-trigger"));
+  return triggers.length ? triggers[triggers.length - 1] : null;
+}
+function settingsMenuItem() {
+  for (const menu of document.querySelectorAll('[role="menu"]')) {
+    if (menu.closest('[class*="_sidebarCol"]')) continue;
+    const items = [...menu.querySelectorAll('[role="menuitem"]')];
+    const focused = items.find((item) => item.hasAttribute("data-dsh-automatic-focus"));
+    if (focused) return focused;
+    const byText = items.find((item) => /^设置(?![\u4e00-\u9fa5])/.test((item.textContent || "").trim()));
+    if (byText) return byText;
+  }
+  return null;
 }
 function PhoneBar(props) {
   const ctx = props?.ctx;
@@ -5200,25 +5217,36 @@ function PhoneBar(props) {
   const openSettings = (0, import_react6.useCallback)(() => {
     dismissSheet();
     openDrawer();
-    const deadline = performance.now() + 2e3;
+    const start = performance.now();
+    let progressAt = start;
     let askedAt = 0;
+    let sawOpen = false;
     const tick = () => {
       const now = performance.now();
-      if (now > deadline) return;
-      const item = document.querySelector('[role="menu"] [role="menuitem"][data-dsh-automatic-focus]');
+      if (now - progressAt > 2e3 || now - start > 6e3) return;
+      const item = settingsMenuItem();
       if (item) {
         item.click();
+        const frame2 = shellFrame();
+        const toggle = frame2 && !frame2.hasAttribute("data-sidebar-collapsed") ? drawerCloseToggle() : null;
+        if (toggle) toggle.click();
         ensureDrawerClosed();
         return;
       }
-      const trigger = document.querySelector('[data-gaea-rail] button[aria-haspopup="menu"]');
+      const frame = shellFrame();
+      if (frame && !frame.hasAttribute("data-sidebar-collapsed") && !sawOpen) {
+        sawOpen = true;
+        progressAt = now;
+      }
+      const trigger = accountTrigger();
       if (trigger && trigger.getAttribute("aria-expanded") !== "true" && now - askedAt > 400) {
         askedAt = now;
+        progressAt = now;
         trigger.click();
       }
-      requestAnimationFrame(tick);
+      setTimeout(tick, POLL_MS);
     };
-    requestAnimationFrame(tick);
+    setTimeout(tick, POLL_MS);
   }, [dismissSheet]);
   if (!phone) return null;
   const tabs = [

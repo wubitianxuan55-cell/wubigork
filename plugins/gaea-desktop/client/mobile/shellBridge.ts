@@ -16,7 +16,7 @@
 // 壳 → 页面：
 //   { t: 'open', sessionId }       打开那个会话（点提醒回来；手机壳与桌面壳同一条）
 //   { t: 'board', id }             进入某个板块（只有桌面壳发：任务栏跳转列表 / 托盘「进入板块」/ gaea://board/<id>）
-// 进板块走首页那条 gaea-open-board 事件——与在首页点卡片同一条路（fork-sidebar 监听并执行）。
+// 进板块走首页那条 gaea-open-board 事件——与在首页点卡片同一条路（gaea-sidebar 监听并执行）。
 // 只在壳里装（认 UA 里的壳标记）：手机壳（鸿蒙 / 安卓）带 GaeaShell，Windows 桌面壳带
 // GaeaDesktop（2026-12-27，tools\gaea-desktop-shell）——手机浏览器 / 桌面窄窗 / 普通浏览器没有
 // 对面的壳。随包字体仍只认 GaeaShell（桌面壳不供给字体），所以桌面壳的标记不能复用 GaeaShell。

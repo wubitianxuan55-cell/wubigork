@@ -16,22 +16,9 @@ export const PHONE_CSS = `
     min-width: 44px; min-height: 44px; margin: -8px;
   }
 
-  /* 抽屉：图标轨改横条置于顶部（板块切换另由底栏承担），会话树拿全宽 */
+  /* 抽屉：放宽（板块切换另由底栏承担），里面是官方侧栏的宽版布局——根节点拿满抽屉宽 */
   [class*="_frame"][data-sidebar-drawer] [class*="_sidebarCol"] { width: min(86vw, 340px) !important; }
   [class*="_sidebarCol"] > [data-slot] > div { width: auto !important; flex-direction: column !important; }
-  [data-gaea-rail] {
-    width: auto !important; height: auto !important; flex: none !important;
-    flex-direction: row !important; align-items: center !important;
-    box-sizing: border-box; padding: 5px 8px !important; gap: 3px !important;
-    overflow-x: auto !important; overflow-y: hidden !important;
-    border-right: none !important; border-bottom: 1px solid var(--dsw-alias-border-l2);
-    scrollbar-width: none;
-  }
-  [data-gaea-rail]::-webkit-scrollbar { display: none; }
-  [data-gaea-rail] > div[style*="flex: 1"] { display: none !important; }
-  [data-gaea-rail] [data-gaea-rail-divider] { width: 1px; height: 22px; margin: 0 3px; flex: none; }
-  [data-gaea-rail] [data-gaea-rail-item], [data-gaea-rail] [data-gaea-rail-home] { margin: 0 !important; flex: none; }
-  [data-gaea-official-workspace] { width: 100% !important; flex: 1 1 auto !important; min-height: 0; }
   /* 抽屉里的收起钮与会话树行内的小钮（··· / ＋）：命中区放大，占位不变 */
   button[data-sidebar-toggle] { min-width: 44px; min-height: 44px; margin: -8px; }
   [data-sidebar-scrollport] [role="treeitem"] button[aria-label]:not([data-row-key]) {

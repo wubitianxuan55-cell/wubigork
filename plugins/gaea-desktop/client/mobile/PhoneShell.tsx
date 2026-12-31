@@ -7,16 +7,18 @@
 //     真实布局高度而不是浮在内容上，所以输入框与各面板不会被盖住。首页 + 三个固定
 //     板块 + 更多；软键盘弹出时收起。再点一下当前工作区板块 = 打开它的会话抽屉。
 //   「更多」面板 —— 底部面板列出全部板块，点图钉固定到底栏（localStorage，最多三个）；
-//     系统面板（插件 / 市场 / 自动化任务 / 上下文洞察）也在里面。
-//   外壳样式 —— PHONE_CSS：顶栏座命中区 44px、抽屉里的图标轨改横条并放宽抽屉、
-//     会话页头让标题露出。
+//     系统面板（插件 / 市场 / 自动化任务 / 上下文洞察）也在里面；「设置」直达 = 替用户
+//     开抽屉 → 点账号菜单 → 点「设置」，再把抽屉收回去（见 openSettings）。
+//   外壳样式 —— PHONE_CSS：顶栏座命中区 44px、放宽抽屉（抽屉里是官方侧栏的宽版布局，
+//     2027-01-01 起左列交还官方 ui-sidebar）、会话页头让标题露出。
 //   沉浸申请 —— 面板自带全屏面（如文学阅读室）时经 window 事件 gaea-immerse 申请收掉
 //     外壳：detail = { on, panel, chrome: 'top' | 'all' }。top 收顶栏座与 48px 让位区，all
 //     再收底部板块栏。只认当前活动面板的申请，面板被切走自动挂起、切回自动恢复；面板
 //     自己卸载或退出时发 on:false。<html data-gaea-immersive="top|all"> 是给样式看的标记。
-// 切板块走的是既有事件桥 gaea-open-board（fork-sidebar 监听并执行 openBoard），这里
-// 不另造一套打开逻辑。openBoard 会在折叠态顺手展开侧栏，手机上那一展就是整个抽屉盖
-// 上来，所以板块一变（gaea-board-changed）就由 ensureDrawerClosed 收回去。
+// 切板块走的是既有事件桥 gaea-open-board（gaea-sidebar 监听并执行 openBoard；2027-01-01 起
+// 左列是官方 ui-sidebar、导轨是它的悬浮导航条），这里不另造一套打开逻辑。openBoard 会在
+// 折叠态顺手展开侧栏，手机上那一展就是整个抽屉盖上来，所以板块一变（gaea-board-changed）
+// 就由 ensureDrawerClosed 收回去。
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { BoardGlyph, LAUNCHER_BOARDS, useActiveBoard } from '../boardHomes.tsx'
 import { usePhoneMode } from './media.ts'
@@ -25,8 +27,8 @@ import { PHONE_BAR_CSS, PHONE_CSS } from './shellStyles.ts'
 
 const HOME_LABEL = 'Gaea 首页'
 const HOME_PANEL = 'gaea-home'
-// 入口面板型板块的 main 槽 id（fork-sidebar 的 RAIL id）：当前板块状态只跟工作区型
-// 板块走，面板型板块要从活动面板反推
+// 入口面板型板块的 main 槽 id（gaea-sidebar client/boards.ts 的 RAIL id）：当前板块状态只跟
+// 工作区型板块走，面板型板块要从活动面板反推
 const PANEL_OF_BOARD: Record<string, string> = {
   绘梦: 'gaea-dream',
   模型中心: 'gaea-modelcenter',
@@ -38,7 +40,7 @@ const SYSTEM_LABELS = ['插件', '插件市场', '自动化任务', '上下文�
 const BOARD_CATALOG = LAUNCHER_BOARDS.filter((board) => !SYSTEM_LABELS.includes(board.label))
 const SYSTEM_BOARDS = LAUNCHER_BOARDS.filter((board) => SYSTEM_LABELS.includes(board.label))
 
-// 图标写法同 fork-sidebar 的图标轨：竖线前描边、竖线后实心
+// 底栏与「更多」面板的杂项图标（与首页卡片同一套线稿写法：竖线前描边、竖线后实心）
 const HOME_GLYPH = 'M4 10.5L12 3.8l8 6.7v8a2 2 0 0 1-2 2h-4v-5.2h-4V20H6a2 2 0 0 1-2-2v-7.5Z'
 const MORE_GLYPH = '|M5 10.75a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5Z M12 10.75a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5Z M19 10.75a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5Z'
 const PIN_GLYPH = '|M12 2.6l2.4 2.4-.7 4.8 3.5 2.8v1.6h-4.4v5.2L12 21.6l-.8-2.2v-5.2H6.8v-1.6l3.5-2.8-.7-4.8L12 2.6Z'
@@ -131,6 +133,19 @@ function shellFrame(): HTMLElement | null {
   return document.querySelector('[class*="_frame"][data-sidebar-drawer]')
 }
 
+// 官方抽屉的开关钮（上游 ui-layout 的 button[data-sidebar-toggle]）。收起态那一枚在主区
+//（aria-label「打开侧边栏」），展开态那一枚在侧栏列里（「收起侧边栏」）；优先取列外的那枚。
+function drawerToggle(): HTMLButtonElement | null {
+  const frame = shellFrame()
+  if (!frame) return null
+  const toggles = [...frame.querySelectorAll<HTMLButtonElement>('button[data-sidebar-toggle]')]
+  return toggles.find((button) => !button.closest('[class*="_sidebarCol"]')) || toggles[0] || null
+}
+
+// 这两段轮询用短定时器、不用 rAF：rAF 在不绘制的页面里不跑（被遮挡的窗格 / 后台的 webview，
+// 2027-01-01 内置浏览器窗格实测 1.5 秒零触发），抽屉就永远收不回去、设置也点不到。
+const POLL_MS = 50
+
 // 抽屉正开着就点它自己的收起钮。openBoard 是异步的（建工作区 / 开会话），抽屉可能
 // 晚几百毫秒才展开，所以盯两秒：看到展开就收。
 function ensureDrawerClosed(): void {
@@ -139,21 +154,54 @@ function ensureDrawerClosed(): void {
   const tick = () => {
     const frame = shellFrame()
     if (!frame || frame.hasAttribute('data-sidebar-collapsed') || performance.now() - start > 2000) return
-    const toggle = frame.querySelector<HTMLButtonElement>('button[data-sidebar-toggle], [data-gaea-board-header-button]')
+    const toggle = drawerCloseToggle()
     if (toggle && clicks < 4) {
       clicks += 1
       toggle.click()
     }
-    requestAnimationFrame(tick)
+    setTimeout(tick, POLL_MS)
   }
-  requestAnimationFrame(tick)
+  setTimeout(tick, POLL_MS)
 }
 
 function openDrawer(): void {
   const frame = shellFrame()
   if (frame && !frame.hasAttribute('data-sidebar-collapsed')) return
-  const opener = frame ? frame.querySelector<HTMLButtonElement>('button[data-sidebar-opener]') : null
-  if (opener) opener.click()
+  drawerToggle()?.click()
+}
+
+// 抽屉展开态的收起钮：官方在展开时只渲染侧栏列里的那一枚；万一两枚都在（上游改了形态），
+// 要点列里的——主区那枚是「打开」，点了等于没点
+function drawerCloseToggle(): HTMLButtonElement | null {
+  const frame = shellFrame()
+  if (!frame) return null
+  const toggles = [...frame.querySelectorAll<HTMLButtonElement>('button[data-sidebar-toggle]')]
+  return toggles.find((button) => !!button.closest('[class*="_sidebarCol"]')) || toggles[0] || null
+}
+
+// 侧栏列里的账号菜单钮：列里最后一枚不是行菜单的 aria-haspopup="menu" 钮（设置席在脚部）。
+function accountTrigger(): HTMLButtonElement | null {
+  const frame = shellFrame()
+  const column = frame ? frame.querySelector<HTMLElement>('[class*="_sidebarCol"]') : null
+  if (!column) return null
+  const triggers = [...column.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="menu"]')]
+    .filter((button) => !button.hasAttribute('data-context-menu-trigger'))
+  return triggers.length ? triggers[triggers.length - 1] : null
+}
+
+// 弹出的账号菜单里的「设置」项：菜单是页级的（不在侧栏列里）。键盘打开时上游给自动聚焦项打
+// data-dsh-automatic-focus；指针打开不打（2027-01-01 官方 ui-sidebar 活体），所以再按文案认——
+//「设置」后面不接另一个汉字（真机文本是「设置Ctrl+Alt…」，快捷键提示连在后面）。
+function settingsMenuItem(): HTMLButtonElement | null {
+  for (const menu of document.querySelectorAll<HTMLElement>('[role="menu"]')) {
+    if (menu.closest('[class*="_sidebarCol"]')) continue
+    const items = [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+    const focused = items.find((item) => item.hasAttribute('data-dsh-automatic-focus'))
+    if (focused) return focused
+    const byText = items.find((item) => /^设置(?![\u4e00-\u9fa5])/.test((item.textContent || '').trim()))
+    if (byText) return byText
+  }
+  return null
 }
 
 export function PhoneBar(props: any) {
@@ -364,34 +412,50 @@ export function PhoneBar(props: any) {
     }
   }
 
-  // 系统设置：上游只把入口放在侧栏的账号菜单里——手机上账号钮在导轨横条的最右端，
-  // 要把横条滚到底才看得见。「更多」里给个直达：开抽屉 → 点账号菜单 → 点菜单第一项
-  //（自动聚焦的那项就是设置），再把抽屉收回去。只认上游的结构属性（aria-haspopup /
-  // role=menu / data-dsh-automatic-focus），不认文案；等两秒等不到就收手，不报错。
+  // 系统设置：上游把入口放在侧栏底部的账号菜单里（列里最后一枚 aria-haspopup="menu" 钮 →
+  // 页级菜单里的「设置」项 → 全屏模态的设置面板）。手机上账号钮在抽屉的最底下，「更多」里给个
+  // 直达：替用户 开抽屉 → 点账号钮 → 点「设置」。点完把抽屉收起来——设置面板是页级模态、不在
+  // 侧栏列里（2027-01-01 官方 ui-sidebar 活体），抽屉收了它照样在，关掉设置直接回到页面。
+  // 账号钮不连点；期限按「进展」算：抽屉开了 / 账号钮点了之后各再等两秒（菜单弹出慢的页面——
+  // 被遮挡、后台的 webview——也走得到），从链一开始总上限六秒，等不到就收手，不报错。
   const openSettings = useCallback(() => {
     dismissSheet()
     openDrawer()
-    const deadline = performance.now() + 2000
+    const start = performance.now()
+    let progressAt = start
     let askedAt = 0
+    let sawOpen = false
     const tick = () => {
       const now = performance.now()
-      if (now > deadline) return
-      const item = document.querySelector<HTMLButtonElement>('[role="menu"] [role="menuitem"][data-dsh-automatic-focus]')
+      if (now - progressAt > 2000 || now - start > 6000) return
+      const item = settingsMenuItem()
       if (item) {
         item.click()
+        // 趁设置模态还没挂上来先同步收抽屉：模态的焦点陷阱会给侧栏列打 inert，之后再点它的钮
+        // 不动（2027-01-01 活体时间线：轮询那一刀要等上游自己放开 inert，晚约一秒）；
+        // 没收到（抽屉开得晚之类）再由 ensureDrawerClosed 兜底
+        const frame = shellFrame()
+        const toggle = frame && !frame.hasAttribute('data-sidebar-collapsed') ? drawerCloseToggle() : null
+        if (toggle) toggle.click()
         ensureDrawerClosed()
         return
       }
-      // 账号钮不连点：菜单是异步弹出的，aria-expanded 要等 React 提交才翻——逐帧点等于
-      // 开了又关（真机 2026-12-20 踩到）。点过一次就等；四百毫秒还没弹出来才算没点上。
-      const trigger = document.querySelector<HTMLButtonElement>('[data-gaea-rail] button[aria-haspopup="menu"]')
+      const frame = shellFrame()
+      if (frame && !frame.hasAttribute('data-sidebar-collapsed') && !sawOpen) {
+        sawOpen = true
+        progressAt = now
+      }
+      // 菜单是异步弹出的，aria-expanded 要等 React 提交才翻——逐帧点等于开了又关
+      //（真机 2026-12-20 踩到）。点过一次就等；四百毫秒还没弹出来才算没点上。
+      const trigger = accountTrigger()
       if (trigger && trigger.getAttribute('aria-expanded') !== 'true' && now - askedAt > 400) {
         askedAt = now
+        progressAt = now
         trigger.click()
       }
-      requestAnimationFrame(tick)
+      setTimeout(tick, POLL_MS)
     }
-    requestAnimationFrame(tick)
+    setTimeout(tick, POLL_MS)
   }, [dismissSheet])
 
   if (!phone) return null
