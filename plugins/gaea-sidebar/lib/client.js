@@ -114,8 +114,10 @@ function GaeaRailWrap(props){
   react.useEffect(()=>{const sync=()=>{settledRef.current=__gaeaLoadSettled()||{};setAssignments(__gaeaLoadAssignments());setAssignReady(__gaeaAssignReady())};window.addEventListener("gaea-board-assignments-changed",sync);window.addEventListener("storage",sync);return()=>{window.removeEventListener("gaea-board-assignments-changed",sync);window.removeEventListener("storage",sync)}},[]);
   const activePanelId=typeof usePanelInfo==="function"?usePanelInfo(info=>(info&&info.activePanelId)||""):"";
   const board=react.useSyncExternalStore(cb=>{__gaeaBoardLs.add(cb);return()=>__gaeaBoardLs.delete(cb)},()=>__gaeaBoard,()=>__gaeaBoard);
-  const pantheonExpandedRef=react.useRef(false);
-  react.useEffect(()=>{if(board!=="众神殿"){pantheonExpandedRef.current=false;return}if(!pantheonExpandedRef.current&&collapsed){pantheonExpandedRef.current=true;toggleSidebarRef.current()}},[board,collapsed]);
+  const boardExpandedRef=react.useRef("");
+  // 进入板块时侧栏若被收起（上游对全幅面板自动收起）就展开一次——每个板块的左列都要可见；
+  // 同板块内用户手动收起不打扰（board 未变早退）。导轨悬浮化后收起态左列全空，这步是板块左列的唯一保障。
+  react.useEffect(()=>{if(boardExpandedRef.current===board)return;boardExpandedRef.current=board;if(collapsed)toggleSidebarRef.current()},[board,collapsed]);
   const boardMeta=__GAEA_BOARD_META[board]||{label:board,mode:"panel",icon:__GAEA_RAIL_GLYPHS.folder};
   const boardMode=boardMeta.mode||"panel";
   const workspaceSnapshot=typeof props.useWorkspaces==="function"?props.useWorkspaces(state=>state):{items:[]};
