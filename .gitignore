@@ -76,3 +76,6 @@ tools/gaea-mobile-shell/.sign/
 tools/gaea-mobile-shell/entry/src/main/resources/rawfile/boot-film.mp4
 tools/gaea-mobile-shell/entry/src/main/resources/rawfile/boot-film.json
 tools/gaea-mobile-shell/entry/src/main/resources/rawfile/fonts/
+
+# gis-mcp 适配桥（Python）运行缓存
+__pycache__/

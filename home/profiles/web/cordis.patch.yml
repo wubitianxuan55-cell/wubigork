@@ -17,9 +17,9 @@
 - id: agent-default-model
   name: "@deepseek-ai/dsh-agent-default-model"
   config:
-    provider: zai-coding-cn
-    model: glm-5.4
-    reasoningEffort: max
+    provider: qwenox
+    model: qwen4-heretic
+    reasoningEffort: high
 # dsh-ops 已摘除（2026-12-20 用户令）：0.5.8 的会话 bash 层对账（lib/session-shells.js
 # reconcile）陷入「撤下→重新发布」循环（由何种会话状态触发未钉死），每轮触发全量工具面重算，
 # 宿主主线程单核 100% 阵发满载、持续数小时——所有请求排队，桌面与手机端页面首字节 4–20 秒
@@ -819,7 +819,9 @@
       config:
         id: proposal-gis
         name: 方案 · GIS
-        description: 方案工作台 + GIS 制图：在方案全部工具之外挂 GIS 引擎 MCP 族（全量 90 件，folium 交互地图带图例/比例尺/图层控制/高德中文底图，几何/CRS/栅格/空间统计），由输入框 GIS 按钮在首回合发出前勾选启用；方案域工具、技能与纪律与「方案」预设完全一致。适合需要真实地理数据图层与空间处理的方案编制。
+        description: 方案工作台 + GIS 制图：在方案全部工具之外挂 GIS 引擎 MCP 族（全量 90 件，folium
+          交互地图带图例/比例尺/图层控制/高德中文底图，几何/CRS/栅格/空间统计），由输入框 GIS
+          按钮在首回合发出前勾选启用；方案域工具、技能与纪律与「方案」预设完全一致。适合需要真实地理数据图层与空间处理的方案编制。
         order: 4
         plugins:
           - id: persona
@@ -1559,7 +1561,7 @@
 - id: ui-theme
   name: "@deepseek-ai/dsh-client-ui-theme"
   config:
-    preference: system
+    preference: light
 
 # 本地/云端引擎进对话路由（pi-ai 自托管/目录路由，README「Add a route from
 # another composition layer」款）。insert 行按路由键合并、不覆盖 dsh-xai-oauth
@@ -1827,12 +1829,6 @@
   config:
     enabled: true
     allowedModels:
-      - provider: acp:pantheon-zcode
-        model: account:bigmodel-individual-coding-plan\GLM-5.3-Flash
-      - provider: acp:pantheon-grok
-        model: grok-4.7
-      - provider: acp:pantheon-codex
-        model: deepseek-flash
       - provider: zai-coding-cn
         model: glm-5.3-flash
       - provider: xai
@@ -1907,4 +1903,4 @@
 - id: dsh-context
   name: dsh-context
   config:
-    defaultOverviewRange: today
+    defaultOverviewRange: 7d
