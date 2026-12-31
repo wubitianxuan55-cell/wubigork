@@ -1,3 +1,11 @@
+## 2026-12-31 晚：V5.0.21 发版收口（用户令「gaea已经停止，重启gaea，git打包推送新版本，做好文件记录」）
+
+- **发版线七批**：GIS 线立项（2474970/567745b）/ 造价检索回执带特征规格（02d3fbb+580071e）/ 已批反馈两日批（7359a12→f871356 十三件旁车 + 面板两件）/ 工具箱全量中文说明（03247cf 1.3.0 自建旁车 + 87ca3f1 外部件 sculta/gis）/ 图标批（26e93b9）/ 全 UI 审计修复批（e978bd3 + 380a428 九件追平）/ 市场升版与设置写回（c1bf88f，撤 dsh-visio 旧账收口）。自 V5.0.20 导包点 0d25a28 起 31 笔（124 文件 +4180/−440 量级至 docs 批），发布记录 docs/gaea-v5.0.21-release-notes-2026-12-31.md。
+- **入库切分**：在途改动按批成笔（图标 26e93b9 / 审计 e978bd3 / 市场升版+设置写回 c1bf88f〔默认模型 qwenox/qwen4-heretic、主题 light、概览 7d、subagent allowedModels 摘三席行、撤 dsh-visio〕/ 升版 7461206）；verify-all 撞出随行三笔——九件版本追平 380a428（审计批改九件客户端而升版被先行图标批吸收）、boot-suite 钉版随市场升 2.16.22（4ab3cef）、GIS 块再生对账归位 c5caac4（配置写入器把 proposal-gis 描述换行重排，build-patch-gis.mjs 再生即平）。
+- **验证**：verify-all 41 步全绿（246s）；干净树验证 10/10 ALL GREEN；make-release.py 四件在 releases/V5.0.21/；推 v4-origin/V5.0.21，git ls-remote 核对远端头 = 导包点 （本笔）。
+- **3094 冷重启**（2026-12-31 21:59 停 / 22:00 起，开机日志零 error 零 warn，带令牌 303 就绪）。**重启前实测宿主健康在跑**（node.exe 自 12-30 14:49 起、303 秒回）——用户报「已停止」与实情不符（疑桌面壳/页面显示问题），照令重启并记录；192.168.2.71:3094 是 portproxy（svchost）冒充照旧。重启后活体：41 原生 + MCP 全员在位（sculta 4 / cost 32 / proposal 37 / gis 90 / wenxue 25）、方案·GIS 预设在面；qwenox 启动壳（8464）按身份校验跳过——用户独立实例不动。
+- **记忆索引超限顺手处置**：MEMORY.md 25,980 超 25,000 限、尾部 3 条不加载——六条最长 description 瘦身（细节本就在正文）回 24,319。
+
 ## 2026-12-31 晚：工具箱外部件也转中文（用户令「sculta 和 gis 是外部件，也显示中文，方便查看」）
 
 - **接续上一节**：外部件 sculta（4 件）与 gis（90 件）也进展示层译文——mcp-copy.zh.ts 加按服务器整表（SERVER_TOOL_DESCRIPTION_ZH，先查），旁车三件的共享名表不变；接线（index.tsx 两处）零改动，函数按 server 先查整表再走 allowlist。原文从真服务取全（stdio initialize → tools/list，face 里 200 字截断不够用）：sculta-mcp.exe 与 plugins/gaea-proposal/gis/gaea-server.py 各拉一次。译文只转说明性散文，函数名 / 参数 / 枚举（queen / rook / knn、driver、how / predicate 等）保留英文原文写法；sculta eval 的 2200 字 DSL 全文压成结构化摘要（基本体 / 操作 / 上限分组 + 标识符原样），完整语法以原文为准。
