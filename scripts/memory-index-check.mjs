@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url'
 //   node scripts/memory-index-check.mjs --self-test  量具自测；本机有记忆目录时顺带报一句现况（不红）
 //   node scripts/memory-index-check.mjs --apply-descs <map.json>
 //                                                    索引瘦身：{"文件.md": "一行短描述"}，原描述全文无损移入正文
+//                                                    （已移入过的文件可再瘦，第二段起用「原索引描述全文·再瘦身」标记）
 //   node scripts/memory-index-check.mjs --install-hook [--post] | --uninstall-hook [--dry-run]
 //                                                    装 / 撤工作空间 hook（<仓库>/.zcode/config.json，不入库，下个会话生效；
 //                                                    默认挂 PreToolUse + SessionStart，--post 加挂写后复量）
@@ -37,6 +38,7 @@ export const LIMIT_LINES = 200
 export const WARN_RATIO = 0.9
 const STATE_NAME = 'memory-index-state.json'
 const MOVED_MARK = '**原索引描述全文**'
+const RESLIM_MARK = '**原索引描述全文·再瘦身**' // 已移入过一次的文件再瘦身时用（描述会长回来，2027-01-01 第二批就撞上）
 const SELF = fileURLToPath(import.meta.url)
 const REPO_ROOT = path.resolve(path.dirname(SELF), '..')
 
@@ -224,7 +226,8 @@ export function rewriteMemoryFile(text, nextDesc, stamp) {
   while (di + span < fmLines.length && fmLines[di + span].trim() !== '' && /^\s/.test(fmLines[di + span])) span++
   if (old === nextDesc) return { text, oldDesc: old, changed: false }
   assertPlainScalar(nextDesc)
-  if (text.includes(MOVED_MARK)) throw new Error('这份文件已经移入过原描述，再瘦身请直接改正文与 description')
+  // 已移入过一次的也再移（换标记区分批次）；描述会随后续改写长回来，只许移一次等于没有出口
+  const mark = text.includes(MOVED_MARK) ? RESLIM_MARK : MOVED_MARK
   const bodyLines = text.slice(m[0].length).split(/\r?\n/)
   const ci = bodyLines.findIndex((l) => l.trim() === '[Current Memory]')
   const hi = bodyLines.findIndex((l) => l.trim() === '[Memory History]')
@@ -232,7 +235,7 @@ export function rewriteMemoryFile(text, nextDesc, stamp) {
   // bodyLines[0] 是紧贴结束 --- 的那个换行本身，重拼时从下一行起，原样保留 frontmatter 后有没有空行
   const head = bodyLines.slice(1, hi)
   while (head.length && head[head.length - 1].trim() === '') head.pop()
-  const moved = `${MOVED_MARK}（${stamp} 索引瘦身时从 description 移入正文保存；细节以本节上文为准，两者不一致时以日期更晚的说法为准）：`
+  const moved = `${mark}（${stamp} 索引瘦身时从 description 移入正文保存；细节以本节上文为准，两者不一致时以日期更晚的说法为准）：`
   fmLines.splice(di, span, 'description: ' + nextDesc)
   const out = ['---', ...fmLines, '---', ...head, '', moved, '', old, '', ...bodyLines.slice(hi)]
   return { text: out.join(eol), oldDesc: old, changed: true }
@@ -540,7 +543,8 @@ function selfTest() {
     check('新描述相同则不改', rewriteMemoryFile(one, '很长很长的原描述——细节甲、细节乙', '2026-12-26').changed === false)
     const bad = (d) => { try { rewriteMemoryFile(one, d, '2026-12-26'); return false } catch { return true } }
     check('坏描述一律拒绝（多行 / 冒号空格 / 井号 / 指示符开头 / 空 / 制表）', bad('a\nb') && bad('a: b') && bad('a #b') && bad('- 开头') && bad('  ') && bad('a\tb'))
-    check('已移入过的不重复移', (() => { try { rewriteMemoryFile(r.text, '再短一点', '2026-12-27'); return false } catch { return true } })())
+    const again = rewriteMemoryFile(rewriteMemoryFile(r.text, '规则一句改写版（细节在正文）', '2026-12-27').text, '规则一句', '2026-12-28')
+    check('已移入过的再瘦身：换「再瘦身」标记、新一段落在上一段之后', again.changed && again.text.includes('**原索引描述全文**（2026-12-26') && again.text.includes('**原索引描述全文·再瘦身**（2026-12-27') && again.text.includes('**原索引描述全文·再瘦身**（2026-12-28') && again.text.indexOf('规则一句改写版（细节在正文）') > again.text.indexOf('细节甲、细节乙') && again.text.indexOf('规则一句改写版（细节在正文）') < again.text.indexOf('[Memory History]') && (again.text.match(/\*\*原索引描述全文/g) || []).length === 3)
     const crlf = rewriteMemoryFile(one.replace(/\n/g, '\r\n'), '新描述', '2026-12-26').text
     check('CRLF 文件按 CRLF 回写', crlf.includes('\r\n') && !/[^\r]\n/.test(crlf))
     // 8 批量瘦身：先全试算再落盘
