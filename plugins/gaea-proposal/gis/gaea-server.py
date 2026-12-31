@@ -101,6 +101,26 @@ def create_web_map(
     """
     try:
         m = folium.Map(location=[20, 0], zoom_start=2, tiles=_resolve_basemap(basemap))
+        # 高德瓦片显式钉缩放级别（fbmy9sjx1p-0：卫星影像原生 18 级，不钉时地图
+        # 允许放大到无瓦片档，比例尺/级别标注跟着错）。
+        if str(basemap).strip().lower() in _GAODE_ALIASES:
+            try:
+                prov = _resolve_basemap(basemap)
+                m = folium.Map(
+                    location=[20, 0], zoom_start=2, tiles=None,
+                    max_zoom=int(getattr(prov, 'max_zoom', 18)) + 1,
+                )
+                folium.raster_layers.TileLayer(
+                    tiles=prov.build_url(),
+                    attr=prov.get('attr', ''),
+                    name=prov.get('name', basemap),
+                    max_zoom=int(getattr(prov, 'max_zoom', 18)),
+                    max_native_zoom=int(getattr(prov, 'max_native_zoom', getattr(prov, 'max_zoom', 18))),
+                    show=True, control=True,
+                ).add_to(m)
+            except Exception:
+                m = folium.Map(location=[20, 0], zoom_start=2, tiles=_resolve_basemap(basemap))
+        layer_bounds = []
         legend_items = []
 
         for layer in layers:
@@ -110,6 +130,11 @@ def create_web_map(
             if gdf.crs is not None and gdf.crs.to_epsg() != 4326:
                 gdf = gdf.to_crs("EPSG:4326")
             fields = [c for c in gdf.columns if c != gdf.geometry.name]
+            try:
+                minx, miny, maxx, maxy = gdf.total_bounds
+                layer_bounds.append((miny, minx, maxy, maxx))
+            except Exception:
+                pass
 
             if "column" in style:
                 column = style["column"]
@@ -132,16 +157,26 @@ def create_web_map(
                 legend_items.extend(color_map.items())
             else:
                 color = style.get("color", "blue")
+                _weight = style.get("weight", 2)
+                _opacity = style.get("fillOpacity", 0.5)
+                _dash = style.get("dashArray")
                 folium.GeoJson(
                     gdf,
                     name=label,
-                    style_function=lambda x, col=color: {
-                        "color": col, "fillColor": col, "weight": 2, "fillOpacity": 0.5,
+                    style_function=lambda x, col=color, w=_weight, op=_opacity, dash=_dash: {
+                        "color": col, "fillColor": col, "weight": w, "fillOpacity": op,
+                        **({"dashArray": dash} if dash else {}),
                     },
                     tooltip=folium.GeoJsonTooltip(fields=fields, aliases=fields) if fields else None,
                 ).add_to(m)
                 legend_items.append((label, color))
 
+        if layer_bounds:
+            min_lat = min(b[0] for b in layer_bounds)
+            min_lon = min(b[1] for b in layer_bounds)
+            max_lat = max(b[2] for b in layer_bounds)
+            max_lon = max(b[3] for b in layer_bounds)
+            m.fit_bounds([[min_lat, min_lon], [max_lat, max_lon]])
         folium.LayerControl().add_to(m)
         if show_grid:
             folium.LatLngPopup().add_to(m)
