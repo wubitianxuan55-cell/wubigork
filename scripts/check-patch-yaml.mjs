@@ -676,7 +676,7 @@ for (const needle of ['## 记忆', '不把短期剧情状态']) {
 }
 
 // ── 编程板块专属预设（2026-12-15）──构件=官方 standard 全集（子代理三行/present/pwsh 锚），
-// persona=Gaea 编程人设；板块导航默认预设由 fork-sidebar 指到 code。
+// persona=Gaea 编程人设；板块导航默认预设由 gaea-sidebar 的板块目录（boards.ts）指到 code。
 if (!codePreset) {
   console.error('FAIL: preset-code missing')
   process.exit(1)
@@ -703,45 +703,62 @@ for (const id of [...SUBAGENT_ROWS, 'present', 'tool-pwsh', 'compaction', 'progr
   }
 }
 {
-  const forkSrc = fs.readFileSync(join(root, 'scripts/fork-sidebar.mjs'), 'utf8')
-  if (!/"编程":\{label:"编程",mode:"workspace",workspace:"编程",preset:"code"/.test(forkSrc)) {
-    console.error('FAIL: fork-sidebar 编程 board meta must pin preset "code"')
+  // 板块导航的源码（2027-01-01 起左列交还官方 ui-sidebar，板块目录 / 新会话策略 / 悬浮导轨在
+  // plugins/gaea-sidebar/client；此前在 scripts/fork-sidebar.mjs 对官方压缩包的手术补丁里）
+  const sidebarSrc = ['boards.ts', 'policy.ts', 'rail.tsx', 'index.tsx']
+    .map((file) => fs.readFileSync(join(root, 'plugins/gaea-sidebar/client', file), 'utf8')).join('\n')
+  if (!/'编程': \{ label: '编程', mode: 'workspace', workspace: '编程', preset: 'code'/.test(sidebarSrc)) {
+    console.error('FAIL: gaea-sidebar boards.ts 编程 board meta must pin preset "code"')
     process.exit(1)
   }
-  // 记忆库必须挂在一级导轨：导轨是 fork-sidebar 的固定清单（RAIL + DSH）拼出来的，面板自己登记的
-  // sidebar.panellist 条目只进隐藏的官方列——不进清单用户就找不到入口（2026-12-15 真机：DOM 里
-  // 有按钮、导轨上没画）。gaea-memory 是自建面板，照 gaea-toolbox 进 RAIL 并登记 board meta。
-  if (!/\{id:"gaea-memory",label:"记忆库",board:"记忆库",workspace:true,icon:__GAEA_BOARD_META\["记忆库"\]\.icon\}/.test(forkSrc)
-    || !/"记忆库":\{label:"记忆库",mode:"panel",icon:__GAEA_RAIL_GLYPHS\.memory\}/.test(forkSrc)
-    // 可恢复的板块标签清单（尾部）：记忆库之后 2026-12-27 起还有「工作区归属」面板（gaea-assign）
-    || !/"工具箱","记忆库","工作区归属"\]\.includes\(__gaeaSaved\)/.test(forkSrc)) {
-    console.error('FAIL: fork-sidebar 必须把 gaea-memory（记忆库）列进 RAIL 并登记 board meta，否则记忆库入口不在一级导轨上')
+  // 记忆库必须挂在悬浮导轨上：导轨是 boards.ts 的固定清单（RAIL + DSH），面板自己登记的
+  // sidebar.panellist 条目会被 rail.tsx 从官方面板清单里摘掉——不进 RAIL 用户就找不到入口
+  //（2026-12-15 真机：DOM 里有按钮、导轨上没画）。gaea-memory 是自建面板，照 gaea-toolbox 进 RAIL 并登记 board meta。
+  if (!/\{ id: 'gaea-memory', label: '记忆库', icon: GLYPHS\.memory \}/.test(sidebarSrc)
+    || !/'记忆库': \{ label: '记忆库', mode: 'panel', icon: GLYPHS\.memory \}/.test(sidebarSrc)
+    // 活动面板 → 板块的反推表也要有它（官方面板清单 / 更多菜单切板块时左列跟着切）
+    || !/'gaea-memory': '记忆库',/.test(sidebarSrc)) {
+    console.error('FAIL: gaea-sidebar 必须把 gaea-memory（记忆库）列进 RAIL 并登记 board meta / 面板映射，否则记忆库入口不在悬浮导轨上')
     process.exit(1)
   }
-  if (/dsh-memory-explorer/.test(forkSrc)) {
-    console.error('FAIL: fork-sidebar 不得再挂社区件的 dsh-memory-explorer（记忆库入口只留 gaea-memory）')
+  // 工作区归属面板（2026-12-27 起同在导轨）
+  if (!/\{ id: 'gaea-assign', label: '工作区归属', icon: GLYPHS\.assign \}/.test(sidebarSrc)) {
+    console.error('FAIL: gaea-sidebar RAIL 必须列 gaea-assign（工作区归属面板）')
+    process.exit(1)
+  }
+  if (/dsh-memory-explorer/.test(sidebarSrc)) {
+    console.error('FAIL: gaea-sidebar 不得再挂社区件的 dsh-memory-explorer（记忆库入口只留 gaea-memory）')
     process.exit(1)
   }
   // 新建书籍链（2026-12-26 真机修复回归）：createBookWorkspace 必须回 workspaceId
   // 字符串（回执 value.workspace 是 WorkspaceView 对象——整对象往下传会让
   // openWorkspace 的 connectBlank 撞「unknown workspace [object Object]」，书骨架
-  // 落了盘、工作区注册了却打不开）；弹框文案的 C:\AI\tuwen 在组件模板串里要写
-  // 四道反斜杠（两层转义：模板串一层、bundle 单引号串一层），少一层运行时就被
-  // \A/\t 吃掉（真机见过「C:AI uwen」）；打开新书必须带 wenxue 板块预设。
-  if (!/const ws=made\.value&&made\.value\.workspace;const wid=typeof ws===`string`\?ws:\(ws&&ws\.workspaceId\)\|\|``;/.test(forkSrc)
-    || !/return wid\}catch\(e\)\{console\.warn\(`gaea-sidebar createBookWorkspace failed`/.test(forkSrc)
-    || /return made\.value\.workspace\}/.test(forkSrc)) {
-    console.error('FAIL: fork-sidebar createBookWorkspace 必须回 workspaceId 字符串（整对象传 openWorkspace 会撞 unknown workspace [object Object]）')
+  // 落了盘、工作区注册了却打不开）；打开新书必须带 wenxue 板块预设（不带会落默认档会话进书工作区）。
+  if (!/export async function createBookWorkspace\(ctx: any, name: string\): Promise<string>/.test(sidebarSrc)
+    || !/const wid = typeof ws === 'string' \? ws : \(ws && ws\.workspaceId\) \|\| ''/.test(sidebarSrc)
+    || /return made\.value\.workspace\b/.test(sidebarSrc)) {
+    console.error('FAIL: gaea-sidebar createBookWorkspace 必须回 workspaceId 字符串（整对象传 openWorkspace 会撞 unknown workspace [object Object]）')
     process.exit(1)
   }
-  // String.raw：源码里是四道反斜杠字面量（模板串→bundle 单引号串两层转义）
-  if (!forkSrc.includes(String.raw`新书名（将建在 C:\\\\AI\\\\tuwen 下）`)) {
-    console.error('FAIL: fork-sidebar 新建书弹框的 C:\\AI\\tuwen 文案要写四道反斜杠（两层转义），少一层运行时显示就烂')
+  // 弹框文案的 C:\AI\tuwen：源码的普通字符串里写两个反斜杠（运行时一个）。写单个会被 \A/\t
+  // 吃成「C:AI uwen」（真机见过）；fork 时代在组件模板串里要写四道，现在不许再按旧层数写。
+  if (!sidebarSrc.includes(String.raw`新书名（将建在 C:\\AI\\tuwen 下）`) || sidebarSrc.includes(String.raw`C:\\\\AI`)) {
+    console.error('FAIL: gaea-sidebar 新建书弹框的 C:\\AI\\tuwen 文案在源码里要写两个反斜杠，少一层运行时显示就烂')
     process.exit(1)
   }
-  if (!/openBoardWorkspace:async\(id,preset\)=>\{await workspaceNavigation\.openWorkspace\(id,void 0,preset\?\{agentPreset:preset\}:void 0\)\}/.test(forkSrc)
-    || !/await openWorkspace\(wid,"wenxue"\)/.test(forkSrc)) {
-    console.error('FAIL: fork-sidebar 新建书链打开新书必须经 openBoardWorkspace 带 wenxue 板块预设（GaeaRailWrap 工厂作用域没有 ctx，不许直摸 workspaceNavigation；不带预设会落默认档会话进书工作区）')
+  if (!/void uiWorkspace\.openWorkspace\(wid, undefined, \{ agentPreset: preset \}\)/.test(sidebarSrc)
+    || !/openWorkspace\(wid, 'wenxue'\)/.test(sidebarSrc)) {
+    console.error('FAIL: gaea-sidebar 新建书链打开新书必须带 wenxue 板块预设（不带会落默认档会话进书工作区）')
+    process.exit(1)
+  }
+  // 官方侧栏壳在场（2027-01-01 用户令「左侧面板改成官方插件」）：补丁里不再停用 ui-sidebar；
+  // 导航条登记在上游布局的壳层槽 shell.overlay（细钉子在 check-desktop-shell）
+  if (/^- id: ui-sidebar[ \t]*\r?\n(?:[ \t]+[^\n]*\r?\n)*?[ \t]+disabled: true/.test(fs.readFileSync(join(root, 'home/profiles/web/cordis.patch.yml'), 'utf8'))) {
+    console.error('FAIL: profile 补丁不得停用 ui-sidebar（左列是官方件原样；停用它=回到 fork 时代，官方侧栏的子槽声明会与 gaea-sidebar 冲突）')
+    process.exit(1)
+  }
+  if (!/ctx\.slots\.inject\('shell\.overlay'/.test(sidebarSrc)) {
+    console.error('FAIL: gaea-sidebar 必须把悬浮导轨登记进 shell.overlay 壳层槽')
     process.exit(1)
   }
 }

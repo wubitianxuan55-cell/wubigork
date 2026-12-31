@@ -89,42 +89,87 @@ export default {
     await act(async () => { await sleep(80) })
     t('系统返回（历史后退）收「更多」面板', !doc.querySelector('[data-gaea-phone-sheet]'))
 
-    // 「更多」→「设置」直达：替用户点 抽屉开关 → 账号菜单 → 菜单里自动聚焦的那项（设置）。
-    // 这里把上游的三步 DOM 摆出来（壳架 / 导轨里的账号钮 / 弹出的菜单），只认结构属性。
+    // 「更多」→「设置」直达（2027-01-01 起左列是官方 ui-sidebar，照官方 DOM 的真实形态摆）：
+    // 替用户 开抽屉（主区的 button[data-sidebar-toggle]「打开侧边栏」）→ 点侧栏列里最后一枚
+    // aria-haspopup="menu" 钮（账号菜单；行菜单与「更多」也是 menu 钮，不能点到它们）→
+    // 点页级菜单里的「设置」项（指针打开时上游不打自动聚焦标记，按文案认）→ 同步收抽屉。
+    // 设置面板是页级全屏模态（不在侧栏列里），挂上来后给侧栏列打 inert。
     const frame = doc.createElement('div')
     frame.className = 'x_frame'
     frame.setAttribute('data-sidebar-drawer', '')
     frame.setAttribute('data-sidebar-collapsed', '')
-    const opener = doc.createElement('button')
-    opener.setAttribute('data-sidebar-opener', '')
-    const rail = doc.createElement('div')
-    rail.setAttribute('data-gaea-rail', '')
-    const trigger = doc.createElement('button')
-    trigger.setAttribute('aria-haspopup', 'menu')
-    const menu = doc.createElement('div')
-    menu.setAttribute('role', 'menu')
     const picks = []
-    const item = (focus) => {
+    const button = (attrs, onClick, text) => {
       const el = doc.createElement('button')
-      el.setAttribute('role', 'menuitem')
-      if (focus) el.setAttribute('data-dsh-automatic-focus', '')
-      el.addEventListener('click', () => { picks.push(focus ? 'settings' : 'sign-out') })
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v)
+      if (text) el.textContent = text
+      el.addEventListener('click', () => onClick(el))
       return el
     }
-    menu.appendChild(item(true))
-    menu.appendChild(item(false))
-    opener.addEventListener('click', () => { frame.removeAttribute('data-sidebar-collapsed'); doc.body.appendChild(rail) })
-    trigger.addEventListener('click', () => { trigger.setAttribute('aria-expanded', 'true'); doc.body.appendChild(menu) })
-    rail.appendChild(trigger)
+    const opener = button({ 'data-sidebar-toggle': '', 'aria-label': '打开侧边栏' }, () => {
+      picks.push('open')
+      frame.removeAttribute('data-sidebar-collapsed')
+      frame.appendChild(column)
+    })
+    const column = doc.createElement('div')
+    column.className = 'x_sidebarCol'
+    // 列里的行菜单与「更多」：同为 menu 钮，都不许被点到
+    const rowMenu = button({ 'aria-haspopup': 'menu', 'data-context-menu-trigger': '', 'aria-label': '工作区“x”的操作' }, () => picks.push('row-menu'))
+    const more2 = button({ 'aria-haspopup': 'menu', 'aria-label': '更多', 'aria-expanded': 'false' }, () => picks.push('more-menu'), '更多')
+    const account = button({ 'aria-haspopup': 'menu', 'aria-label': '账号菜单', 'aria-expanded': 'false' }, (el) => {
+      picks.push('account')
+      el.setAttribute('aria-expanded', 'true')
+      doc.body.appendChild(menu)
+    }, '无衣师尹')
+    const closer = button({ 'data-sidebar-toggle': '', 'aria-label': '收起侧边栏' }, () => {
+      picks.push('close')
+      frame.setAttribute('data-sidebar-collapsed', '')
+      column.remove()
+    })
+    column.appendChild(rowMenu)
+    column.appendChild(more2)
+    column.appendChild(account)
+    column.appendChild(closer)
+    const menu = doc.createElement('div')
+    menu.setAttribute('role', 'menu')
+    for (const [text, tag] of [['意见反馈', 'feedback'], ['设置Ctrl+Alt+S', 'settings'], ['退出登录', 'sign-out']]) {
+      menu.appendChild(button({ role: 'menuitem' }, () => {
+        picks.push(tag)
+        if (tag === 'settings') {
+          menu.remove()
+          doc.body.appendChild(settingsPanel)
+          frame.setAttribute('inert', '') // 模态的焦点陷阱：此后侧栏列里的钮点不动
+        }
+      }, text))
+    }
+    const settingsPanel = doc.createElement('div')
+    settingsPanel.setAttribute('data-settings-panel', '')
+    settingsPanel.setAttribute('role', 'dialog')
     frame.appendChild(opener)
     doc.body.appendChild(frame)
     await click(more)
     const settingsTool = qa('[data-gaea-phone-tool="settings"]')[0]
     t('「更多」里有「设置」入口', !!settingsTool && /设置/.test(settingsTool.textContent))
     if (settingsTool) await click(settingsTool)
-    await act(async () => { await sleep(120) })
-    t('「设置」直达：开抽屉 → 点账号菜单 → 只点自动聚焦的那项', JSON.stringify(picks) === '["settings"]', JSON.stringify(picks))
+    await act(async () => { await sleep(1500) })
+    t('「设置」直达：开抽屉 → 只点账号菜单那一枚（行菜单 / 「更多」不碰，且只点一次）→ 点菜单里的「设置」项', JSON.stringify(picks.filter((p) => p !== 'close')) === JSON.stringify(['open', 'account', 'settings']), JSON.stringify(picks))
+    t('点完同步收抽屉（设置面板是页级模态，抽屉收了它照样在）', picks[picks.length - 1] === 'close' && frame.hasAttribute('data-sidebar-collapsed') && !!doc.querySelector('[data-settings-panel]'), JSON.stringify(picks))
     t('点完收「更多」面板', !doc.querySelector('[data-gaea-phone-sheet]'))
-    frame.remove(); rail.remove(); menu.remove()
+    // 底栏：再点一下当前工作区板块 = 开抽屉（openDrawer 走同一枚官方开关钮）
+    picks.length = 0
+    frame.removeAttribute('inert')
+    settingsPanel.remove()
+    const litTab = qa('[data-gaea-phone-tab]').find((el) => el.getAttribute('data-gaea-phone-tab') === '文学')
+    await act(async () => {
+      // 当前板块改成「文学」：只走 storage 同步（gaea-board-changed 会顺带起一轮「收抽屉」轮询，和紧随其后的开抽屉抢拍）
+      window.__GAEA_BOARD__ = '文学'
+      window.localStorage.setItem('gaea.board-current.v2', '文学')
+      window.dispatchEvent(new window.Event('storage'))
+      await sleep(40)
+    })
+    await click(litTab)
+    await act(async () => { await sleep(300) })
+    t('底栏再点当前板块 = 开抽屉（点官方「打开侧边栏」钮）；板块没变就不收', picks.includes('open') && !picks.includes('close') && !frame.hasAttribute('data-sidebar-collapsed'), JSON.stringify(picks))
+    frame.remove(); column.remove(); menu.remove(); settingsPanel.remove()
   },
 }

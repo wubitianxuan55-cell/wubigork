@@ -23,7 +23,10 @@ const PLAN = [
   ['board-home.mjs', []], ['board-home.mjs', ['--variant=empty']], ['board-home.mjs', ['--variant=offline']], ['board-home.mjs', ['--variant=late-host']], // 2026-12-28：点板块不再新建会话——板块首页的挂载 / 三个动作 / 空态 / 宿主路由不在时的本地口径 / 路由晚于页面起来时旧数据不被冲掉
   ['board-home.mjs', ['--variant=fresh-profile']], // 2026-12-28：全新配置对着健康宿主表——第一次同步做完之前 synced() 为假、不发任何按键写入
   ['assign-panel.mjs', []], // 2026-12-28：归属各端共用——归属面板经宿主路由读写、别的端改了跟着重画
-  ['home-split.mjs', []], ['phone.mjs', []], ['phone-reader.mjs', []], // 手机模式：独立首页树、外壳层（底栏 / 沉浸申请）与文学阅读室手机形态
+  ['home-split.mjs', []], ['phone.mjs', []], ['phone-reader.mjs', []], // 手机模式：独立首页树、外壳层（底栏 / 沉浸申请 / 「更多 → 设置」直达）与文学阅读室手机形态
+  // 2027-01-01 左列交还官方 ui-sidebar：悬浮导轨 + 板块行为层（注册面 / 点板块 / 树过滤 / 隐私 / 建书链 / 新会话策略 / 板块跟随 / 收起态 / rAF 兜底 / 自动归入）；
+  // late-host = 宿主归属路由晚到时第一次同步前不归入、新会话策略不凭空建工作区
+  ['sidebar.mjs', []], ['sidebar.mjs', ['--variant=late-host']],
   ['shell-bridge.mjs', []], // 壳的任务提醒桥：在跑数 / 答完 / 等确认的报文序列与点通知回来的打开动作
   // 2026-12-27 桌面壳：同一座桥认 GaeaDesktop 标记；没有壳标记的普通浏览器不装（负向对照）
   ['shell-bridge-desktop.mjs', []], ['shell-bridge-none.mjs', []],

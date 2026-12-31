@@ -1,8 +1,8 @@
 {
   "name": "gaea-sidebar",
-  "version": "1.8.0",
+  "version": "2.0.0",
   "icon": "icon.svg",
-  "description": "Gaea 自建：导航壳——56px 板块轨 + 板块化会话列/归属管理（官方 ui-sidebar 的手术级 fork）。",
+  "description": "Gaea 自建：板块导航与左列行为层——左列是官方 ui-sidebar 原样，本包只挂悬浮导轨（上游 shell.overlay 壳层槽）、新会话行旁的板块标签与板块行为（工作空间树按归属过滤 / 新会话按板块预设 / 归属自动归入 / 文学建书）。2027-01-01 起不再 fork 官方包。",
   "private": true,
   "type": "module",
   "main": "lib/index.js",
@@ -25,6 +25,7 @@
         "@deepseek-ai/dsh-api-workspace-controller",
         "@deepseek-ai/dsh-client-ui-renderer",
         "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar",
         "@deepseek-ai/dsh-client-ui-session",
         "@deepseek-ai/dsh-client-ui-workspace",
         "@deepseek-ai/dsh-client-locale",

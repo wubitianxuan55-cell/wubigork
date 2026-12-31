@@ -1,10 +1,10 @@
 # Your patch layer for this dsh profile, applied after every bundle layer:
 # a top-level YAML array of loader patch entries (id-targeted config
 # overrides, disables, and insert lists; `!!js` expressions allowed).
-# 官方侧栏壳停用：gaea-sidebar 影子注册 `sidebar` 槽且必须独占子槽声明
-# （子槽名全局唯一，双声明=required 插件激活失败卡启动）。撤下本行即回官方壳。
-- id: ui-sidebar
-  disabled: true
+# 官方侧栏壳 ui-sidebar 原样启用（2027-01-01 用户令「左侧面板改成官方插件」）：此前这里停用它、
+# 由 gaea-sidebar 的手术级 fork 影子注册 `sidebar` 槽。现在 gaea-sidebar 不再注册 `sidebar` 槽
+#（子槽名全局唯一，双声明=required 插件激活失败），只挂 shell.overlay 的悬浮导轨与
+# sidebar.session.action 的板块标签——本行不许再写成 disabled，check-desktop-shell 守着。
 # 品牌四槽（sidebar.brand.mark / name、conversation.hero.brand.mark）由 gaea-desktop 的
 # brand 半边独占。社区件 dsh-logo-swap 盯的是同一批槽位、装上即重复注册（现已不在 profile）；
 # 留这条 disable 行防它经市场回装，摘掉本行 = 回官方品牌。

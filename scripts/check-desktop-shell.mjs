@@ -8,6 +8,8 @@
 //      页面在位而宿主没了时壳会守望到并重新交接（host-watch 接线 + 默认口径）；
 //   4. 壳 ↔ 网页的标记契约：壳 UA 带 GaeaDesktop、桥同时认 GaeaShell / GaeaDesktop、随包字体只认 GaeaShell、
 //      进板块走 gaea-open-board、两端的板块目录一致；
+//      左列交还官方 ui-sidebar（2027-01-01）：profile 补丁不再停用它、gaea-sidebar 不注册 sidebar 槽、
+//      导航条是 shell.overlay 的悬浮导轨、板块行为（筛选 / 预设 / 归属 / 建书）钉 gaea-sidebar/client 源码；
 //   5. 官方桌面同款：无原生标题栏 + 覆盖条（高度取官方常量）、快捷键走不可见菜单项、系统通知的写法、不打 data-platform；
 //   6. Windows 集成只在打包态：协议 / 跳转列表 / 自启 / 快捷方式；快捷方式带应用身份标记，旧网页入口只认启动器那一种；
 //   7. 出包清单：src\ 下的每个文件都在 build.mjs 的 SOURCE_FILES 里，exe 图标经 rcedit 换上。
@@ -43,9 +45,21 @@ const build = read(`${SHELL}/build.mjs`)
 const shellPkg = read(`${SHELL}/package.json`)
 const bridge = read('plugins/gaea-desktop/client/mobile/shellBridge.ts')
 const boardHomes = read('plugins/gaea-desktop/client/boardHomes.tsx')
-// 侧栏 fork 的生成物（scripts/fork-sidebar.mjs 产出）：导轨常驻与面板清单位置两条契约钉在它身上
-const sidebarFork = read('plugins/gaea-sidebar/lib/client.js')
-// 工作区归属面板（gaea-desktop 客户端）与它的三处入口：归属键 / 事件名要和 fork 逐字一致
+// gaea-sidebar 的客户端源码（2027-01-01 起左列交还官方 ui-sidebar，本包只剩悬浮导轨 + 板块行为层；
+// client/ 下的源码经 build.mjs 打成 lib/client.js）。钉子钉源码、不钉生成物——2027-01-01 前这里是
+// scripts/fork-sidebar.mjs 对官方压缩包做字符串手术的 fork，钉子全钉在压缩产物上，基座每升一次都要
+// 重新找锚点。index.tsx = 登记；boards.ts = 板块目录与状态；rail.tsx = 悬浮导轨 + 板块行为；
+// policy.ts = 新会话按板块预设 + 工作区首建；chip.tsx = 新会话行旁的板块标签。
+const sidebarSrc = (file) => stripJsComments(read(`plugins/gaea-sidebar/client/${file}`))
+const sbIndex = sidebarSrc('index.tsx')
+const sbBoards = sidebarSrc('boards.ts')
+const sbRail = sidebarSrc('rail.tsx')
+const sbPolicy = sidebarSrc('policy.ts')
+const sbChip = sidebarSrc('chip.tsx')
+const sidebarPkg = JSON.parse(read('plugins/gaea-sidebar/package.json'))
+// profile 补丁（剥掉注释行）：官方 ui-sidebar 必须在场
+const profilePatch = stripComments(read('home/profiles/web/cordis.patch.yml'))
+// 工作区归属面板（gaea-desktop 客户端）与它的三处入口：归属键 / 事件名要和左列行为层逐字一致
 const assignPanel = read('plugins/gaea-desktop/client/workspaceAssign.tsx') + read('plugins/gaea-desktop/client/index.tsx') + read(`${SHELL}/src/boards.js`)
 // 归属的读写方（2026-12-28 起真源在宿主、各端共用）：共享客户端模块 + gaea-desktop 宿主半边的路由，
 // 以及经它读写的众神殿 / 造价 / 方案客户端
@@ -174,57 +188,148 @@ const CHECKS = [
     },
     fail: '壳的板块目录（src\\boards.js）必须与网页首页目录 LAUNCHER_BOARDS 逐项一致（id / 名称 / 分组）——跳转列表与 gaea:// 靠它对上' },
 
-  // ---- 4b. 左列与导轨（2026-12-27 用户令：导轨常驻左侧不隐藏；插件 / 插件市场回到工作区列表上方） ----
-  { id: 'rail-resident-titlebar', group: '左列与导轨', text: () => sidebarFork,
-    ok: (t) => /const frame=document\.querySelector\('\[class\*="_frame"\]\[data-sidebar-collapsed="true"\]'\);/.test(t)
-      && /if\(cols&&\/\^56px\\s\/\.test\(cols\)\)frame\.style\.gridTemplateColumns="0px"\+cols\.slice\(4\);/.test(t)
-      && /frame\.style\.setProperty\("--dsh-windows-sidebar-width","0px"\)/.test(t)
-      && /observer\.observe\(frame\|\|document\.body,\{attributes:true,subtree:!frame,attributeFilter:\["style","data-sidebar-collapsed"\]\}\)/.test(t)
-      && /\[data-gaea-collapsed\] \[data-gaea-rail\]\{position:fixed!important/.test(t),
-    fail: '导轨已悬浮化（2026-12-31 用户令「导轨默认隐藏，只有鼠标过来才弹出」）：收起态首列必须归零（旧 56px 留位观察器已反转，壳/浏览器两模式都不许留空白列），触发带与导轨在收起态下 fixed 逃出 0px 列裁剪，悬停弹出照常工作' },
-  { id: 'panels-above-workspaces', group: '左列与导轨', text: () => sidebarFork,
+  // ---- 4b. 左列与导轨（2027-01-01 用户令「左侧面板改成官方插件，导轨变成单独的悬浮导航条，同时保留工作空间的筛选」）----
+  { id: 'official-sidebar-restored', group: '左列与导轨', text: () => profilePatch + '\n<<<PKG>>>\n' + sbIndex,
     ok: (t) => {
-      const seed = /const NO_PANELS=\[([^\]]*)\]/.exec(t)
-      if (!seed) return false
-      const unpinned = seed[1].split(',').map((x) => x.replace(/`/g, ''))
-      return ['dsh-market', 'schedules', 'dsh-context', 'plugins'].every((id) => !unpinned.includes(id))
-        && ['gaea-home', 'gaea-wenxue', 'gaea-dream', 'gaea-modelcenter', 'gaea-toolbox', 'gaea-memory', 'gaea-pantheon', 'gaea-assign'].every((id) => unpinned.includes(id))
-        // 造价 / 方案的启动器面板已撤（点板块开板块首页），不再登记官方面板清单，种子表里也不该再有它们
-        && !unpinned.includes('gaea-cost') && !unpinned.includes('gaea-proposal')
-        && !t.includes('[data-gaea-official-workspace] [class*=_panelList]{display:none')
-        && /collapsed&&DSH\.map\(p=>railButton\(p\.id,p\.label/.test(t)
-        // 左列统一（2026-12-31 用户选「显示全部工作空间」）：入口面板占位分支已撤，全部板块同构渲染工作区列（官方树不过滤）
-        && !/children:\[boardHeader,panelSection,toolRows,sidebarFoot\]/.test(t)
-        && !/"data-gaea-tool-rows":true/.test(t)
-        && /"data-gaea-official-workspace":true/.test(t)
+      const [patch, index] = t.split('\n<<<PKG>>>\n')
+      const inject = sidebarPkg.dsh?.client?.inject || []
+      // 补丁里 ui-sidebar 的条目（若有）不得带 disabled
+      const noDisable = ![...patch.matchAll(/- id: ui-sidebar[ \t]*$/gm)].some((m) => /disabled/.test(patch.slice(m.index, m.index + 300).split(/\n- /)[0]))
+      // gaea-sidebar 只许挂 sidebar.session.action 这一个官方子槽——sidebar 壳槽仍由官方包独占
+      //（子槽名全局唯一，双声明=required 插件激活失败卡启动）
+      const slotNames = index.match(/name: 'sidebar[^']*'|inject\('sidebar[^']*'/g) || []
+      return noDisable && inject.includes('@deepseek-ai/dsh-client-ui-sidebar')
+        && slotNames.every((s) => /'sidebar\.session\.action'/.test(s))
     },
-    fail: '插件 / 插件市场 / 自动化任务 / 上下文洞察在左列官方面板清单里（工作区列表上方，钉住、清单不再被 CSS 藏掉）；导轨只在收起态保留它们；Gaea 自己的面板与首页不钉（入口在导轨）；造价 / 方案已没有可钉的启动器面板，种子表里不留死 id' },
+    fail: '左列是官方 ui-sidebar 原样（2027-01-01 用户令）：profile 补丁不得再停用 ui-sidebar；gaea-sidebar 的 dsh.client.inject 必须带官方 ui-sidebar 包（等它先就位），且只许挂 sidebar.session.action 子槽——sidebar 壳槽由官方包独占，双声明会让 required 插件激活失败卡启动' },
+  { id: 'rail-floating-overlay', group: '左列与导轨', text: () => sbIndex + '\n<<<RAIL>>>\n' + sbRail,
+    ok: (t) => {
+      const [, rail] = t.split('\n<<<RAIL>>>\n')
+      return /ctx\.slots\.inject\('shell\.overlay', \(\) =>\s*ctx\.slots\.register\(\{ name: 'shell\.overlay', id: 'gaea-rail' \}, function GaeaRail\(props: Record<string, unknown>\) \{\s*return <RailDock \{\.\.\.props\} ctx=\{ctx\} \/>\s*\}\)/.test(t)
+        && /<div data-gaea-rail-dock="" style=\{\{ position: 'absolute', inset: 0, pointerEvents: 'none' \}\}>/.test(rail)
+        && /<div data-gaea-rail-hover="" aria-hidden="true" style=\{\{ position: 'absolute', left: 0, top, bottom: 0, width: 10, pointerEvents: 'auto' \}\} \/>/.test(rail)
+        && /const top = 'var\(--dsh-frame-top-clearance, 0px\)'/.test(rail)
+        && /transform: 'translateX\(-103%\)'/.test(rail) && /transition: 'transform 220ms cubic-bezier\(\.22,\.78,\.22,1\) 300ms'/.test(rail)
+        && /\[data-gaea-rail-dock\]:hover \[data-gaea-rail\]\{transform:translateX\(0\)!important;/.test(rail)
+        && /@media \(max-width:767px\)\{\[data-gaea-rail-dock\]\{display:none!important;\}\}/.test(rail)
+        // 官方左列的栅格不许再被改：收起宽度是上游布局的事（fork 时代把首列改 0px 的观察器随 fork 退场）
+        && !/gridTemplateColumns|--dsh-windows-sidebar-width/.test(rail)
+    },
+    fail: '导航条是独立于左列的悬浮导轨（用户令）：登记进上游布局的壳层槽 shell.overlay（追加条目 gaea-rail）；条目组件必须把槽系统注入的标准属性（useWorkspaces / useSessions / usePanelInfo）原样转发给 RailDock——漏转会拿到空快照、树过滤器把全部行藏光（2027-01-01 活体首验抓到）；默认藏在视口左缘外、左缘 10px 触发带悬停弹入、顶边让出 --dsh-frame-top-clearance、手机档不画；不许再改官方左列的栅格' },
+  { id: 'board-chip', group: '左列与导轨', text: () => sbIndex + '\n<<<CHIP>>>\n' + sbChip,
+    ok: (t) => {
+      const [, chip] = t.split('\n<<<CHIP>>>\n')
+      return /ctx\.slots\.inject\('sidebar\.session\.action', \(\) =>\s*ctx\.slots\.register\(\{ name: 'sidebar\.session\.action', id: 'gaea-board-chip' \}, BoardSessionAction\),?\s*\)/.test(t)
+        && /\{props\.children\}/.test(chip) && /const wide = !!props\.wide/.test(chip) && /\{wide \? \(/.test(chip)
+        && /data-gaea-board-chip=""[\s\S]*?data-gaea-board=\{board\}[\s\S]*?title=\{`当前板块：\$\{board\}`\}/.test(chip)
+    },
+    fail: '新会话行旁要标得出当前板块（新会话按板块预设建档）：挂官方 ui-sidebar 的 hoc 槽 sidebar.session.action（id gaea-board-chip）；占位者必须原样渲染官方的新会话钮（children——丢了它官方钮就没了），收起态（wide=false）不画标签' },
+  { id: 'panel-list-rail-only', group: '左列与导轨', text: () => sbRail + '\n<<<BOARDS>>>\n' + sbBoards,
+    ok: (t) => {
+      const seed = /const RAIL_ONLY_PANELS = \[([^\]]*)\]/.exec(t)
+      if (!seed) return false
+      const only = seed[1].split(',').map((x) => x.replace(/'/g, '').trim())
+      const expected = ['Gaea 首页', '文学', '绘梦', '众神殿', '模型中心', '工具箱', '记忆库', '工作区归属']
+      const dsh = /export const DSH: RailEntry\[\] = \[([\s\S]*?)\n\]/.exec(t)
+      const dshLabels = dsh ? [...dsh[1].matchAll(/label: '([^']+)'/g)].map((m) => m[1]) : []
+      return only.length === expected.length && expected.every((label) => only.includes(label))
+        && dshLabels.join(',') === '插件,插件市场,自动化任务,上下文洞察'
+        // 造价数据库 / 方案库两块主区面板留在官方面板清单里（2026-12-29 用户令的数据库直达）
+        && ['造价数据库', '方案库', ...dshLabels].every((label) => !only.includes(label))
+        // 摘行选择器锚在「nav 的直接子 div 的直接子钮」+ 面板行专有的 aria-describedby：上游改了行结构最坏是重新露出，不会多藏
+        && t.includes('[class*="_frame"] nav > div:has(> button[aria-describedby][aria-label="${label}"]){display:none!important;}')
+        && !/\[class\*="_frame"\] nav( > div)?\{display:none!important;\}/.test(t)
+        && /\{DSH\.map\(\(entry\) => \(\s*<RailButton key=\{entry\.id\} itemKey=\{entry\.id\} label=\{entry\.label\} active=\{activePanelId === entry\.id\} onClick=\{\(\) => selectPanel\(entry\.id\)\}>/.test(t)
+    },
+    fail: '官方面板清单（工作区树上方）照旧列 插件 / 插件市场 / 自动化任务 / 上下文洞察 与 造价数据库 / 方案库；入口在悬浮导轨上的 8 个 Gaea 面板从清单里摘掉（2026-12-27 用户令的口径不变）——官方侧栏没有「默认不钉」的口子，只能按 RAIL_ONLY_PANELS 逐个摘，选择器必须锚在面板行上（不许整列藏）；DSH 四件在悬浮导轨上并列一份' },
+  { id: 'session-policy', group: '左列与导轨', text: () => sbPolicy + '\n<<<BOARDS>>>\n' + sbBoards + '\n<<<INDEX>>>\n' + sbIndex,
+    ok: (t) => /export const inject = \['slots', 'layout', 'uiWorkspace'\]/.test(t)
+      && /ctx\.effect\(\(\) => installSessionPolicy\(ctx\), 'gaea-sidebar: board session policy'\)/.test(t)
+      && /const CORDIS_ORIGINAL = Symbol\.for\('cordis\.original'\)/.test(t) && /const raw = uiWorkspace && uiWorkspace\[CORDIS_ORIGINAL\]/.test(t)
+      && /const meta = BOARD_META\[getBoard\(\)\]/.test(t)
+      && /if \(options && options\.agentPreset\) \{\s*orig\.call\(this, workspaceId, options\)\s*return\s*\}/.test(t)
+      && /if \(!meta \|\| !meta\.preset \|\| meta\.mode !== 'workspace'\) \{\s*orig\.call\(this, workspaceId, options\)\s*return\s*\}/.test(t)
+      && /orig\.call\(self, target, \{ \.\.\.\(options \|\| \{\}\), agentPreset: meta\.preset \}\)/.test(t)
+      && /if \(!api\.synced\(\)\) await Promise\.resolve\(api\.whenSynced\(\)\)\.catch\(\(\) => \{\}\)/.test(t)
+      && /void commitBoardAssignments\(\{ assign: \{ \[wid\]: \[meta\.label\] \}, settle: \[wid\] \}\)/.test(t)
+      && /wrapped\.__gaeaBoardPolicy = true/.test(t) && /if \(orig\.__gaeaBoardPolicy\) return \(\) => \{\}/.test(t)
+      && /if \(target\.startSession !== wrapped\) return\s*if \(own\) target\.startSession = orig\s*else delete target\.startSession/.test(t)
+      && ['聊天:chat', '编程:code', '造价:cost', '方案:proposal', '文学:wenxue', '众神殿:pantheon'].every((pair) => {
+        const [label, preset] = pair.split(':')
+        return t.includes(`'${label}': { label: '${label}', mode: 'workspace'`) && new RegExp(`'${label}': \\{ label: '${label}', mode: 'workspace'[^\\n]*preset: '${preset}'`).test(t)
+      }),
+    fail: '板块内新建会话按板块预设建档（聊天=chat / 编程=code / 造价=cost / 方案=proposal / 文学=wenxue / 众神殿=pantheon）：策略落在 uiWorkspace.startSession 一处收口（官方新会话钮 / 快捷键 / 树行「在 X 中新建会话」全汇到它），装在 cordis 可追踪代理的本体上（Symbol.for(\'cordis.original\')，挂代理上装不住）；显式带 agentPreset 的调用与面板型板块原样放行；判断「板块有没有工作区」前先等归属跟宿主对过（否则凭空再建一个板块默认工作区）；首建的板块工作区要带着 settle 归入；卸载还原原方法。inject 必须等 layout / uiWorkspace 就位' },
+  { id: 'tree-filter', group: '左列与导轨', text: () => sbRail,
+    ok: (t) => /styleEl\.setAttribute\('data-gaea-tree-filter', ''\)/.test(t)
+      && /const boardRestricted = \(\(BOARD_META\[currentBoard\] \|\| \{\}\)\.mode \|\| 'panel'\) === 'workspace'/.test(t)
+      && /if \(hiddenList\.includes\(title\)\) hiddenWids\.add\(wid\)/.test(t)
+      && /np === 'c:\/ai\/tuwen' \|\| np\.startsWith\('c:\/ai\/tuwen\/'\) \|\| title === '文学' \|\| \(assignments\[w\.workspaceId\] \|\| \[\]\)\.includes\('文学'\)\) lit\.add\(wid\)/.test(t)
+      && /const boardHide = boardRestricted && !boardAllowedWids\.has\(rowWid\)/.test(t)
+      && /document\.querySelectorAll\('\[data-row-key\^="workspace:"\],\[data-row-key\^="session:"\],\[data-row-key\^="overflow:"\]'\)/.test(t)
+      && /known\.forEach\(\(hide, key\) => \{ if \(hide\) css \+= '\[data-row-key="' \+ key \+ '"\]\{display:none!important\}' \}\)/.test(t)
+      && !/row\.style\.display/.test(t)
+      && /function scheduleFrame\(run: \(\) => void\): \(\) => void \{[\s\S]*?const frame = requestAnimationFrame\(go\)\s*const timer = setTimeout\(go, 200\)/.test(t)
+      && (t.match(/scheduleFrame\(/g) || []).length === 3
+      && /observer\.observe\(document\.body, \{ childList: true, subtree: true, attributes: true, attributeFilter: \['data-row-key', 'aria-selected'\] \}\)/.test(t)
+      && /const assignmentsKey = JSON\.stringify\(assignments\)/.test(t)
+      && /\}, \[board, assignmentsKey, allowedWorkspaceKey, allowedSessionKey\]\)/.test(t),
+    fail: '工作空间树的板块筛选必须保留（用户令）：常驻 <style>（data-gaea-tree-filter）按官方树的 data-row-key 生成 display:none 规则——行一挂载就被既有规则盖住，官方树重绘冲不掉；工作区型板块只列归入当前板块的（文学另纳入书库根），面板型不限制；隐私隐藏清单任何板块都摘；重算不能只挂 rAF——不绘制的页面里 rAF 不跑（2027-01-01 活体：内置浏览器窗格里「未分组」行露出来），必须有 scheduleFrame 的短定时器兜底；归属表变了要按内容键重算' },
+  { id: 'rail-board-behavior', group: '左列与导轨', text: () => sbRail + '\n<<<BOARDS>>>\n' + sbBoards,
+    ok: (t) => {
+      const [, boards] = t.split('\n<<<BOARDS>>>\n')
+      const railIds = [...(/export const RAIL: RailEntry\[\] = \[([\s\S]*?)\n\]/.exec(boards) || [, ''])[1].matchAll(/\{ id: '([^']+)'/g)].map((m) => m[1])
+      const map = /export const PANEL_BOARD_MAP: Record<string, string> = \{([\s\S]*?)\n\}/.exec(boards)
+      const mapped = map ? [...map[1].matchAll(/^\s*'?([\w-]+)'?: '/gm)].map((m) => m[1]) : []
+      return railIds.length > 0 && railIds.every((id) => mapped.includes(id))
+        && /const label = PANEL_BOARD_MAP\[activePanelId\]\s*if \(!label \|\| label === getBoard\(\)\) return/.test(t)
+        && /useEffect\(\(\) => \{\s*if \(boardExpandedRef\.current === board\) return\s*boardExpandedRef\.current = board\s*if \(collapsed\) toggleSidebarRef\.current\(\)/.test(t)
+        && /if \(boardMeta\.fixedWorkspace\) document\.documentElement\.setAttribute\('data-gaea-fixed-board', ''\)/.test(t)
+        && /html\[data-gaea-fixed-board\] \[data-sidebar-workspace-header\] button\[aria-label="添加工作区"\]\{display:none!important;\}/.test(t)
+        && /window\.addEventListener\(BOARD_OPEN_EVENT, onOpen\)/.test(t)
+        && /if \(!button \|\| getBoard\(\) !== '文学' \|\| !button\.closest\(SIDEBAR_COLUMN\)\) return/.test(t)
+        && /createBookWorkspace\(ctx, clean\)/.test(t)
+        && /void commitBoardAssignments\(\{ assign: \{ \[wid\]: \['文学'\] \}, settle: \[wid\] \}\)/.test(t)
+        && /void uiWorkspace\.openWorkspace\(wid, undefined, \{ agentPreset: preset \}\)/.test(t)
+        && /openWorkspace\(wid, 'wenxue'\)/.test(t)
+        && /w\.__gaeaBoardCreateWorkspace = async \(label: string\) => \{[\s\S]*?createBoardWorkspace\(ctx, label\)/.test(t)
+    },
+    fail: '板块行为层：活动面板变到已知板块面板时反推板块写回（PANEL_BOARD_MAP 必须覆盖导轨全部 id——2026-12-31 用户报「更多里切板块，工作空间没跟着切」）；进板块时左列收起就展开一次（同板块内手动收起不打扰）；固定工作区的板块（聊天）给 html 打 data-gaea-fixed-board、列里不提供「添加工作区」；gaea-open-board 事件照旧接；文学「添加工作区」只接管官方树头部那一枚（对话起始页工作区选择器里的同名项走官方流程）、新建书强制建在 C:\\AI\\tuwen 下、归入文学并带 wenxue 预设打开；板块首页的「新建工作区」经 window.__gaeaBoardCreateWorkspace' },
   { id: 'shell-min-width', group: '左列与导轨', text: () => read(`${SHELL}/src/window-state.js`),
     ok: (t) => /export const MIN_SIZE = \{ width: 1024, height: 600 \}/.test(t),
     fail: '桌面壳最小宽度必须是 1024：上游布局 SIDEBAR_AUTO_COLLAPSE = 1024，窗口窄过它整个侧栏连同导轨会被收进抽屉' },
-  { id: 'workspace-assign-panel', group: '左列与导轨', text: () => sidebarFork + assignPanel + assignShared,
-    ok: (t) => /\{id:"gaea-assign",label:"工作区归属",icon:__GAEA_RAIL_GLYPHS\.assign\}/.test(t)
-      && /"工作区归属":\{label:"工作区归属",mode:"panel",icon:__GAEA_RAIL_GLYPHS\.assign\}/.test(t)
-      && /__GAEA_ASSIGNMENTS_KEY="gaea\.board-workspaces\.v1"/.test(t) && /export const ASSIGN_STORAGE_KEY = 'gaea\.board-workspaces\.v1'/.test(t)
-      && /"gaea-board-assignments-changed"/.test(t) && /ASSIGN_CHANGED_EVENT = 'gaea-board-assignments-changed'/.test(t)
+  { id: 'workspace-assign-panel', group: '左列与导轨', text: () => sbBoards + sbRail + assignPanel + assignShared,
+    ok: (t) => /\{ id: 'gaea-assign', label: '工作区归属', icon: GLYPHS\.assign \}/.test(t)
+      && /'工作区归属': \{ label: '工作区归属', mode: 'panel', icon: GLYPHS\.assign \}/.test(t)
+      && /export const ASSIGN_STORAGE_KEY = 'gaea\.board-workspaces\.v1'/.test(t)
+      && /ASSIGN_CHANGED_EVENT = 'gaea-board-assignments-changed'/.test(t)
+      && /import \{ boardAssignments, commitBoardAssignments, useBoardAssignments \} from '\.\.\/\.\.\/_shared\/client\/boardAssignments\.ts'/.test(t)
+      && /const store: AssignStore = useBoardAssignments\(\)/.test(t)
       && /ctx\.slots\.register\(\{ name: 'main', key: ASSIGN_PANEL_ID \}, WorkspaceAssignPanel\)/.test(t)
       && /\{ name: 'sidebar\.panellist', id: ASSIGN_PANEL_ID, order: \d+, label: '工作区归属' \}/.test(t)
       && /\{ id: 'assign', label: '工作区归属', group: 'studio' \}/.test(t)
       && !/data-gaea-assign-(toggle|select|option|menu)/.test(t),
-    fail: '工作区归属是主区面板（用户令「像工具箱这种一样做成一个面板」）：导轨有 gaea-assign 入口与板块元数据、gaea-desktop 登记 main 槽 + panellist、壳的跳转列表有同一项；面板与左列必须读写同一个归属键并广播同一个事件名，列头弹窗不许回潮' },
-  { id: 'workspace-assign-settled', group: '归属各端共用', text: () => sidebarFork + assignShared + assignPanel + pantheonClient + costClient + proposalClient,
-    ok: (t) => /function __gaeaSaveAssignments\(assignments,settled\)/.test(t) && /function __gaeaLoadSettled\(\)/.test(t)
-      && /api\.replace\(\{assignments:assignments,settled:keep\|\|\{\}\}\)/.test(t)
+    fail: '工作区归属是主区面板（用户令「像工具箱这种一样做成一个面板」）：悬浮导轨有 gaea-assign 入口与板块元数据、gaea-desktop 登记 main 槽 + panellist、壳的跳转列表有同一项；面板与左列行为层必须读写同一份归属（_shared/client/boardAssignments.ts）并广播同一个事件名，列头弹窗不许回潮' },
+  { id: 'workspace-assign-settled', group: '归属各端共用', text: () => sbRail + sbPolicy + assignShared + assignPanel + pantheonClient + costClient + proposalClient,
+    ok: (t) => /void commitBoardAssignments\(\{ assign: additions, settle: items\.map\(\(w\) => w\.workspaceId\) \}\)/.test(t)
+      && /const settle: string\[\] = \[\]/.test(t) && /settle\.push\(id\)/.test(t)
+      && /void commitBoardAssignments\(\{ assign: additions, settle \}\)/.test(t)
+      && /void commitBoardAssignments\(\{ assign: \{ \[wid\]: \[board\] \}, settle: \[wid\] \}\)/.test(t)
+      && /if \(wid\) void commitBoardAssignments\(\{ assign: \{ \[wid\]: \[label\] \}, settle: \[wid\] \}\)/.test(t)
+      && /void commitBoardAssignments\(\{ assign: \{ \[wid\]: \['文学'\] \}, settle: \[wid\] \}\)/.test(t)
+      && /void commitBoardAssignments\(\{ assign: \{ \[target\]: cur\.concat\(\[meta\.label\]\) \}, settle: \[target\] \}\)/.test(t)
+      && /void commitBoardAssignments\(\{ assign: \{ \[wid\]: \[meta\.label\] \}, settle: \[wid\] \}\)/.test(t)
       && /settled: store\.settled \}\)\)/.test(t)
       && /commitBoardAssignments\(\{ assign: \{ \[workspaceId\]: next \}, settle: \[workspaceId\] \}\)/.test(t)
-      && /commitBoardAssignments\(\{ assign, settle \}\)/.test(t) && /settle\.push\(id\)/.test(t)
-      && /mergeAssignments\(additions,items\.map\(w=>w\.workspaceId\)\)/.test(t)
-      && /if\(\(settledRef\.current\|\|\{\}\)\[currentWorkspace\.workspaceId\]\)return;/.test(t)
+      && /commitBoardAssignments\(\{ assign, settle \}\)/.test(t)
+      // 自动归入只碰「没归属、也没定过」的：读表里的 settled 必须参与三处判断
+      && /&& !snapshot\.settled\[w\.workspaceId\]\) additions\[w\.workspaceId\] = \[owner\]/.test(t)
+      && /&& !snapshot\.settled\[id\]\) \{\s*additions\[id\] = \[board\]/.test(t)
+      && /if \(snapshot\.settled\[wid\]\) return/.test(t)
       // 2026-12-28：归属的读写一律经共享模块，插件客户端不许再直接摸 localStorage 的那个键
       && !/localStorage\.(getItem|setItem)\('gaea\.board-workspaces\.v1'/.test(t),
-    fail: '归属键里的 settled（哪些工作区的归属已定过）必须跟着每次写入走：fork 侧栏、共享模块的本地缓存、工作区归属面板、众神殿客户端都要带上，启动时的自动归入只认没定过的工作区——漏一处，用户取消掉的归属重启就被扫回当前板块（2026-12-27 用户抓到）；读写归属只走 _shared/client/boardAssignments.ts' },
+    fail: '归属键里的 settled（哪些工作区的归属已定过）必须跟着每次写入走：左列行为层的三处自动归入 / 首建 / 新建书、新会话策略的两处、共享模块的本地缓存、工作区归属面板、众神殿客户端都要带上，自动归入只认没定过的工作区——漏一处，用户取消掉的归属重启就被扫回当前板块（2026-12-27 用户抓到）；读写归属只走 _shared/client/boardAssignments.ts' },
   // ---- 4c. 归属各端共用（2026-12-28 用户令）----
-  { id: 'board-assignments-hosted', group: '归属各端共用', text: () => desktopHost + assignShared + sidebarFork + pantheonClient + costClient + proposalClient,
+  { id: 'board-assignments-hosted', group: '归属各端共用', text: () => desktopHost + assignShared + sbRail + sbPolicy + sbIndex + pantheonClient + costClient + proposalClient,
     ok: (t) => /const ASSIGN_ROUTE = '\/api\/gaea-board-assignments'/.test(t)
       && /connection\.fetch\.register\(\{ path: ASSIGN_ROUTE, methods: \['GET', 'POST'\], requestBody: 'buffered', fetch: \(request\) => handleBoardAssignments\(request\) \}\)/.test(t)
       && /'storages', 'gaea-desktop', 'board-assignments\.json'/.test(t)
@@ -233,21 +338,20 @@ const CHECKS = [
       && /const ASSIGN_API = '\/api\/gaea-board-assignments'/.test(t) && /export const ASSIGN_GLOBAL_KEY = '__gaeaBoardAssignments'/.test(t)
       && /request\('POST', \{ import: legacy \}\)/.test(t) && /window\.setInterval\(onForeground, REFRESH_MS\)/.test(t)
       && /typeof data\.assignments !== 'object'/.test(t)
-      && /\(window\)\.__gaeaBoardAssignments/.test(t) && /commitBoardAssignments, readBoardAssignments/.test(pantheonClient),
-    fail: '归属的真源在宿主（用户令「归属要各端共用」）：gaea-desktop 宿主半边登记 GET+POST /api/gaea-board-assignments（tmp+rename 落 home/storages/gaea-desktop/board-assignments.json）；共享客户端模块 _shared/client/boardAssignments.ts 经它读写（启动时把本配置旧数据 import 进去、回包不是归属表当路由不在）、实例挂 window.__gaeaBoardAssignments 给 fork 用' },
-  { id: 'board-assign-sync-gate', group: '归属各端共用', text: () => sidebarFork + assignShared + pantheonClient,
-    ok: (t) => /function __gaeaAssignReady\(\)\{const api=__gaeaAssignApi\(\);if\(api\)\{return typeof api\.synced!=="function"\|\|api\.synced\(\)===true\}/.test(t)
-      && /react\.useLayoutEffect\(\(\)=>\{\s*if\(assignmentsSeeded\.current\)return;\s*if\(!assignReady\)return;/.test(t)
-      && /react\.useLayoutEffect\(\(\)=>\{\s*if\(!assignReady\)return;\s*const ids=new Set\(\(workspaceSnapshot\.items\|\|\[\]\)/.test(t)
-      && /react\.useLayoutEffect\(\(\)=>\{\s*if\(!assignReady\)return;\s*if\(boardMode!=="workspace"\|\|boardMeta\.fixedWorkspace/.test(t)
-      && (t.match(/if\(!assignReady\)return;/g) || []).length === 3
-      && /\},\[workspaceSnapshot\.items,assignReady\]\)/.test(t) && /\},\[workspaceSnapshot\.items,board,boardMode,assignReady\]\)/.test(t)
-      && /\},\[board,boardMode,currentWorkspace\?\.workspaceId,assignReady\]\)/.test(t)
-      && /const \[assignReady,setAssignReady\]=react\.useState\(__gaeaAssignReady\)/.test(t)
-      && /setAssignments\(__gaeaLoadAssignments\(\)\);setAssignReady\(__gaeaAssignReady\(\)\)/.test(t)
-      && /function __gaeaAssignWait\(\)\{const api=__gaeaAssignApi\(\);return api&&typeof api\.whenSynced==="function"\?Promise\.resolve\(api\.whenSynced\(\)\)\.catch\(\(\)=>\{\}\):Promise\.resolve\(\)\}/.test(t)
-      && /function __gaeaPresetStart\(uw\)\{return workspaceId=>__gaeaAssignWait\(\)\.then\(\(\)=>\{try\{/.test(t)
-      && /if\(__gaeaAssignReady\(\)\)run\(\);else void __gaeaAssignWait\(\)\.then\(run,run\)/.test(t)
+      && /import \{ boardAssignments, commitBoardAssignments, useBoardAssignments \} from '\.\.\/\.\.\/_shared\/client\/boardAssignments\.ts'/.test(t)
+      && /import \{ boardAssignments, commitBoardAssignments \} from '\.\.\/\.\.\/_shared\/client\/boardAssignments\.ts'/.test(t)
+      && /import \{ boardAssignments \} from '\.\.\/\.\.\/_shared\/client\/boardAssignments\.ts'/.test(t)
+      && /commitBoardAssignments, readBoardAssignments/.test(pantheonClient),
+    fail: '归属的真源在宿主（用户令「归属要各端共用」）：gaea-desktop 宿主半边登记 GET+POST /api/gaea-board-assignments（tmp+rename 落 home/storages/gaea-desktop/board-assignments.json）；共享客户端模块 _shared/client/boardAssignments.ts 经它读写（启动时把本配置旧数据 import 进去、回包不是归属表当路由不在）；gaea-sidebar 的登记 / 导轨 / 新会话策略三件都只从共享模块读写归属' },
+  { id: 'board-assign-sync-gate', group: '归属各端共用', text: () => sbRail + sbPolicy + assignShared + pantheonClient,
+    ok: (t) => /const assignReady = boardAssignments\(\)\.synced\(\)/.test(t)
+      && /useLayoutEffect\(\(\) => \{\s*if \(assignmentsSeeded\.current\) return\s*if \(!assignReady\) return/.test(t)
+      && /useLayoutEffect\(\(\) => \{\s*if \(!assignReady\) return\s*const ids = new Set\(items\.map\(\(w\) => w\.workspaceId\)\)/.test(t)
+      && /useLayoutEffect\(\(\) => \{\s*if \(!assignReady\) return\s*if \(boardMode !== 'workspace' \|\| boardMeta\.fixedWorkspace \|\| !currentWorkspace\) return/.test(t)
+      && (t.match(/if \(!assignReady\) return/g) || []).length === 3
+      && /\}, \[items, assignReady\]\)/.test(t) && /\}, \[items, board, boardMode, assignReady\]\)/.test(t)
+      && /\}, \[board, boardMode, currentWorkspace\?\.workspaceId, assignReady\]\)/.test(t)
+      && /if \(!api\.synced\(\)\) await Promise\.resolve\(api\.whenSynced\(\)\)\.catch\(\(\) => \{\}\)/.test(t)
       && /synced\(\): boolean/.test(t) && /whenSynced\(\): Promise<void>/.test(t)
       && /synced: \(\) => attempted/.test(t)
       && /const next = adopt\(await request\('GET'\)\)\s+markSynced\(\)/.test(t)
@@ -257,35 +361,37 @@ const CHECKS = [
       && (t.match(/markSynced\(\)/g) || []).length === 7
       && /export const whenBoardAssignmentsSynced = \(\): Promise<void> => boardAssignments\(\)\.whenSynced\(\)/.test(t)
       && /const assignPantheonWorkspaces = \(workspaceIds: string\[\]\): Promise<void> => \{\s+const ids = [^\n]+\n\s+if \(!ids\.length\) return Promise\.resolve\(\)\s+return whenBoardAssignmentsSynced\(\)\s+\.then\(\(\) => \{\s+const store = readBoardAssignments\(\)/.test(t),
-    fail: '归属的「读表 → 决定写什么」必须等共享模块跟宿主对过第一次（synced() / whenSynced()）：本地缓存为空的端（全新浏览器配置、清过缓存的手机壳）这之前读到的是空表——左列的三个自动归入 effect、众神殿起会话前的兜底归入、板块「新会话」建默认工作区的判断、众神殿客户端的归入都要等；共享模块在取回整表 / 确认路由不在时才标 synced（2026-12-28 实测：清了缓存的测试页面加载 12 秒后共享表里 13 个工作区全在「文学」名下）' },
-  { id: 'board-click-no-session', group: '左列与导轨', text: () => sidebarFork + stripJsComments(read('plugins/gaea-desktop/client/index.tsx')) + stripJsComments(boardHome) + stripJsComments(costClient) + stripJsComments(proposalClient),
+    fail: '归属的「读表 → 决定写什么」必须等共享模块跟宿主对过第一次（synced() / whenSynced()）：本地缓存为空的端（全新浏览器配置、清过缓存的手机壳）这之前读到的是空表——左列的三个自动归入 effect、新会话策略判断「板块有没有工作区」、众神殿起会话前的兜底归入都要等；共享模块在取回整表 / 确认路由不在时才标 synced（2026-12-28 实测：清了缓存的测试页面加载 12 秒后共享表里 13 个工作区全在「文学」名下）' },
+  { id: 'board-click-no-session', group: '左列与导轨', text: () => sbRail + '\n<<<PART>>>\n' + sbBoards + '\n<<<PART>>>\n' + stripJsComments(read('plugins/gaea-desktop/client/index.tsx')) + '\n<<<PART>>>\n' + stripJsComments(boardHome) + '\n<<<PART>>>\n' + stripJsComments(costClient) + '\n<<<PART>>>\n' + stripJsComments(proposalClient),
     ok: (t) => {
-      const open = /const openBoard=async b=>\{[^\n]*\};/.exec(t)
+      const [rail, boards, desktopIndex, home, cost, proposal] = t.split('\n<<<PART>>>\n')
+      const open = /openBoardRef\.current = \(entry\) => \{([\s\S]*?)\n  \}/.exec(rail)
       if (!open) return false
-      const css = /const CSS = `([\s\S]*?)`/.exec(t)?.[1] || ''
-      const literalColor = /#[0-9a-f]{3,8}\b|(?:rgba?|hsla?)\(|(?<![-\w])(?:white|black|red|blue|green|yellow|orange|purple|pink|gray|grey)(?![-\w])/i.test(css)
-      return /const __GAEA_BOARD_HOME_IDS=\{chat:1,code:1,"gaea-cost":1,"gaea-proposal":1\};/.test(t)
-        && /selectPanel\(__GAEA_BOARD_HOME_IDS\[b\.id\]\?"gaea-board-home":b\.id\)/.test(open[0])
-        && !/startSession\(|openWorkspace\(|toggleSidebar|switchBoard|createBoardWorkspace\(/.test(open[0])
-        && /ctx\.slots\.register\(\{ name: 'main', key: BOARD_HOME_PANEL_ID \}, BoardHomePanel\)/.test(t)
-        && /export const BOARD_HOME_LABELS = \['聊天', '编程', '造价', '方案'\] as const/.test(t)
-        && /BOARD_PRESET: Record<string, string> = \{ 聊天: 'chat', 编程: 'code', 造价: 'cost', 方案: 'proposal' \}/.test(t)
-        && /root\.addEventListener\("click",onNewSessionClick,true\)/.test(t)
-        && !literalColor
+      const literalColor = (css) => /#[0-9a-f]{3,8}\b|(?:rgba?|hsla?)\(|(?<![-\w])(?:white|black|red|blue|green|yellow|orange|purple|pink|gray|grey)(?![-\w])/i.test(css)
+      const cssOf = (src) => /const CSS = `([\s\S]*?)`/.exec(src)?.[1] || ''
+      return /export const BOARD_HOME_IDS: ReadonlySet<string> = new Set\(\['chat', 'code', 'gaea-cost', 'gaea-proposal'\]\)/.test(boards)
+        && /if \(mode !== 'workspace'\) \{ selectPanel\(entry\.id\); return \}/.test(open[1])
+        && /selectPanel\(BOARD_HOME_IDS\.has\(entry\.id\) \? 'gaea-board-home' : entry\.id\)/.test(open[1])
+        && !/startSession\(|openWorkspace\(|toggleSidebar|createBoardWorkspace\(|setCollapsed/.test(open[1])
+        && /const target = RAIL\.find\(\(b\) => b\.label === label\)\s*if \(target\) \{ openBoardRef\.current\(target\); return \}/.test(rail)
+        && /ctx\.slots\.register\(\{ name: 'main', key: BOARD_HOME_PANEL_ID \}, BoardHomePanel\)/.test(desktopIndex)
+        && /export const BOARD_HOME_LABELS = \['聊天', '编程', '造价', '方案'\] as const/.test(home)
+        && /BOARD_PRESET: Record<string, string> = \{ 聊天: 'chat', 编程: 'code', 造价: 'cost', 方案: 'proposal' \}/.test(home)
+        && !literalColor(cssOf(home)) && !literalColor(cssOf(rail))
         // 造价 / 方案的启动器面板（一挂出来就起会话）已撤：客户端里不留组件。
         // 数据库主区面板（2026-12-29 用户令「首页增加各自的数据库入口」）合法登记 main + panellist——
         // 面板 id、复用的库组件与首页直达钮钉死
-        && !/\bCostLaunch\b|\bstartCostConversation\b/.test(stripJsComments(costClient))
-        && !/\bProposalLaunch\b|\bstartProposalConversation\b/.test(stripJsComments(proposalClient))
-        && /key: COST_DB_PANEL_ID \}, CostPanel\)/.test(stripJsComments(costClient))
-        && /id: COST_DB_PANEL_ID, order: 60, label: '造价数据库'/.test(stripJsComments(costClient))
-        && /key: PROPOSAL_DB_PANEL_ID \}, ProposalPanel\)/.test(stripJsComments(proposalClient))
-        && /id: PROPOSAL_DB_PANEL_ID, order: 61, label: '方案库'/.test(stripJsComments(proposalClient))
-        && /data-gaea-board-home-db/.test(stripJsComments(boardHome))
-        && /造价: \{ id: 'gaea-cost-db'/.test(stripJsComments(boardHome))
-        && /方案: \{ id: 'gaea-proposal-db'/.test(stripJsComments(boardHome))
+        && !/\bCostLaunch\b|\bstartCostConversation\b/.test(cost)
+        && !/\bProposalLaunch\b|\bstartProposalConversation\b/.test(proposal)
+        && /key: COST_DB_PANEL_ID \}, CostPanel\)/.test(cost)
+        && /id: COST_DB_PANEL_ID, order: 60, label: '造价数据库'/.test(cost)
+        && /key: PROPOSAL_DB_PANEL_ID \}, ProposalPanel\)/.test(proposal)
+        && /id: PROPOSAL_DB_PANEL_ID, order: 61, label: '方案库'/.test(proposal)
+        && /data-gaea-board-home-db/.test(home)
+        && /造价: \{ id: 'gaea-cost-db'/.test(home)
+        && /方案: \{ id: 'gaea-proposal-db'/.test(home)
     },
-    fail: '点板块不再新建会话、切到各自板块的首页（用户令）：fork 的 openBoard 只切板块 + selectPanel（会话型的 聊天 / 编程 / 造价 / 方案 开 gaea-board-home，其余开自带面板），不许再开工作区、起会话、折叠 / 展开左列；板块本体在 gaea-desktop client/boardHome.tsx（main 槽 gaea-board-home），颜色只许走主题令牌；造价 / 方案的启动器面板不许回潮；数据库入口 = 各库插件的主区面板（gaea-cost-db / gaea-proposal-db）+ 首页直达钮（data-gaea-board-home-db）' },
+    fail: '点板块不再新建会话、切到各自板块的首页（用户令）：导轨的 openBoard 只切板块 + selectPanel（会话型的 聊天 / 编程 / 造价 / 方案 开 gaea-board-home，其余开自带面板），不许再开工作区、起会话、折叠 / 展开左列；板块本体在 gaea-desktop client/boardHome.tsx（main 槽 gaea-board-home），颜色只许走主题令牌（板块首页与导轨都是）；造价 / 方案的启动器面板不许回潮；数据库入口 = 各库插件的主区面板（gaea-cost-db / gaea-proposal-db）+ 首页直达钮（data-gaea-board-home-db）' },
 
   // ---- 5. 官方桌面同款 ----
   { id: 'caption-official', group: '官方对齐', text: () => main + preload + caption,
@@ -361,28 +467,65 @@ const BREAKS = {
   'fonts-mobile-only': (t) => t.replace("const SHELL_UA_MARK = 'GaeaShell'", "const SHELL_UA_MARK = 'GaeaDesktop'"),
   'bridge-board-command': (t) => t.replace("window.dispatchEvent(new CustomEvent('gaea-open-board', { detail: { label: board.label } }))", 'location.hash = board.id'),
   'boards-match-web': (t) => t.replace("label: '造价', group: 'core'", "label: '成本', group: 'core'"),
-  'rail-resident-titlebar': (t) => t.replace('frame.style.gridTemplateColumns=RAIL+"px"+cols.slice(3);', ''),
-  'panels-above-workspaces': (t) => t.replace('const NO_PANELS=[`gaea-home`,', 'const NO_PANELS=[`dsh-market`,`gaea-home`,'),
+  'official-sidebar-restored': [
+    (t) => t.replace(/^- id: logo-swap/m, '- id: ui-sidebar\n  disabled: true\n- id: logo-swap'),
+    (t) => t + "\nctx.slots.register({ name: 'sidebar', id: 'gaea-evil' }, X)",
+  ],
+  'rail-floating-overlay': [
+    // 2027-01-01 活体首验：包装组件没转发标准属性 → 导轨拿到空快照 → 树里所有工作区行被藏光
+    (t) => t.replace('<RailDock {...props} ctx={ctx} />', '<RailDock ctx={ctx} />'),
+    (t) => t.replace('[data-gaea-rail-dock]:hover [data-gaea-rail]{transform:translateX(0)!important;', ''),
+    (t) => t.replace('@media (max-width:767px){[data-gaea-rail-dock]{display:none!important;}}', ''),
+  ],
+  'board-chip': [
+    (t) => t.replace('{props.children}', ''),
+    (t) => t.replace('const wide = !!props.wide', 'const wide = true'),
+  ],
+  'panel-list-rail-only': [
+    (t) => t.replace("const RAIL_ONLY_PANELS = ['Gaea 首页',", "const RAIL_ONLY_PANELS = ['插件', 'Gaea 首页',"),
+    (t) => t.replace('[class*="_frame"] nav > div:has(> button[aria-describedby][aria-label="${label}"]){display:none!important;}', '[class*="_frame"] nav > div{display:none!important;}'),
+  ],
+  'session-policy': [
+    (t) => t.replace(/if \(options && options\.agentPreset\) \{[\s\S]*?\}/, ''),
+    (t) => t.replace("export const inject = ['slots', 'layout', 'uiWorkspace']", "export const inject = ['slots', 'layout']"),
+    (t) => t.replace("preset: 'code'", "preset: 'standard'"),
+  ],
+  'tree-filter': [
+    // rAF 兜底拿掉：不绘制的页面里重算永远等不到（2026-01-01 活体：内置浏览器窗格里「未分组」行露出来）
+    (t) => t.replace('const timer = setTimeout(go, 200)', 'const timer = 0'),
+    (t) => t.replace('const boardHide = boardRestricted && !boardAllowedWids.has(rowWid)', 'const boardHide = false'),
+    (t) => t.replace("css += '[data-row-key=\"' + key + '\"]{display:none!important}'", "row.style.display = 'none'"),
+  ],
+  'rail-board-behavior': [
+    (t) => t.replace(/if \(!button \|\| getBoard\(\) !== '文学' \|\| !button\.closest\(SIDEBAR_COLUMN\)\) return/, 'if (!button) return'),
+    (t) => t.replace(/const label = PANEL_BOARD_MAP\[activePanelId\]\s*if \(!label \|\| label === getBoard\(\)\) return/, 'const label = PANEL_BOARD_MAP[activePanelId]'),
+    (t) => t.replace("  'gaea-memory': '记忆库',\n", ''),
+  ],
   'shell-min-width': (t) => t.replace('width: 1024, height: 600', 'width: 900, height: 600'),
-  'workspace-assign-panel': (t) => t.replace("ASSIGN_STORAGE_KEY = 'gaea.board-workspaces.v1'", "ASSIGN_STORAGE_KEY = 'gaea.board-workspaces.v3'"),
-  'workspace-assign-settled': (t) => t.replace('settle: [workspaceId] })', 'settle: [] })'),
+  'workspace-assign-panel': [
+    (t) => t.replace("ASSIGN_STORAGE_KEY = 'gaea.board-workspaces.v1'", "ASSIGN_STORAGE_KEY = 'gaea.board-workspaces.v3'"),
+    (t) => t.replace("{ id: 'gaea-assign', label: '工作区归属', icon: GLYPHS.assign },", ''),
+  ],
+  'workspace-assign-settled': [
+    (t) => t.replace('settle: [workspaceId] })', 'settle: [] })'),
+    (t) => t.replace(/void commitBoardAssignments\(\{ assign: additions, settle: items\.map\(\(w\) => w\.workspaceId\) \}\)/, 'void commitBoardAssignments({ assign: additions })'),
+  ],
   'board-assignments-hosted': (t) => t.replace("methods: ['GET', 'POST'], requestBody: 'buffered', fetch: (request) => handleBoardAssignments(request)", "methods: ['POST'], requestBody: 'buffered', fetch: (request) => handleBoardAssignments(request)"),
   'board-assign-sync-gate': [
-    (t) => t.replace(/if\(assignmentsSeeded\.current\)return;\s*if\(!assignReady\)return;/, 'if(assignmentsSeeded.current)return;'),
-    (t) => t.replace(/react\.useLayoutEffect\(\(\)=>\{\s*if\(!assignReady\)return;(\s*const ids=new Set\()/, 'react.useLayoutEffect(()=>{$1'),
-    (t) => t.replace(/react\.useLayoutEffect\(\(\)=>\{\s*if\(!assignReady\)return;(\s*if\(boardMode!=="workspace")/, 'react.useLayoutEffect(()=>{$1'),
-    (t) => t.replace('setAssignments(__gaeaLoadAssignments());setAssignReady(__gaeaAssignReady())', 'setAssignments(__gaeaLoadAssignments())'),
-    (t) => t.replace('return workspaceId=>__gaeaAssignWait().then(()=>{try{', 'return workspaceId=>{try{'),
-    (t) => t.replace('if(__gaeaAssignReady())run();else void __gaeaAssignWait().then(run,run)', 'run()'),
-    (t) => t.replace(/\},\[workspaceSnapshot\.items,board,boardMode,assignReady\]\)/, '},[workspaceSnapshot.items,board,boardMode])'),
+    (t) => t.replace(/if \(assignmentsSeeded\.current\) return\s*if \(!assignReady\) return/, 'if (assignmentsSeeded.current) return'),
+    (t) => t.replace(/useLayoutEffect\(\(\) => \{\s*if \(!assignReady\) return(\s*const ids = new Set\()/, 'useLayoutEffect(() => {$1'),
+    (t) => t.replace(/useLayoutEffect\(\(\) => \{\s*if \(!assignReady\) return(\s*if \(boardMode !== 'workspace')/, 'useLayoutEffect(() => {$1'),
+    (t) => t.replace(/if \(!api\.synced\(\)\) await Promise\.resolve\(api\.whenSynced\(\)\)\.catch\(\(\) => \{\}\)/, ''),
+    (t) => t.replace(/\}, \[items, board, boardMode, assignReady\]\)/, '}, [items, board, boardMode])'),
     (t) => t.replace('synced: () => attempted', 'synced: () => true'),
     (t) => t.replace(/const next = adopt\(await request\('GET'\)\)\s+markSynced\(\)/g, "const next = adopt(await request('GET'))"),
     (t) => t.replace(/const next = adopt\(await request\('POST', change\)\)\s+markSynced\(\)/, "const next = adopt(await request('POST', change))"),
     (t) => t.replace(/return whenBoardAssignmentsSynced\(\)\s+\.then\(\(\) => \{\s+const store = readBoardAssignments\(\)/, 'return Promise.resolve().then(() => { const store = readBoardAssignments()'),
   ],
   'board-click-no-session': [
-    (t) => t.replace('selectPanel(__GAEA_BOARD_HOME_IDS[b.id]?"gaea-board-home":b.id)', 'selectPanel(b.id)'),
+    (t) => t.replace("selectPanel(BOARD_HOME_IDS.has(entry.id) ? 'gaea-board-home' : entry.id)", 'selectPanel(entry.id)'),
     (t) => t.replace('.gbm-new {', '.gbm-new { color: #123456;'),
+    (t) => t.replace('setBoard(entry.label, first ? dirName(first.path) : null, first ? first.workspaceId : null)', 'setBoard(entry.label, first ? dirName(first.path) : null, first ? first.workspaceId : null); toggleSidebar()'),
   ],
   'caption-official': (t) => t.replace("titleBarStyle: 'hidden'", "titleBarStyle: 'default'"),
   'no-platform-mark': (t) => t.replace("root.dataset.windowsTitlebar = ''", "root.dataset.windowsTitlebar = ''; root.dataset.platform = 'win32'"),

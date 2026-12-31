@@ -1,7 +1,9 @@
 // check-phone-entries.mjs — 手机入口目录三份手工清单的对账（2026-12-26 审计 D4）。
 // 手机首页 / 底栏 / 「更多」的板块目录分住三处、各自维护，历史上靠人眼同步：
 //   ① plugins/gaea-desktop/client/boardHomes.tsx   LAUNCHER_BOARDS（id/label/group）
-//   ② scripts/fork-sidebar.mjs                      RAIL + DSH + __GAEA_BOARD_META（id/label/mode）
+//   ② plugins/gaea-sidebar/client/boards.ts        RAIL + DSH + BOARD_META（id/label/mode）
+//      （2027-01-01 前在 scripts/fork-sidebar.mjs——官方侧栏的字符串手术 fork 里；左列交还
+//        官方 ui-sidebar 后 RAIL / DSH 成了悬浮导轨与手机「系统」区的两份目录）
 //   ③ plugins/gaea-desktop/client/mobile/PhoneShell.tsx  PANEL_OF_BOARD（label→RAIL id）+ SYSTEM_LABELS
 // 漂移路径（audit p5 发现 4）：RAIL 新增而 LAUNCHER_BOARDS 未跟 → 手机首页与「更多」
 // 静默缺入口（gaea-open-board 按 label 查不到就什么都不做）；RAIL id 改名而
@@ -21,6 +23,7 @@ import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (p) => readFileSync(join(root, p), 'utf8')
+const SIDEBAR_BOARDS = join('plugins', 'gaea-sidebar', 'client', 'boards.ts')
 
 // ── 解析（切片 + 正则；每一步都断言锚点唯一，结构变了就报错而不是静默过） ──
 
@@ -38,37 +41,38 @@ export function parseLauncherBoards(source) {
   return rows
 }
 
+// boards.ts 里的清单是 TS 数组字面量（一行一项 `{ id: 'x', label: 'y', icon: … }`）
 const extractPairs = (source, anchor, name) => {
   const open = source.indexOf(anchor)
-  if (open === -1) throw new Error(`fork-sidebar.mjs: ${name} 定义没找到`)
-  const close = source.indexOf('];', open)
-  if (close === -1) throw new Error(`fork-sidebar.mjs: ${name} 清单没闭合`)
+  if (open === -1) throw new Error(`boards.ts: ${name} 定义没找到`)
+  const close = source.indexOf('\n]', open)
+  if (close === -1) throw new Error(`boards.ts: ${name} 清单没闭合`)
   const rows = []
-  for (const m of source.slice(open, close).matchAll(/\{id:"([^"]+)",label:"([^"]+)"/g)) {
+  for (const m of source.slice(open, close).matchAll(/\{ id: '([^']+)', label: '([^']+)'/g)) {
     rows.push({ id: m[1], label: m[2] })
   }
-  if (!rows.length) throw new Error(`fork-sidebar.mjs: ${name} 一条都没解析到`)
+  if (!rows.length) throw new Error(`boards.ts: ${name} 一条都没解析到`)
   return rows
 }
 
-export function parseForkSidebar(source) {
+export function parseSidebarBoards(source) {
   return {
-    rail: extractPairs(source, 'const RAIL=[', 'RAIL'),
-    dsh: extractPairs(source, 'const DSH=[', 'DSH'),
+    rail: extractPairs(source, 'export const RAIL: RailEntry[] = [', 'RAIL'),
+    dsh: extractPairs(source, 'export const DSH: RailEntry[] = [', 'DSH'),
     metaModes: parseMetaModes(source),
   }
 }
 
 function parseMetaModes(source) {
-  const open = source.indexOf('const __GAEA_BOARD_META={')
-  if (open === -1) throw new Error('fork-sidebar.mjs: __GAEA_BOARD_META 定义没找到')
-  const close = source.indexOf('};', open)
-  if (close === -1) throw new Error('fork-sidebar.mjs: __GAEA_BOARD_META 没闭合')
+  const open = source.indexOf('export const BOARD_META: Record<string, BoardMeta> = {')
+  if (open === -1) throw new Error('boards.ts: BOARD_META 定义没找到')
+  const close = source.indexOf('\n}', open)
+  if (close === -1) throw new Error('boards.ts: BOARD_META 没闭合')
   const modes = {}
-  for (const m of source.slice(open, close).matchAll(/"([^"]+)":\{label:"[^"]*",mode:"(workspace|panel)"/g)) {
+  for (const m of source.slice(open, close).matchAll(/'([^']+)': \{ label: '[^']+', mode: '(workspace|panel)'/g)) {
     modes[m[1]] = m[2]
   }
-  if (!Object.keys(modes).length) throw new Error('fork-sidebar.mjs: __GAEA_BOARD_META 一条都没解析到')
+  if (!Object.keys(modes).length) throw new Error('boards.ts: BOARD_META 一条都没解析到')
   return modes
 }
 
@@ -142,7 +146,7 @@ export function check({ launcher, rail, dsh, panelOfBoard, systemLabels, metaMod
 // ── 主流程 ──
 
 const launcher = parseLauncherBoards(read(join('plugins', 'gaea-desktop', 'client', 'boardHomes.tsx')))
-const { rail, dsh, metaModes } = parseForkSidebar(read(join('scripts', 'fork-sidebar.mjs')))
+const { rail, dsh, metaModes } = parseSidebarBoards(read(SIDEBAR_BOARDS))
 const { panelOfBoard, systemLabels } = parsePhoneShell(read(join('plugins', 'gaea-desktop', 'client', 'mobile', 'PhoneShell.tsx')))
 
 if (process.argv.includes('--self-test')) {

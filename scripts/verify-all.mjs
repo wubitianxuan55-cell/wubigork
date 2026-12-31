@@ -22,7 +22,7 @@ const EXES = ['gaea-cost-sidecar.exe', 'gaea-proposal-sidecar.exe', 'gaea-wenxue
 const SIDECAR_BUILD = '旁车 vet + build'
 
 const steps = checksOnly ? [] : [
-  ['fork-sidebar 语法', [node, '--check', 'scripts/fork-sidebar.mjs'], root],
+  // gaea-sidebar 2027-01-01 起有自己的 build.mjs（client/ 源码 → lib/client.js）；fork-sidebar.mjs 已删
   ...PANELS.map((id) => [`build ${id}`, [node, `plugins/${id}/build.mjs`], root]),
   ['旁车 go test', ['go', 'test', './...'], sidecarDir],
   [SIDECAR_BUILD, [node, 'sidecar/build.mjs'], root],
