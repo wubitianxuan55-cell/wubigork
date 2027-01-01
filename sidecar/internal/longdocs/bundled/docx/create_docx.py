@@ -1208,7 +1208,20 @@ def validate_template(raw):
     return errs
 
 
-_INHERIT = object()
+class _InheritSentinel(object):
+    """numbering 缺省哨兵（继承 base）——fbmyb6zf88-0：裸 object() 的 str 是
+    「<object object at 0x…>」，--check-template 的归一规格打印不可读；给个
+    可读 repr。判等恒走 is，身份语义不变。"""
+
+    __slots__ = ()
+
+    def __repr__(self):
+        return "inherit"
+
+    __str__ = __repr__
+
+
+_INHERIT = _InheritSentinel()
 
 
 def _parse_color(v, fallback):
