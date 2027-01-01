@@ -7,6 +7,13 @@
 // C:\AI\gaea-ENGINES\qwenox\pkg\qwenox-0.1.9-win64（fork 补丁 start_win.sh：
 // 64GB 级内存闸自适应 + tokenizer 包内兜底，FORK-NOTES.md 在 C:\AI\qwenox-src）。
 //
+// 2027-01-01 引擎升级（用户令「优化升级，速度至少提高 20%」）：fork 合并上游 main
+// 8c07c72（merge 08841ab——128K 预填充优化 / MTP 验证投影与专家复用 / Q2 草稿粗筛
+// QWENOX_DRAFT_Q2 / 草稿 K/V 漏写修复〔正中 UD-Q4_K_XL+BF16 MTP〕/ DENSE_SHADOW
+// 增量预填缓存 / QSA 4096 加速），经 TheRock windows gfx1151 10.1.0（E:\therock-…）
+// 在 fork 仓库重编译，exe 原位换装进运行包（版本仍报 0.1.9、build 哈希随 fork）。
+// 换装对照与生产旋钮结论见 2027-01-01 progress 与 FORK-NOTES「2027-01-01 合并」节。
+//
 // 与 llama-proc 的结构差：
 //   - Qwenox 不是单 exe 带参：经 fork 版 start_win.sh（bash）拉起引擎
 //    （qwenox-engine-win.exe，行协议 8730）+ API（qwenox-win.exe，OpenAI 兼容
@@ -174,6 +181,9 @@ export function buildCommand(profileId, paths) {
     GGUF_MTP_FILE: '', // Heretic GGUF 内嵌 MTP 头，MTP=1 自动启用
     GGUF_VISION_FILE: '',
     MTP: '1',
+    // 并行路数钉 4（生产口径）：fork bash 缺省 1 是单会话口径；两支 250K 级长会话
+    // 并发不互挤要 4 路共享 524288 池（现役托盘实例即 conf 默认 4，2027-01-01 对齐）。
+    PARALLEL: '4',
     API_HOST: '127.0.0.1',
   }
   // 日志重定向在命令行里做（pipe-ignore 模式）：外层 bash 即刻 exec 成启动脚本，
