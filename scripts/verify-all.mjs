@@ -109,31 +109,39 @@ if (!env.GAEA_SMOKE_NODE_MODULES) {
 // 仍在运行的那份留给占用它的进程退出后再删。
 const exePath = (name) => join(root, 'runtime', 'bin', name)
 const LOCKED = /Access is denied|being used by another process|The process cannot access the file/i
+const EXE_BACKUP_SUFFIXES = ['~', '~1', '~2', '~3', '~4']
 function rotateBusyExes() {
   for (const name of EXES) {
     const exe = exePath(name)
     if (!existsSync(exe)) continue
-    try {
-      rmSync(exe + '~', { force: true })
-    } catch (error) {
-      // 旧备份删不掉时下一步改名必然落空（路径被占）——把两步拆开、各自如实告警，
-      // 别让「重建撞文件锁」只剩 go build 那句 copy 报错可查（2026-12-29 钉过、12-31
-      // 与 2027-01-01 又两度复发：陈旧 .exe~ 堵路 + 静默吞，全靠现场反推）
-      console.warn(`… rotateBusyExes：${name}.exe~ 旧备份删不掉（${(error && error.code) || error}），改名将落空`)
+    // 旧备份（.exe~）被「运行中旁车的旧映像」握着是常态：rm 删不掉、rename 也落不进已存在
+    // 路径——12-29 钉过、12-31 与 2027-01-01 又两度复发，全靠现场反推。改用第一个空位的
+    // 代数备份名（~ → ~1 → …），旋转从此不被旧备份堵死；旧备份仍由 dropRotatedExes 与
+    // 下次重启尽力清。
+    let rotated = false
+    let lastError = ''
+    for (const suffix of EXE_BACKUP_SUFFIXES) {
+      try {
+        renameSync(exe, exe + suffix)
+        rotated = true
+        break
+      } catch (error) {
+        lastError = (error && error.code) || String(error)
+      }
     }
-    try {
-      renameSync(exe, exe + '~')
-    } catch (error) {
-      console.warn(`… rotateBusyExes：${name} 改名失败（${(error && error.code) || error}），重建将撞文件锁`)
+    if (!rotated) {
+      console.warn(`… rotateBusyExes：${name} 五个代名都转不动（${lastError}），重建将撞文件锁`)
     }
   }
 }
 function dropRotatedExes() {
   for (const name of EXES) {
-    try {
-      rmSync(exePath(name) + '~', { force: true })
-    } catch {
-      // 仍被运行中的进程占用
+    for (const suffix of EXE_BACKUP_SUFFIXES) {
+      try {
+        rmSync(exePath(name) + suffix, { force: true })
+      } catch {
+        // 仍被运行中的进程占用
+      }
     }
   }
 }
