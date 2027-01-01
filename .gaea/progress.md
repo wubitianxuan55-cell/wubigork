@@ -1,3 +1,11 @@
+## 2027-01-01 晚：「内存占用越来越多」全链取证——编排层无泄漏，大头是引擎与活负载（用户问「我想用C++重写gaea，是否可行」→补痛点「内存占用越来越多」）
+
+- **定谳**：Gaea TS/Go 层无泄漏。宿主（node 29392）**600 MB 稳态锯齿**、旁车 18–33 MB（memcap 生效）、「越来越多」的真实构成 = 本地引擎 + 偶发孤儿 + 活负载在 63.6 GB UMA 上叠加——三者全是原生程序（llama-server 是 C++、渲染脚本是 python），**C++ 重写 TS 编排层省不下一个字节**（599 MB 实测）。
+- **取证链**：① 当下快照：物理可用 50.7/63.6 GB、提交 22.2/135.6 GB；引擎全停（qwenox/breeze/bge/ComfyUI 均不在跑）；GIS python 180 MB 是两级活体父子非孤儿；每旁车两实例（跨预设互接线的按客户端实例化，合计约 100 MB，非泄漏）。② **系统日志 7 天事件史**：`Resource-Exhaustion-Detector/Operational` 19 条启停（几乎每天下午+深夜有内存压力）；`System` 日志 **2004 事件带元凶名单**——今天 14:28 = python 75 GB + qwenox 46 GB + breeze 4.2 GB、14:53 = 三 python 合计 124 GB，即午后已修死的孤儿事故窗口（qwenox 的 46 GB commit 是 KV 池 524288 冠军配置的代价）。③ **20 分钟趋势采样**：宿主 WS 591→790→623 MB 涨收对称（V8 懒回收锯齿=正常形态，单调爬升才是真泄漏）；采样期间 node 8→21 个查明 = 众神殿 ZCode 席开会起的整棵 app-server 树约 1.1 GB（桥 28192 + app-server 32308 390 MB + 四 runtime host + watchdog 17356 随桥亡自清）——活负载会走，不是泄漏。④ 壳主进程 183→229 MB 后走平。
+- **量具固化**：`scripts/host-mem-diag.ps1` 三合一（默认快照含引擎/旁车/孤儿父进程核验；`-History N` 事件史带元凶名单；`-Sample N` 趋势采样写 `work\mem-trend-*.csv`；宿主与壳主进程按命令行形状自动识别、不硬编码 PID）。自检：`-History 1` 复现今天 2 条 2004、快照复现健康数字。**排障口径：先 `-History` 看有没有真实耗尽与元凶，再快照看当下谁在占，疑似泄漏才采样。**本批临时脚本已清、取证 CSV 留 `work\mem-trend-20270101.csv`。
+- **踩坑**：PS1 脚本含中文注释必须带 UTF-8 BOM——无 BOM 时 PowerShell 5.1 按 GBK 嚼碎注释，连 param 块都解析不了（报「赋值表达式无效」）；仓库既有 .ps1 全带 BOM，Write 工具落盘不带，要 `printf '\xef\xbb\xbf' | cat -` 补。
+- **待拍板（用户）**：① **qwenox KV 池降档**——524288 是速度冠军配置、代价 commit 46 GB（63.6 GB 机器占 72%）；日常用不到 512K 上下文可降 131072/262144 省十几 GB，动不动等令。② breeze-server 在今天事故窗口仍在跑（4.2 GB）——「验证完就停」纪律复核项，现已停，无需新机制。
+
 ## 2027-01-01 傍晚：官方「更多」菜单增加导轨各板块行（用户令「在左侧面板的更多里面增加导轨的各个板块，在这里也可以点击切换板块」）
 
 - **接法（上游正式扩展点，零手术）**：官方侧栏面板清单尾部的「更多」弹层，行内容由 list 槽 **`sidebar.panellist.actions`** 拼出（官方 `ui-entry-customization` 登记未钉面板行 + 浏览/创建插件两行；默认全钉时菜单里只有后两行）。gaea-sidebar 2.1.0 以 `order: -10` 把 RAIL 11 板块登记成先行行（`menu.tsx`，id `gaea-boards`）；**菜单行不另写执行路径**——点击先 `onDismiss` 收菜单再派既有 `gaea-open-board` 事件，由 RailDock 的监听执行 openBoard（与板块首页卡片 / 手机底栏 / 壳桥同一契约）；当前态两半：工作区型看板块状态、面板型看 owner `entries` 里的 active（SidebarRoot 按 usePanelInfo 算好随 entries 递进来，组件不再订阅面板信息）。图标与导轨同一份 GLYPHS/Glyph。槽排序语义=list 按 priority→order→登记序（SlotCore register 的稳定排序），官方行不带 order（=0）故自建行恒在其前。
