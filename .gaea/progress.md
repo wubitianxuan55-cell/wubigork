@@ -1,4 +1,14 @@
+## 2027-01-01 午后：内存吃穿事故与 diagram_gen 泄漏修死（用户问「为什么内存满了？你干了什么」）
+
+- **现象与处置**：Free 物理 0 GB / commit 80%。盘点抓到两个孤儿 python（Temp\gaea_diagram_*.py 渲染脚本）：128GB 提交（跑了 1 小时）+ 47.7GB（刚产生）——都是我 diagtools 测试在带载下超时后，**go test 杀测试进程不杀孙进程**滞留的渲染子进程。`Stop-Process` 逐个杀掉，Free 回 25-32 GB；Temp 里五份 gaea_diagram_*.py 遗件清掉。GIS venv 的两个 python 是活体服务没动。
+- **根因（我上一批提交的真缺陷，离线复现两次坐实 + faulthandler 抓栈）**：diagram_gen `_side_lanes` 用 -1e9/1e9 当 `_gap_mids` 过滤界——探针线上只有一个框时空隙中点=((-1e9+框缘)/2)≈±5e8，荒谬车道成唯一候选被 `_avoid_route` 采纳（大段绕行不撞框），路径总长 5e8 → `place_edge_label` 沿路径按 0.12in 采样要迭代 **32 亿次**、每次追加元组 → 线性吃内存 450MB/s。**手工复现没踩中它**（flow 复现的探针线上框多、正常候选赢），是打包测试 `TestDiagramGenAvoidRoute` 稳定挂死（300s 超时）逮住的——「452s 全绿」那次背着孤儿负载且形态存疑，以修复后的 3s/32s 干净跑为准。此前全量批的 600s 超时也是它（挂死渲染拖满包超时），不是争用。
+- **修（32a2c92，三道护栏）**：① `_side_lanes` 开窗改行程 span±1.5（根因——车道坐标只能来自真实几何）；② `_avoid_route` 与总线侧缘入加 `_route_in_canvas` 画布护栏（坐标越界路由直接不算数；fig_w/fig_h 三种 kind 都有，back_pad_v 只有 flow 竖向有不用）；③ `place_edge_label` 采样封顶 400（任何异常路径保证终止）。验证：TestDiagramGenAvoidRoute 300s 挂死→3s 过；diagtools 全包 32s 全绿（历史最快——此前 69-452s 全背着孤儿负载）；离线复现三 payload（framework 越级/flow 竖向/flow 横向）2 秒完成、内存有界。
+- **顺带的如实记录**：658 越级边在修复后 `fallback_straight=1`——它此前（上一批之前）就一直默默回退直线穿框，老测试只数 avoid 总数看不见；新回执把它显式化了。「越级边走带间空隙车道的七点路由」列为待办候选，不在本批硬塞。
+- **记牢**：①跑长渲染测试前后查 `Temp\gaea_diagram_*.py` 与 python.exe 孤儿；②批内新增的候选生成必须界内（±1e9 开窗会产出 ±5e8 坐标）；③打包测试逮住手工复现漏掉的形态——手工复现要主动构造「探针线上只有一个框」的极端夹具。
+
 ## 2027-01-01 白天：反馈池白天批——18 条 new 清零（用户令「处理gaea反馈的问题」→「去社区看看类似开源代码，如何处理的」→「继续反馈处理」）
+
+
 
 - **池收口**：12-30/31 方案+文学会话进的 new 18 条全部处置（fixed 11 / ask 6 / wontfix 1），回写走 resolve 脚本三闸；白天报告 `home/storages/gaea-feedback/reports/2027-01-01-day.md`。代码十一笔 b2cbaf6…8a20b09（按路径精确暂存，外来在途行没碰），三旁车插件 patch 升版随批（cost 1.9.3 / proposal 1.10.1 / wenxue 1.10.1）。
 - **fixed 11 的根因与结构修**：① **diagram_gen 两处（fbmyb24dza-0，206d792）**——竖向悬空残段=总线最后一跳的避障绕行无作用（绕过去仍在同一条空隙轨折回目标 x，插桩逐点坐实 3.77→5.21→3.84 往返）；横向穿框=`_avoid_route` 侧移车道候选把过滤区间与行程区间传反（`_gap_mids(x1,x1,…)` 恒空）+同列层叠兄弟框封死源底/目标顶时全候选失败回退直线。修法先去社区对齐（libavoid 最短正交路径+segment nudging、ELK Layered 每边独占槽位、dagre 哑节点链——共同原则=路径对层号单调不含往返死段；**Graphviz ortho 的悬空段/箭头缺失是官方在案反面教材**），落地=最后一跳去绕行+`_side_lanes` 真实车道+端点侧缘出/入变体+回执 `fallback_straight` 计数；复现 7 条路径全单调、S 折排 fallback 0、像素级零穿框。② **format_convert（b2cbaf6）**：ExternalizeDataImages 对 WDP/EMF 整转失败→跳过续导+注释标记+按格式聚合计数（魔数识别 WDP(JPEG XR)/EMF/WMF）。③ **verify scope_chapter（3922a28）**：整册校样按本章标题段→下一个一级标题段切片，drawing/占位/口径词只计本章（免临时单章目录）；另起页段落级读数行（w:pPr pageBreakBefore 按段扫）；layout ppi 纪律注记（输出 ppi 合格≠源图清晰）。④ **ocr（c75c498）**：链全败非发散/截断自动 2× 放大重试+链尾 RapidOCR 兜底腿（本机 python 在装、活体验证）。⑤ map_figure 边距 36→72+逐点坐标/越界预警（e3dddd4）；⑥ chapter_write/patch wordUnits+paragraphHanzi+trimHint（01f9e13）；⑦ vision 版式误读触发表扩到对齐/字号/页码类（2ea0e72）；⑧ check-template `_INHERIT` 哨兵可读化（b0ff841）；⑨ **apply_patch 碎片 hunk（3155e67）**：基座件走安装树重贴（xlsx-numfmt 同款模式）`scripts/apply-applypatch-fragment-hint.mjs`——guidance 前置拦截+失败报错兜底双锚，宿主重启生效、基座升级后重跑重贴。
