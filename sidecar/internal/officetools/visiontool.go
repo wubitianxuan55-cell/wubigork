@@ -32,7 +32,7 @@ func (t *VisionTool) Name() string { return "vision" }
 
 // Description 与 V4 逐字一致（追加模型中心绑定与路径口径一句）。
 func (t *VisionTool) Description() string {
-	return "识别图片内容（识图）：读取本地图片，用本地视觉模型做内容识别、OCR、图注语义核对与关键要素盘点。支持自定义提示词，通常几秒，冷启动约 20 秒+。边界：视觉模型不适合判定文字重叠、出界、框内溢出等精确几何排版；chart_gen/diagram_gen 已自动返回确定性排版体检，自绘 matplotlib 图用 engineering-figures 技能脚本。vision 不得把自然语言猜测包装成排版合格结论。引擎=模型中心「能力包→识图」绑定；本地不可用（未绑定或引擎起不来）时自动走 xAI 云端识图兜底（订阅通道，与绘梦同源），回执标注来源——都不可用才如实报错，不编造。image_path 支持工作区相对路径或绝对路径（建议绝对路径）。"
+	return "识别图片内容（识图）：读取本地图片，用本地视觉模型做内容识别、OCR、图注语义核对与关键要素盘点。支持自定义提示词，通常几秒，冷启动约 20 秒+。边界：视觉模型不适合判定文字重叠、出界、框内溢出、对齐、字号层级、页码样式等精确几何排版——已实测的高置信误读形态：罗马页码读成阿拉伯、右对齐说成错位、字号层级说反；几何结论必须用 PDF 文字层 bbox / longdoc_verify ink/layout 门证实，不要据此直接改稿。chart_gen/diagram_gen 已自动返回确定性排版体检，自绘 matplotlib 图用 engineering-figures 技能脚本。vision 不得把自然语言猜测包装成排版合格结论。引擎=模型中心「能力包→识图」绑定；本地不可用（未绑定或引擎起不来）时自动走 xAI 云端识图兜底（订阅通道，与绘梦同源），回执标注来源——都不可用才如实报错，不编造。image_path 支持工作区相对路径或绝对路径（建议绝对路径）。"
 }
 
 // Schema 入参 JSON Schema（V4 内容一致）。
@@ -68,12 +68,18 @@ func (t *VisionTool) Execute(ctx context.Context, args json.RawMessage) (string,
 	return withVisionLayoutBoundary(text, p.Prompt), nil
 }
 
-// withVisionLayoutBoundary V4 同款排版边界后缀。
+// withVisionLayoutBoundary V4 同款排版边界后缀（fbmyb6zf9u-0 扩表：版式核对类
+// 提问的对齐/字号/页码/版式等关键词此前不在表里，边界声明根本不附加，视觉模型
+// 的高置信误读（罗马页码读成阿拉伯、右对齐说成错位、字号层级说反）直接进了结论）。
 func withVisionLayoutBoundary(text, prompt string) string {
 	lower := strings.ToLower(prompt)
-	for _, term := range []string{"重叠", "出界", "溢出", "overlap", "out of bounds", "overflow", "layout"} {
+	for _, term := range []string{
+		"重叠", "出界", "溢出", "对齐", "错位", "居中", "边距", "缩进", "制表", "点线",
+		"字号", "页码", "版式", "排版", "几何", "分页",
+		"overlap", "out of bounds", "overflow", "layout", "align", "font size", "margin", "indent", "page number", "pagination",
+	} {
 		if strings.Contains(lower, term) {
-			return text + "\n\n[排版边界] 本结果是视觉模型的语义判断，不是确定性几何检测；文字重叠/出界/框内溢出请以生成工具返回的 layout 报告或 engineering-figures 脚本为准。"
+			return text + "\n\n[排版边界] 本结果是视觉模型的语义判断，不是确定性几何检测。已实测的高置信误读形态：罗马页码读成阿拉伯、右对齐说成错位、字号层级比较说反——对齐/字号/页码样式等几何结论一律以 PDF 文字层 bbox、longdoc_verify ink/layout 门或生成工具的 layout 报告为准，不要把本结果当排版依据直接改稿。"
 		}
 	}
 	return text
