@@ -254,3 +254,66 @@ func TestLongdocVerifyReadTarget(t *testing.T) {
 		t.Fatal("cross 无 paths 应 false")
 	}
 }
+
+// fbmyab80ki-0：整册校样对单章——scope_chapter 切片后 drawing/占位词只计本章
+// （其他章的图片与【待补】不再误报成本章不合格，免临时单章目录）。
+func TestLongdocVerifyScopeChapter(t *testing.T) {
+	dir := t.TempDir()
+	ch := filepath.Join(dir, "第1章.md")
+	os.WriteFile(ch, []byte("# 第一章 总体方案\n\n本章正文。"), 0o644)
+	dx := filepath.Join(dir, "整册.docx")
+	body := `<w:p><w:pPr><w:pStyle w:val="3"/></w:pPr><w:t>第一章 总体方案</w:t></w:p>` +
+		`<w:p><w:t>本章正文，无图。</w:t></w:p>` +
+		`<w:p><w:pPr><w:pStyle w:val="3"/></w:pPr><w:t>第二章 检测方案</w:t></w:p>` +
+		`<w:p><w:drawing/><w:drawing/></w:p>` +
+		`<w:p><w:t>其他章占位【待核】与【待补充】</w:t></w:p>`
+	ldvFakeDocx(t, dx, body)
+
+	// chapter + scope_chapter：本章 drawing=1、图引 1 → 对账过；其他章的 2 张
+	// drawing 与【待核】不进来。本章自己的【待补充】占位仍在（占位词交给调用方）。
+	out, err := ldvRun(t, `{"action":"chapter","path":`+ldvJSON(ch)+`,"docx":`+ldvJSON(dx)+`,"scope_chapter":true,"placeholders":["【待核】"]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "按本章切片对账") {
+		t.Fatalf("回执应注明切片：\n%s", out)
+	}
+	if strings.Contains(out, "docx drawing 3") || strings.Contains(out, "docx drawing 2") {
+		t.Fatalf("drawing 应只计本章 1 张：\n%s", out)
+	}
+	if strings.Contains(out, "【待核】") {
+		t.Fatalf("其他章占位【待核】不应进本章扫描：\n%s", out)
+	}
+	if strings.Contains(out, "✗ 验证未通过") {
+		t.Fatalf("本章切片内无硬伤应过（占位词只给了别章的【待核】）：\n%s", out)
+	}
+	// 不带 scope_chapter：整册口径，drawing 3 ≠ 图引 1 → fail（旧行为保持）。
+	out2, err := ldvRun(t, `{"action":"chapter","path":`+ldvJSON(ch)+`,"docx":`+ldvJSON(dx)+`}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out2, "docx drawing 2 ≠ 图引 0") {
+		t.Fatalf("整册口径应保持 drawing 3 ≠ 图引 1：\n%s", out2)
+	}
+
+	// provenance + scope_chapter：其他章占位不进来。
+	os.WriteFile(ch, []byte("# 第一章 总体方案\n\n本章正文。"), 0o644)
+	out3, err := ldvRun(t, `{"action":"provenance","docx":`+ldvJSON(dx)+`,"path":`+ldvJSON(ch)+`,"scope_chapter":true,"bad_keys":["【待核】","【待补充】"]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out3, "本章切片") {
+		t.Fatalf("provenance 回执应注明本章切片：\n%s", out3)
+	}
+	if strings.Contains(out3, "✗ 验证未通过") {
+		t.Fatalf("本章切片内无禁用词应过（别章的占位不进来）：\n%s", out3)
+	}
+	// 整册口径：别章【待补充】在册 → fail。
+	out4, err := ldvRun(t, `{"action":"provenance","docx":`+ldvJSON(dx)+`,"bad_keys":["【待补充】"]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out4, "✗ 验证未通过") {
+		t.Fatalf("整册口径应命中别章占位：\n%s", out4)
+	}
+}

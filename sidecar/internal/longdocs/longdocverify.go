@@ -155,6 +155,7 @@ type ldvParams struct {
 	Allow        []string  `json:"allow"`       // provenance：允许语境（命中所在分句含其一=不计）
 	Tone         bool      `json:"tone"`        // provenance：扫内部口吻/过程口径词（LdvTonePatterns）
 	DetailFile   string    `json:"detail_file"` // layout：逐条明细落盘路径（可选；同类硬伤聚合成行后，逐条页码与数值全量写这里）
+	ScopeChapter bool      `json:"scope_chapter"` // chapter/provenance：整册 docx 按本章标题切片对账（fbmyab80ki-0：整册校样里其他章的图片/占位词不再计入本章）
 	// anchor 本次调用的会话工作区锚（Execute 里从 args 推，2026-12-26 审计 B6）；
 	// 非入参字段（无 json 标签，Unmarshal 恒零值）。
 	anchor longdocAnchor
@@ -190,7 +191,8 @@ func (longdocVerifyTool) Schema() json.RawMessage {
   "expect_figs":{"type":"integer","description":"chapter：期望图题注数（缺省只查连续性与对账不查总数）"},
   "expect_tabs":{"type":"integer","description":"chapter：期望表题注数"},
   "placeholders":{"type":"array","items":{"type":"string"},"description":"docx 占位残留词（默认 图片加载失败/TODO/【待补充】/【占位）"},
-  "detail_file":{"type":"string","description":"可选（layout）：逐条明细落盘路径——大册同类硬伤（空白页/文本越界等）在回执里聚合成一行后，逐条页码与数值全量写这个文件，回执给路径。相对路径按会话工作区解析（锚=workspace 或 docx 所在工作区），推不出工作区即不落盘并在回执注明"}
+  "detail_file":{"type":"string","description":"可选（layout）：逐条明细落盘路径——大册同类硬伤（空白页/文本越界等）在回执里聚合成一行后，逐条页码与数值全量写这个文件，回执给路径。相对路径按会话工作区解析（锚=workspace 或 docx 所在工作区），推不出工作区即不落盘并在回执注明"},
+  "scope_chapter":{"type":"boolean","description":"chapter/provenance：整册 docx 按本章切片对账——drawing/占位词/口径词只统计本章标题段到下一个一级标题段（章标题取源 md 一级标题 # ，其他章的图片与【待补】不再计入本章）。适用：拿全册校样验单章（此前要另建临时单章目录重出 docx）。chapter 的 md5 对照仍对全册媒体；provenance 切片模式下页眉页脚不扫（整册层）"}
 }
 }`)
 }
@@ -554,6 +556,29 @@ func (t longdocVerifyTool) runChapter(p *ldvParams) (string, error) {
 		media, drawing, docText, zerr := ldvDocxFacts(dxPath)
 		if zerr != nil {
 			return "", fmt.Errorf("docx 读取失败: %w", zerr)
+		}
+		// scope_chapter（fbmyab80ki-0）：整册校样对单章——drawing/占位词只看本章
+		// 切片（其他章的图片与【待补】不再计入本章）；md5 对照不动（本章源图须
+		// 在整册媒体里，方向本来就是本章→全册）。
+		if p.ScopeChapter {
+			title := ""
+			for _, ln := range lines {
+				ln = strings.TrimSpace(ln)
+				if strings.HasPrefix(ln, "# ") {
+					title = strings.TrimSpace(strings.TrimPrefix(ln, "# "))
+					break
+				}
+			}
+			if title == "" {
+				return "", fmt.Errorf("scope_chapter 需要源 md 有一级标题（# 行）——整册 docx 按它定位本章")
+			}
+			slice, ok, note := ldvChapterRawSlice(dxPath, title)
+			if !ok {
+				return "", fmt.Errorf("scope_chapter 切片失败：%s", note)
+			}
+			drawing = strings.Count(slice, "<w:drawing")
+			docText = ldvStripTags(slice)
+			r.line("[3] 整册 docx 按本章切片对账（%s）：drawing %d；md5 对照仍对全册媒体", note, drawing)
 		}
 		bad := 0
 		for _, ref := range imgRefs {
@@ -1070,6 +1095,12 @@ func (t longdocVerifyTool) runBook(p *ldvParams) (string, error) {
 			r.line("    另有未使用的内置标题样式 %d 个（默认样式残留，不算问题）", unused)
 		}
 	}
+	// ③b 段落级另起页读数（fbmyb6zf8z-0）：章的另起页常是段落级直接格式
+	// （w:pPr 里的 pageBreakBefore），样式层读数看不见——只看 [3] 会把「实际
+	// 每章起新页」读成「另起页=否」。字面量证据行补上这一层。
+	if pb := ldvParaPageBreakReadout(dxPath); pb != "" {
+		r.line("    段落级另起页：%s（样式层读数=否时以这里为准——实际分页行为由段落级直接格式决定）", pb)
+	}
 	// ④ 页眉页脚与分节（存在性+域指令；分节数=页码连续性口径）。
 	hasHdr, ftr, sects := ldvHeaderFooterSections(dxPath)
 	r.line("[4] 页眉 %s；页脚 %s；分节数 %d（单节=页码连续口径）",
@@ -1128,6 +1159,133 @@ func ldvUsedParaStyles(path string) map[string]bool {
 		used[m[1]] = true
 	}
 	return used
+}
+
+// ldvParaPageBreakReadout 段落级另起页读数（fbmyb6zf8z-0）：章的另起页常是
+// 段落级直接格式（w:pPr 里的 pageBreakBefore），styles.xml 读数看不见。按段落
+// 扫 document.xml：统计显式开启的段落级另起页总数与所挂段落样式的分布（字面量
+// 证据，非判定）。无段落级另起页返回空串（读数行不出现=没有这一层）。
+func ldvParaPageBreakReadout(path string) string {
+	zr, err := zip.OpenReader(path)
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = zr.Close() }()
+	doc := ldvReadZipEntry(zr, "word/document.xml")
+	if doc == "" {
+		return ""
+	}
+	styles := ldvReadZipEntry(zr, "word/styles.xml")
+	styleName := map[string]string{}
+	for _, m := range ldvStyleBlockRe.FindAllStringSubmatch(styles, -1) {
+		if nm := ldvStyleNameRe.FindStringSubmatch(m[2]); nm != nil {
+			styleName[m[1]] = nm[1]
+		} else {
+			styleName[m[1]] = m[1]
+		}
+	}
+	// 段落切分（字面量）：w:p 不能嵌套 w:p，非贪婪切片安全；<w:pPr> 等同前缀
+	// 标签因「p 后必须紧跟空白或 >」天然不匹配。
+	paraRe := regexp.MustCompile(`(?s)<w:p(?:\s[^>]*)?>.*?</w:p>`)
+	byStyle := map[string]int{}
+	total, noStyle := 0, 0
+	for _, pm := range paraRe.FindAllStringSubmatch(doc, -1) {
+		pbm := ldvPageBreakBeforeRe.FindStringSubmatch(pm[0])
+		if pbm == nil {
+			continue
+		}
+		switch strings.ToLower(pbm[1]) {
+		case "0", "false", "off": // 显式关：不算
+			continue
+		}
+		total++
+		if sm := ldvPStyleRe.FindStringSubmatch(pm[0]); sm != nil {
+			nm := sm[1]
+			if n, ok := styleName[sm[1]]; ok {
+				nm = n
+			}
+			byStyle[nm]++
+		} else {
+			noStyle++
+		}
+	}
+	if total == 0 {
+		return ""
+	}
+	ids := make([]string, 0, len(byStyle))
+	for k := range byStyle {
+		ids = append(ids, k)
+	}
+	sort.Strings(ids)
+	parts := make([]string, 0, len(ids)+1)
+	for _, k := range ids {
+		parts = append(parts, fmt.Sprintf("%s×%d", k, byStyle[k]))
+	}
+	if noStyle > 0 {
+		parts = append(parts, fmt.Sprintf("无样式×%d", noStyle))
+	}
+	return fmt.Sprintf("%d 处（%s）", total, strings.Join(parts, "、"))
+}
+
+// ldvChapterRawSlice 整册 docx 按本章标题切片（fbmyab80ki-0）：取 document.xml
+// 里本章标题段起到下一个一级标题段止的原始 XML。段界=字面量正则切分（w:p 不嵌套），
+// 段样式与文本各自正则提取；一级标题段=样式名是 heading 1/标题 1 的段（styles.xml
+// 按 styleId 反查）。标题段定位：标题样式段文本含 title（字面编号联动改样式层时
+// 按裸题名对账，同 book 门口径）。找不到本章标题段返回 ok=false（调用方如实报，
+// 不静默回整册口径）。
+func ldvChapterRawSlice(path, title string) (string, bool, string) {
+	zr, err := zip.OpenReader(path)
+	if err != nil {
+		return "", false, "docx 打不开"
+	}
+	defer func() { _ = zr.Close() }()
+	doc := ldvReadZipEntry(zr, "word/document.xml")
+	if doc == "" {
+		return "", false, "document.xml 缺失"
+	}
+	// 一级标题的 styleId 集（styles.xml name 含 heading 1 / 标题 1）。
+	h1 := map[string]bool{}
+	for _, m := range ldvStyleBlockRe.FindAllStringSubmatch(ldvReadZipEntry(zr, "word/styles.xml"), -1) {
+		if nm := ldvStyleNameRe.FindStringSubmatch(m[2]); nm != nil {
+			l := strings.ToLower(nm[1])
+			if strings.Contains(l, "heading 1") || strings.Contains(nm[1], "标题 1") || strings.Contains(nm[1], "标题1") {
+				h1[m[1]] = true
+			}
+		}
+	}
+	paraRe := regexp.MustCompile(`(?s)<w:p(?:\s[^>]*)?>.*?</w:p>`)
+	paras := paraRe.FindAllString(doc, -1)
+	texts := make([]string, len(paras))
+	styles := make([]string, len(paras))
+	for i, p := range paras {
+		texts[i] = strings.TrimSpace(ldvStripTags(p))
+		if sm := ldvPStyleRe.FindStringSubmatch(p); sm != nil {
+			styles[i] = sm[1]
+		}
+	}
+	// 本章标题段：标题样式段文本含 title（或裸题名）。标题样式集为空（模板没配
+	// heading 1 名称）时退回「文本含 title 的段」。
+	bare := longdocStripHeadingNumber(title)
+	start := -1
+	for i := range paras {
+		isH1 := h1[styles[i]]
+		hit := strings.Contains(texts[i], title) || (bare != "" && strings.Contains(texts[i], bare))
+		if hit && (isH1 || len(h1) == 0) {
+			start = i
+			break
+		}
+	}
+	if start < 0 {
+		return "", false, "整册里没有找到本章标题段（" + title + "）——核对章标题是否与源 md 一致"
+	}
+	end := len(paras)
+	for i := start + 1; i < len(paras); i++ {
+		if h1[styles[i]] {
+			end = i
+			break
+		}
+	}
+	return strings.Join(paras[start:end], ""), true, fmt.Sprintf("段 %d..%d（全册 %d 段）", start+1, end, len(paras))
 }
 
 // ldvReadStyles heading 系样式的字面量读数（颜色/字号/另起页）。在用的逐条
@@ -1461,6 +1619,34 @@ func ldvToneScan(r *ldvReceipt, blocks []ldvBlock) int {
 // （现行口径必备词）+ tone（内部口吻）对成册交付做全文层扫描。docx=正文（含
 // 表格）+全部页眉+全部页脚；pdf=逐页文本层。逐段匹配，块间不拼接。图内文字
 // （PNG 像素）不在文本层——回执点名，走技能纪律（图源清单/OCR）。
+// ldvChapterScopeBlocks provenance 的 scope_chapter 切片（fbmyab80ki-0）：章标题
+// 取 path 源 md 的一级标题；切片正文块经 ldvDocxParagraphs 正经解析（表格/文本框
+// 口径与整册模式一致）。
+func ldvChapterScopeBlocks(dxPath string, p *ldvParams) ([]ldvBlock, string, error) {
+	title := ""
+	if strings.TrimSpace(p.Path) != "" {
+		if mdPath, err := p.anchor.resolveRead(p.Path, "path"); err == nil {
+			if b, rerr := os.ReadFile(mdPath); rerr == nil && !(len(b) >= 4 && string(b[:4]) == "PK\x03\x04") {
+				for _, ln := range strings.Split(ldvNormSeg(string(b)), "\n") {
+					ln = strings.TrimSpace(ln)
+					if strings.HasPrefix(ln, "# ") {
+						title = strings.TrimSpace(strings.TrimPrefix(ln, "# "))
+						break
+					}
+				}
+			}
+		}
+	}
+	if title == "" {
+		return nil, "", fmt.Errorf("scope_chapter 需要给 path=<本章源 md>（一级标题 # 用于整册定位本章；当前 path 缺失或不是 md）")
+	}
+	slice, ok, note := ldvChapterRawSlice(dxPath, title)
+	if !ok {
+		return nil, "", fmt.Errorf("scope_chapter 切片失败：%s", note)
+	}
+	return ldvDocxParagraphs(slice, "正文（本章切片）"), note, nil
+}
+
 func (t longdocVerifyTool) runProvenance(p *ldvParams) (string, error) {
 	src := strings.TrimSpace(p.Docx)
 	if src == "" {
@@ -1481,6 +1667,22 @@ func (t longdocVerifyTool) runProvenance(p *ldvParams) (string, error) {
 	mediaCount := 0
 	switch ext := strings.ToLower(filepath.Ext(abs)); ext {
 	case ".docx":
+		if p.ScopeChapter {
+			// 整册校样对单章（fbmyab80ki-0）：正文块只取本章切片，其他章的
+			// 【待补】【待核】不再计入；页眉页脚是全册层，切片模式下不扫（回执
+			// 注明），标题定位取 path 源 md 的一级标题。
+			blocks, note, serr := ldvChapterScopeBlocks(abs, p)
+			if serr != nil {
+				return "", serr
+			}
+			r := &ldvReceipt{}
+			r.line("扫描面：本章切片 %d 个文本块（%s；页眉页脚不扫——整册层）", len(blocks), note)
+			ldvProvenanceScan(r, blocks, bad, p.Allow)
+			if p.Tone {
+				ldvToneScan(r, blocks)
+			}
+			return r.String("longdoc_verify · provenance"), nil
+		}
 		blocks = ldvDocxBlocks(abs)
 		if len(blocks) == 0 {
 			return "", fmt.Errorf("docx 读取失败（不是 docx 或包坏了）：%s", src)
@@ -1769,14 +1971,21 @@ func (t longdocVerifyTool) runLayout(ctx context.Context, p *ldvParams) (string,
 	// ③ 图片面：有效 ppi + 图面折算占版（逐页图面同时留给 ⑤ 的稀疏页豁免）。
 	var imgs []docmd.PDFImageInfo
 	imgs, ierr := docmd.PDFImagesInfo(pdfPath)
-	if ierr == nil {
-		low := 0
-		var lowItems []string
-		var imgAreaPt float64
-		var pagesAreaPt float64
-		for _, pg := range pages {
-			pagesAreaPt += pg.Width * pg.Height
-		}
+		if ierr == nil {
+			low := 0
+			var lowItems []string
+			var imgAreaPt float64
+			var pagesAreaPt float64
+			for _, pg := range pages {
+				pagesAreaPt += pg.Width * pg.Height
+			}
+			// 源图清晰度纪律（fbmyab70cs-0）：有效 ppi 按渲染输出像素计——重采样
+			// 放大的低清源图（旧稿缩略图 PIL 拉大后插入）同样合格，输出 ppi 合格
+			// ≠ 源图清晰。确定性「源图原始像素 vs 落纸宽度」审计归 fig_inventory
+			// docx 能力件；这里把口径钉在回执里防机检误导验收。
+			if strings.EqualFold(filepath.Ext(strings.TrimSpace(p.Docx)), ".docx") && len(imgs) > 0 {
+				r.line("    [warn] 有效 ppi 按渲染输出像素计——重采样放大的低清源图同样合格（输出 ppi 合格≠源图清晰）；老图小图按原始像素×落纸宽度折算真 ppi 核对")
+			}
 		for _, im := range imgs {
 			// 插入尺寸（in）=像素/ppi → ×72 折 pt²。此前分子按 in²、分母按 pt²
 			// （且只取第一页），差 72²=5184 倍——真实 16% 占版报成 0.0%（太化南厂
