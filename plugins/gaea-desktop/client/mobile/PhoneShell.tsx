@@ -164,9 +164,21 @@ function ensureDrawerClosed(): void {
   setTimeout(tick, POLL_MS)
 }
 
-function openDrawer(): void {
+// 开抽屉：优先走布局服务（官方顶栏座那枚「打开侧边栏」同一条路），不再依赖屏外抽屉列里
+// 那枚 data-sidebar-toggle 的 DOM 形态——收起态唯一的开关钮在抽屉自身里面（2027-01-01 活体），
+// 上游一改行装它就落空。服务不在（早期 boot）再落到 DOM。
+function openDrawer(layout?: { toggleSidebar?: () => void }): void {
   const frame = shellFrame()
-  if (frame && !frame.hasAttribute('data-sidebar-collapsed')) return
+  if (!frame) return
+  if (!frame.hasAttribute('data-sidebar-collapsed')) return
+  if (layout && typeof layout.toggleSidebar === 'function') {
+    try {
+      layout.toggleSidebar()
+      return
+    } catch (error) {
+      console.warn('[gaea-desktop] 布局服务开抽屉失败，落到开关钮：', error)
+    }
+  }
   drawerToggle()?.click()
 }
 
@@ -420,7 +432,7 @@ export function PhoneBar(props: any) {
   // 被遮挡、后台的 webview——也走得到），从链一开始总上限六秒，等不到就收手，不报错。
   const openSettings = useCallback(() => {
     dismissSheet()
-    openDrawer()
+    openDrawer(layout)
     const start = performance.now()
     let progressAt = start
     let askedAt = 0
@@ -456,7 +468,7 @@ export function PhoneBar(props: any) {
       setTimeout(tick, POLL_MS)
     }
     setTimeout(tick, POLL_MS)
-  }, [dismissSheet])
+  }, [dismissSheet, layout])
 
   if (!phone) return null
 
@@ -471,7 +483,7 @@ export function PhoneBar(props: any) {
         icon: meta ? meta.icon : '',
         active: activeKey === label,
         // 再点一下当前工作区板块 = 看它的会话列表；入口面板型板块再点不动
-        onClick: activeKey === label && !panelBoard ? openDrawer : () => openBoard(label),
+        onClick: activeKey === label && !panelBoard ? () => openDrawer(layout) : () => openBoard(label),
       }
     }),
   ]

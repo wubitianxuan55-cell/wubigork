@@ -5007,9 +5007,18 @@ function ensureDrawerClosed() {
   };
   setTimeout(tick, POLL_MS);
 }
-function openDrawer() {
+function openDrawer(layout) {
   const frame = shellFrame();
-  if (frame && !frame.hasAttribute("data-sidebar-collapsed")) return;
+  if (!frame) return;
+  if (!frame.hasAttribute("data-sidebar-collapsed")) return;
+  if (layout && typeof layout.toggleSidebar === "function") {
+    try {
+      layout.toggleSidebar();
+      return;
+    } catch (error) {
+      console.warn("[gaea-desktop] \u5E03\u5C40\u670D\u52A1\u5F00\u62BD\u5C49\u5931\u8D25\uFF0C\u843D\u5230\u5F00\u5173\u94AE\uFF1A", error);
+    }
+  }
   drawerToggle()?.click();
 }
 function drawerCloseToggle() {
@@ -5216,7 +5225,7 @@ function PhoneBar(props) {
   };
   const openSettings = (0, import_react6.useCallback)(() => {
     dismissSheet();
-    openDrawer();
+    openDrawer(layout);
     const start = performance.now();
     let progressAt = start;
     let askedAt = 0;
@@ -5247,7 +5256,7 @@ function PhoneBar(props) {
       setTimeout(tick, POLL_MS);
     };
     setTimeout(tick, POLL_MS);
-  }, [dismissSheet]);
+  }, [dismissSheet, layout]);
   if (!phone) return null;
   const tabs = [
     { key: HOME_LABEL, label: "\u9996\u9875", icon: HOME_GLYPH, active: activeKey === HOME_LABEL, onClick: openHome },
@@ -5260,7 +5269,7 @@ function PhoneBar(props) {
         icon: meta ? meta.icon : "",
         active: activeKey === label,
         // 再点一下当前工作区板块 = 看它的会话列表；入口面板型板块再点不动
-        onClick: activeKey === label && !panelBoard ? openDrawer : () => openBoard2(label)
+        onClick: activeKey === label && !panelBoard ? () => openDrawer(layout) : () => openBoard2(label)
       };
     })
   ];
