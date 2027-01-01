@@ -1,3 +1,11 @@
+## 2027-01-01 深夜（续五·收口）：「让模型主动反馈」——persona 触发行六预设落地 + 采集侧三杠杆（用户问「如何让模型主动反馈，现在都是人工提醒」）
+
+- **根因判词（harness² 触发行纪律的正面对象）**：ai_feedback 此前只在工具清单里**列名**（code 的工具面说明里一个词），没有任何触发情境——harness² 原话「A skill only exists if the agent knows to call it: its literal name must appear in always-on text as a trigger」，只列名不给触发=死重。工具描述是清单里的被动阅读面，persona 才是每轮进上下文流的主动面。
+- **落地（3584126）**：六个工作预设（standard/code/cost/proposal/proposal-gis/wenxue）persona prefix 各加一行【自我进化】触发指令（对象域枚举 + detail 带复现/报错首行 + 不必问用户 + 收尾回看；standard 单行 prefix 顺转块标量）。**chat 刻意不加**（用户对话，噪音>价值）、**redteam 两块不加**（清洗岛专业人设，红线精神）。生效经扳机行五；**活体：persona-probe 真会话模型从系统提示逐字背出触发行、关键短语全在场**（cost 预设实测）。施工法：一次性脚本按 YAML 块标量结构定位各预设 prefix 末行插入（幂等，含 standard inline→block）；暂存用「HEAD+变换」hash-object 构造——**stage-lines 不暂存删除行，遇到含删除的重构块（单行转块标量）会让暂存 blob 与工作树漂移**，这类场景直接构造。
+- **采集侧三杠杆（前批 a15cbb8，2.3.0）**：①描述触发教学——每类组件给触发场景（报得最少的 prompt/guardrail/memory/subagent/script 四类各一条），「核实不过只会被搁置」把 detail 短的代价写明，加「长任务收尾前回看」；②提交回执教练——回执是对模型唯一的合规教学面（池内容永不回灌红线不碰）：detail<120B 提示补证据、tool/mcp 缺 targetName 提示点名；③预期管理照旧（夜间消化+晨报交代）。测试 131 断言全绿。
+- **不做与候选**：会话收尾自动提醒钩子（session/event listener 注入）＝Gaea 内编排机械+每会话注入税——先看 persona 触发行的数字（stats byTarget 分布下周对比 tool=110/80% 基线），不够再议；池内容回灌（红线）；定时催提（把反馈变打卡，信噪比崩）。
+- **版本与守门**：gaea-selfevo 2.3.0；提交后版本守门 0 红（新纪律第四连绿）；check-patch-yaml OK；GIS 块漂移批尾压平。
+
 ## 2027-01-01 深夜（续四）：进化插件优化方案 P1 看板件落地（用户问「你的插件优化方案呢？」→ 方案落文档 + 当批实现）
 
 - **方案稿 `docs/gaea-selfevo-plugin-plan-2027-01-01.md`**：已落三笔盘点 + P1（本批）/ P2 候选（晨报量化段、lessons 命中遥测、面板编辑、时效看板）/ 不做清单（经验注入层、会话内自动精修、A/B 引擎、语义自动合并——调研稿已记档防重提）。
