@@ -1,3 +1,11 @@
+## 2027-01-01 傍晚：官方「更多」菜单增加导轨各板块行（用户令「在左侧面板的更多里面增加导轨的各个板块，在这里也可以点击切换板块」）
+
+- **接法（上游正式扩展点，零手术）**：官方侧栏面板清单尾部的「更多」弹层，行内容由 list 槽 **`sidebar.panellist.actions`** 拼出（官方 `ui-entry-customization` 登记未钉面板行 + 浏览/创建插件两行；默认全钉时菜单里只有后两行）。gaea-sidebar 2.1.0 以 `order: -10` 把 RAIL 11 板块登记成先行行（`menu.tsx`，id `gaea-boards`）；**菜单行不另写执行路径**——点击先 `onDismiss` 收菜单再派既有 `gaea-open-board` 事件，由 RailDock 的监听执行 openBoard（与板块首页卡片 / 手机底栏 / 壳桥同一契约）；当前态两半：工作区型看板块状态、面板型看 owner `entries` 里的 active（SidebarRoot 按 usePanelInfo 算好随 entries 递进来，组件不再订阅面板信息）。图标与导轨同一份 GLYPHS/Glyph。槽排序语义=list 按 priority→order→登记序（SlotCore register 的稳定排序），官方行不带 order（=0）故自建行恒在其前。
+- **验证**：面板冒烟 sidebar 51 断言全绿（+5：行序与导轨一致 / 首行分组线 / 当前态两口径 / 点工具箱行走通事件链+菜单收起 / 点文学带书目录名 / 点聊天回板块首页；MenuItemButton 场景替身上 `data-current`/`data-separator` 才可断言）+ late-host 7 绿；check-desktop-shell 45→**46 条**——`official-sidebar-restored` 子槽白名单从 `session.action` 一槽扩到两槽（负向 +1：登记官方独占的 `sidebar.workspaces` 壳槽要红），新钉 `more-menu-boards`（挂槽形状 / 事件路径 / onDismiss 先行，三个改坏用例）；check-phone-entries / check-patch-yaml 绿；verify-all 全绿（首跑撞「旁车 vet + build」——见下条，与功能无关）；插件版本追平一笔（cost 1.10.0 / proposal 1.11.0，今日旁车修复批落版后的旧账）。
+- **活体（内置浏览器，新包 rev `df1332b10ab8` 页面重载即生效）**：「更多」弹层真指针打开——11 板块行带图标在官方两行之前、当前板块行带 `aria-current=page`；点「工具箱」行：菜单收起、主区切工具箱面板、板块跟随（chip 同步）；点「编程」行：切板块 + 板块首页挂载、状态落 localStorage；板块还原原值。
+- **verify-all「旁车 vet + build」撞锁复发与补盲区（独立小笔）**：根因=12-29 钉过的旋转竞态又现——wenxue exe 被两进程握着 + 一枚**12:12 陈旧 `.exe~`** 堵住改名位（rm 失败静默吞→rename 落已存在路径也失败→go build 只剩「copying a.out.exe」一句可查）。处置：清陈旧备份后重跑全绿；rotateBusyExes 两步拆开各自告警（rm 失败与 rename 失败不再静默，12-29 记的「下次动 verify-all 时加失败告警」这次随复发落地）。运行中的 cost/proposal 旁车握着改名后的 `.exe~` 旧映像属预期（Go 源没变，随下次重启换新 exe）；构建后能删的备份已清。
+- **边界**：纯客户端包，页面重载即生效、3094 未重启；手机档「更多」在抽屉里同样带上板块行（底部板块栏照旧，两处并存无害）。
+
 ## 2027-01-01 午后：内存吃穿事故与 diagram_gen 泄漏修死（用户问「为什么内存满了？你干了什么」）
 
 - **现象与处置**：Free 物理 0 GB / commit 80%。盘点抓到两个孤儿 python（Temp\gaea_diagram_*.py 渲染脚本）：128GB 提交（跑了 1 小时）+ 47.7GB（刚产生）——都是我 diagtools 测试在带载下超时后，**go test 杀测试进程不杀孙进程**滞留的渲染子进程。`Stop-Process` 逐个杀掉，Free 回 25-32 GB；Temp 里五份 gaea_diagram_*.py 遗件清掉。GIS venv 的两个 python 是活体服务没动。
