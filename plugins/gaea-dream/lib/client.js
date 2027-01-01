@@ -22,7 +22,7 @@ var __copyProps = (to, from, except, desc) => {
 };
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-// client/index.tsx
+// plugins/gaea-dream/client/index.tsx
 var index_exports = {};
 __export(index_exports, {
   apply: () => apply,
@@ -32,7 +32,7 @@ module.exports = __toCommonJS(index_exports);
 var import_react = require("react");
 var import_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
 
-// client/data/templates/categories.ts
+// plugins/gaea-dream/client/data/templates/categories.ts
 var HERDSMAN_CATEGORIES = [
   { id: "portrait", label: "\u4EBA\u50CF\u6444\u5F71", icon: "\u{1F4F7}" },
   { id: "poster", label: "\u6D77\u62A5\u89C6\u89C9", icon: "\u{1F4F0}" },
@@ -48,7 +48,7 @@ var HERDSMAN_CATEGORIES = [
   { id: "ui", label: "UI \u754C\u9762", icon: "\u{1F9E9}" }
 ];
 
-// client/data/templates/portrait.ts
+// plugins/gaea-dream/client/data/templates/portrait.ts
 var PORTRAIT_TEMPLATES = [
   {
     id: "portrait:\u6C99\u53D1\u68DA\u62CD\u4EBA\u50CF",
@@ -178,7 +178,7 @@ var PORTRAIT_TEMPLATES = [
   }
 ];
 
-// client/data/templates/poster.ts
+// plugins/gaea-dream/client/data/templates/poster.ts
 var POSTER_TEMPLATES = [
   {
     id: "poster:\u6E05\u65B0\u84DD\u8272\u624B\u8D26",
@@ -308,7 +308,7 @@ var POSTER_TEMPLATES = [
   }
 ];
 
-// client/data/templates/product.ts
+// plugins/gaea-dream/client/data/templates/product.ts
 var PRODUCT_TEMPLATES = [
   {
     id: "product:\u6781\u7B80\u4EA7\u54C1\u68DA\u62CD",
@@ -438,7 +438,7 @@ var PRODUCT_TEMPLATES = [
   }
 ];
 
-// client/data/templates/hm-scene.ts
+// plugins/gaea-dream/client/data/templates/hm-scene.ts
 var HM_SCENE_TEMPLATES = [
   {
     id: "scene:\u6C34\u58A8\u6444\u5F71\u5C71\u5C45",
@@ -568,7 +568,7 @@ var HM_SCENE_TEMPLATES = [
   }
 ];
 
-// client/data/templates/creative.ts
+// plugins/gaea-dream/client/data/templates/creative.ts
 var CREATIVE_TEMPLATES = [
   {
     id: "creative:\u897F\u6E38\u6447\u6EDA\u4E50\u961F",
@@ -698,7 +698,7 @@ var CREATIVE_TEMPLATES = [
   }
 ];
 
-// client/data/templates/illustration.ts
+// plugins/gaea-dream/client/data/templates/illustration.ts
 var ILLUSTRATION_TEMPLATES = [
   {
     id: "illustration:\u6625\u65E5\u7ED8\u672C\u5C01\u9762",
@@ -772,7 +772,7 @@ var ILLUSTRATION_TEMPLATES = [
   }
 ];
 
-// client/data/templates/anime.ts
+// plugins/gaea-dream/client/data/templates/anime.ts
 var ANIME_TEMPLATES = [
   {
     id: "anime:\u653E\u5B66\u540E\u7684\u6559\u5BA4",
@@ -846,7 +846,7 @@ var ANIME_TEMPLATES = [
   }
 ];
 
-// client/data/templates/food.ts
+// plugins/gaea-dream/client/data/templates/food.ts
 var FOOD_TEMPLATES = [
   {
     id: "food:\u70ED\u6C14\u62C9\u9762\u7279\u5199",
@@ -920,7 +920,7 @@ var FOOD_TEMPLATES = [
   }
 ];
 
-// client/data/templates/architecture.ts
+// plugins/gaea-dream/client/data/templates/architecture.ts
 var ARCHITECTURE_TEMPLATES = [
   {
     id: "architecture:\u6781\u7B80\u4F4F\u5B85\u5BA2\u5385",
@@ -980,7 +980,7 @@ var ARCHITECTURE_TEMPLATES = [
   }
 ];
 
-// client/data/templates/fashion.ts
+// plugins/gaea-dream/client/data/templates/fashion.ts
 var FASHION_TEMPLATES = [
   {
     id: "fashion:\u79CB\u51AC\u5927\u8863\u8857\u62CD",
@@ -1040,7 +1040,7 @@ var FASHION_TEMPLATES = [
   }
 ];
 
-// client/data/templates/game.ts
+// plugins/gaea-dream/client/data/templates/game.ts
 var GAME_TEMPLATES = [
   {
     id: "game:\u50CF\u7D20\u5730\u4E0B\u57CE\u623F\u95F4",
@@ -1100,7 +1100,7 @@ var GAME_TEMPLATES = [
   }
 ];
 
-// client/data/templates/ui.ts
+// plugins/gaea-dream/client/data/templates/ui.ts
 var UI_TEMPLATES = [
   {
     id: "ui:AI \u56FE\u7247\u751F\u6210\u5668\u754C\u9762",
@@ -1160,7 +1160,7 @@ var UI_TEMPLATES = [
   }
 ];
 
-// client/data/herdsmanTemplates.ts
+// plugins/gaea-dream/client/data/herdsmanTemplates.ts
 var HERDSMAN_TEMPLATES = {
   portrait: PORTRAIT_TEMPLATES,
   poster: POSTER_TEMPLATES,
@@ -1176,7 +1176,7 @@ var HERDSMAN_TEMPLATES = {
   ui: UI_TEMPLATES
 };
 
-// client/data/imageTemplates.ts
+// plugins/gaea-dream/client/data/imageTemplates.ts
 var CUSTOM_CATEGORY_ID = "custom";
 var ALL_CATEGORY_ID = "all";
 var CORE_CATEGORIES = [
@@ -1861,7 +1861,7 @@ function generateTemplateId() {
   return `custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
 }
 
-// client/index.tsx
+// plugins/gaea-dream/client/index.tsx
 var import_jsx_runtime = require("react/jsx-runtime");
 var PANEL_ID = "gaea-dream";
 var ROUTE = "/api/gaea-dream";
@@ -2942,7 +2942,7 @@ function DreamPanel() {
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-identity", children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-brand-mark", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PanelIcon, {}) }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-kicker", children: "CREATIVE STUDIO \xB7 V5.0.21" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-kicker", children: "CREATIVE STUDIO \xB7 V5.0.22" }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", { children: "\u7ED8\u68A6" }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u628A\u63D0\u793A\u8BCD\u3001\u6A21\u578B\u4E0E\u53C2\u6570\u6536\u8FDB\u540C\u4E00\u5F20\u521B\u4F5C\u753B\u5E03\u3002" })
         ] })
