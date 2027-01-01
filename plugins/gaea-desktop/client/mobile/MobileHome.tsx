@@ -42,13 +42,17 @@ const MOBILE_HOME_CSS = `
 .gmh-root *, .gmh-root *::before, .gmh-root *::after { box-sizing: border-box; }
 .gmh-root button { font: inherit; touch-action: manipulation; }
 .gmh-root button:focus-visible { outline: 2px solid var(--gmh-accent); outline-offset: 2px; }
-.gmh-shell { min-height: 100%; display: flex; flex-direction: column; padding: 8px 14px 26px; }
-.gmh-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 2px 2px 10px; }
-.gmh-brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
-.gmh-brand img { width: 28px; height: 28px; flex: none; object-fit: contain; }
-.gmh-brand-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.gmh-brand-copy strong { color: var(--gmh-ink); font-size: 13.5px; font-weight: 760; line-height: 1.1; letter-spacing: .18em; }
-.gmh-brand-copy span { color: var(--gmh-muted); font-size: 8.5px; font-weight: 560; line-height: 1.25; letter-spacing: .11em; }
+ .gmh-shell { min-height: 100%; display: flex; flex-direction: column; padding: 8px 14px 26px; }
+  /* 顶栏：官方折叠钮（顶栏座 [data-shell-leading]，钮盒 top 3 / 高 44）孤在首页那条带里——
+     把品牌与「本地就绪」提升成固定顶栏接到它右边，一行排齐（2027-01-01 用户令「不要让它
+     孤零零的，相当于手机端的顶栏」）。left 54 = 让过钮盒（x 4–48）；行盒 top 3 / 高 44 与
+     钮盒同轨，垂直居中对齐。抽屉滑出时被抽屉与遮罩盖住，点遮罩即回。 */
+  .gmh-head { position: fixed; top: 3px; left: 54px; right: 14px; height: 44px; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0; }
+  .gmh-brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .gmh-brand img { width: 28px; height: 28px; flex: none; object-fit: contain; }
+  .gmh-brand-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .gmh-brand-copy strong { color: var(--gmh-ink); font-size: 13.5px; font-weight: 760; line-height: 1.1; letter-spacing: .18em; }
+  .gmh-brand-copy span { color: var(--gmh-muted); font-size: 8.5px; font-weight: 560; line-height: 1.25; letter-spacing: .11em; }
 .gmh-ready {
   flex: none;
   display: inline-flex;
@@ -65,7 +69,7 @@ const MOBILE_HOME_CSS = `
   white-space: nowrap;
 }
 .gmh-ready i { width: 6px; height: 6px; border-radius: 50%; background: var(--dsw-alias-state-success-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-state-success-primary) 12%, transparent); }
-.gmh-main { display: flex; flex-direction: column; gap: 22px; padding-top: 12px; }
+ .gmh-main { display: flex; flex-direction: column; gap: 22px; padding-top: 54px; }
 .gmh-continue {
   position: relative;
   isolation: isolate;

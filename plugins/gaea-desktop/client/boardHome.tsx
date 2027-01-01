@@ -1052,6 +1052,17 @@ const CSS = `
     transform: none !important;
   }
 }
+/* 手机档顶栏（2027-01-01 用户令「各个板块的首页也是如此」）：官方折叠钮孤在首页顶上那条
+   带——把品牌行提升成固定顶栏接到它右边，与 MobileHome 同款。left 54 让过钮盒（x 4–48），
+   行盒 top 3 / 高 44 与钮盒同轨；抽屉滑出时被抽屉与遮罩盖住，点遮罩即回。桌面宽视口不进
+   这段媒体查询，顶栏照旧在文档流里。 */
+@media (max-width: 767px) {
+  .gbm-top { position: fixed; top: 3px; left: 54px; right: 14px; min-height: 44px; padding-bottom: 0; z-index: 5; align-items: center; }
+  /* 上游面板自带 48px 顶距（折叠钮就住在这一段），这里只补 16px——原来的 56 叠上去成了双重空白 */
+  .gbm-main { padding-top: 16px; }
+  /* 顶栏迁走后原桌面排版的大顶距在手机上成了空白带——收紧到与首页同节奏（内容 ~103 起） */
+  .gbm-stage { padding-top: 24px; }
+}
 `
 
 export function BoardHomePanel(props: { useWorkspaces?: any; useSessions?: any }) {

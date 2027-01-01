@@ -929,13 +929,17 @@ var MOBILE_HOME_CSS = `
 .gmh-root *, .gmh-root *::before, .gmh-root *::after { box-sizing: border-box; }
 .gmh-root button { font: inherit; touch-action: manipulation; }
 .gmh-root button:focus-visible { outline: 2px solid var(--gmh-accent); outline-offset: 2px; }
-.gmh-shell { min-height: 100%; display: flex; flex-direction: column; padding: 8px 14px 26px; }
-.gmh-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 2px 2px 10px; }
-.gmh-brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
-.gmh-brand img { width: 28px; height: 28px; flex: none; object-fit: contain; }
-.gmh-brand-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.gmh-brand-copy strong { color: var(--gmh-ink); font-size: 13.5px; font-weight: 760; line-height: 1.1; letter-spacing: .18em; }
-.gmh-brand-copy span { color: var(--gmh-muted); font-size: 8.5px; font-weight: 560; line-height: 1.25; letter-spacing: .11em; }
+ .gmh-shell { min-height: 100%; display: flex; flex-direction: column; padding: 8px 14px 26px; }
+  /* \u9876\u680F\uFF1A\u5B98\u65B9\u6298\u53E0\u94AE\uFF08\u9876\u680F\u5EA7 [data-shell-leading]\uFF0C\u94AE\u76D2 top 3 / \u9AD8 44\uFF09\u5B64\u5728\u9996\u9875\u90A3\u6761\u5E26\u91CC\u2014\u2014
+     \u628A\u54C1\u724C\u4E0E\u300C\u672C\u5730\u5C31\u7EEA\u300D\u63D0\u5347\u6210\u56FA\u5B9A\u9876\u680F\u63A5\u5230\u5B83\u53F3\u8FB9\uFF0C\u4E00\u884C\u6392\u9F50\uFF082027-01-01 \u7528\u6237\u4EE4\u300C\u4E0D\u8981\u8BA9\u5B83
+     \u5B64\u96F6\u96F6\u7684\uFF0C\u76F8\u5F53\u4E8E\u624B\u673A\u7AEF\u7684\u9876\u680F\u300D\uFF09\u3002left 54 = \u8BA9\u8FC7\u94AE\u76D2\uFF08x 4\u201348\uFF09\uFF1B\u884C\u76D2 top 3 / \u9AD8 44 \u4E0E
+     \u94AE\u76D2\u540C\u8F68\uFF0C\u5782\u76F4\u5C45\u4E2D\u5BF9\u9F50\u3002\u62BD\u5C49\u6ED1\u51FA\u65F6\u88AB\u62BD\u5C49\u4E0E\u906E\u7F69\u76D6\u4F4F\uFF0C\u70B9\u906E\u7F69\u5373\u56DE\u3002 */
+  .gmh-head { position: fixed; top: 3px; left: 54px; right: 14px; height: 44px; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0; }
+  .gmh-brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .gmh-brand img { width: 28px; height: 28px; flex: none; object-fit: contain; }
+  .gmh-brand-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .gmh-brand-copy strong { color: var(--gmh-ink); font-size: 13.5px; font-weight: 760; line-height: 1.1; letter-spacing: .18em; }
+  .gmh-brand-copy span { color: var(--gmh-muted); font-size: 8.5px; font-weight: 560; line-height: 1.25; letter-spacing: .11em; }
 .gmh-ready {
   flex: none;
   display: inline-flex;
@@ -952,7 +956,7 @@ var MOBILE_HOME_CSS = `
   white-space: nowrap;
 }
 .gmh-ready i { width: 6px; height: 6px; border-radius: 50%; background: var(--dsw-alias-state-success-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-state-success-primary) 12%, transparent); }
-.gmh-main { display: flex; flex-direction: column; gap: 22px; padding-top: 12px; }
+ .gmh-main { display: flex; flex-direction: column; gap: 22px; padding-top: 54px; }
 .gmh-continue {
   position: relative;
   isolation: isolate;
@@ -3598,6 +3602,17 @@ var CSS2 = `
     transition: none !important;
     transform: none !important;
   }
+}
+/* \u624B\u673A\u6863\u9876\u680F\uFF082027-01-01 \u7528\u6237\u4EE4\u300C\u5404\u4E2A\u677F\u5757\u7684\u9996\u9875\u4E5F\u662F\u5982\u6B64\u300D\uFF09\uFF1A\u5B98\u65B9\u6298\u53E0\u94AE\u5B64\u5728\u9996\u9875\u9876\u4E0A\u90A3\u6761
+   \u5E26\u2014\u2014\u628A\u54C1\u724C\u884C\u63D0\u5347\u6210\u56FA\u5B9A\u9876\u680F\u63A5\u5230\u5B83\u53F3\u8FB9\uFF0C\u4E0E MobileHome \u540C\u6B3E\u3002left 54 \u8BA9\u8FC7\u94AE\u76D2\uFF08x 4\u201348\uFF09\uFF0C
+   \u884C\u76D2 top 3 / \u9AD8 44 \u4E0E\u94AE\u76D2\u540C\u8F68\uFF1B\u62BD\u5C49\u6ED1\u51FA\u65F6\u88AB\u62BD\u5C49\u4E0E\u906E\u7F69\u76D6\u4F4F\uFF0C\u70B9\u906E\u7F69\u5373\u56DE\u3002\u684C\u9762\u5BBD\u89C6\u53E3\u4E0D\u8FDB
+   \u8FD9\u6BB5\u5A92\u4F53\u67E5\u8BE2\uFF0C\u9876\u680F\u7167\u65E7\u5728\u6587\u6863\u6D41\u91CC\u3002 */
+@media (max-width: 767px) {
+  .gbm-top { position: fixed; top: 3px; left: 54px; right: 14px; min-height: 44px; padding-bottom: 0; z-index: 5; align-items: center; }
+  /* \u4E0A\u6E38\u9762\u677F\u81EA\u5E26 48px \u9876\u8DDD\uFF08\u6298\u53E0\u94AE\u5C31\u4F4F\u5728\u8FD9\u4E00\u6BB5\uFF09\uFF0C\u8FD9\u91CC\u53EA\u8865 16px\u2014\u2014\u539F\u6765\u7684 56 \u53E0\u4E0A\u53BB\u6210\u4E86\u53CC\u91CD\u7A7A\u767D */
+  .gbm-main { padding-top: 16px; }
+  /* \u9876\u680F\u8FC1\u8D70\u540E\u539F\u684C\u9762\u6392\u7248\u7684\u5927\u9876\u8DDD\u5728\u624B\u673A\u4E0A\u6210\u4E86\u7A7A\u767D\u5E26\u2014\u2014\u6536\u7D27\u5230\u4E0E\u9996\u9875\u540C\u8282\u594F\uFF08\u5185\u5BB9 ~103 \u8D77\uFF09 */
+  .gbm-stage { padding-top: 24px; }
 }
 `;
 function BoardHomePanel(props) {
