@@ -87,6 +87,20 @@ export default {
         }
       }
       if (ep === 'reports') return { value: { list: state.fbReports.map((x) => ({ ...x })) } }
+      // stats/lessons（P1 看板件替身）：池总览 + 经验库只读回显
+      if (ep === 'stats') {
+        return {
+          value: {
+            totals: { active: 4, archived: 1, user: 4 },
+            byStatus: { new: 1, ask: 1, fixed: 2, wontfix: 1 },
+            byTarget: { mcp: 2, plugin: 1, tool: 1, ui: 1 },
+            topOccurrences: [{ id: 'fbseed-b', title: '旧旁车进程不退出', occurrences: 2 }],
+            lessons: 2,
+            dupes: [{ a: 'fbseed-a', b: 'fbseed-c', titles: ['文学书架接口偶发秒级延迟', '建议把导出改成富文本'] }],
+          },
+        }
+      }
+      if (ep === 'lessons') return { value: { text: '# 夜间消化经验库\n\n- [2027-01-01] cue: 测试情境\n  lesson: 测试操作\n  evidence: 测试\n  confidence: 高\n', mtimeMs: 1798000000000, bytes: 120, entries: 1 } }
       if (ep === 'report') {
         const name = String(p2.name || '')
         return { value: { name, text: `# 自我进化晨报 ${name.replace(/\.md$/, '')}\n- [fbseed-b] 旧旁车进程不退出 → 提交 abc1234（验证绿）` } }
@@ -444,6 +458,17 @@ export default {
     await settle(80)
     t('打开后在工作区主栏加载，不挤进右侧抽屉', qa('.gm-main .gm-fb-workspace').length === 1 && !!lastCall('pool') && !!lastCall('reports') && !qa('.gm-root')[0].classList.contains('has-inspector') && qa('.gm-fb-detail').length === 0)
     t('默认时间线按时间混排活跃反馈、晨报与用户原声', qa('.gm-fb-timeline-item').length === 9 && qa('.gm-fb-timeline-item.is-feedback').length === 4 && qa('.gm-fb-timeline-item.is-report').length === 1 && qa('.gm-fb-timeline-item.is-user').length === 4 && text().includes('旧旁车进程不退出') && text().includes('2026-12-26') && text().includes('造价面板分页在窄屏溢出'))
+    // stats/lessons 看板件（P1，2027-01-01）：统计条 + 经验库折叠
+    const fbStatsBar = qa('.gm-fb-stats')[0]
+    t('池统计条在场：未结/累计/经验库三段数字', !!fbStatsBar && (fbStatsBar.textContent || '').includes('未结 1 新 · 1 白天问 · 0 留人') && (fbStatsBar.textContent || '').includes('已修复 2 · 不修 1 · 归档 1') && (fbStatsBar.textContent || '').includes('经验库 2 条'), fbStatsBar && fbStatsBar.textContent)
+    t('疑似同题提示在场且带组数（替身池喂 1 组）', (fbStatsBar?.textContent || '').includes('疑似同题 1 组（夜间消化时人工合并）'))
+    await click(qa('.gm-fb-lessons-toggle')[0])
+    await settle(20)
+    const fbLessonsPre = qa('.gm-fb-lessons')[0]
+    t('经验库折叠展开回显全文，toggle 收起', !!fbLessonsPre && (fbLessonsPre.textContent || '').includes('cue: 测试情境') && qa('.gm-fb-lessons-toggle')[0].getAttribute('aria-expanded') === 'true')
+    await click(qa('.gm-fb-lessons-toggle')[0])
+    await settle(20)
+    t('经验库再点收起', qa('.gm-fb-lessons').length === 0 && qa('.gm-fb-lessons-toggle')[0].getAttribute('aria-expanded') === 'false')
     t('时间线固定展示处理情况：有结论给结论，未处理明确说明', text().includes('commit abc1234（验证绿）') && text().includes('新收到，尚未开始处理。') && text().includes('判定为误用不是缺陷') && qa('.gm-fb-event-progress').length === 4)
     t('时间线只有反馈与晨报可勾选，用户原声标明只读', qa('.gm-fb-timeline-item input[type="checkbox"]').length === 5 && text().includes('只读'))
     const dayToggles = qa('.gm-fb-date-toggle')

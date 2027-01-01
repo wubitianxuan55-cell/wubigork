@@ -183,6 +183,8 @@ export async function apply(ctx, config = {}) {
   //   report  {name} → { name, text }（活跃或归档晨报）
   //   archive / restore / delete {targets:[{type:'feedback',id}|{type:'report',name}]}
   //   answer  {id, decision, text} → 把「白天问」的用户决定追加进 resolution 并重新排队
+  //   stats   → 池总览（活跃/归档/用户、按状态、按对象域、occurrences Top、疑似同题组、经验库条数）
+  //   lessons → 经验库 lessons.md 只读回显（64KB 帽，Nightly §1.6 萃取件的监督面）
   const fbRoot = path.join(home, 'storages', 'gaea-selfevo')
   const reportsDir = path.join(fbRoot, 'reports')
   const archivedReportsDir = path.join(fbRoot, 'archive', 'reports')
@@ -267,6 +269,25 @@ export async function apply(ctx, config = {}) {
     }
     return { changed: changed.length, missing: missing.length }
   }
+  // ── stats / lessons（P1 看板件，2027-01-01；方案 docs/gaea-selfevo-plugin-plan-2027-01-01.md）──
+  /** 标题 bigram 包含相似度（inter/min），疑似同题提示用——只提示不合并（V4 口径「并错丢信息」）。 */
+  const titleGrams = (title) => {
+    const s = String(title || '').normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '')
+    const grams = new Set()
+    for (let i = 0; i < s.length - 1; i++) grams.add(s.slice(i, i + 2))
+    return grams
+  }
+  const readLessons = () => {
+    const file = path.join(fbRoot, 'lessons.md')
+    try {
+      const st = fs.statSync(file)
+      return { text: fs.readFileSync(file, 'utf8').slice(0, 64 * 1024), mtimeMs: st.mtimeMs, bytes: st.size }
+    } catch {
+      return { text: '', mtimeMs: 0, bytes: 0 }
+    }
+  }
+  const lessonsEntryCount = (text) => (String(text).match(/^- \[\d{4}-\d{2}-\d{2}\]/gm) || []).length
+
   const dispatchSelfevo = async (endpoint, payload = {}) => {
     if (endpoint === 'pool') {
       const store = svc.store()
@@ -304,6 +325,50 @@ export async function apply(ctx, config = {}) {
     }
     if (endpoint === 'archive' || endpoint === 'restore' || endpoint === 'delete') {
       return mutateTargets(endpoint, payload)
+    }
+    if (endpoint === 'stats') {
+      const store = svc.store()
+      const active = store.list()
+      const byStatus = {}
+      const byTarget = {}
+      for (const it of active) {
+        byStatus[it.status] = (byStatus[it.status] || 0) + 1
+        byTarget[it.target] = (byTarget[it.target] || 0) + 1
+      }
+      for (const it of store.listArchived()) {
+        byStatus[it.status] = (byStatus[it.status] || 0) + 1
+      }
+      const topOccurrences = active.filter((it) => (it.occurrences || 1) > 1)
+        .sort((a, b) => (b.occurrences || 1) - (a.occurrences || 1))
+        .slice(0, 5)
+        .map((it) => ({ id: it.id, title: it.title, occurrences: it.occurrences }))
+      // 疑似同题：活跃未结条目两两配对，只提示不合并——合并永远在夜间代理/用户手里。
+      const open = active.filter((it) => ['new', 'triaging', 'blocked', 'ask'].includes(it.status))
+      const grams = open.map((it) => ({ it, g: titleGrams(it.title) }))
+      const dupes = []
+      for (let i = 0; i < grams.length && dupes.length < 8; i++) {
+        for (let j = i + 1; j < grams.length && dupes.length < 8; j++) {
+          const A = grams[i].g
+          const B = grams[j].g
+          const min = Math.min(A.size, B.size)
+          if (!min) continue
+          let inter = 0
+          for (const g of A) if (B.has(g)) inter++
+          if (inter / min >= 0.6) dupes.push({ a: grams[i].it.id, b: grams[j].it.id, titles: [grams[i].it.title, grams[j].it.title] })
+        }
+      }
+      return {
+        totals: { active: active.length, archived: store.archivedSize, user: readJsonl(path.join(fbRoot, 'feedback.jsonl')).length },
+        byStatus,
+        byTarget,
+        topOccurrences,
+        lessons: lessonsEntryCount(readLessons().text),
+        dupes,
+      }
+    }
+    if (endpoint === 'lessons') {
+      const lessons = readLessons()
+      return { text: lessons.text, mtimeMs: lessons.mtimeMs, bytes: lessons.bytes, entries: lessonsEntryCount(lessons.text) }
     }
     throw new Error('未知 endpoint: ' + String(endpoint))
   }

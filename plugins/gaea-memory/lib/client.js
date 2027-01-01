@@ -57,7 +57,7 @@ async function rpcFB(endpoint, payload) {
 }
 var FB_STATUS_LABEL = { new: "\u65B0\u53CD\u9988", triaging: "\u6D88\u5316\u4E2D", fixed: "\u5DF2\u4FEE\u590D", wontfix: "\u4E0D\u4FEE", blocked: "\u7559\u4EBA", ask: "\u767D\u5929\u95EE" };
 var FB_KIND_LABEL = { bug: "\u7F3A\u9677", friction: "\u6469\u64E6", missing: "\u5EFA\u8BAE\u589E", excess: "\u5EFA\u8BAE\u51CF", change: "\u5EFA\u8BAE\u6539", other: "\u5176\u4ED6" };
-var FB_TARGET_LABEL = { tool: "\u5DE5\u5177", skill: "\u6280\u80FD", prompt: "\u63D0\u793A\u8BCD", plugin: "\u63D2\u4EF6", mcp: "MCP", ui: "\u754C\u9762", workflow: "\u5DE5\u4F5C\u6D41", model: "\u6A21\u578B", other: "\u5176\u4ED6" };
+var FB_TARGET_LABEL = { tool: "\u5DE5\u5177", skill: "\u6280\u80FD", prompt: "\u63D0\u793A\u8BCD", plugin: "\u63D2\u4EF6", mcp: "MCP", ui: "\u754C\u9762", workflow: "\u5DE5\u4F5C\u6D41", model: "\u6A21\u578B", guardrail: "\u62A4\u680F", memory: "\u8BB0\u5FC6", subagent: "\u5B50\u4EE3\u7406", script: "\u811A\u672C", other: "\u5176\u4ED6" };
 var FB_RESULT_FILTERS = [
   { id: "all", label: "\u5168\u90E8\u7ED3\u679C" },
   { id: "new", label: "\u65B0\u53CD\u9988" },
@@ -557,6 +557,9 @@ function MemoryPanel() {
   const [revealed, setRevealed] = (0, import_react.useState)({});
   const [previewRevealed, setPreviewRevealed] = (0, import_react.useState)(false);
   const [fbData, setFbData] = (0, import_react.useState)(null);
+  const [fbStats, setFbStats] = (0, import_react.useState)(null);
+  const [fbLessons, setFbLessons] = (0, import_react.useState)(null);
+  const [fbLessonsOpen, setFbLessonsOpen] = (0, import_react.useState)(false);
   const [fbReports, setFbReports] = (0, import_react.useState)([]);
   const [fbLoading, setFbLoading] = (0, import_react.useState)(false);
   const [fbError, setFbError] = (0, import_react.useState)("");
@@ -646,12 +649,16 @@ function MemoryPanel() {
     setFbLoading(true);
     setFbError("");
     try {
-      const [data, reps] = await Promise.all([
+      const [data, reps, stats, lessons] = await Promise.all([
         rpcFB("pool"),
-        rpcFB("reports")
+        rpcFB("reports"),
+        rpcFB("stats").catch(() => null),
+        rpcFB("lessons").catch(() => null)
       ]);
       setFbData(data);
       setFbReports(reps.list || []);
+      setFbStats(stats);
+      setFbLessons(lessons);
     } catch (e) {
       setFbError(String(e && e.message || e));
     } finally {
@@ -1473,6 +1480,44 @@ function MemoryPanel() {
               ] }),
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u6309\u65E5\u671F\u6298\u53E0\u67E5\u770B\u53CD\u9988\u3001\u7528\u6237\u539F\u58F0\u4E0E\u6668\u62A5\uFF1B\u7528\u5904\u7406\u7ED3\u679C\u5FEB\u901F\u6536\u7A84\u8303\u56F4\u3002\u52FE\u9009\u540E\u53EF\u8DE8\u7C7B\u578B\u6279\u91CF\u5F52\u6863\u6216\u5220\u9664\uFF0C\u70B9\u5355\u6761\u5728\u53F3\u4FA7\u770B\u8BE6\u60C5\u3002" })
             ] }),
+            fbStats && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fb-stats", "aria-label": "\u6C60\u7EDF\u8BA1", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-fb-stat", children: [
+                "\u672A\u7ED3 ",
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: fbStats.byStatus.new || 0 }),
+                " \u65B0 \xB7 ",
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: fbStats.byStatus.ask || 0 }),
+                " \u767D\u5929\u95EE \xB7 ",
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: fbStats.byStatus.blocked || 0 }),
+                " \u7559\u4EBA"
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-fb-stat", children: [
+                "\u5DF2\u4FEE\u590D ",
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: fbStats.byStatus.fixed || 0 }),
+                " \xB7 \u4E0D\u4FEE ",
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: fbStats.byStatus.wontfix || 0 }),
+                " \xB7 \u5F52\u6863 ",
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: fbStats.totals.archived })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-fb-stat", children: [
+                "\u7ECF\u9A8C\u5E93 ",
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: fbStats.lessons }),
+                " \u6761"
+              ] }),
+              fbStats.dupes.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+                "span",
+                {
+                  className: "gm-fb-stat is-dupe",
+                  title: fbStats.dupes.map((d) => `${d.titles[0]} \u2194 ${d.titles[1]}`).join("\n"),
+                  children: [
+                    "\u7591\u4F3C\u540C\u9898 ",
+                    fbStats.dupes.length,
+                    " \u7EC4\uFF08\u591C\u95F4\u6D88\u5316\u65F6\u4EBA\u5DE5\u5408\u5E76\uFF09"
+                  ]
+                }
+              ),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-fb-lessons-toggle", "aria-expanded": fbLessonsOpen, onClick: () => setFbLessonsOpen((v) => !v), children: fbLessonsOpen ? "\u6536\u8D77\u7ECF\u9A8C\u5E93" : "\u770B\u7ECF\u9A8C\u5E93" })
+            ] }),
+            fbLessonsOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", { className: "gm-fb-lessons", children: fbLessons && fbLessons.text || "\uFF08\u7ECF\u9A8C\u5E93\u8FD8\u6CA1\u6709\u6761\u76EE\u2014\u2014\u591C\u95F4\u6D88\u5316 \xA71.6 \u8403\u53D6\u540E\u843D\u5728\u8FD9\u91CC\uFF09" }),
             fbError && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gm-fb-error", children: fbError }),
             fbNotice && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gm-fb-notice", role: "status", children: fbNotice }),
             !fbData && fbLoading && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-fb-loading", "aria-label": "\u6B63\u5728\u8BFB\u53D6\u53CD\u9988\u6C60", children: [
@@ -2665,6 +2710,12 @@ var STYLES = `
 .gm-fb-error,.gm-fb-notice{margin:0;padding:10px 12px;border-radius:10px;font-size:11.5px;line-height:1.55;}
 .gm-fb-error{border:1px solid color-mix(in srgb,var(--gm-danger) 28%,var(--gm-line));background:var(--gm-danger-wash);color:var(--gm-danger);}
 .gm-fb-notice{border:1px solid color-mix(in srgb,var(--gm-ok) 25%,var(--gm-line));background:color-mix(in srgb,var(--gm-ok) 7%,transparent);color:var(--gm-ok);}
+.gm-fb-stats{display:flex;flex-wrap:wrap;align-items:center;gap:5px 14px;margin:0 0 10px;padding:8px 10px;border:1px solid var(--gm-line);border-radius:10px;background:color-mix(in srgb,var(--gm-panel-strong) 45%,transparent);color:var(--gm-muted);font-size:10.5px;}
+.gm-fb-stat strong{color:var(--gm-ink);font-weight:720;font-variant-numeric:tabular-nums;}
+.gm-fb-stat.is-dupe{color:var(--gm-accent-ink);}
+.gm-fb-lessons-toggle{margin-left:auto;flex:none;min-height:26px;padding:0 10px;border:1px solid var(--gm-line);border-radius:8px;background:transparent;color:var(--gm-secondary);font-size:10.5px;font-weight:640;cursor:pointer;transition:border-color .16s ease,color .16s ease;}
+.gm-fb-lessons-toggle:hover{border-color:var(--gm-line-strong);color:var(--gm-ink);}
+.gm-fb-lessons{max-height:260px;overflow:auto;margin:0 0 10px;padding:10px 12px;border:1px solid var(--gm-line);border-radius:10px;background:color-mix(in srgb,var(--gm-panel-strong) 45%,transparent);color:var(--gm-secondary);font-size:11px;line-height:1.7;white-space:pre-wrap;word-break:break-word;}
 .gm-fb-loading{display:flex;flex-direction:column;gap:8px;padding:4px 0;}
 .gm-fb-result-panel{display:flex;flex-direction:column;gap:10px;padding:13px 14px 12px;border:1px solid var(--gm-line);border-radius:14px;background:linear-gradient(135deg,var(--gm-panel),color-mix(in srgb,var(--gm-paper) 82%,var(--gm-panel)));}
 .gm-fb-result-head{display:flex;align-items:center;justify-content:space-between;gap:12px;}

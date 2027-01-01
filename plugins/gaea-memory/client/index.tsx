@@ -42,6 +42,16 @@ type FeedbackData = {
   user: { count: number; recent: { ts: string | number; type: string; text: string; preset: string; sessionId: string }[] }
 }
 type FbReport = { name: string; size: number; mtime: number; archived?: boolean }
+// stats/lessons 端点形状（P1 看板件，2027-01-01）：池总览 + 经验库只读回显。
+type FbStats = {
+  totals: { active: number; archived: number; user: number }
+  byStatus: Record<string, number>
+  byTarget: Record<string, number>
+  topOccurrences: { id: string; title: string; occurrences: number }[]
+  lessons: number
+  dupes: { a: string; b: string; titles: [string, string] }[]
+}
+type FbLessons = { text: string; mtimeMs: number; bytes: number; entries: number }
 type FbView = 'timeline' | 'feedback' | 'reports'
 type FbScope = 'active' | 'archived'
 type FbResultFilter = 'all' | FeedbackItem['status']
@@ -69,7 +79,7 @@ async function rpcFB<T>(endpoint: string, payload?: unknown): Promise<T> {
 
 const FB_STATUS_LABEL: Record<string, string> = { new: '新反馈', triaging: '消化中', fixed: '已修复', wontfix: '不修', blocked: '留人', ask: '白天问' }
 const FB_KIND_LABEL: Record<string, string> = { bug: '缺陷', friction: '摩擦', missing: '建议增', excess: '建议减', change: '建议改', other: '其他' }
-const FB_TARGET_LABEL: Record<string, string> = { tool: '工具', skill: '技能', prompt: '提示词', plugin: '插件', mcp: 'MCP', ui: '界面', workflow: '工作流', model: '模型', other: '其他' }
+const FB_TARGET_LABEL: Record<string, string> = { tool: '工具', skill: '技能', prompt: '提示词', plugin: '插件', mcp: 'MCP', ui: '界面', workflow: '工作流', model: '模型', guardrail: '护栏', memory: '记忆', subagent: '子代理', script: '脚本', other: '其他' }
 const FB_RESULT_FILTERS: { id: FbResultFilter; label: string }[] = [
   { id: 'all', label: '全部结果' },
   { id: 'new', label: '新反馈' },
@@ -751,6 +761,9 @@ function MemoryPanel() {
   // 自我进化反馈（gaea-selfevo 池 + 晨报）：惰性拉起——首次展开才拉，之后手动刷新。
   // 夜间代理回写条目 JSON（status/resolution）与晨报文件，这里每次拉都是现读现显。
   const [fbData, setFbData] = useState<FeedbackData | null>(null)
+  const [fbStats, setFbStats] = useState<FbStats | null>(null)
+  const [fbLessons, setFbLessons] = useState<FbLessons | null>(null)
+  const [fbLessonsOpen, setFbLessonsOpen] = useState(false)
   const [fbReports, setFbReports] = useState<FbReport[]>([])
   const [fbLoading, setFbLoading] = useState(false)
   const [fbError, setFbError] = useState('')
@@ -846,12 +859,16 @@ function MemoryPanel() {
     setFbLoading(true)
     setFbError('')
     try {
-      const [data, reps] = await Promise.all([
+      const [data, reps, stats, lessons] = await Promise.all([
         rpcFB<FeedbackData>('pool'),
         rpcFB<{ list: FbReport[] }>('reports'),
+        rpcFB<FbStats>('stats').catch(() => null),
+        rpcFB<FbLessons>('lessons').catch(() => null),
       ])
       setFbData(data)
       setFbReports(reps.list || [])
+      setFbStats(stats)
+      setFbLessons(lessons)
     } catch (e) {
       setFbError(String((e && (e as Error).message) || e))
     } finally {
@@ -1668,6 +1685,24 @@ function MemoryPanel() {
                       </div>
                       <p>按日期折叠查看反馈、用户原声与晨报；用处理结果快速收窄范围。勾选后可跨类型批量归档或删除，点单条在右侧看详情。</p>
                     </div>
+
+                    {fbStats && (
+                      <div className="gm-fb-stats" aria-label="池统计">
+                        <span className="gm-fb-stat">未结 <strong>{fbStats.byStatus.new || 0}</strong> 新 · <strong>{fbStats.byStatus.ask || 0}</strong> 白天问 · <strong>{fbStats.byStatus.blocked || 0}</strong> 留人</span>
+                        <span className="gm-fb-stat">已修复 <strong>{fbStats.byStatus.fixed || 0}</strong> · 不修 <strong>{fbStats.byStatus.wontfix || 0}</strong> · 归档 <strong>{fbStats.totals.archived}</strong></span>
+                        <span className="gm-fb-stat">经验库 <strong>{fbStats.lessons}</strong> 条</span>
+                        {fbStats.dupes.length > 0 && (
+                          <span
+                            className="gm-fb-stat is-dupe"
+                            title={fbStats.dupes.map((d) => `${d.titles[0]} ↔ ${d.titles[1]}`).join('\n')}
+                          >疑似同题 {fbStats.dupes.length} 组（夜间消化时人工合并）</span>
+                        )}
+                        <button type="button" className="gm-fb-lessons-toggle" aria-expanded={fbLessonsOpen} onClick={() => setFbLessonsOpen((v) => !v)}>{fbLessonsOpen ? '收起经验库' : '看经验库'}</button>
+                      </div>
+                    )}
+                    {fbLessonsOpen && (
+                      <pre className="gm-fb-lessons">{(fbLessons && fbLessons.text) || '（经验库还没有条目——夜间消化 §1.6 萃取后落在这里）'}</pre>
+                    )}
 
                     {fbError && <p className="gm-fb-error">{fbError}</p>}
                     {fbNotice && <p className="gm-fb-notice" role="status">{fbNotice}</p>}
@@ -2754,6 +2789,12 @@ const STYLES = `
 .gm-fb-error,.gm-fb-notice{margin:0;padding:10px 12px;border-radius:10px;font-size:11.5px;line-height:1.55;}
 .gm-fb-error{border:1px solid color-mix(in srgb,var(--gm-danger) 28%,var(--gm-line));background:var(--gm-danger-wash);color:var(--gm-danger);}
 .gm-fb-notice{border:1px solid color-mix(in srgb,var(--gm-ok) 25%,var(--gm-line));background:color-mix(in srgb,var(--gm-ok) 7%,transparent);color:var(--gm-ok);}
+.gm-fb-stats{display:flex;flex-wrap:wrap;align-items:center;gap:5px 14px;margin:0 0 10px;padding:8px 10px;border:1px solid var(--gm-line);border-radius:10px;background:color-mix(in srgb,var(--gm-panel-strong) 45%,transparent);color:var(--gm-muted);font-size:10.5px;}
+.gm-fb-stat strong{color:var(--gm-ink);font-weight:720;font-variant-numeric:tabular-nums;}
+.gm-fb-stat.is-dupe{color:var(--gm-accent-ink);}
+.gm-fb-lessons-toggle{margin-left:auto;flex:none;min-height:26px;padding:0 10px;border:1px solid var(--gm-line);border-radius:8px;background:transparent;color:var(--gm-secondary);font-size:10.5px;font-weight:640;cursor:pointer;transition:border-color .16s ease,color .16s ease;}
+.gm-fb-lessons-toggle:hover{border-color:var(--gm-line-strong);color:var(--gm-ink);}
+.gm-fb-lessons{max-height:260px;overflow:auto;margin:0 0 10px;padding:10px 12px;border:1px solid var(--gm-line);border-radius:10px;background:color-mix(in srgb,var(--gm-panel-strong) 45%,transparent);color:var(--gm-secondary);font-size:11px;line-height:1.7;white-space:pre-wrap;word-break:break-word;}
 .gm-fb-loading{display:flex;flex-direction:column;gap:8px;padding:4px 0;}
 .gm-fb-result-panel{display:flex;flex-direction:column;gap:10px;padding:13px 14px 12px;border:1px solid var(--gm-line);border-radius:14px;background:linear-gradient(135deg,var(--gm-panel),color-mix(in srgb,var(--gm-paper) 82%,var(--gm-panel)));}
 .gm-fb-result-head{display:flex;align-items:center;justify-content:space-between;gap:12px;}

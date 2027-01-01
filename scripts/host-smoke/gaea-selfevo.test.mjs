@@ -261,6 +261,41 @@ const check = (name, cond, extra = '') => { if (cond) { pass++; say('  ok  ', na
   check('回答校验 超过 800 字明确拒绝而不是悄悄截断', !tooLong.ok && tooLong.error.includes('800'))
 }
 
+// ── stats / lessons 端点（P1 看板件，2027-01-01）────────────────────────
+{
+  const modStats = await import(pathToFileURL(join(lib, 'index.js')).href)
+  const homeStats = join(work, 'service-home-stats')
+  process.env.DSH_HOME = homeStats
+  let routeStats = null
+  const toolsStats = []
+  await modStats.apply({
+    tools: { register: (tool) => { toolsStats.push(tool) } },
+    effect: (fn) => { fn() },
+    inject: (_deps, cb) => cb({ connection: { fetch: { register: (def) => { routeStats = def.fetch } } } }),
+    get: () => undefined,
+  })
+  const rpcStats = async (endpoint, payload = {}) => {
+    const res = await routeStats(new Request('http://gaea.local/api/gaea-selfevo', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ endpoint, payload }),
+    }))
+    return res.json()
+  }
+  const execStats = { agent: { session: { header: { sessionId: 's-stats', agentPreset: 'standard' }, id: 's-stats' }, model: { current: () => ({ provider: 'qwenox', model: 'qwen4-heretic' }) } } }
+  await toolsStats[0].execute({ title: '导出按钮点击无响应', detail: '现象：点导出没反应', target: 'ui' }, execStats)
+  await toolsStats[0].execute({ title: '导出按钮失灵', detail: '现象：点导出无响应（另一会话）', target: 'ui' }, execStats)
+  const stats = await rpcStats('stats')
+  check('stats 总数现读盘（活跃 2、按状态 new=2、按对象域 ui=2）', stats.ok && stats.value.totals.active === 2 && stats.value.byStatus.new === 2 && stats.value.byTarget.ui === 2, JSON.stringify(stats.value))
+  check('stats 疑似同题只提示（相似标题配对 1 组，不自动合并）', stats.ok && stats.value.dupes.length === 1 && stats.value.dupes[0].titles[0].includes('导出按钮'), JSON.stringify(stats.value.dupes))
+  check('stats 疑似同题不合并（两条仍是独立 new）', stats.ok && stats.value.byStatus.new === 2 && stats.value.lessons === 0)
+  mkdirSync(join(homeStats, 'storages', 'gaea-selfevo'), { recursive: true })
+  writeFileSync(join(homeStats, 'storages', 'gaea-selfevo', 'lessons.md'), '# 夜间消化经验库\n\n- [2027-01-01] cue: 测试情境\n  lesson: 测试操作\n  evidence: 测试\n  confidence: 高\n')
+  const statsAfter = await rpcStats('stats')
+  const lessons = await rpcStats('lessons')
+  check('stats 经验库条目计数（按日期行解析）', statsAfter.ok && statsAfter.value.lessons === 1, JSON.stringify(statsAfter.value && statsAfter.value.lessons))
+  check('lessons 只读回显经验库全文与条目数', lessons.ok && lessons.value.text.includes('cue: 测试情境') && lessons.value.entries === 1 && lessons.value.bytes > 0)
+  check('lessons 未知 endpoint 不受影响（answer 仍校验状态）', !(await rpcStats('answer', { id: 'fb0000000-0', decision: 'proceed' })).ok)
+}
+
 // ── ID 形态 ─────────────────────────────────────────────────────────────
 {
   const id = core.newId(1_700_000_000_000, 7)

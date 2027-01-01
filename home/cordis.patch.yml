@@ -47,3 +47,4 @@
 # 2026-12-29 冷重启 8740 换茬瞬态占口致 EADDRINUSE：重载不重绑（唤醒口只在 lib 启动时绑定），第二次冷重启收口；2026-12-31 图标批重载触发：16 件自建插件 package.json icon 字段上线（宿主 meta 缓存按 resolution 代际，须重组重读）；重载二=恢复 unlag 行（图标验证时翻转开关的复原写入）
 # 2027-01-01 gaea-selfevo 重载触发：反馈插件改名 gaea-selfevo（插件 id/目录/存储根 home/storages/gaea-selfevo/量具名随改，版本 2.0.0；工具名 ai_feedback 与桌面用户反馈路由 /api/gaea-feedback 不变）
 # 2027-01-01 gaea-selfevo 重载触发二：ai_feedback 对象域扩 harness 组件四位（guardrail/memory/subagent/script），描述教对号入座分类
+# 2027-01-01 gaea-selfevo 重载触发三：stats/lessons 看板端点上线（P1 方案 docs/gaea-selfevo-plugin-plan-2027-01-01.md；面板统计条与经验库折叠随 gaea-memory 1.8.0 客户端包，页面重载即见）
