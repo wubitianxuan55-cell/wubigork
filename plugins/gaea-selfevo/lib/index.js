@@ -39,8 +39,12 @@ const FEEDBACK_DESC = '向 Gaea 开发者提交一条自主反馈（自我进化
   + '提交后继续手头工作——反馈不会收到即时回复，它进夜间消化流水线，由开发者代理核实、修复并在次日晨报交代。'
   + 'detail 写清：现象、复现步骤或触发场景、期望与实际的差距；涉及报错就贴报错首行；'
   + '建议增/删/改的，说明理由与预期收益。'
-  + 'target=对象域：tool/skill/prompt/plugin/mcp/ui/workflow/model/other；'
-  + 'targetName=具体对象名（如 remember、pantheon-chair、gaea-memory）；'
+  + '对象域 target 按 harness 组件对号入座：系统提示符/人设→prompt；护栏（常驻规则、红线、'
+  + 'AGENTS 规范块这类每轮都生效的约束文本）→guardrail；记忆（记住/检索/注入的行为与结构）→memory；'
+  + '工具本体与工具指导文案→tool；技能→skill；脚本（旁车内嵌脚本、技能脚本、确定性辅助件）→script；'
+  + '插件→plugin；子代理（子代理预设、委派链路）→subagent；MCP 旁车与服务→mcp；'
+  + '界面/面板→ui；工作流/流程→workflow；模型行为→model。拿不准就用 other，别硬塞。'
+  + 'targetName=具体对象名（如 remember、pantheon-chair、gaea-memory、mcp__gaea-cost__cost_project）；'
   + 'kind=性质：bug=缺陷/friction=摩擦/missing=建议增/excess=建议减/change=建议改/other。'
 
 const FEEDBACK_PARAMS = {

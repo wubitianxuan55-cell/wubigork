@@ -14,7 +14,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-export const TARGETS = ['tool', 'skill', 'prompt', 'plugin', 'mcp', 'ui', 'workflow', 'model', 'other']
+// 对象域 = harness 组件模型对号入座（2027-01-01 随 harness² 蒸馏扩：guardrail/memory/
+// subagent/script 四个新位；tool 兼工具指导文案）。扩枚举只影响 schema 描述与校验兜底，
+// 池内旧条目的 target 字符串不动。
+export const TARGETS = ['tool', 'skill', 'prompt', 'plugin', 'mcp', 'ui', 'workflow', 'model', 'guardrail', 'memory', 'subagent', 'script', 'other']
 export const KINDS = ['bug', 'friction', 'missing', 'excess', 'change', 'other']
 export const SEVERITIES = ['low', 'medium', 'high']
 export const STATUSES = ['new', 'triaging', 'fixed', 'wontfix', 'blocked', 'ask']

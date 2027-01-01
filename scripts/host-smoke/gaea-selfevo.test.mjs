@@ -238,6 +238,10 @@ const check = (name, cond, extra = '') => { if (cond) { pass++; say('  ok  ', na
 
   const fb = core.prepareDraft({ title: 't', detail: 'd', target: '胡写', kind: '胡写', severity: '胡写' }, ctx)
   check('校验 枚举兜底 target=other kind=other severity=medium', fb.draft.target === 'other' && fb.draft.kind === 'other' && fb.draft.severity === 'medium')
+  // 2027-01-01 harness² 组件模型扩位：guardrail/memory/subagent/script 四个新对象域合法不落 other
+  const harnessTargets = ['guardrail', 'memory', 'subagent', 'script'].map((target) =>
+    core.prepareDraft({ title: 't', detail: 'd', target }, ctx))
+  check('校验 harness 组件新对象域四件不落 other', harnessTargets.every((p) => p.ok && p.draft.target !== 'other'), JSON.stringify(harnessTargets.map((p) => p.draft && p.draft.target)))
 
   const ok = core.prepareDraft({ title: '密钥 sk-abcdef1234567890ab 泄在标题', detail: 'token=abcdef123456 泄漏', target: 'skill', targetName: 'pantheon-chair', kind: 'missing', severity: 'high' }, ctx)
   check('校验 脱敏在整备内生效', ok.ok && !JSON.stringify(ok.draft).includes('abcdef123456') && ok.draft.target === 'skill' && ok.draft.targetName === 'pantheon-chair')
