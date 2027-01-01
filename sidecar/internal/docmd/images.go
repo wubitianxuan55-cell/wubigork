@@ -2,8 +2,10 @@ package docmd
 
 import (
 	"archive/zip"
+	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/hex"
 	"fmt"
 	"net/http"
@@ -76,13 +78,22 @@ type ImageRef struct {
 	Offset  int
 }
 
+// SkippedImage ExternalizeDataImages 跳过未导出的内嵌图（fbmya7tohk-0）：WDP
+// （Word 高清照片）/EMF（矢量图）等格式不受支持，此前整次 preserve_images 转换
+// 直接失败；现在跳过该图继续导出正文与其余图片，按格式聚合计数供回执交代。
+type SkippedImage struct {
+	Kind  string
+	Count int
+}
+
 // ExternalizeDataImages writes embedded image data URIs under assetDir and
 // rewrites them to paths relative to markdownDir. 返回的 refs 按文档顺序给出
 // 每处外置结果（fbmy4gi7eu-0：format_convert 用它落页码溯源 sidecar）。
-func ExternalizeDataImages(markdown, markdownDir, assetDir string) (string, int, []ImageRef, error) {
+// 不受支持格式的图片不报错：整段 ![…](…) 替换成注释标记后继续（fbmya7tohk-0）。
+func ExternalizeDataImages(markdown, markdownDir, assetDir string) (string, int, []ImageRef, []SkippedImage, error) {
 	refs := findImageTargets(markdown)
 	if len(refs) == 0 {
-		return markdown, 0, nil, nil
+		return markdown, 0, nil, nil, nil
 	}
 	hasData := false
 	for _, ref := range refs {
@@ -92,13 +103,14 @@ func ExternalizeDataImages(markdown, markdownDir, assetDir string) (string, int,
 		}
 	}
 	if !hasData {
-		return markdown, 0, nil, nil
+		return markdown, 0, nil, nil, nil
 	}
 	if err := os.MkdirAll(assetDir, 0o755); err != nil {
-		return "", 0, nil, fmt.Errorf("创建图片 sidecar 目录: %w", err)
+		return "", 0, nil, nil, fmt.Errorf("创建图片 sidecar 目录: %w", err)
 	}
 	out := markdown
 	written := make(map[string]string)
+	skipCount := make(map[string]int)
 	count := 0
 	var outRefs []ImageRef
 	for i := len(refs) - 1; i >= 0; i-- {
@@ -108,11 +120,14 @@ func ExternalizeDataImages(markdown, markdownDir, assetDir string) (string, int,
 		}
 		raw, err := decodeBase64DataURI(ref.target)
 		if err != nil {
-			return "", 0, nil, err
+			return "", 0, nil, nil, err
 		}
 		mime := detectedConvertedImageMime(raw)
 		if mime == "" {
-			return "", 0, nil, fmt.Errorf("不支持的文档图片格式（仅 PNG/JPEG/GIF/WebP）")
+			kind := sniffUnsupportedImageKind(raw, ref.target)
+			skipCount[kind]++
+			out = out[:ref.fullStart] + skippedImageNote(kind) + out[ref.fullEnd:]
+			continue
 		}
 		sum := sha256.Sum256(raw)
 		hash := hex.EncodeToString(sum[:])
@@ -120,11 +135,11 @@ func ExternalizeDataImages(markdown, markdownDir, assetDir string) (string, int,
 		if rel == "" {
 			abs := filepath.Join(assetDir, hash+convertedImageExt(mime))
 			if err := writeBytesAtomic(abs, raw); err != nil {
-				return "", 0, nil, fmt.Errorf("写入文档图片: %w", err)
+				return "", 0, nil, nil, fmt.Errorf("写入文档图片: %w", err)
 			}
 			rel, err = filepath.Rel(markdownDir, abs)
 			if err != nil {
-				return "", 0, nil, fmt.Errorf("计算图片相对路径: %w", err)
+				return "", 0, nil, nil, fmt.Errorf("计算图片相对路径: %w", err)
 			}
 			rel = filepath.ToSlash(rel)
 			written[hash] = rel
@@ -141,7 +156,51 @@ func ExternalizeDataImages(markdown, markdownDir, assetDir string) (string, int,
 	for i, j := 0, len(outRefs)-1; i < j; i, j = i+1, j-1 {
 		outRefs[i], outRefs[j] = outRefs[j], outRefs[i]
 	}
-	return out, count, outRefs, nil
+	var skipped []SkippedImage
+	for _, kind := range sortedStrings(skipCount) {
+		skipped = append(skipped, SkippedImage{Kind: kind, Count: skipCount[kind]})
+	}
+	return out, count, outRefs, skipped, nil
+}
+
+// skippedImageNote 跳过图在产物里留下的位置标记（HTML 注释，渲染不可见，
+// 但读源码与二次处理能看到这里原有图未导出）。
+func skippedImageNote(kind string) string {
+	return fmt.Sprintf("<!-- 文档图片未导出：格式 %s 不受支持（仅 PNG/JPEG/GIF/WebP） -->", kind)
+}
+
+// sniffUnsupportedImageKind 尽量认出不受支持图片的具体格式（回执要交代得清楚）：
+// 先按魔数认 WDP（JPEG XR）/EMF/WMF，认不出退回 data URI 声明的 mime，再不行
+// 如实报「未知格式」。
+func sniffUnsupportedImageKind(raw []byte, dataURI string) string {
+	// JPEG XR（HD Photo / .wdp）文件头：00 00 00 0C 'j' 'X' 'R' ' ' 0D 0A 87 0A
+	if len(raw) >= 12 && bytes.Equal(raw[:12], []byte{0x00, 0x00, 0x00, 0x0C, 0x6A, 0x58, 0x52, 0x20, 0x0D, 0x0A, 0x87, 0x0A}) {
+		return "WDP(JPEG XR)"
+	}
+	// EMF 头 offset 40 处签名 " EMF"（0x464D4520 小端）
+	if len(raw) >= 44 && binary.LittleEndian.Uint32(raw[40:44]) == 0x464D4520 {
+		return "EMF"
+	}
+	// WMF：placeable 头 D7 CD C6 9A 或标准头 01 00 09 00
+	if len(raw) >= 4 && (bytes.Equal(raw[:4], []byte{0xD7, 0xCD, 0xC6, 0x9A}) || bytes.Equal(raw[:4], []byte{0x01, 0x00, 0x09, 0x00})) {
+		return "WMF"
+	}
+	if i := strings.Index(dataURI, ";"); i > 5 {
+		if dm := strings.ToLower(dataURI[5:i]); strings.HasPrefix(dm, "image/") {
+			return dm
+		}
+	}
+	return "未知格式"
+}
+
+// sortedStrings map 键定序（跳过汇总的输出顺序要确定，不随 map 遍历漂）。
+func sortedStrings(m map[string]int) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 // mdContextText 取 markdown 里 offset 处前后的纯文本窗口（剥图片语法与常见
@@ -188,6 +247,10 @@ func mdStripImageSyntax(s string) string {
 }
 
 type imageTarget struct {
+	// fullStart/fullEnd 是整段 ![alt](target) 的跨度（'!' 到闭合 ')' 之后）——
+	// 跳过不支持的图时整段一起替换成注释标记（fbmya7tohk-0）。
+	fullStart   int
+	fullEnd     int
 	targetStart int
 	targetEnd   int
 	target      string
@@ -246,7 +309,7 @@ func findImageTargets(markdown string) []imageTarget {
 			replaceStart = targetStart
 			targetEnd = targetStart + len(target)
 		}
-		out = append(out, imageTarget{targetStart: replaceStart, targetEnd: targetEnd, target: target})
+		out = append(out, imageTarget{fullStart: start, fullEnd: closeParen + 1, targetStart: replaceStart, targetEnd: targetEnd, target: target})
 		offset = closeParen + 1
 	}
 	return out

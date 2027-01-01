@@ -39,7 +39,7 @@ func (t *FormatConvertTool) Name() string { return "format_convert" }
 
 // Description V4 原文 + V5 修订：大结果落盘一句（2026-12-27）。
 func (t *FormatConvertTool) Description() string {
-	return "文档格式转换：将 docx/xlsx/pptx/pdf 文件转换为 Markdown。docx→md 带表格重建（脏 Word 自动展开合并网格、重拼折行、剔目录，回执带结构体检）；xlsx→md 生成表格；pptx→md 提取每页文本与备注。PDF 优先经本机 WPS 转换（需已登录 WPS 会员）：文字型 PDF 表格成真表格、图片保留；扫描件走 WPS 在线 OCR（174 页约 1 分钟），照片版 PDF 也能出真表格。WPS 不可用或失败时退回本地提取 / 本地 OCR（本地 OCR 一次最多 30 页，超限报错——用 pages 分段）。preserve_images=true 时保留内嵌图片到 Markdown 同目录的 -assets 子目录并改相对引用（必须同时给 output）；录方案库时建议开启。回执附标题/表格/图片计数，三项全 0 说明产物不可用。不给 output 时正文直接返回，超过 50 KB 自动落盘（工作区 .gaea/work/spill/，回执给路径、字数与开头预览——大文件要自选落点就给 output）。耗时数秒到数分钟，取决于页数（233 页经 WPS 约 1 分半）；不消耗主模型 token。to=xlsx：把 PDF（清单 / 定额表 / 报价单）或图片、装着图片的目录转成 Excel 真表格（金额是真数值，定额编码带前导零存文本），必须给 output（.xlsx）。文字型 PDF 走本地引擎（约 0.6 秒/页）；扫描件 / 照片走 WPS 在线识别，默认开 ai_fix（数字零丢改，约 14 秒/页，一次最多 20 页，超出用 pages 分一段连续页）；ai_fix=false 快 8 倍但实测约 5% 数字格会丢改，只能要快不能取数。scanned=true/false 强制路线；per_page_sheet=true 一页一个工作表。回执列出疑似缺格的行（在线识别实测会漏掉工程量为 1 的格子），须对照原件抽检。to=docx：PDF 转 Word（WPS pdf2word，必须给 output=.docx；scanned 同 to=xlsx）。录方案库的 PDF 源必经此路——直转 Markdown 表格散架；转出的 Word 再转 md 时自动表格重建（合并展开/折行重拼/目录剔除），一般无须手工修格式；错字仍须对照 PDF 原件抽检。PDF 转 Markdown 单次最多 500 页：不给 pages 时超限只转前 500 页（回执与文件头尾都会醒目标出缺了哪几页），pages 可指定任意区间（如 501-676）补转，或 all_pages=true 自动分段转完。path 支持工作区相对路径或绝对路径（建议绝对路径）。"
+	return "文档格式转换：将 docx/xlsx/pptx/pdf 文件转换为 Markdown。docx→md 带表格重建（脏 Word 自动展开合并网格、重拼折行、剔目录，回执带结构体检）；xlsx→md 生成表格；pptx→md 提取每页文本与备注。PDF 优先经本机 WPS 转换（需已登录 WPS 会员）：文字型 PDF 表格成真表格、图片保留；扫描件走 WPS 在线 OCR（174 页约 1 分钟），照片版 PDF 也能出真表格。WPS 不可用或失败时退回本地提取 / 本地 OCR（本地 OCR 一次最多 30 页，超限报错——用 pages 分段）。preserve_images=true 时保留内嵌图片到 Markdown 同目录的 -assets 子目录并改相对引用（必须同时给 output）；录方案库时建议开启；遇 WDP/EMF 等不支持的图片格式自动跳过并回执说明。回执附标题/表格/图片计数，三项全 0 说明产物不可用。不给 output 时正文直接返回，超过 50 KB 自动落盘（工作区 .gaea/work/spill/，回执给路径、字数与开头预览——大文件要自选落点就给 output）。耗时数秒到数分钟，取决于页数（233 页经 WPS 约 1 分半）；不消耗主模型 token。to=xlsx：把 PDF（清单 / 定额表 / 报价单）或图片、装着图片的目录转成 Excel 真表格（金额是真数值，定额编码带前导零存文本），必须给 output（.xlsx）。文字型 PDF 走本地引擎（约 0.6 秒/页）；扫描件 / 照片走 WPS 在线识别，默认开 ai_fix（数字零丢改，约 14 秒/页，一次最多 20 页，超出用 pages 分一段连续页）；ai_fix=false 快 8 倍但实测约 5% 数字格会丢改，只能要快不能取数。scanned=true/false 强制路线；per_page_sheet=true 一页一个工作表。回执列出疑似缺格的行（在线识别实测会漏掉工程量为 1 的格子），须对照原件抽检。to=docx：PDF 转 Word（WPS pdf2word，必须给 output=.docx；scanned 同 to=xlsx）。录方案库的 PDF 源必经此路——直转 Markdown 表格散架；转出的 Word 再转 md 时自动表格重建（合并展开/折行重拼/目录剔除），一般无须手工修格式；错字仍须对照 PDF 原件抽检。PDF 转 Markdown 单次最多 500 页：不给 pages 时超限只转前 500 页（回执与文件头尾都会醒目标出缺了哪几页），pages 可指定任意区间（如 501-676）补转，或 all_pages=true 自动分段转完。path 支持工作区相对路径或绝对路径（建议绝对路径）。"
 }
 
 // Schema 入参 JSON Schema（V4 内容一致）。
@@ -51,7 +51,7 @@ func (t *FormatConvertTool) Schema() json.RawMessage {
   "output":{"type":"string","description":"输出文件路径：转 Markdown 时可省略（不指定则返回文本；正文超过 50 KB 时自动落盘到工作区 .gaea/work/spill/，只回路径、字数与开头预览）；to=xlsx 时必填（.xlsx）；to=docx 时必填（.docx）"},
   "pages":{"type":"string","description":"PDF 页码区间（如 1-500、501-676 或 1,3,5）：任意区间都行，单次最多 500 页；超限报错并给出分段写法（或改用 all_pages）。仅 PDF 有效；to=xlsx/to=docx 时只收一段连续页"},
   "all_pages":{"type":"boolean","description":"PDF 转 Markdown 时，超过单次上限（500 页）自动分段转完并拼接（须给 output，与 pages 互斥）；回执汇总总页数与各段页码"},
-  "preserve_images":{"type":"boolean","description":"保留 DOCX/PPTX 内嵌图片：要求同时给 output，图片写入同名 -assets 目录，Markdown 改相对引用。录方案库时建议开启；不设则产物只含文字（图片不导出）"},
+  "preserve_images":{"type":"boolean","description":"保留 DOCX/PPTX 内嵌图片：要求同时给 output，图片写入同名 -assets 目录，Markdown 改相对引用。录方案库时建议开启；遇 WDP/EMF 等不支持的图片格式自动跳过不报错（回执列出跳过数与格式），正文与其余图片照常导出。不设则产物只含文字（图片不导出）"},
   "to":{"type":"string","enum":["md","xlsx","docx"],"description":"md（默认）=转 Markdown；xlsx=PDF/图片转 Excel 表格（走本机 WPS，需登录会员）；docx=PDF 转 Word 文档（走本机 WPS pdf2word，需登录会员）——录方案库的 PDF 源必须先走它"},
   "scanned":{"type":"string","enum":["auto","true","false"],"description":"输入是 PDF 时有效：auto=自动判断（默认）；true=按扫描件走 WPS 在线识别（md / xlsx / docx 都认——转 md 遇文字层是噪声或残缺、没被认成扫描件时用它强制）；false=按文字型走本地引擎（仅 xlsx / docx）"},
   "ai_fix":{"type":"boolean","description":"仅 to=xlsx 的在线识别路线：AI 修复，默认开（数字零丢改，约 14 秒/页）；false 快 8 倍但约 5% 数字格会丢改"},
@@ -308,14 +308,17 @@ func (t *FormatConvertTool) Execute(ctx context.Context, args json.RawMessage) (
 		assetDir := ""
 		var imgRefs []docmd.ImageRef
 		var sourcesNote string
+		var skippedNote string
 		if p.PreserveImages {
 			assetDir = formatConvertAssetDir(p.Output)
 			var externalized int
-			md, externalized, imgRefs, err = docmd.ExternalizeDataImages(md, filepath.Dir(p.Output), assetDir)
+			var skippedImgs []docmd.SkippedImage
+			md, externalized, imgRefs, skippedImgs, err = docmd.ExternalizeDataImages(md, filepath.Dir(p.Output), assetDir)
 			if err != nil {
 				return "", fmt.Errorf("保存文档图片失败: %v", err)
 			}
 			images = externalized
+			skippedNote = skippedImagesNote(skippedImgs)
 		} else if strings.Contains(md, "](data:image/") {
 			// 落盘但不保图：产物只留文字（2026-11-28 黄甲反馈）。此前 base64 原样内嵌
 			// 进落盘的 md——50MB 的方案转出 53MB，后续读文件单行超 1MB。不落盘返回那条
@@ -374,6 +377,9 @@ func (t *FormatConvertTool) Execute(ctx context.Context, args json.RawMessage) (
 		}
 		if sourcesNote != "" {
 			detail += sourcesNote
+		}
+		if skippedNote != "" {
+			detail += skippedNote
 		}
 		switch {
 		case images > 0 && p.PreserveImages:
@@ -482,6 +488,21 @@ func spillSafeName(s string) string {
 		out = "result"
 	}
 	return out
+}
+
+// skippedImagesNote 不支持格式的跳过汇总一行（fbmya7tohk-0）：preserve_images
+// 遇 WDP/EMF 等不再整次失败，回执要点名跳了几张、什么格式。
+func skippedImagesNote(skipped []docmd.SkippedImage) string {
+	if len(skipped) == 0 {
+		return ""
+	}
+	parts := make([]string, 0, len(skipped))
+	total := 0
+	for _, s := range skipped {
+		parts = append(parts, fmt.Sprintf("%s×%d", s.Kind, s.Count))
+		total += s.Count
+	}
+	return fmt.Sprintf("；⚠ 跳过不支持的图片 %d 张（%s）——这些图未导出，产物对应位置留有注释标记；Word 高清照片(WDP)/矢量图(EMF)不在支持范围，要图请从源文档手工另存或走 PDF 源", total, strings.Join(parts, "、"))
 }
 
 // docxStructReport docx 结构完整性指标一行（沿江包1 复盘 P0-2）：直接回答「表格
