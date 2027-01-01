@@ -366,7 +366,56 @@ func wenxueCountHanzi(s string) int {
 //   - 门禁/字数目标一律对 hanzi（纯汉字）对线；
 //   - nonSpaceChars=Unicode 非空白字符（含标点，不含空格/换行/制表符）——不是
 //     汉字数不是词数，勿按汉字数读；三个口径均含章标题行（hanziBody 不含）。
-const wenxueWordCountRule = "门禁对 hanzi（纯汉字）对线；nonSpaceChars=含标点的非空白字符（勿当汉字数读）；口径均含章标题行"
+//   - prevHanzi/prevNonSpaceChars=覆写前旧稿的同一对口径（fbmybm33ki-0：多代理
+//     对账时两个数字都长得像「字数」，字段级口径标注进 wordUnits，别再靠猜）。
+const wenxueWordCountRule = "门禁对 hanzi（纯汉字）对线；nonSpaceChars=含标点的非空白字符（勿当汉字数读）；prevHanzi/prevNonSpaceChars=覆写前旧稿同口径；口径均含章标题行"
+
+// wenxueWordUnits 字段级口径标注（fbmybm33ki-0）：chapter_write 回执带上，跨代
+// 理对账不再需要口头约定口径。
+func wenxueWordUnits() map[string]string {
+	return map[string]string{
+		"hanzi":            "新稿纯汉字数（不含标点/空白，含章标题行；门禁对它对线）",
+		"nonSpaceChars":    "新稿非空白字符数（含标点，勿当汉字数读）",
+		"hanziBody":        "新稿正文纯汉字数（不含标题行）",
+		"prevHanzi":        "旧稿纯汉字数（覆写前）",
+		"prevNonSpaceChars": "旧稿非空白字符数（覆写前）",
+		"delta":            "旧稿→新稿的非空白字符差",
+	}
+}
+
+// wenxueParagraphHanzi 正文按空行切段的逐段汉字数（fbmybxm4dn-0）：配平/删削
+// 时写手要知道砍哪儿，此前回执只有全章总数——子代理只能自己切段手工量，白耗
+// 一轮上下文。段=空行（仅空白行）分隔的非空行块；预览=该段前 10 字。
+func wenxueParagraphHanzi(content string) []map[string]any {
+	type para struct {
+		lines []string
+	}
+	var paras []para
+	cur := para{}
+	for _, line := range strings.Split(content, "\n") {
+		if strings.TrimSpace(line) == "" {
+			if len(cur.lines) > 0 {
+				paras = append(paras, cur)
+				cur = para{}
+			}
+			continue
+		}
+		cur.lines = append(cur.lines, line)
+	}
+	if len(cur.lines) > 0 {
+		paras = append(paras, cur)
+	}
+	out := make([]map[string]any, 0, len(paras))
+	for i, p := range paras {
+		text := strings.Join(p.lines, "\n")
+		preview := text
+		if r := []rune(preview); len(r) > 10 {
+			preview = string(r[:10]) + "…"
+		}
+		out = append(out, map[string]any{"seg": i + 1, "hanzi": wenxueCountHanzi(text), "preview": preview})
+	}
+	return out
+}
 
 // wenxueHanziBoundsCheck 字数门禁配置矛盾闸（2026-12-27 文学场反馈批
 // fbmy5frv3z②）：min_hanzi > max_hanzi 的双线自相矛盾——此前两条线各自判定
@@ -1175,6 +1224,10 @@ func wenxueChapterWriteTool() *wenxueTool {
 				// W-07（第四批）：落盘绝对路径（saved.path 是书内相对路径，多书
 				// 书库下单看回执无法证明落进哪本书；root 已由 Execute 统一注入）。
 				"absPath": abs,
+				// 字段级口径标注（fbmybm33ki-0）+ 逐段汉字数（fbmybxm4dn-0）：
+				// 配平/删削写手直接看段号砍字，不再自己切段手工量。
+				"wordUnits":      wenxueWordUnits(),
+				"paragraphHanzi": wenxueParagraphHanzi(bodyOnly),
 			}
 			if in.TaskKind != "" {
 				out["taskKind"] = in.TaskKind // T-01（第四批）：回显任务性质
@@ -1196,6 +1249,29 @@ func wenxueChapterWriteTool() *wenxueTool {
 				}
 				if !gateOk {
 					out["gateFail"] = true
+					// 超限删削指路（fbmybxm4dn-0）：点名最长的三段，写手直接知道
+					// 砍哪儿，不用再倒推配额。
+					type segLen struct {
+						seg   int
+						hanzi int
+					}
+					top := make([]segLen, 0, 3)
+					if paras, ok := out["paragraphHanzi"].([]map[string]any); ok {
+						for _, p := range paras {
+							h, _ := p["hanzi"].(int)
+							s, _ := p["seg"].(int)
+							top = append(top, segLen{s, h})
+						}
+					}
+					sort.Slice(top, func(a, b int) bool { return top[a].hanzi > top[b].hanzi })
+					if len(top) > 3 {
+						top = top[:3]
+					}
+					parts := make([]string, 0, len(top))
+					for _, t := range top {
+						parts = append(parts, fmt.Sprintf("段%d（%d 汉字）", t.seg, t.hanzi))
+					}
+					out["trimHint"] = "超限删削参考——最长段：" + strings.Join(parts, "、") + "（逐段明细见 paragraphHanzi）"
 				}
 			}
 			if v := wb.receiptView(); v != nil {
@@ -1617,6 +1693,10 @@ func wenxueChapterPatchTool() *wenxueTool {
 				"contentChars":  utf8.RuneCountInString(working),
 				"taskKind":      in.TaskKind,
 				"wordCountRule": wenxueWordCountRule,
+				// 字段级口径标注（fbmybm33ki-0）+ 逐段汉字数（fbmybxm4dn-0）——
+				// 与 chapter_write 回执同构，补丁改后稿同样能定位砍哪儿。
+				"wordUnits":      wenxueWordUnits(),
+				"paragraphHanzi": wenxueParagraphHanzi(working),
 			}
 			if g, ti, gateOk := wenxueHanziGateText(hz, in.MinHanzi, in.MaxHanzi, in.TargetHanzi, true); g != "" {
 				out["hanziGate"] = g
@@ -1625,6 +1705,29 @@ func wenxueChapterPatchTool() *wenxueTool {
 				}
 				if !gateOk {
 					out["gateFail"] = true
+					// 超限删削指路（fbmybxm4dn-0，与 chapter_write 同构）：点名
+					// 最长的三段。
+					type segLen struct {
+						seg   int
+						hanzi int
+					}
+					top := make([]segLen, 0, 3)
+					if paras, ok := out["paragraphHanzi"].([]map[string]any); ok {
+						for _, p := range paras {
+							h, _ := p["hanzi"].(int)
+							s, _ := p["seg"].(int)
+							top = append(top, segLen{s, h})
+						}
+					}
+					sort.Slice(top, func(a, b int) bool { return top[a].hanzi > top[b].hanzi })
+					if len(top) > 3 {
+						top = top[:3]
+					}
+					parts := make([]string, 0, len(top))
+					for _, t := range top {
+						parts = append(parts, fmt.Sprintf("段%d（%d 汉字）", t.seg, t.hanzi))
+					}
+					out["trimHint"] = "超限删削参考——最长段：" + strings.Join(parts, "、") + "（逐段明细见 paragraphHanzi）"
 				}
 			}
 			if in.DryRun {
