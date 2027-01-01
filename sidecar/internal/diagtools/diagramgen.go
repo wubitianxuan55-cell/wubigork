@@ -47,7 +47,7 @@ type diagramGen struct{ workDir string }
 func (diagramGen) Name() string { return "diagram_gen" }
 
 func (diagramGen) Description() string {
-	return "生成框架图/流程图（matplotlib，中文清晰）：架构图、层级框架图、业务流程/流程图。flow 模式按 edges 拓扑自动分层+交叉消减+坐标精排（连线短且不压节点），支持分支/汇合（layout=vertical 自上而下分层，默认；horizontal 从左到右按列展开，层数多时自动 S 形多行折排）与回边（循环画成侧向绕行的虚线弧）。A4 版式约束：画布高/宽超 A4 纵排可用比例（~1.75）时竖排自动列分（竖向蛇形，层序列分装多列并排），保证插入 A4 正文 140mm 版心不二次缩水；回执带 aspect 与 a4_note。节点框按文字实测尺寸自适应（量字定框），长文字自动按标点禁则折行，数字量纲片段（如 -9.0 m）整体不拆。图题缺省不画进图内（题注由正文题注承担，避免双标题；show_title=true 才画）；回执带图中文本清单、每节点折行结果与落纸字号估算（print_scale）。drawio=true 可同时导出 .drawio（mxGraphModel XML，可用 drawio 桌面版人工精修）。输入节点与连线，输出 PNG。文字密集的结构图请用本工具，不要用文生图（Flux/Z-Image-Turbo 会把中文画成乱码）。"
+	return "生成框架图/流程图（matplotlib，中文清晰）：架构图、层级框架图、业务流程/流程图。flow 模式按 edges 拓扑自动分层+交叉消减+坐标精排（连线短且不压节点），支持分支/汇合（layout=vertical 自上而下分层，默认；horizontal 从左到右按列展开，层数多时自动 S 形多行折排）与回边（循环画成侧向绕行的虚线弧）。A4 版式约束：画布高/宽超 A4 纵排可用比例（~1.75）时竖排自动列分（竖向蛇形，层序列分装多列并排），保证插入 A4 正文 140mm 版心不二次缩水；回执带 aspect 与 a4_note。节点框按文字实测尺寸自适应（量字定框），长文字自动按标点禁则折行，数字量纲片段（如 -9.0 m）整体不拆。图题缺省不画进图内（题注由正文题注承担，避免双标题；show_title=true 才画）；回执带图中文本清单、每节点折行结果与落纸字号估算（print_scale），fallback_straight=绕行失败回退直线的边数（>0 时图上可能有边压框，需检查）。drawio=true 可同时导出 .drawio（mxGraphModel XML，可用 drawio 桌面版人工精修）。输入节点与连线，输出 PNG。文字密集的结构图请用本工具，不要用文生图（Flux/Z-Image-Turbo 会把中文画成乱码）。"
 }
 
 func (diagramGen) Schema() json.RawMessage {
@@ -522,6 +522,7 @@ def draw_back_arrow(ax, x1, y1, x2, y2, rad, dip, label="", side_right=True):
 # （与 site_plan 动线告警同款裁剪式）；走廊候选=膨胀框间隙中点，按离中心
 # 距离排序（确定）；全堵回退原直线（排版体检兜底可见）。
 _avoid_count = 0      # 走了肘形绕行的边数（回执 avoid_routes 供验收）
+_fallback_count = 0   # 绕行全部候选失败、回退直线的边数（>0 说明图上有边可能压框，fbmyb24dza-0）
 
 def _path_blocked(pts):
     """折线任一段穿障碍框（跳过包含整条折线首/尾端的框=起终点自身）。"""
@@ -592,10 +593,52 @@ def _gap_mids(lo, hi, span_lo, span_hi, vertical):
     mids.sort(key=lambda m: (round(abs(m - center), 4), round(m, 4)))
     return mids
 
+def _side_lanes(fixed, vertical):
+    """沿行程轴的侧移车道候选（fbmyb24dza-0）：与 fixed 处直线相交（vertical=
+    False→y=fixed 的横线，True→x=fixed 的竖线）的膨胀框间隙中点，按离 fixed
+    近排序取前 4。此前调用误传 _gap_mids(fixed, fixed, …)——把过滤区间当行程
+    区间，候选恒空，stub 侧移形同虚设；同列/同行层叠的兄弟框封死直降时全部
+    候选失败、回退直线穿框。"""
+    mids = _gap_mids(-1e9, 1e9, fixed, fixed, vertical)
+    mids.sort(key=lambda m: (round(abs(m - fixed), 4), round(m, 4)))
+    return mids[:4]
+
+def _box_at(pt):
+    """端点所在的框（含 NODE_BUF 容差；找不到返回 None）。"""
+    for nid in place:
+        pcx, pcy, pw, ph = place[nid]
+        if abs(pt[0] - pcx) <= pw/2 + NODE_BUF and abs(pt[1] - pcy) <= ph/2 + NODE_BUF:
+            return nid
+    return None
+
+def _endpoint_side_routes(x1, y1, x2, y2, corridors):
+    """端点直边被同列层叠兄弟框封死时的侧缘出/入变体（fbmyb24dza-0）：源底被
+    同列下方兄弟框顶住→先从源侧缘平出再降走廊；目标顶被同列上方兄弟框压住→
+    走廊走到目标旁车道、升到目标中线、平进目标侧缘（drawio orthogonalEdgeStyle
+    对这种拓扑同样走侧缘）。竖向出/入口专用；横向布局的层叠框在上下方、不挡
+    左右缘直边，不需要这组变体。"""
+    out = []
+    sb = _box_at((x1, y1))
+    tb = _box_at((x2, y2))
+    for ym in corridors:
+        if sb is not None:
+            scx, scy, sw2 = place[sb][0], place[sb][1], place[sb][2] / 2.0
+            for s in (+1, -1):
+                lane = scx + s * (sw2 + NODE_BUF + 0.12)
+                out.append([(scx + s * (sw2 + 0.05), scy), (lane, scy), (lane, ym), (x2, ym), (x2, y2)])
+        if tb is not None:
+            tcx, tcy, tw2 = place[tb][0], place[tb][1], place[tb][2] / 2.0
+            for s in (+1, -1):
+                lane = tcx + s * (tw2 + NODE_BUF + 0.12)
+                out.append([(x1, y1), (x1, ym), (lane, ym), (lane, tcy), (tcx + s * (tw2 + 0.05), tcy)])
+    return out
+
 def _avoid_route(x1, y1, x2, y2, horiz):
-    """正交肘形绕行：走廊候选（带/列间隙中点）× 出入stub侧移候选（近旁空隙）
-    逐组合判交，首个全通者胜；全堵返回 None（回退原直线）。side-step 处理
-    「整条带挡住竖降 stub」——stub 先横移到侧旁空隙再降走廊。"""
+    """正交肘形绕行：走廊候选（带/列间隙中点）× 出入 stub 侧移车道
+    （_side_lanes）逐组合判交，首个全通者胜；还不通再试端点侧缘出/入变体
+    （_endpoint_side_routes，同列层叠兄弟框封死直边时）；全堵返回 None
+    （回退原直线，回执 fallback_straight 计数）。side-step 处理「整条带挡住
+    竖降 stub」——stub 先横移到侧旁空隙再降走廊。"""
     global _avoid_count
     if not horiz:
         lo, hi = min(y1, y2), max(y1, y2)
@@ -603,20 +646,24 @@ def _avoid_route(x1, y1, x2, y2, horiz):
         for m in _gap_mids(lo, hi, min(x1, x2), max(x1, x2), True):
             if lo - 1e-9 <= m <= hi + 1e-9:
                 ys.append(m)
-        xs = [x1] + _gap_mids(x1, x1, -1e9, 1e9, False)[:4]
+        xs = [x1] + _side_lanes(y1, False)
         for ym in ys:
             for fx in xs:
                 pts = [(x1, y1), (fx, y1), (fx, ym), (x2, ym), (x2, y2)]
                 if not _path_blocked(pts):
                     _avoid_count += 1
                     return pts
+        for pts in _endpoint_side_routes(x1, y1, x2, y2, ys):
+            if not _path_blocked(pts):
+                _avoid_count += 1
+                return pts
     else:
         lo, hi = min(x1, x2), max(x1, x2)
         xs = [(x1 + x2) / 2.0]
         for m in _gap_mids(lo, hi, min(y1, y2), max(y1, y2), False):
             if lo - 1e-9 <= m <= hi + 1e-9:
                 xs.append(m)
-        ys = [y1] + _gap_mids(y1, y1, -1e9, 1e9, True)[:4]
+        ys = [y1] + _side_lanes(x1, True)
         for xm in xs:
             for fy in ys:
                 pts = [(x1, y1), (xm, y1), (xm, fy), (x2, fy), (x2, y2)]
@@ -629,6 +676,7 @@ def draw_edge(ax, a, b, label="", back=False, orient='v', dip=BACK_DIP, force_ax
     """按两框相对位置自动选出发边侧（横向主导走侧缘、纵向主导走上下缘）；
     force_axis='v'/'h' 可强制（S 形跨行连线走上下缘，避免长斜线）。
     直线段穿节点框时自动改走避障肘形（_avoid_route，2026-11-30 刀②）。"""
+    global _fallback_count
     if back:
         if orient == 'v':
             sx, sy = a[0] + a[2]/2 + 0.05, a[1]
@@ -657,12 +705,14 @@ def draw_edge(ax, a, b, label="", back=False, orient='v', dip=BACK_DIP, force_ax
         sgn = 1.0 if dy > 0 else -1.0
         x1, y1 = a[0], a[1] + sgn * (a[3]/2 + 0.05)
         x2, y2 = b[0], b[1] - sgn * (b[3]/2 + 0.05)
-    # 直线段穿框 → 正交肘形绕行（libavoid 刀②）；绕不动回退直线
+    # 直线段穿框 → 正交肘形绕行（libavoid 刀②）；全候选不通回退直线并计数
+    # （fbmyb24dza-0：回退直线会压框，回执 fallback_straight 让调用方看得到）
     if _path_blocked([(x1, y1), (x2, y2)]):
         pts = _avoid_route(x1, y1, x2, y2, horiz)
         if pts is not None:
             draw_polyline(ax, pts, label)
             return
+        _fallback_count += 1
     draw_arrow(ax, x1, y1, x2, y2, label)
 
 # ── 边标签量位定标（2026-11-30 方案档图件质量续刀）────────────────────
@@ -1077,29 +1127,48 @@ if kind == "flow":
             for k in range(ia + 1, ib + 1):
                 gap_y = (band_y[k-1][1] + band_y[k][0]) / 2.0
                 pts.append((x_cur, gap_y))
-                blocked = any(abs(x_cur - place[n][0]) <= place[n][2]/2 + NODE_BUF for n in band_nodes[k])
-                if blocked:
-                    rects = sorted((place[n][0] - place[n][2]/2 - NODE_BUF,
-                                    place[n][0] + place[n][2]/2 + NODE_BUF) for n in band_nodes[k])
-                    gaps = []
-                    prev = MARGIN
-                    for (l, r) in rects:
-                        if l > prev:
-                            gaps.append((prev + l) / 2.0)
-                        prev = max(prev, r)
-                    if fig_w - back_pad_v - MARGIN > prev:
-                        gaps.append((prev + fig_w - back_pad_v - MARGIN) / 2.0)
-                    if gaps:
-                        fx = min(gaps, key=lambda g: abs(g - x_cur))
-                        pts.append((fx, gap_y))
-                        x_cur = fx
-                if k == ib:
-                    if abs(x_cur - tx) > 0.01:
-                        pts.append((tx, gap_y))
-                    pts.append((tx, ty))
-                else:
+                if k < ib:
+                    # 中间带：竖穿 band k 的 x 若撞带内框，先在空隙轨上横移到带内
+                    # 空隙（这一步的横移是为下一竖降服务的，不是绕远）。
+                    blocked = any(abs(x_cur - place[n][0]) <= place[n][2]/2 + NODE_BUF for n in band_nodes[k])
+                    if blocked:
+                        rects = sorted((place[n][0] - place[n][2]/2 - NODE_BUF,
+                                        place[n][0] + place[n][2]/2 + NODE_BUF) for n in band_nodes[k])
+                        gaps = []
+                        prev = MARGIN
+                        for (l, r) in rects:
+                            if l > prev:
+                                gaps.append((prev + l) / 2.0)
+                            prev = max(prev, r)
+                        if fig_w - back_pad_v - MARGIN > prev:
+                            gaps.append((prev + fig_w - back_pad_v - MARGIN) / 2.0)
+                        if gaps:
+                            fx = min(gaps, key=lambda g: abs(g - x_cur))
+                            pts.append((fx, gap_y))
+                            x_cur = fx
                     nxt = (band_y[k][1] + band_y[k+1][0]) / 2.0
                     pts.append((x_cur, nxt))
+                else:
+                    # 最后一跳（fbmyb24dza-0）：不再绕行走廊空隙——绕行后仍在同一
+                    # 条空隙轨上折回目标 x，轨上留下「甩出去再折回」的悬空残段
+                    # （libavoid 最短正交路径不含往复死段）。直接横移到目标 x；
+                    # 顶入短降被同带内层叠框挡住时（带内分排），从目标侧缘进入。
+                    if abs(x_cur - tx) > 0.01:
+                        pts.append((tx, gap_y))
+                    if not _path_blocked([(tx, gap_y), (tx, ty)]):
+                        pts.append((tx, ty))
+                    else:
+                        tw2, tcy = b[2] / 2.0, b[1]
+                        entered = False
+                        for s in (+1, -1):
+                            lane = tx + s * (tw2 + NODE_BUF + 0.12)
+                            cand = [(tx, gap_y), (lane, gap_y), (lane, tcy), (tx + s * (tw2 + 0.05), tcy)]
+                            if not _path_blocked(cand):
+                                pts.extend(cand[1:])
+                                entered = True
+                                break
+                        if not entered:
+                            pts.append((tx, ty))
             draw_polyline(ax, pts, e.get('label', ''))
             continue
         force = None
@@ -1351,6 +1420,7 @@ result = {"ok": True, "output": output, "size_bytes": size_bytes,
           "nodes": len(nodes), "font_note": _font_note,
           "layout": layout_report,
           "avoid_routes": _avoid_count,
+          "fallback_straight": _fallback_count,
           "aspect": round(fig_h / fig_w, 2),
           "wrapped": wrapped_nodes,
           "texts": texts_seen[:80],
