@@ -40,6 +40,7 @@
 - 遵守仓库既有施工纪律（AGENTS.md 与长期记忆已在位）：禁正则手术、手写 jsx() children 放 props、primitives Input/MarkdownText 的坑、修复要结构性杜绝复发、对照实验钉根因。
 - **修前先固定基线证据**（社区 dsh-continual-harness 的 benchmark 纪律蒸馏：「参照快照必须在改动前采，否则 delta 不可证明」）：动手前先把基线写进 resolution 草稿——复现命令 + 输出摘句（或 `文件:行` 对照）；修完用**同一条命令**复跑对照，delta 才算坐实。
 - 改动尽量落在单域（sidecar / 插件宿主半边 / 客户端包 / 文档），不做顺手重构。
+- **一次只动一个维度**（harness² INV/DOM 编辑卫生学蒸馏）：「agent 怎么干活」（工具指引/脚本/流程）与「从业者知道什么」（领域事实/技能知识）不混进同一次改动——单维度改动才可能得到非 confounded 的效果裁决（§1.4）。
 - **常驻文本是贵的那一档**（harness² 组件成本模型「ALWAYS-ON PROSE IS THE EXPENSIVE OPTION」蒸馏）：落一条知识先挑最便宜的形态——技能 / 说明书 / 文档（按需才读）→ 工具与技能描述（触发时才带）→ 常驻文本（persona / AGENTS 规范块 / 种子文件，每次会话都付费）最后；要加常驻文本就同时想清楚删哪句旧的。persona 行可改（§1.5 第 2 条行级编辑），但正因为每次会话都付费，加之前过一遍这道成本关。
 
 ### 1.3 验证门（改哪域跑哪域，全绿才准提交）
@@ -49,6 +50,7 @@
 | `sidecar/`（Go） | `go vet ./...` + `go test ./...` + `node sidecar/build.mjs`（三 exe 重建，`.exe~` 旋转）。**重启已放开（§1.5 第 1 条）：当夜重启即生效并活体验证，晨报写「已重启+验证结果」，不留「待重启」挂账** |
 | 插件宿主半边 `plugins/*/lib` | 对应 `scripts/host-smoke/*.test.mjs`；有纯库测试的先跑纯库；涉补丁行的过 `check-patch-yaml`；生效靠扳机热重载或重启（§1.5） |
 | 客户端包 `plugins/*/client` | 该插件 `build.mjs` 重建 + `node scripts/panel-smoke/all.mjs`（**必须带 `GAEA_SMOKE_NODE_MODULES`**，否则 21 场景全部未产出） |
+| **harness 可见面**（persona / 工具描述 / 护栏文本 / 预设行为） | **行为门（harness² Probe 蒸馏，2027-01-01 深读修正）**：persona/预设改动跑 `scripts/persona-probe.mjs --preset <id> --needle <段首> --expect <短语>`，路由改动跑 `route-probe.mjs`——测试绿只证明代码能跑，**行为对照才证明改动起效**；resolution 记 before/after |
 | 文档/种子 | 无门，自查 |
 
 ### 1.4 提交
@@ -59,6 +61,7 @@
 - 回写条目：`status=fixed`、`resolution=<提交号 + 一句验证结果>`——走 `scripts/gaea-selfevo-resolve.mjs --map <map.json> --commits <标签>=<提交号>,…`，别手改 JSON（2026-12-27 白天批固化：状态迁移白名单——缺省只动 `new`，冻结的 blocked / 待定的 ask 不会被顺手改掉；提交号占位缺值整批不写；逐条 tmp + rename 原子写，`updatedAt` 自动刷新；`--dry-run` 先看）。map 形状：`{"<id>": {"status": "fixed", "resolution": "修了 {{标签}}…"}}`，给待定条目补进展用 `{"append": true, "resolution": "…"}` 并在 `--from` 里带上它的现行状态。面板白天回答也把条目置回 `new`，但其 `daytimeAnswer` 是用户裁决，不是夜间代理的进度补注——消化时以它为准，最终收口仍走本脚本写清提交号或 wontfix 原因。
   - 写进 `resolution` 与晨报的文字同样要脱敏：提交号、路径、验证结论可以写，令牌 / 密钥 / 密码值不行（池文件与晨报原样显示在面板上）。
   - **resolution 带可复跑的验证命令本身**（DGM/OpenEvolve「empirical validation」与 continual-harness「code-owned decision」蒸馏）：不只写「测试通过」——把命令原样写上（如 `go test ./internal/wenxue/ -run TestChapterWrite`、`node scripts/host-smoke/gaea-selfevo.test.mjs plugins/gaea-selfevo/lib`），第二天任何人可复跑核对；评估器说话，不靠自我报告。
+  - **resolution 带 verdict 标签（harness² 裁决认识论蒸馏，2027-01-01 深读修正）**：结尾标 `【verdict: helped | confounded | no-observed-effect】`——修复捆绑多改动、无法隔离出单点行为效果时**如实 confounded**（编造的 helped 毒化池与晨报的每一个后来读者）；涉及 harness 可见面且跑了行为门的写 helped 才有据。
   - **盘是唯一真源**（2026-12-26 起）：宿主每次读写前重扫 `model/*.json`——直接改盘即时可见，模型再提同签名反馈时并入不会覆盖夜间回写（此前池是启动时扫进内存的副本：夜间改盘要等宿主重载才可见，并入还会拿内存旧副本盖掉 `fixed` 状态与 `resolution`）。
 
 ### 1.5 夜间运维权限与红线（2027-01-01 用户令放宽：「已经在迭代优化了」，不再死守）
@@ -85,6 +88,7 @@
 - 粒度口径：太泛（「要仔细」）改变不了任何行为；太具体（某次拼错的路径）不会再触发；取中间——换一个对象、同一类情境还会命中。
 - lessons.md 是本机数据不进 git（storages 忽略规则内）；某条教训若其实是仓库级工程纪律（该进 runbook / AGENTS.md 的），在晨报「给白天的话」里点出，白天升格入库。
 - **增长上限与命中回写**（continual-harness 的 maxEntryGrowth / kolezka 的 usage 追踪蒸馏）：经验库超过约 30 条时由白天批合并同族、淘汰被证伪的（夜间只追加不重写）；今晚某条处置若是被 lessons 里某条 cue 校准过的，晨报「经验」段写明命中——教训有没有真在改变行为，看得见。
+- **次夜复裁判**（harness² 自我评分偏差的轻量解，2027-01-01 深读修正）：前夜涉及 harness 可见面（persona/工具描述/护栏）的 fixed 条目，今晚收尾前抽 1–2 个跑探针复核行为仍在（`persona-probe` 等，几分钟内）——「采纳了≠起效了」要按夜看住，不复核就在晨报如实标 confounded 漂移。
 
 ## 2. 晨报（`home/storages/gaea-selfevo/reports/<今日YYYY-MM-DD>.md`）
 
@@ -92,7 +96,7 @@
 # 自我进化晨报 <YYYY-MM-DD>
 - 开工/收工时刻、分支 selfevo/<日期>、消化 N/M 条
 ## 已修复
-- [fb…] 标题 → 提交 <hash>（改了什么、验证门结果）
+- [fb…] 标题 → 提交 <hash>（改了什么、验证门结果、verdict：helped/confounded/no-observed-effect）
 ## wontfix（核实不过 / 不值得）
 - [fb…] 标题 → 原因（引用出处）
 ## 白天问（拿不准，status=ask）

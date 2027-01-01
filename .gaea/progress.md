@@ -1,3 +1,9 @@
+## 2027-01-01 深夜（续六）：V5.0.22 发版（用户令「git打包推送新版本，做好文件记录和记忆更新」）
+
+- **发版链**：rotateBusyExes 代数化修死带跑 verify-all 全绿（41 步 261s，c055830）→ 建分支 `V5.0.22`（自 V5.0.21 线 45 笔之上）→ 升版批 `e663e4c`（四处：根 package 版本、绘梦 kicker 源码+客户端重建、众神殿 ACP clientInfo 5.0.22、两份 AGENTS 发布线指针与交接换新）→ 主树 verify-all 全绿 → 干净树验证 10/10 → 发布记录 `docs/gaea-v5.0.22-release-notes-2027-01-01.md`（自 3249fc6 起 47 笔，八节）+ 本节 = **docs 批 = 导包点** → `python work/mem-eval/make-release.py V5.0.22 gaea-v5.0.22-release-notes-2027-01-01.md` 四件落 `releases/V5.0.22/` → 推 `v4-origin/V5.0.22`，`git ls-remote` 核对远端头 = 导包点（本笔）。
+- **本版八批**（详见发布记录）：①自我进化线大收口 11 笔（改名/harness² 五件/对象域四位/权限放宽/看板件/主动反馈三杠杆）；②左列交还官方 + 更多菜单板块行 + 手机顶栏；③根因修死三件（启动器双拉起 / diagram_gen 泄漏 / 旋转堵路代数化）；④反馈白天批 18 条清零（旁车多件）；⑤众神殿席位 delta；⑥量具三件；⑦⑧验证与待用户。
+- **升版后守门**：check-plugin-versions 0 红、check-patch-yaml OK；3094 未重启（活体 V5.0.21 构建，下次重启 clientInfo 报 5.0.22）；夜间自动化明晨 00:30 首跑放宽后 runbook。
+
 ## 2027-01-01 深夜（续五·收口）：「让模型主动反馈」——persona 触发行六预设落地 + 采集侧三杠杆（用户问「如何让模型主动反馈，现在都是人工提醒」）
 
 - **根因判词（harness² 触发行纪律的正面对象）**：ai_feedback 此前只在工具清单里**列名**（code 的工具面说明里一个词），没有任何触发情境——harness² 原话「A skill only exists if the agent knows to call it: its literal name must appear in always-on text as a trigger」，只列名不给触发=死重。工具描述是清单里的被动阅读面，persona 才是每轮进上下文流的主动面。
