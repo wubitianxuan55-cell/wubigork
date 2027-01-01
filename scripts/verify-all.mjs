@@ -44,6 +44,10 @@ steps.push(
   // 启动器维护锁回归（2026-12-28：桌面壳 0.2.3 的宿主守望在宿主消失约 45 秒后调启动器把它拉回来；
   // 基座升级这类要停宿主的维护，没有锁就会被启动器撞在装了一半的树上）。
   ['启动器维护锁回归', [node, 'scripts/host-smoke/host-maintenance.test.mjs'], root],
+  // 启动器「等在启动的宿主、不拉第二个」回归（2027-01-01：桌面壳的宿主守望约 45 秒后调启动器，落在冷启动
+  // 「进程在、端口还没在听」的窗口里，第二个启动器又拉一个 dsh web 撞口 EADDRINUSE——留档的五份
+  // startup-*.log 全是它）。假进程表跑七个用例 + 宽限判定对照 + spawn 前先扫的静态钉子。
+  ['启动器等待在启动的宿主回归', [node, 'scripts/host-smoke/launcher-boot-wait.test.mjs'], root],
   // 手机入口三份手工清单的对账 + 负向自测（2026-12-26 审计：导轨加板块手机没跟是静默缺入口）
   ['check-phone-entries', [node, 'scripts/check-phone-entries.mjs'], root],
   ['手机入口对账负向', [node, 'scripts/check-phone-entries.mjs', '--self-test'], root],

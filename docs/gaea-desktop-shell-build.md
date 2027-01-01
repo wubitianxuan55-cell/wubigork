@@ -60,6 +60,7 @@ node tools\gaea-desktop-shell\build.mjs
 - **壳这边（0.2.3）**：`src\host-watch.js`——应用页面就位时每 15 秒探一次匿名图标路由（`probeHost`），连续 3 次不应答就 `scheduleReconnect(0)` → `openGaea`：宿主不在位时它会交给启动器把宿主拉回来。只在页面就位时守望（启动中 / 连接页 / 失败页 / 退出中都不算）；系统唤醒后重新计数（回环网络栈与宿主都可能要一两拍）。15 秒 × 3 是刻意留的：宿主只是短暂重启的话页面自己会连回来，守望不动，也避开一次正常重启的停机窗口。调试口 `__gaeaShellDebug.hostWatch`（`misses` / `running`）。
 - **同批修掉的既有缺陷**：「两分钟内至多自动重连三次」的计数原先清在页面加载**之前**——启动器给了地址而页面加载失败时计数已归零，保护形同虚设，「加载失败 → 重连 → 启动器 → 再失败」会无限转（活体首轮里转了 11 次）。改到页面真加载成之后才清（守门 `reconnect-cap-after-load`）：启动器拉不起来时三次后停在失败页，等人在托盘点「重新连接」。
 - **启动器那边**：`scripts\detached-spawn.ps1` 的 `Start-Detached`——调用者在 kill-on-close Job 里时经 WMI `Win32_Process.Create` 建进程（由 WmiPrvSE 创建、在 Job 之外；环境变量整表显式传递，WMI 不继承调用者的环境），别处照旧 `Start-Process`，WMI 失败也回退到它。`scripts\start-v5-app.ps1` 六处 spawn（宿主包装 / natapp 客户端 / natapp 看门狗 / caddy / 开壳 / 开浏览器）一律经它；另加 150 秒冷启动宽限——端口被一个不是自己拉起的、年龄不到 150 秒的 dsh web 进程占着时等它而不杀（壳会守望之后，第二个启动器可能撞上正在进行的重启，没有宽限两个启动器会互杀）。**从今往后经 ZCode（或任何 agent 工具的 shell）重启 3094，宿主不再随那个程序退出而死。**
+- **守望落在刻意重启的冷启动窗口里（2027-01-01 根因钉死）**：壳开着的时候每次刻意重启都会触发守望——停宿主到新宿主应答要 50 多秒，守望 45 秒就到，于是第二个启动器在「进程在、端口还没在听」的窗口里进来，看端口关着就又拉起一个 dsh web：它撞口 `EADDRINUSE`、写出一份 2497 行的 `home\logs\startup-*.log` 诊断后退场（留档的五份 startup 转储从 12-22 起全是这个形态；12-30 记的「双份 launch 日志是两段瞬态」是误诊）。结果一直无害——150 秒宽限保证两个启动器不互杀、活下来的是先起的那份——但每次白拉一个宿主。**启动器已修**：端口没在听时先扫进程表（`Find-DshWebBooting`，命令行形状与监听者身份证同一个函数），有宽限期内、本端口的 dsh web 进程在启动就等它就绪，不再 spawn；查询出错放行到老路。回归 `node scripts/host-smoke/launcher-boot-wait.test.mjs`（假进程表 + 宽限判定对照 + 静态钉子，21 项）。**验证判据**（壳开着重启一次）：那次只有一份 `v5-app-launch-*.log`、没有新的 `startup-*.log`，而 `natapp-watch-*.log` 仍多一份（证明第二个启动器确实来过、只是没再拉宿主）、`desktop-shell.log` 里交接照旧发生。
 - **活体**（`scripts\desktop-shell-host-watch.mjs`，假宿主 + 假启动器 + 探针壳，不碰真宿主）：关掉假宿主 38 秒后壳日志 `宿主连续 3 次不应答…重新交接 → 交给启动器 → 已连接（启动器）`；再关一次且不重开 → 三轮加载失败后 `两分钟内自动重连已达三次，停止自动重连`，停在失败页。真宿主侧：09:20 经新启动器在 ZCode Bash 里拉起，服务树的根 `parent = WmiPrvSE.exe`，ZCode Job 的成员表里没有任何 Gaea 服务进程。
 
 ### 第五批（2027-01-01）：左列交还官方 ui-sidebar + 悬浮导航条
@@ -248,6 +249,7 @@ node scripts/blank-sessions.mjs [--archive] [--json]   # 列出（默认）/ 归
 
 ## 排障
 
+- **重启后 `home\logs\` 多了一份 `startup-*.log`，里面是 `listen EADDRINUSE 127.0.0.1:3094` / `required plugins did not activate`**：那是**启动失败的诊断转储**（文件头自己写着 Raw diagnostics may contain … credential values）——有一个 dsh web 启动时端口已被占。2027-01-01 之前壳开着重启必出一份（守望调的第二个启动器重复拉起，见「壳的行为 › 宿主守望」）；之后不该再有，再见就核是不是有人手起了第二个宿主。看开机日志别拿它当现状——认那次成功启动的 `v5-app-launch-*.log`（里面有 `dsh web:` 地址行、`applied` 行）。
 - **页面在、但什么都加载不出来（书架空、会话列空）**：多半是宿主整个没了而页面停在离线态——0.2.3 起壳会自己守望到并在约 45 秒后重新交接；旧壳（≤ 0.2.2）不会，托盘「重新连接」或 Ctrl+R。核宿主在不在：`curl http://127.0.0.1:3094/gaea-desktop/icon-256.png` 回 200 才算在（**`netstat` 里 `192.168.2.71:3094` 是 portproxy 冒充的，看 `127.0.0.1:3094` 有没有人听**）。
 - **宿主静默消失（无报错、无日志、壳停在离线页）**：2026-12-28 起启动器已把服务树建到调用者的 Job 之外，经 ZCode 重启后退出 ZCode 不再带走宿主。若再见：看宿主日志 `home\logs\v5-app-launch-*.log`、natapp 看门狗日志、`desktop-shell.log` 三份的最后一笔是不是同一分钟（是 = 外力）；再拿**最内层 Job 的 LimitFlags** 当指纹核拉起路径（kill-on-close = `0x2000`）——`IsProcessInJob(h, NULL)` 在这台机器上对所有进程都回 True，没有区分度。ZCode 自己的退出看 `~/.zcode/v2/logs/<日期>.log` 的 `app-quit`。处置就是重开壳（它会拉起宿主）或 `scripts\start-v5-app.ps1`。
 - **壳自己一直转着重连、停不下来**：0.2.3 之前的构建在「启动器给了地址、页面却加载失败」时会无限重连（计数清早了）；重开壳拿新版，三次后停失败页。

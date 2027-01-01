@@ -95,14 +95,22 @@ function Get-ListeningPids([int]$p) {
     Select-Object -ExpandProperty OwningProcess -Unique)
 }
 
+# Command-line shape of a dsh web server bound to port $p (forward slashes in
+# the real command line are normalised away). Shared by the listener identity
+# check and the boot-in-progress scan below.
+function Test-DshWebCommandLine([string]$rawCommandLine, [int]$p) {
+  if (-not $rawCommandLine) { return $false }
+  $cmd = $rawCommandLine -replace '/', '\'
+  if ($cmd -notmatch '(?i)@deepseek-ai\\dsh\\lib\\bin\.js["'']?\s+web(?:\s|$)') { return $false }
+  if ($cmd -match '(?i)--port(?:=|\s+)(\d+)') { return ([int]$Matches[1] -eq $p) }
+  return $true
+}
+
 function Test-DshWebProcess([int]$ownerProcessId, [int]$p) {
   $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$ownerProcessId" -ErrorAction SilentlyContinue
   if (-not $proc -or -not $proc.CommandLine) { return $false }
   if ([IO.Path]::GetFileName([string]$proc.ExecutablePath) -ine 'node.exe') { return $false }
-  $cmd = ([string]$proc.CommandLine) -replace '/', '\'
-  if ($cmd -notmatch '(?i)@deepseek-ai\\dsh\\lib\\bin\.js["'']?\s+web(?:\s|$)') { return $false }
-  if ($cmd -match '(?i)--port(?:=|\s+)(\d+)') { return ([int]$Matches[1] -eq $p) }
-  return $true
+  return (Test-DshWebCommandLine ([string]$proc.CommandLine) $p)
 }
 
 # Cold boot on this machine measured 72-90s (see Wait-GaeaReady). A dsh web
@@ -123,6 +131,33 @@ function Test-DshWebBooting([int]$p) {
     if (((Get-Date) - $proc.CreationDate).TotalSeconds -gt $bootGraceSeconds) { return $false }
   }
   return $true
+}
+
+# "Not listening yet" is not "nobody is booting": a dsh web process spends
+# 40-60 s activating plugins before it binds its port. The desktop shell's host
+# watch hands over to this launcher about 45 s after the host goes silent --
+# the middle of every deliberate cold restart made with the shell open -- and
+# the launcher that arrived then saw a closed port and started a second server,
+# which died on EADDRINUSE and dumped a 2.5k-line startup diagnostic
+# (2027-01-01 live, desktop-shell.log 00:28:45Z; the same dump sits in every
+# retained startup-*.log back to 12-22 -- the "double launch log" written off
+# as a two-stage transient on 12-30 was this). Returns the pid of the youngest
+# dsh web process for this port that is still inside the boot grace, else 0.
+# Fails open to 0 (then the spawn below happens exactly as before).
+function Find-DshWebBooting([int]$p) {
+  try {
+    $cut = (Get-Date).AddSeconds(-$bootGraceSeconds)
+    $found = 0
+    $newest = [datetime]::MinValue
+    foreach ($proc in @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue)) {
+      if ($proc.ProcessId -eq $PID) { continue }
+      if ([string]$proc.Name -ine 'node.exe') { continue }
+      if (-not (Test-DshWebCommandLine ([string]$proc.CommandLine) $p)) { continue }
+      if (-not $proc.CreationDate -or $proc.CreationDate -le $cut) { continue }
+      if ($proc.CreationDate -gt $newest) { $newest = $proc.CreationDate; $found = [int]$proc.ProcessId }
+    }
+    return $found
+  } catch { return 0 }
 }
 
 function Stop-NonGaeaDsh([int]$p) {
@@ -345,6 +380,16 @@ for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
     }
   }
   if (-not (Test-PortOpen $port)) {
+    # A boot already in flight (ours from an earlier attempt, or another
+    # launcher's) is waited for, never duplicated -- see Find-DshWebBooting.
+    $bootingPid = Find-DshWebBooting ([int]$port)
+    if ($bootingPid -gt 0) {
+      Write-Output "port $port is not listening yet, but dsh web pid $bootingPid is still inside its cold-boot grace; waiting for it instead of starting another"
+      # Wait-GaeaReady gives up early once that process is gone: a failed boot
+      # falls through to the next attempt, which then starts a fresh one.
+      if (Wait-GaeaReady $port $bootingPid) { break }
+      continue
+    }
     if (-not (Test-Path $logsDir)) { New-Item -ItemType Directory -Path $logsDir -Force | Out-Null }
     # Detached spawn without caller-handle inheritance: cmd carries the output
     # redirection itself and Start-Process without -Redirect* goes through
