@@ -49,3 +49,4 @@
 # 2027-01-01 gaea-selfevo 重载触发二：ai_feedback 对象域扩 harness 组件四位（guardrail/memory/subagent/script），描述教对号入座分类
 # 2027-01-01 gaea-selfevo 重载触发三：stats/lessons 看板端点上线（P1 方案 docs/gaea-selfevo-plugin-plan-2027-01-01.md；面板统计条与经验库折叠随 gaea-memory 1.8.0 客户端包，页面重载即见）
 # 2027-01-01 gaea-selfevo 重载触发四：ai_feedback 描述触发教学（harness 组件各带触发场景+收尾回看+证据要求）与提交回执教练（detail 偏短/targetName 留空提示）上线
+# 2027-01-01 gaea-selfevo 重载触发五：六个工作预设（standard/code/cost/proposal/proposal-gis/wenxue）persona 加 ai_feedback 触发行——harness²「只列名不给触发=死重」蒸馏，让模型主动提交不靠人工提醒；chat（用户对话）与 redteam 两块（清洗岛人设）刻意不加
