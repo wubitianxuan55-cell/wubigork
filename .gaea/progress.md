@@ -1,3 +1,11 @@
+## 2027-01-01 深夜（续四）：进化插件优化方案 P1 看板件落地（用户问「你的插件优化方案呢？」→ 方案落文档 + 当批实现）
+
+- **方案稿 `docs/gaea-selfevo-plugin-plan-2027-01-01.md`**：已落三笔盘点 + P1（本批）/ P2 候选（晨报量化段、lessons 命中遥测、面板编辑、时效看板）/ 不做清单（经验注入层、会话内自动精修、A/B 引擎、语义自动合并——调研稿已记档防重提）。
+- **P1 落地（a1d169a）**：① gaea-selfevo 2.2.0 新 `stats` / `lessons` 两个只读端点——池总览（活跃/归档/用户、按状态、按对象域、occurrences Top）、**疑似同题提示**（活跃未结条目标题 bigram 包含相似度 ≥0.6 配对，上限 8 组，**只提示不合并**——V4「并错丢信息」口径守住）、经验库 lessons.md 只读回显（64KB 帽 + 按日期行解析条目数）。② 记忆面板（gaea-memory 1.8.0 客户端，页面重载即见）：「自我进化反馈」节顶部统计条（未结 new/ask/blocked、累计 fixed/wontfix、归档、经验库条数、疑似同题组数带 tooltip 列对）+「看经验库」折叠全文；`FB_TARGET_LABEL` 补 guardrail/memory/subagent/script 中文（taxonomy 批漏的展示层）。③ 测试：gaea-selfevo.test.mjs 独立临时家 6 断言（128 全绿）；panel-smoke memory.mjs 替身响应 + 4 断言（111 全绿，带 GAEA_SMOKE_NODE_MODULES）。
+- **活体（真池 138 条，host-call）**：stats 现读 `new=1 / fixed=105 / ask=6 / wontfix=1 / blocked=25`、tool=110 / mcp=17…；**疑似同题探测器首跑即抓到一组真漏网**（fbmy5fdq9l-0 ↔ fbmy5f63sx-0，两条 visio_view guide 反馈措辞不同、精确签名去重没并掉——功能上线即证明价值）；lessons 回显经验库头 1273 字节、entries=0（还没条目，符合预期）。
+- **生效边界**：宿主半边两新端点经扳机行三重载（applied 日志核对）；面板是客户端包，页面重载即见。
+- **版本守门新纪律首次实跑通过**：提交后立即 `check-plugin-versions`（0 红）——「守门对未提交状态恒绿」的盲区今晚撞了两回后的纠偏口径（任一动 `plugins/*/lib|client` 或 sidecar 源码的提交，提交完立刻跑守门，红了 `--apply` 追平单独提交）。
+
 ## 2027-01-01 深夜（续三）：对象域扩 harness 组件 + 夜间运维权限放宽 + 社区自我进化件调研（用户三连：「这些模型都知道反馈和分类吗」「夜间红线怎么还死守这些」「参考调研社区其它自我进化插件」）
 
 - **① 对象域=harness 组件模型**：`ai_feedback` target 扩 **guardrail / memory / subagent / script** 四位（对齐 harness² 八件套 ∪ continual-harness ESP 四类），工具描述教对号入座（系统提示符→prompt、护栏（常驻规则/红线/规范块）→guardrail、记忆→memory、工具本体与指导文案→tool、脚本（旁车内嵌/技能脚本/量具）→script、子代理→subagent…拿不准用 other）；runbook §1.1 定位对象表随扩（memory 只读可查证）。gaea-selfevo.test.mjs +1 断言 **122 绿**；宿主半边经扳机重载二生效（applied 日志再进一笔、池 **138** 条——用户在用的会话刚投了条真实反馈 fbmyctenyu-0，通道活体在用）。
