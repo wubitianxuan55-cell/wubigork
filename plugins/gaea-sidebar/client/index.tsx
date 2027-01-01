@@ -6,11 +6,13 @@
 // 补丁里，基座每升一次都要重新找锚点（Fork-1…7 一串）。现在：
 //   左列   = 官方 @deepseek-ai/dsh-client-ui-sidebar 原样（profile 补丁里不再停用它）；
 //   导轨   = 悬浮导航条，登记进上游布局的壳层槽 shell.overlay（rail.tsx）；
-//   板块   = 目录与状态 boards.ts、新会话策略 policy.ts、新会话行旁的板块标签 chip.tsx。
+//   板块   = 目录与状态 boards.ts、新会话策略 policy.ts、新会话行旁的板块标签 chip.tsx、
+//            官方「更多」菜单里的板块行 menu.tsx。
 // 全部走上游正式扩展点，不碰官方包一个字节；client/ 下的源码经 build.mjs（esbuild）打成
 // lib/client.js。
 import { boardAssignments } from '../../_shared/client/boardAssignments.ts'
 import { BoardSessionAction } from './chip.tsx'
+import { BoardMenuActions } from './menu.tsx'
 import { installSessionPolicy } from './policy.ts'
 import { RailDock } from './rail.tsx'
 
@@ -35,5 +37,10 @@ export function apply(ctx: any): void {
   // 新会话行旁的板块标签
   ctx.slots.inject('sidebar.session.action', () =>
     ctx.slots.register({ name: 'sidebar.session.action', id: 'gaea-board-chip' }, BoardSessionAction),
+  )
+  // 官方「更多」菜单里的板块行：list 槽，官方行（未钉面板 + 安装 / 创建插件）由
+  // ui-entry-customization 登记、不带 order（=0），本行 order -10 排在它前头
+  ctx.slots.inject('sidebar.panellist.actions', () =>
+    ctx.slots.register({ name: 'sidebar.panellist.actions', id: 'gaea-boards', order: -10 }, BoardMenuActions),
   )
 }

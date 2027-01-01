@@ -1,10 +1,10 @@
 // sidebar.mjs — gaea-sidebar 悬浮导轨 + 板块行为层冒烟（2027-01-01 左列交还官方 ui-sidebar 后，
-// 本包只剩 shell.overlay 的悬浮导轨、新会话行旁的板块标签、板块行为：新会话按板块预设 / 工作空间树
-// 按归属过滤 / 归属自动归入 / 板块跟随活动面板 / 文学建书）。官方侧栏本体是官方件，不在这里测。
-// 这里把官方树的行、官方布局框、官方「添加工作区」钮用最小 DOM 摆出来，只认结构属性
-//（data-row-key / class*=_frame / class*=_sidebarCol / aria-label="添加工作区"）。
+// 本包只剩 shell.overlay 的悬浮导轨、新会话行旁的板块标签、官方「更多」菜单里的板块行、板块行为：
+// 新会话按板块预设 / 工作空间树按归属过滤 / 归属自动归入 / 板块跟随活动面板 / 文学建书）。
+// 官方侧栏本体是官方件，不在这里测。这里把官方树的行、官方布局框、官方「添加工作区」钮用最小
+// DOM 摆出来，只认结构属性（data-row-key / class*=_frame / class*=_sidebarCol / aria-label="添加工作区"）。
 //   默认：注册面 / 导轨 DOM / 点板块 / 树过滤三类行 / 隐私 / 文学建书链 / 新会话策略 / 板块跟随 /
-//         收起态 / rAF 兜底 / 新工作区自动归入
+//         收起态 / rAF 兜底 / 新工作区自动归入 / 更多菜单板块行
 //   --variant=late-host：宿主归属路由晚到（请求被闸住）——第一次同步做完之前不做任何自动归入、
 //                        新会话策略也不凭空建板块默认工作区
 import { createRequire } from 'node:module'
@@ -62,6 +62,7 @@ let sessionSnap = { ids: [], byId: {} }
 let frame = null
 let stateRef = null
 let chipComp = null
+let menuComp = null
 let React_ = null
 
 // 宿主路由闸（late-host 变体）：放开前归属表的所有请求都挂着
@@ -80,10 +81,24 @@ export default {
   id: 'gaea-sidebar',
   services,
   uiWorkspace,
+  // MenuItemButton 替身：官方弹层行组件，台里给成真 button——current / separatorBefore 出成
+  // data 属性、onSelect 落到 onClick，场景才能点行、才能断言当前态与分组线
+  stubs(React) {
+    return {
+      MenuItemButton: (props) => React.createElement('button', {
+        type: 'button',
+        'data-stub': 'MenuItemButton',
+        'data-current': props.current === true ? 'true' : 'false',
+        'data-separator': props.separatorBefore === true ? 'true' : 'false',
+        onClick: props.onSelect,
+      }, props.icon || null, props.children),
+    }
+  },
   pick(registered, { React }) {
     React_ = React
     const rail = registered.find((r) => r.name === 'shell.overlay' && r.id === 'gaea-rail')
     chipComp = (registered.find((r) => r.name === 'sidebar.session.action' && r.id === 'gaea-board-chip') || {}).Comp
+    menuComp = (registered.find((r) => r.name === 'sidebar.panellist.actions' && r.id === 'gaea-boards') || {}).Comp
     const layout = stateRef.layoutService
     const selectPanel = layout.selectPanel
     layout.selectPanel = (id) => { selectPanel(id); notify() }
@@ -186,8 +201,9 @@ export default {
 
     // ── 注册面 ──
     const reg = state.registered || []
-    t('注册面：shell.overlay 追加条目 gaea-rail + sidebar.session.action 板块标签；不注册 sidebar 壳槽 / 面板清单',
+    t('注册面：shell.overlay 追加条目 gaea-rail + sidebar.session.action 板块标签 + sidebar.panellist.actions 更多菜单板块行；不注册 sidebar 壳槽 / 面板清单',
       reg.some((r) => r.name === 'shell.overlay' && r.id === 'gaea-rail') && reg.some((r) => r.name === 'sidebar.session.action' && r.id === 'gaea-board-chip')
+      && reg.some((r) => r.name === 'sidebar.panellist.actions' && r.id === 'gaea-boards')
       && !reg.some((r) => r.name === 'sidebar' || r.name === 'sidebar.panellist'), reg.map((r) => r.name + ':' + (r.id || '')).join(' | '))
 
     // ── 导轨 DOM ──
@@ -337,6 +353,51 @@ export default {
       t('收起态不画标签，官方钮照旧', !!holder.querySelector('[data-official="new-session"]') && !holder.querySelector('[data-gaea-board-chip]'))
     } else {
       t('板块标签组件已注册', false)
+    }
+
+    // ── 「更多」菜单的板块行（list 槽 sidebar.panellist.actions）：另起一个根渲染 ──
+    if (menuComp && React_) {
+      const { createRoot } = createRequire(process.env.GAEA_SMOKE_NODE_MODULES)('react-dom/client')
+      const holder = doc.createElement('div')
+      doc.body.appendChild(holder)
+      const root = createRoot(holder)
+      const dismissals = []
+      // owner entries 是 SidebarRoot 递进来的官方面板清单（含 active）——摆五面板 + 一枚非板块行
+      const officialEntries = [
+        { id: 'gaea-dream', label: '绘梦', pinned: true, active: false },
+        { id: 'gaea-modelcenter', label: '模型中心', pinned: true, active: true },
+        { id: 'gaea-toolbox', label: '工具箱', pinned: true, active: false },
+        { id: 'gaea-memory', label: '记忆库', pinned: true, active: false },
+        { id: 'gaea-assign', label: '工作区归属', pinned: true, active: false },
+        { id: 'plugins', label: '插件', pinned: true, active: false },
+      ]
+      await act(async () => { root.render(React_.createElement(menuComp, {
+        entries: officialEntries,
+        onDismiss: () => { dismissals.push(1) },
+        onOpen: () => {},
+        onPinnedChange: () => {},
+      })) })
+      const rows = Array.from(holder.querySelectorAll('[data-stub="MenuItemButton"]'))
+      const rowLabels = rows.map((el) => el.textContent)
+      t('更多菜单：11 个板块行、顺序与导轨一致、首行带分组线',
+        rowLabels.join(',') === ['聊天', '编程', '造价', '方案', '文学', '绘梦', '模型中心', '工具箱', '记忆库', '众神殿', '工作区归属'].join(',')
+        && rows[0].getAttribute('data-separator') === 'true'
+        && !!rows[0].querySelector('svg[data-gaea-icon="menu-chat"]'), rowLabels.join(','))
+      const current = rows.filter((el) => el.getAttribute('data-current') === 'true').map((el) => el.textContent)
+      t('当前态：工作区型按板块状态（造价），面板型按官方 entries 的 active（模型中心在列、绘梦不在）',
+        current.join(',') === '造价,模型中心', JSON.stringify({ current, board: board() }))
+      await act(async () => { rows[7].click() })
+      await wait(80)
+      t('点「工具箱」行：先收菜单，再派 gaea-open-board → 开面板、板块跟随',
+        dismissals.length === 1 && state.layoutPanel === 'gaea-toolbox' && board() === '工具箱', JSON.stringify({ dismissals: dismissals.length, panel: state.layoutPanel, board: board() }))
+      await act(async () => { rows[4].click() })
+      await wait(80)
+      t('点「文学」行：带名下第一本书的目录名切板块、开书架面板', board() === '文学' && window.__GAEA_BOARD_WS_NAME__ === '孺子帝' && state.layoutPanel === 'gaea-wenxue', JSON.stringify({ panel: state.layoutPanel, board: board() }))
+      await act(async () => { rows[0].click() })
+      await wait(80)
+      t('点「聊天」行：切回聊天、开板块首页、固定板块标记上身', board() === '聊天' && state.layoutPanel === 'gaea-board-home' && html.hasAttribute('data-gaea-fixed-board'), JSON.stringify({ panel: state.layoutPanel, board: board() }))
+    } else {
+      t('更多菜单板块行组件已注册', false)
     }
   },
 }

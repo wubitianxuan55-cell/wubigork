@@ -1245,8 +1245,37 @@ function BoardSessionAction(props) {
   ] });
 }
 
-// plugins/gaea-sidebar/client/index.tsx
+// plugins/gaea-sidebar/client/menu.tsx
+var import_dsh_client_ui_primitives2 = require("@deepseek-ai/dsh-client-ui-primitives");
 var import_jsx_runtime4 = require("react/jsx-runtime");
+function BoardMenuActions(props) {
+  const board = useBoard();
+  const entries = Array.isArray(props.entries) ? props.entries : [];
+  const open = (label) => {
+    try {
+      if (typeof props.onDismiss === "function") props.onDismiss();
+    } catch {
+    }
+    window.dispatchEvent(new CustomEvent(BOARD_OPEN_EVENT, { detail: { label } }));
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_jsx_runtime4.Fragment, { children: RAIL.map((entry, index) => {
+    const active = (BOARD_META[entry.label] || {}).mode === "workspace" ? board === entry.label : entries.some((candidate) => candidate.id === entry.id && candidate.active === true);
+    return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+      import_dsh_client_ui_primitives2.MenuItemButton,
+      {
+        current: active,
+        separatorBefore: index === 0,
+        icon: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Glyph, { spec: entry.icon, size: 16, name: "menu-" + entry.id }),
+        onSelect: () => open(entry.label),
+        children: entry.label
+      },
+      entry.id
+    );
+  }) });
+}
+
+// plugins/gaea-sidebar/client/index.tsx
+var import_jsx_runtime5 = require("react/jsx-runtime");
 var inject = ["slots", "layout", "uiWorkspace"];
 function apply(ctx) {
   boardAssignments();
@@ -1254,12 +1283,16 @@ function apply(ctx) {
   ctx.slots.inject(
     "shell.overlay",
     () => ctx.slots.register({ name: "shell.overlay", id: "gaea-rail" }, function GaeaRail(props) {
-      return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(RailDock, { ...props, ctx });
+      return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(RailDock, { ...props, ctx });
     })
   );
   ctx.slots.inject(
     "sidebar.session.action",
     () => ctx.slots.register({ name: "sidebar.session.action", id: "gaea-board-chip" }, BoardSessionAction)
+  );
+  ctx.slots.inject(
+    "sidebar.panellist.actions",
+    () => ctx.slots.register({ name: "sidebar.panellist.actions", id: "gaea-boards", order: -10 }, BoardMenuActions)
   );
 }
 

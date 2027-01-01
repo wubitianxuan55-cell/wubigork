@@ -56,6 +56,7 @@ const sbBoards = sidebarSrc('boards.ts')
 const sbRail = sidebarSrc('rail.tsx')
 const sbPolicy = sidebarSrc('policy.ts')
 const sbChip = sidebarSrc('chip.tsx')
+const sbMenu = sidebarSrc('menu.tsx')
 const sidebarPkg = JSON.parse(read('plugins/gaea-sidebar/package.json'))
 // profile 补丁（剥掉注释行）：官方 ui-sidebar 必须在场
 const profilePatch = stripComments(read('home/profiles/web/cordis.patch.yml'))
@@ -195,13 +196,15 @@ const CHECKS = [
       const inject = sidebarPkg.dsh?.client?.inject || []
       // 补丁里 ui-sidebar 的条目（若有）不得带 disabled
       const noDisable = ![...patch.matchAll(/- id: ui-sidebar[ \t]*$/gm)].some((m) => /disabled/.test(patch.slice(m.index, m.index + 300).split(/\n- /)[0]))
-      // gaea-sidebar 只许挂 sidebar.session.action 这一个官方子槽——sidebar 壳槽仍由官方包独占
-      //（子槽名全局唯一，双声明=required 插件激活失败卡启动）
+      // gaea-sidebar 只许挂两个官方子槽——新会话行的 hoc 槽 sidebar.session.action 与「更多」
+      // 菜单的行槽 sidebar.panellist.actions（官方 ui-entry-customization 登记在先，list 槽按
+      // id 分格、各行其格，不占官方的格）；sidebar 壳槽仍由官方包独占（子槽名全局唯一，双声明
+      // =required 插件激活失败卡启动）
       const slotNames = index.match(/name: 'sidebar[^']*'|inject\('sidebar[^']*'/g) || []
       return noDisable && inject.includes('@deepseek-ai/dsh-client-ui-sidebar')
-        && slotNames.every((s) => /'sidebar\.session\.action'/.test(s))
+        && slotNames.every((s) => /'sidebar\.(session\.action|panellist\.actions)'/.test(s))
     },
-    fail: '左列是官方 ui-sidebar 原样（2027-01-01 用户令）：profile 补丁不得再停用 ui-sidebar；gaea-sidebar 的 dsh.client.inject 必须带官方 ui-sidebar 包（等它先就位），且只许挂 sidebar.session.action 子槽——sidebar 壳槽由官方包独占，双声明会让 required 插件激活失败卡启动' },
+    fail: '左列是官方 ui-sidebar 原样（2027-01-01 用户令）：profile 补丁不得再停用 ui-sidebar；gaea-sidebar 的 dsh.client.inject 必须带官方 ui-sidebar 包（等它先就位），且只许挂 sidebar.session.action / sidebar.panellist.actions 两个官方子槽——sidebar 壳槽由官方包独占，双声明会让 required 插件激活失败卡启动' },
   { id: 'rail-floating-overlay', group: '左列与导轨', text: () => sbIndex + '\n<<<RAIL>>>\n' + sbRail,
     ok: (t) => {
       const [, rail] = t.split('\n<<<RAIL>>>\n')
@@ -224,6 +227,15 @@ const CHECKS = [
         && /data-gaea-board-chip=""[\s\S]*?data-gaea-board=\{board\}[\s\S]*?title=\{`当前板块：\$\{board\}`\}/.test(chip)
     },
     fail: '新会话行旁要标得出当前板块（新会话按板块预设建档）：挂官方 ui-sidebar 的 hoc 槽 sidebar.session.action（id gaea-board-chip）；占位者必须原样渲染官方的新会话钮（children——丢了它官方钮就没了），收起态（wide=false）不画标签' },
+  { id: 'more-menu-boards', group: '左列与导轨', text: () => sbIndex + '\n<<<MENU>>>\n' + sbMenu,
+    ok: (t) => {
+      const [, menu] = t.split('\n<<<MENU>>>\n')
+      return /ctx\.slots\.inject\('sidebar\.panellist\.actions', \(\) =>\s*ctx\.slots\.register\(\{ name: 'sidebar\.panellist\.actions', id: 'gaea-boards', order: -10 \}, BoardMenuActions\)/.test(t)
+        && /import \{ BOARD_META, BOARD_OPEN_EVENT, RAIL \} from '\.\/boards\.ts'/.test(menu)
+        && /window\.dispatchEvent\(new CustomEvent\(BOARD_OPEN_EVENT, \{ detail: \{ label \} \}\)\)/.test(menu)
+        && /typeof props\.onDismiss === 'function'\) props\.onDismiss\(\)/.test(menu)
+    },
+    fail: '官方侧栏「更多」菜单里要有导轨的各板块行（2027-01-01 用户令）：挂 list 槽 sidebar.panellist.actions（id gaea-boards，order -10 排官方 ui-entry-customization 行之前）；菜单行不另写执行路径——点击先 onDismiss 收菜单、再派 gaea-open-board 事件由导轨的监听执行 openBoard（与板块首页卡片 / 手机底栏 / 壳桥同一契约）；当前态工作区型看板块状态、面板型看 owner entries 的 active' },
   { id: 'panel-list-rail-only', group: '左列与导轨', text: () => sbRail + '\n<<<BOARDS>>>\n' + sbBoards,
     ok: (t) => {
       const seed = /const RAIL_ONLY_PANELS = \[([^\]]*)\]/.exec(t)
@@ -470,6 +482,12 @@ const BREAKS = {
   'official-sidebar-restored': [
     (t) => t.replace(/^- id: logo-swap/m, '- id: ui-sidebar\n  disabled: true\n- id: logo-swap'),
     (t) => t + "\nctx.slots.register({ name: 'sidebar', id: 'gaea-evil' }, X)",
+    (t) => t + "\nctx.slots.register({ name: 'sidebar.workspaces', id: 'gaea-evil' }, X)",
+  ],
+  'more-menu-boards': [
+    (t) => t.replace("id: 'gaea-boards', order: -10", "id: 'gaea-boards'"),
+    (t) => t.replace('window.dispatchEvent(new CustomEvent(BOARD_OPEN_EVENT, { detail: { label } }))', 'location.hash = label'),
+    (t) => t.replace("typeof props.onDismiss === 'function') props.onDismiss()", "typeof props.onDismiss === 'function') void 0"),
   ],
   'rail-floating-overlay': [
     // 2027-01-01 活体首验：包装组件没转发标准属性 → 导轨拿到空快照 → 树里所有工作区行被藏光
