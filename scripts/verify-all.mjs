@@ -115,9 +115,16 @@ function rotateBusyExes() {
     if (!existsSync(exe)) continue
     try {
       rmSync(exe + '~', { force: true })
+    } catch (error) {
+      // 旧备份删不掉时下一步改名必然落空（路径被占）——把两步拆开、各自如实告警，
+      // 别让「重建撞文件锁」只剩 go build 那句 copy 报错可查（2026-12-29 钉过、12-31
+      // 与 2027-01-01 又两度复发：陈旧 .exe~ 堵路 + 静默吞，全靠现场反推）
+      console.warn(`… rotateBusyExes：${name}.exe~ 旧备份删不掉（${(error && error.code) || error}），改名将落空`)
+    }
+    try {
       renameSync(exe, exe + '~')
-    } catch {
-      // 改不动就交给下一次构建如实报错
+    } catch (error) {
+      console.warn(`… rotateBusyExes：${name} 改名失败（${(error && error.code) || error}），重建将撞文件锁`)
     }
   }
 }
