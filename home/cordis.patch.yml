@@ -8,6 +8,9 @@
 
 # reload 2026-12-28 gaea-desktop board-assignments route + toolbox lazy services
 
+# reload 2027-01-01 qwenox gguf -> ht4r embedded (user blind test)
+# reload 2027-01-01 qwenox gguf revert to UD-Q4_K_XL (ht4r real-traffic verdict: TG -19%)
+
 - id: gaea-modelcenter
   # gaea-modelcenter 面板写入：按预设绑模型（config 整对象覆盖 bundle/profile 层）
   config:
