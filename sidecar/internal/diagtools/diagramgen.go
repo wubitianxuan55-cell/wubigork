@@ -593,15 +593,25 @@ def _gap_mids(lo, hi, span_lo, span_hi, vertical):
     mids.sort(key=lambda m: (round(abs(m - center), 4), round(m, 4)))
     return mids
 
-def _side_lanes(fixed, vertical):
+def _side_lanes(fixed, vertical, lo, hi):
     """沿行程轴的侧移车道候选（fbmyb24dza-0）：与 fixed 处直线相交（vertical=
     False→y=fixed 的横线，True→x=fixed 的竖线）的膨胀框间隙中点，按离 fixed
-    近排序取前 4。此前调用误传 _gap_mids(fixed, fixed, …)——把过滤区间当行程
-    区间，候选恒空，stub 侧移形同虚设；同列/同行层叠的兄弟框封死直降时全部
-    候选失败、回退直线穿框。"""
-    mids = _gap_mids(-1e9, 1e9, fixed, fixed, vertical)
+    近排序取前 4。lo/hi=车道允许范围（调用方给两端点行程 span ±1.5）——此前
+    过滤区间误传 fixed,fixed 候选恒空；改用 -1e9/1e9 开窗后探针线上只有一个框
+    时空隙中点=((-1e9+框缘)/2)≈±5e8，荒谬车道被采纳、路径总长 5e8，标签沿
+    路径采样走上亿次吃满内存（2027-01-01 泄漏实证，place_edge_label 死循环）。"""
+    mids = _gap_mids(lo, hi, fixed, fixed, vertical)
     mids.sort(key=lambda m: (round(abs(m - fixed), 4), round(m, 4)))
     return mids[:4]
+
+def _route_in_canvas(pts):
+    """候选路由所有坐标必须落在画布 [0,fig_w]×[0,fig_h] 内（±0.2 余量）——走廊/
+    车道候选来自真实几何，越界即荒谬候选（第二道护栏：任何坐标越界的路由直接
+    不算数；fig_w/fig_h 三种 kind 都有，back_pad_v 只有 flow 竖向分支有，不用）。"""
+    for (x, y) in pts:
+        if not (-0.2 <= x <= fig_w + 0.2 and -0.2 <= y <= fig_h + 0.2):
+            return False
+    return True
 
 def _box_at(pt):
     """端点所在的框（含 NODE_BUF 容差；找不到返回 None）。"""
@@ -646,15 +656,15 @@ def _avoid_route(x1, y1, x2, y2, horiz):
         for m in _gap_mids(lo, hi, min(x1, x2), max(x1, x2), True):
             if lo - 1e-9 <= m <= hi + 1e-9:
                 ys.append(m)
-        xs = [x1] + _side_lanes(y1, False)
+        xs = [x1] + _side_lanes(y1, False, min(x1, x2) - 1.5, max(x1, x2) + 1.5)
         for ym in ys:
             for fx in xs:
                 pts = [(x1, y1), (fx, y1), (fx, ym), (x2, ym), (x2, y2)]
-                if not _path_blocked(pts):
+                if not _path_blocked(pts) and _route_in_canvas(pts):
                     _avoid_count += 1
                     return pts
         for pts in _endpoint_side_routes(x1, y1, x2, y2, ys):
-            if not _path_blocked(pts):
+            if not _path_blocked(pts) and _route_in_canvas(pts):
                 _avoid_count += 1
                 return pts
     else:
@@ -663,11 +673,11 @@ def _avoid_route(x1, y1, x2, y2, horiz):
         for m in _gap_mids(lo, hi, min(y1, y2), max(y1, y2), False):
             if lo - 1e-9 <= m <= hi + 1e-9:
                 xs.append(m)
-        ys = [y1] + _side_lanes(x1, True)
+        ys = [y1] + _side_lanes(x1, True, min(y1, y2) - 1.5, max(y1, y2) + 1.5)
         for xm in xs:
             for fy in ys:
                 pts = [(x1, y1), (xm, y1), (xm, fy), (x2, fy), (x2, y2)]
-                if not _path_blocked(pts):
+                if not _path_blocked(pts) and _route_in_canvas(pts):
                     _avoid_count += 1
                     return pts
     return None
@@ -761,10 +771,11 @@ def place_edge_label(pts, label, color, anchor):
     if anchor is None:
         anchor = _poly_at(pts, total / 2.0)
     # 候选=锚点+路径弧长采样点（避开两端各 12%，步进 0.12in），按离锚点距离
-    # 排序（距离-坐标双重 tiebreaker=确定）。
+    # 排序（距离-坐标双重 tiebreaker=确定）。采样数封顶 400：路径总长异常时
+    # （此前荒谬车道把 total 撑到 5e8）保证循环终止，不让渲染器挂死吃内存。
     cands = [anchor]
     s = total * 0.12
-    while s <= total * 0.88:
+    while s <= total * 0.88 and len(cands) < 400:
         cands.append(_poly_at(pts, s))
         s += 0.12
     scored = []
@@ -1163,7 +1174,7 @@ if kind == "flow":
                         for s in (+1, -1):
                             lane = tx + s * (tw2 + NODE_BUF + 0.12)
                             cand = [(tx, gap_y), (lane, gap_y), (lane, tcy), (tx + s * (tw2 + 0.05), tcy)]
-                            if not _path_blocked(cand):
+                            if not _path_blocked(cand) and _route_in_canvas(cand):
                                 pts.extend(cand[1:])
                                 entered = True
                                 break
