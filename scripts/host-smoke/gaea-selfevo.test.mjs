@@ -294,6 +294,13 @@ const check = (name, cond, extra = '') => { if (cond) { pass++; say('  ok  ', na
   check('stats 经验库条目计数（按日期行解析）', statsAfter.ok && statsAfter.value.lessons === 1, JSON.stringify(statsAfter.value && statsAfter.value.lessons))
   check('lessons 只读回显经验库全文与条目数', lessons.ok && lessons.value.text.includes('cue: 测试情境') && lessons.value.entries === 1 && lessons.value.bytes > 0)
   check('lessons 未知 endpoint 不受影响（answer 仍校验状态）', !(await rpcStats('answer', { id: 'fb0000000-0', decision: 'proceed' })).ok)
+  // 回执教练 + 描述触发教学（2027-01-01「提高模型的反馈」批）：独立临时家，不污染上面共家的归档计数
+  const descStats = toolsStats[0].description
+  check('工具描述带组件触发教学（报得少的四类各有触发场景）与收尾回看', descStats.includes('常见触发') && descStats.includes('常驻规则缺失、过时或被无视') && descStats.includes('记住/检索/注入行为不对') && descStats.includes('子代理委派丢上下文') && descStats.includes('该脚本化的重复手工操作') && descStats.includes('收尾前回看') && descStats.includes('核实不过'), descStats.slice(0, 80))
+  const fbShort = await toolsStats[0].execute({ title: '短反馈', detail: '坏了', target: 'tool' }, execStats)
+  check('回执教练 detail 偏短与 targetName 留空两提示', fbShort.text.includes('已记录') && fbShort.text.includes('提交教练') && fbShort.text.includes('detail 偏短') && fbShort.text.includes('targetName 留空'), fbShort.text)
+  const fbRich = await toolsStats[0].execute({ title: '富反馈', detail: '现象：完整复现步骤如下，第一步如何如何，第二步如何如何，报错首行 ENOENT no such file or directory，期望与实际的差距是某某', target: 'tool', targetName: 'read_f' }, execStats)
+  check('回执教练 证据齐的提交不带提示', fbRich.text.includes('已记录') && !fbRich.text.includes('提交教练'), fbRich.text)
 }
 
 // ── ID 形态 ─────────────────────────────────────────────────────────────

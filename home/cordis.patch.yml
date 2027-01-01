@@ -48,3 +48,4 @@
 # 2027-01-01 gaea-selfevo 重载触发：反馈插件改名 gaea-selfevo（插件 id/目录/存储根 home/storages/gaea-selfevo/量具名随改，版本 2.0.0；工具名 ai_feedback 与桌面用户反馈路由 /api/gaea-feedback 不变）
 # 2027-01-01 gaea-selfevo 重载触发二：ai_feedback 对象域扩 harness 组件四位（guardrail/memory/subagent/script），描述教对号入座分类
 # 2027-01-01 gaea-selfevo 重载触发三：stats/lessons 看板端点上线（P1 方案 docs/gaea-selfevo-plugin-plan-2027-01-01.md；面板统计条与经验库折叠随 gaea-memory 1.8.0 客户端包，页面重载即见）
+# 2027-01-01 gaea-selfevo 重载触发四：ai_feedback 描述触发教学（harness 组件各带触发场景+收尾回看+证据要求）与提交回执教练（detail 偏短/targetName 留空提示）上线

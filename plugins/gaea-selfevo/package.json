@@ -1,6 +1,6 @@
 {
   "name": "gaea-selfevo",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "icon": "icon.svg",
   "description": "Gaea 自建：自我进化插件（2027-01-01 由反馈插件 gaea-feedback 改名，V4 ai_feedback 蒸馏）——采集件=模型自主反馈通道 ai_feedback（父代理与子代理发现缺陷/摩擦/建议增删改时自主提交，对象域不限于工具：技能/提示词/插件/MCP/界面/工作流/模型皆可），监督面=记忆板块「自我进化反馈」的只读路由 /api/gaea-selfevo；进自我进化夜间消化流水线。反馈不是记忆：永不进任何模型上下文。存储 home/storages/gaea-selfevo/model/ 一条一文件（用户反馈的 feedback.jsonl 属 gaea-desktop，同根不同文件）。",
   "private": true,

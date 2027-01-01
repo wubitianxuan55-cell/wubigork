@@ -35,17 +35,21 @@ const FEEDBACK_DESC = '向 Gaea 开发者提交一条自主反馈（自我进化
   // 夜间代理只能 wontfix——把「什么算反馈」的边界写进描述。
   + '只提 Gaea 自身的工程/产品问题。手头任务里的内容协调（书稿情节与角色设定、资料对账、'
   + '业务判断等）不是反馈——在你自己的工作步骤里处理，不要记到这里。'
-  + '父代理与子代理都可以提交；子代理提交时会自动带上根会话归属。'
-  + '提交后继续手头工作——反馈不会收到即时回复，它进夜间消化流水线，由开发者代理核实、修复并在次日晨报交代。'
-  + 'detail 写清：现象、复现步骤或触发场景、期望与实际的差距；涉及报错就贴报错首行；'
-  + '建议增/删/改的，说明理由与预期收益。'
-  + '对象域 target 按 harness 组件对号入座：系统提示符/人设→prompt；护栏（常驻规则、红线、'
-  + 'AGENTS 规范块这类每轮都生效的约束文本）→guardrail；记忆（记住/检索/注入的行为与结构）→memory；'
-  + '工具本体与工具指导文案→tool；技能→skill；脚本（旁车内嵌脚本、技能脚本、确定性辅助件）→script；'
-  + '插件→plugin；子代理（子代理预设、委派链路）→subagent；MCP 旁车与服务→mcp；'
-  + '界面/面板→ui；工作流/流程→workflow；模型行为→model。拿不准就用 other，别硬塞。'
-  + 'targetName=具体对象名（如 remember、pantheon-chair、gaea-memory、mcp__gaea-cost__cost_project）；'
+  // 2027-01-01「提高模型的反馈」批：①触发教学——工具描述是随清单常驻的唯一教学面（每会话已付费），
+  // 给每类一个触发场景，把报得最少的四类（prompt/guardrail/memory/subagent）带出来；
+  // ②证据要求写明后果（核实不过=wontfix，模型才知道 detail 短的代价）；
+  // ③收尾回看提示（摩擦在任务途中蒸发是漏报主因）。
+  + '对象域 target 按 harness 组件对号入座，常见触发：提示词/人设与实际行为矛盾→prompt；'
+  + '常驻规则缺失、过时或被无视（AGENTS 规范块、红线文本这类每轮都生效的约束）→guardrail；'
+  + '记住/检索/注入行为不对→memory；工具报错、参数别扭、指导文案误导→tool；技能缺触发或步骤缺→skill；'
+  + '该脚本化的重复手工操作→script；子代理委派丢上下文或回传不全→subagent；插件→plugin；MCP 旁车与服务→mcp；'
+  + '界面/面板→ui；工作流→workflow；模型行为→model。拿不准就用 other，别硬塞。'
+  + 'targetName=具体对象名（如 remember、pantheon-chair、gaea-memory、mcp__gaea-cost__cost_project），能点名就点名。'
   + 'kind=性质：bug=缺陷/friction=摩擦/missing=建议增/excess=建议减/change=建议改/other。'
+  + '提高消化速度：detail 带复现步骤、触发场景或报错首行，建议类写理由与预期收益——'
+  + '证据写不清的反馈夜里核实不过，只会被搁置。'
+  + '长任务收尾前回看一遍这轮的摩擦，有值得记的就提交；父代理与子代理都可以（子代理自动带根会话归属）。'
+  + '提交后继续手头工作——反馈不会收到即时回复，它进夜间消化流水线，由开发者代理核实、修复并在次日晨报交代。'
 
 const FEEDBACK_PARAMS = {
   title: { type: 'string', description: '一句话标题（≤120 字），人读的索引行。' },
@@ -143,7 +147,14 @@ export function createService({ home, log = console, getService = () => undefine
     if (merged) {
       return `已并入既有反馈 ${item.id}「${item.title}」（第 ${item.occurrences} 次出现）。同题不再单开新条，继续手头工作即可。`
     }
-    return `已记录 ${item.id}「${item.title}」（target=${item.target}${item.targetName ? `:${item.targetName}` : ''} kind=${item.kind} severity=${item.severity}）。进夜间消化队列，次日晨报交代，无需等待。`
+    // 回执教练（2027-01-01「提高模型的反馈」批）：提交回执是对模型的唯一合规教学面——
+    // 池内容永不回灌（红线「反馈不是记忆」），但「这条可以写得更好」是工具自己的输出，
+    // 不碰红线。只挑两处最常见的质量问题提示，不做打分不做拦截。
+    const hints = []
+    if (Buffer.byteLength(item.detail, 'utf8') < 120) hints.push('detail 偏短：补复现步骤、触发场景或报错首行，夜间核实会快得多')
+    if (!item.targetName && (item.target === 'tool' || item.target === 'mcp')) hints.push('targetName 留空：点名具体对象名能直接定位')
+    const coached = hints.length ? `（提交教练：${hints.join('；')}）` : ''
+    return `已记录 ${item.id}「${item.title}」（target=${item.target}${item.targetName ? `:${item.targetName}` : ''} kind=${item.kind} severity=${item.severity}）。进夜间消化队列，次日晨报交代，无需等待。${coached}`
   }
 
   return { root, ready, submit, store: () => live(), close: () => store?.close() }
