@@ -1,4 +1,12 @@
-## 2027-01-01 上午：手机「打不开左侧面板」排查（用户报；真机根因未钉死，远端可查的已全查）
+## 2027-01-01 白天：反馈池白天批——18 条 new 清零（用户令「处理gaea反馈的问题」→「去社区看看类似开源代码，如何处理的」→「继续反馈处理」）
+
+- **池收口**：12-30/31 方案+文学会话进的 new 18 条全部处置（fixed 11 / ask 6 / wontfix 1），回写走 resolve 脚本三闸；白天报告 `home/storages/gaea-feedback/reports/2027-01-01-day.md`。代码十一笔 b2cbaf6…8a20b09（按路径精确暂存，外来在途行没碰），三旁车插件 patch 升版随批（cost 1.9.3 / proposal 1.10.1 / wenxue 1.10.1）。
+- **fixed 11 的根因与结构修**：① **diagram_gen 两处（fbmyb24dza-0，206d792）**——竖向悬空残段=总线最后一跳的避障绕行无作用（绕过去仍在同一条空隙轨折回目标 x，插桩逐点坐实 3.77→5.21→3.84 往返）；横向穿框=`_avoid_route` 侧移车道候选把过滤区间与行程区间传反（`_gap_mids(x1,x1,…)` 恒空）+同列层叠兄弟框封死源底/目标顶时全候选失败回退直线。修法先去社区对齐（libavoid 最短正交路径+segment nudging、ELK Layered 每边独占槽位、dagre 哑节点链——共同原则=路径对层号单调不含往返死段；**Graphviz ortho 的悬空段/箭头缺失是官方在案反面教材**），落地=最后一跳去绕行+`_side_lanes` 真实车道+端点侧缘出/入变体+回执 `fallback_straight` 计数；复现 7 条路径全单调、S 折排 fallback 0、像素级零穿框。② **format_convert（b2cbaf6）**：ExternalizeDataImages 对 WDP/EMF 整转失败→跳过续导+注释标记+按格式聚合计数（魔数识别 WDP(JPEG XR)/EMF/WMF）。③ **verify scope_chapter（3922a28）**：整册校样按本章标题段→下一个一级标题段切片，drawing/占位/口径词只计本章（免临时单章目录）；另起页段落级读数行（w:pPr pageBreakBefore 按段扫）；layout ppi 纪律注记（输出 ppi 合格≠源图清晰）。④ **ocr（c75c498）**：链全败非发散/截断自动 2× 放大重试+链尾 RapidOCR 兜底腿（本机 python 在装、活体验证）。⑤ map_figure 边距 36→72+逐点坐标/越界预警（e3dddd4）；⑥ chapter_write/patch wordUnits+paragraphHanzi+trimHint（01f9e13）；⑦ vision 版式误读触发表扩到对齐/字号/页码类（2ea0e72）；⑧ check-template `_INHERIT` 哨兵可读化（b0ff841）；⑨ **apply_patch 碎片 hunk（3155e67）**：基座件走安装树重贴（xlsx-numfmt 同款模式）`scripts/apply-applypatch-fragment-hint.mjs`——guidance 前置拦截+失败报错兜底双锚，宿主重启生效、基座升级后重跑重贴。
+- **ask 6（立项级等拍板）**：verify action=tables 表格完整性对账、md 图组多图并排、fig_inventory docx 媒体审计（与源图 ppi 审计同件）、longdoc_build numbering skip/<red>/cantSplit、docx_retypeset 版式规范化、模板 schema 扩面——后两者建议一起拍板。**wontfix 1**：fbmyb6zet1-0 已核实该 220 页初稿是自维护脚本产出（与 fbmyab80l6-0 互证），longdoc_build 链 TOC/SEQ/多级编号都在（create_docx.py 实证）。
+- **验证**：逐包 go test 全绿（diagtools/longdocs 含活体渲染 69s 级）；diagram_gen 活体复现→修→对照全链（复现要裸脚本喂 `levels`——Go 端 computeFlowLayout 的产物，裸跑缺它全节点落 0 层）；内嵌脚本改动按真解释器纪律活体跑（RapidOCR 读出全部文字、check-template 打印 inherit）；内嵌 python 提取法=Go const 按 `^`$` 锚行切出+figureLayoutPython 段拼装。
+- **生效边界**：旁车 exe 未重建未换——verify-all 重建后随下次 3094 重启生效；apply_patch 重贴同样等宿主重启。ask 6 条回写进池（--from 白名单护着不被夜班动）。
+
+
 
 - **远端实测（内置浏览器 390×844 手机档、重启后的新包）**：抽屉三路入口全通——① 左上角顶栏座「打开侧边栏」钮**存在且真指针（CDP isTrusted）可点开**（它在 `[data-shell-leading]`、`seatInCol:false`、不带 `data-sidebar-toggle`——第一遍只扫这个属性漏了它）；② 底栏再点当前板块（先点「编程」激活再点）开抽屉；③ 更多 → 设置链照旧。官方收起态唯一的 `data-sidebar-toggle` 在屏外的抽屉列里；抽屉列收起态带 inert，但**真指针实测点顶栏座不受 inert 挡**（对照实验：直接点就开）。fork 时代（c097fb9）开启钮在文档级（列外）渲染，老包自洽——「手机跑老包所以坏」的假设两头都不成立。
 - **已落地的加固（`f93e1ae`，gaea-desktop 1.11.1）**：`openDrawer` 优先 `layout.toggleSidebar()`（官方顶栏座同一条路），不再依赖屏外抽屉列里那枚开关钮的 DOM 形态；DOM 不在时仍落回。phone 冒烟 26 项绿、check-desktop-shell 45 条绿、IAB 复验开 / 收 / 还原全过。
