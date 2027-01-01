@@ -416,7 +416,7 @@ func NewMapFigure(workRoot string) mapFigureTool { return mapFigureTool{workRoot
 func (t mapFigureTool) Name() string { return "map_figure" }
 
 func (t mapFigureTool) Description() string {
-	return "生成地图底图类图件（区位图/交通区位/多点位分布，PNG）：高德中文标准底图直连（免 key，域外 OSM 兜底）合成定稿图。places 给点{名字, lat?, lng?, note?}——经纬缺省自动按地名定位（OSM 地理编码；定位失败如实回报），route=true 按顺序画交通连线；图内序号标记与回执清单一一对应。用途：投标方案的区位图、多点分布示意图、运输/服务路线示意。注意：这是地理底图上的示意图（标点+连线+序号），不是带红线坐标的规划总平面——场地布置图请用 site_plan（项目实际底图）。输出 PNG 落工作区（output 相对/绝对路径）。"
+	return "生成地图底图类图件（区位图/交通区位/多点位分布，PNG）：高德中文标准底图直连（免 key，域外 OSM 兜底）合成定稿图。places 给点{名字, lat?, lng?, note?}——经纬缺省自动按地名定位（OSM 地理编码；定位失败如实回报），route=true 按顺序画交通连线；图内序号标记与回执清单一一对应；自动适配缩放给标注留足安全边距，回执逐点带图内坐标、标注可能被裁切时醒目预警。用途：投标方案的区位图、多点分布示意图、运输/服务路线示意。注意：这是地理底图上的示意图（标点+连线+序号），不是带红线坐标的规划总平面——场地布置图请用 site_plan（项目实际底图）。输出 PNG 落工作区（output 相对/绝对路径）。"
 }
 
 func (t mapFigureTool) Schema() json.RawMessage {
@@ -564,7 +564,11 @@ func (t mapFigureTool) Execute(_ context.Context, args json.RawMessage) (string,
 	for i, pt := range pts {
 		world[i] = mapProject(pt.latlng.lat, pt.latlng.lng)
 	}
-	view := mapFitView(world, size, 36, vp.maxZoom)
+	screenPos := make([][2]int, len(pts))
+	// 适配边距（fbmya7toiw-0）：标注画在标记右上方（基线=标记上方 22px，字高
+	// 约 15px），此前 padding=36 时顶点标记 y≈36、标签顶部≈-1 直接出顶被裁，
+	// 回执毫无提示。加大到 72（标签顶≈标记上方 37px，留 35px 余量）。
+	view := mapFitView(world, size, 72, vp.maxZoom)
 	tiles := mapVisibleTiles(view, size)
 
 	cacheDir := filepath.Join(t.workRoot, ".gaea", "work", "map-tiles")
@@ -593,6 +597,7 @@ func (t mapFigureTool) Execute(_ context.Context, args json.RawMessage) (string,
 	}
 	for i, pt := range pts {
 		sx, sy := mapToScreen(world[i], view, size)
+		screenPos[i] = [2]int{sx, sy}
 		drawMarker(canvas, sx, sy, accent)
 		drawText(canvas, font, 11, sx-5, sy+3, fmt.Sprint(i+1), color.RGBA{255, 255, 255, 255})
 		if font != nil {
@@ -649,12 +654,27 @@ func (t mapFigureTool) Execute(_ context.Context, args json.RawMessage) (string,
 		fmt.Fprintf(&b, "⚠ 按地名定位失败 %d 个：%s\n", len(geoFails), strings.Join(geoFails, "；"))
 	}
 	fmt.Fprintf(&b, "\n〔点位清单〕（图内序号对应）\n")
+	var labelWarns []string
 	for i, pt := range pts {
-		line := fmt.Sprintf("%d. %s（%.5f, %.5f%s）", i+1, pt.name, pt.latlng.lat, pt.latlng.lng, mapSrcNote(pt.geocded))
+		line := fmt.Sprintf("%d. %s（%.5f, %.5f%s）[图内 %d,%d]", i+1, pt.name, pt.latlng.lat, pt.latlng.lng, mapSrcNote(pt.geocded), screenPos[i][0], screenPos[i][1])
 		if pt.note != "" {
 			line += "——" + pt.note
 		}
 		b.WriteString(line + "\n")
+		// 标注越界预警（fbmya7toiw-0）：标签在标记右上方（基线 sy-22、右移 14px
+		// 起，字高约 15px），标签顶部 ≈ sy-37；顶点贴边时被裁此前毫无提示。固定
+		// zoom 下点位贴边仍会发生（自动适配已加大边距兜不住固定级别）。
+		sx, sy := screenPos[i][0], screenPos[i][1]
+		if sx < 0 || sx > width || sy < 0 || sy > height {
+			labelWarns = append(labelWarns, fmt.Sprintf("点位%d「%s」标记在画布外", i+1, pt.name))
+			continue
+		}
+		if lw := mapTextWidthPx(15, pt.name); font != nil && (sy-37 < 0 || sx+14+lw > width) {
+			labelWarns = append(labelWarns, fmt.Sprintf("点位%d「%s」标注可能被裁切", i+1, pt.name))
+		}
+	}
+	if len(labelWarns) > 0 {
+		fmt.Fprintf(&b, "⚠ %s——改大 zoom 数值缩小跨度、加大 width/height，或缩短点位名，让标注回到画布内。\n", strings.Join(labelWarns, "；"))
 	}
 	if p.Route && len(pts) >= 2 {
 		fmt.Fprintf(&b, "route=true：已按序画交通连线 %d 段。\n", len(pts)-1)
@@ -670,6 +690,20 @@ func mapSrcNote(geocoded bool) string {
 		return "，地名定位"
 	}
 	return ""
+}
+
+// mapTextWidthPx 标注宽度估算（px）：CJK 全角 ≈ size，其余 ≈ 0.55×size。
+// 只供回执越界预警用，不参与绘制。
+func mapTextWidthPx(size float64, s string) int {
+	w := 0.0
+	for _, r := range s {
+		if r > 0x2E7F {
+			w += size
+		} else {
+			w += size * 0.55
+		}
+	}
+	return int(math.Ceil(w))
 }
 
 func minInt(a, b int) int {
