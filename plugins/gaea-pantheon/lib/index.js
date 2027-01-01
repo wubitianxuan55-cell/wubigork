@@ -3126,6 +3126,9 @@ export function createService({ home, inject = {} }) {
         guidance: guidanceText,
         archiveDir: store.archiveDirOf(issue.id), historyMode,
         independentChair: true,
+        // 席位子席复用（引擎侧历史里已有自己往轮发言）时，窗口里的自席条目只留指针；
+        // fresh/重建的全新子席没有这份历史，仍全文重发。
+        ownResident: Boolean(prepared.reused),
         ...journalWindow,
       })
     const stableContextHash = stableContextHashOf(promptSession)

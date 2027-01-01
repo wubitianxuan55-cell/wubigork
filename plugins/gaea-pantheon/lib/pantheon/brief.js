@@ -109,10 +109,13 @@ export const ROUND_ROBIN_NOTE = [
 
 // ── 多轮上下文形态（V4 seatHistoryMode 对应物）──
 //   gradient 首次调用/会话丢失兜底：梯度分发（同轮保尾/上轮立场卡/更早索引）
-//   delta    引擎会话续接席（codex/grok resume）：提示词只带「自你上次发言以来
-//            的新增」全文块——往轮在引擎侧历史里，重发=双份记忆 token 白花
+//   delta    引擎会话续接席（codex/grok resume）：提示词只带「自你上次发言以来的
+//            新增」全文块——往轮在引擎侧历史里，重发=双份记忆 token 白花
 //   full     模型席（zcode GLM 直连，无引擎会话）：往轮全文内联，预算 36000
 //            超限舍最旧（V4 A5③ Seed 证伪后的回退形态，显式文本更可预期）
+//   DSH 主路径走 journalWindow（见 buildPublicJournalHistory）：游标窗口本来就
+//   只发新增；自席往轮条目按 ownResident（席位会话是否复用）套 delta 纪律——
+//   复用会话只留「贡献 ID + 不重发」指针，全新子席仍全文重发（引擎侧没这份历史）。
 
 const LAYERED_NOTE = {
   gradient: '（发言分发按轮次分层：本轮发言保持全文；上一轮为立场卡节选并标注原长与贡献 ID；更早轮次已归档为文件，只保留轮次、席位、贡献 ID 与原长索引。需要细节时用文件读取工具按路径回读，不在当前提示词内重复旧文。）',
@@ -318,7 +321,7 @@ const joinItems = (items, currentRound, archiveDir) => items.map((c) => historyI
  * entries；私有直聊、工具中间输出与失败片段从未进入 journal，也就无法从这里
  * 泄漏。旧 CLI 路径未传 journalWindow 时继续走 buildHistory。
  */
-function journalEntryLine(session, entry, currentRound, seatId, archiveDir) {
+function journalEntryLine(session, entry, currentRound, seatId, archiveDir, ownResident = false) {
   if (!entry || entry.kind === 'user-gate') return ''
   const seqLabel = '[publicSeq ' + entry.publicSeq + ' · 公开' + (entry.kind === 'moderation' ? '主席小结' : entry.kind === 'contribution' ? '陈词' : '输入') + ']'
   if (entry.kind === 'user-note' || entry.kind === 'user-answer' || entry.kind === 'user-ask') {
@@ -337,15 +340,21 @@ function journalEntryLine(session, entry, currentRound, seatId, archiveDir) {
     return seqLabel + '\n' + (entry.seatName || entry.seatId || '席位') + '（第 ' + (entry.round || currentRound) + ' 轮）\n' + String(entry.summary || '') + ref
   }
   const body = String(c.content || '').trim()
+  const ownPrior = c.seatId === seatId && c.phase !== 'moderation'
   let rendered
   if (c.phase === 'moderation') {
     rendered = '【主席轮间小结 · ' + (c.seatName || c.seatId) + '】\n' + body
+  } else if (ownPrior && ownResident) {
+    // delta 纪律进 DSH 主路径：复用会话的席，自己往轮发言已在引擎侧历史里，
+    // 重发正文＝双份记忆 token 白花（V4 deltaContributionItems 的对应约束）；
+    // 全新子席（fresh/重建）没有这份历史，仍要全文重发。
+    rendered = '（你此前的公开发言 · 第 ' + c.round + ' 轮，贡献 ID ' + c.id + '——正文已在你与本次议事会话的引擎侧历史中，本轮不重发；需要引用时写贡献 ID 即可）'
   } else if (c.seatId === seatId) {
     rendered = '（你此前的公开发言 · 第 ' + c.round + ' 轮）\n' + body
   } else {
     rendered = '（第 ' + c.round + ' 轮）【' + (c.seatName || c.seatId) + '】\n' + body
   }
-  const writebacks = protocolWritebacks(c)
+  const writebacks = ownPrior && ownResident ? [] : protocolWritebacks(c)
   return seqLabel + '\n' + rendered + (writebacks.length ? '\n' + writebacks.join('\n') : '')
 }
 
@@ -363,7 +372,7 @@ export function buildPublicJournalHistory(session, o = {}) {
     return head + '\n（本窗口没有新增公开条目。独立开场/互盲轮中这是正常现象，请按自己的独立判断完成本轮任务。）'
   }
   const blocks = entries
-    .map((entry) => journalEntryLine(session, entry, currentRound, String(o.seatId || ''), String(o.archiveDir || '')))
+    .map((entry) => journalEntryLine(session, entry, currentRound, String(o.seatId || ''), String(o.archiveDir || ''), Boolean(o.ownResident)))
     .filter(Boolean)
   return head + '\n\n' + blocks.join('\n\n')
 }
@@ -475,7 +484,7 @@ export function assembleSeatPrompt(o) {
   if (journalWindow) {
     parts.push(buildPublicJournalHistory(session, {
       entries: journalWindow, fromPublicSeq: o.fromPublicSeq, toPublicSeq: o.toPublicSeq,
-      currentRound: round, seatId: seat.id, archiveDir,
+      currentRound: round, seatId: seat.id, archiveDir, ownResident: Boolean(o.ownResident),
     }))
   } else {
     parts.push(buildHistory(session, round, seat.id, archiveDir, histMode))

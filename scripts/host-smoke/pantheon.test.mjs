@@ -537,6 +537,23 @@ let session
       /独立主席（主对话）/.test(independentVerdict) && /不得让任何子席代写终局/.test(independentVerdict) && /pantheon_chair_verdict/.test(independentVerdict)
       && /【角色边界】/.test(independentSeatPrompt) && /你不是主席/.test(independentSeatPrompt) && /主席由独立根主对话/.test(independentSeatPrompt) && !/你同时是本场参会席/.test(independentSeatPrompt),
       independentSeatPrompt.slice(0, 420))
+    // Journal 窗口自席往轮的 delta 纪律：复用会话（ownResident）时自席条目只留指针
+    // 不重发正文（正文已在引擎侧历史里）；全新子席没有这份历史，仍要全文重发。
+    // [publicSeq N · …] 标记行两种形态都必须保留——Context Receipt 条目数对账靠它。
+    const ownResidentSession = svc.store.create({ title: '自席往轮增量', seats: ['gaea', 'codex'], chairman: 'gaea', rounds: 2 })
+    svc.recordContribution(ownResidentSession, { seatId: 'gaea', round: 1, phase: 'opening', content: 'Gaea 往轮发言的独有正文标记甲乙丙。' })
+    svc.recordContribution(ownResidentSession, { seatId: 'codex', round: 1, phase: 'opening', content: 'Codex 往轮发言的独有正文标记丁戊己。' })
+    const ownWindow = ownResidentSession.publicJournal.slice()
+    const residentPrompt = assembleSeatPrompt({ seat: seatsMod.seatDef('gaea'), session: ownResidentSession, round: 2, phase: 'discussion', position: 1, total: 2, independentChair: true, journalWindow: ownWindow, fromPublicSeq: 0, toPublicSeq: ownWindow.length, ownResident: true })
+    const freshSessionPrompt = assembleSeatPrompt({ seat: seatsMod.seatDef('gaea'), session: ownResidentSession, round: 2, phase: 'discussion', position: 1, total: 2, independentChair: true, journalWindow: ownWindow, fromPublicSeq: 0, toPublicSeq: ownWindow.length })
+    check('Journal 窗口：复用会话时自席往轮只留指针，他人陈词仍全文',
+      /你此前的公开发言 · 第 1 轮，贡献 ID /.test(residentPrompt) && /本轮不重发/.test(residentPrompt)
+      && !/标记甲乙丙/.test(residentPrompt) && /标记丁戊己/.test(residentPrompt)
+      && (residentPrompt.match(/\[publicSeq \d+ · 公开/g) || []).length === 2,
+      residentPrompt.slice(residentPrompt.indexOf('【Public Journal'), residentPrompt.indexOf('【Public Journal') + 420))
+    check('Journal 窗口：全新子席（无 ownResident）仍全文重发自席往轮',
+      /标记甲乙丙/.test(freshSessionPrompt) && !/本轮不重发/.test(freshSessionPrompt),
+      freshSessionPrompt.slice(freshSessionPrompt.indexOf('【Public Journal'), freshSessionPrompt.indexOf('【Public Journal') + 300))
     const sessionGetTool = registeredTools.find((t) => t.name === 'pantheon_session_get')
     const sessionGetOut = await sessionGetTool.execute({ id: independentSession.id })
     check('主席工具执行：pantheon_session_get 返回 suggestedNextRound/stop/chairReceipts',
