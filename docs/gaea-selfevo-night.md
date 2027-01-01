@@ -5,7 +5,7 @@
 ## 0. 开工前检（任何一步不过 → 按「收工」处理）
 
 1. **并行会话检查**：列本工作区会话，**有别的会话正在执行 → 收工**（晨报写「有并行会话，今晚未开工」）。树上有在途改动不算事——那是常态，按路径精确暂存绕开即可。
-2. **读池**：`home/storages/gaea-feedback/` 整根盘点：
+2. **读池**：`home/storages/gaea-selfevo/` 整根盘点：
    - `model/*.json`——模型/开发者反馈（`status=new` 的才是今晚的活）；
    - `feedback.jsonl`——用户反馈（gaea-desktop 写入；每行一个 JSON，`{type,text,sessionId?,preset?,ts?}`），其中未被消化的也要看（用户条目没有 status 字段，**没出现在 `model/` 对应归档里的都算未消化**——消化完把它的要点立一条 `model/` 条目再走流程，保持状态机单一真源）；
    - `reports/`——晨报目录（只追加）；
@@ -55,7 +55,7 @@
 - 分支 `selfevo/<今日YYYY-MM-DD>`（当晚第一条时从当前 HEAD 建；已存在则续用）。
 - **路径精确暂存**：`git add` 只加本条改过的文件；工作树里其它在途改动（并行会话的、用户没提交的）一律不碰不提交。混在同一文件里挑块用 `scripts/stage-hunks.mjs`、挑行用 `scripts/stage-lines.mjs`。
 - 提交信息 conventional 风格（`fix(wenxue): …` / `feat(sidecar): …`），正文写明消化的是哪条反馈（条目 id）。
-- 回写条目：`status=fixed`、`resolution=<提交号 + 一句验证结果>`——走 `scripts/gaea-feedback-resolve.mjs --map <map.json> --commits <标签>=<提交号>,…`，别手改 JSON（2026-12-27 白天批固化：状态迁移白名单——缺省只动 `new`，冻结的 blocked / 待定的 ask 不会被顺手改掉；提交号占位缺值整批不写；逐条 tmp + rename 原子写，`updatedAt` 自动刷新；`--dry-run` 先看）。map 形状：`{"<id>": {"status": "fixed", "resolution": "修了 {{标签}}…"}}`，给待定条目补进展用 `{"append": true, "resolution": "…"}` 并在 `--from` 里带上它的现行状态。面板白天回答也把条目置回 `new`，但其 `daytimeAnswer` 是用户裁决，不是夜间代理的进度补注——消化时以它为准，最终收口仍走本脚本写清提交号或 wontfix 原因。
+- 回写条目：`status=fixed`、`resolution=<提交号 + 一句验证结果>`——走 `scripts/gaea-selfevo-resolve.mjs --map <map.json> --commits <标签>=<提交号>,…`，别手改 JSON（2026-12-27 白天批固化：状态迁移白名单——缺省只动 `new`，冻结的 blocked / 待定的 ask 不会被顺手改掉；提交号占位缺值整批不写；逐条 tmp + rename 原子写，`updatedAt` 自动刷新；`--dry-run` 先看）。map 形状：`{"<id>": {"status": "fixed", "resolution": "修了 {{标签}}…"}}`，给待定条目补进展用 `{"append": true, "resolution": "…"}` 并在 `--from` 里带上它的现行状态。面板白天回答也把条目置回 `new`，但其 `daytimeAnswer` 是用户裁决，不是夜间代理的进度补注——消化时以它为准，最终收口仍走本脚本写清提交号或 wontfix 原因。
   - 写进 `resolution` 与晨报的文字同样要脱敏：提交号、路径、验证结论可以写，令牌 / 密钥 / 密码值不行（池文件与晨报原样显示在面板上）。
   - **盘是唯一真源**（2026-12-26 起）：宿主每次读写前重扫 `model/*.json`——直接改盘即时可见，模型再提同签名反馈时并入不会覆盖夜间回写（此前池是启动时扫进内存的副本：夜间改盘要等宿主重载才可见，并入还会拿内存旧副本盖掉 `fixed` 状态与 `resolution`）。
 
@@ -71,12 +71,12 @@
 
 收尾前回看今晚全部条目与处置，问一句：**今晚的处置里，有没有一条换个对象还会用的教训？**
 
-- 有 → 在 `home/storages/gaea-feedback/lessons.md` 追加一条（格式见该文件头），**每晚至多一条**：`cue` 写适用情境的形状（不是本条反馈的具体事实）、`lesson` 写可执行可检验的操作并点名对象域（工具 / 技能 / 文档 / 流程…）、`evidence` 引条目 id 与证据、`confidence` 高 / 中 / 低加一句为什么。
+- 有 → 在 `home/storages/gaea-selfevo/lessons.md` 追加一条（格式见该文件头），**每晚至多一条**：`cue` 写适用情境的形状（不是本条反馈的具体事实）、`lesson` 写可执行可检验的操作并点名对象域（工具 / 技能 / 文档 / 流程…）、`evidence` 引条目 id 与证据、`confidence` 高 / 中 / 低加一句为什么。
 - **证据撑不起教训就写「本夜无」**（宁缺毋滥——编造的归因会毒化后面每一个夜晚；只靠单条印证的按「低」记）。条目落了 `fixed` 不代表教训成立（harness² 口径「采纳了 ≠ 起效了」），看的是处置过程里的行为对照。
 - 粒度口径：太泛（「要仔细」）改变不了任何行为；太具体（某次拼错的路径）不会再触发；取中间——换一个对象、同一类情境还会命中。
 - lessons.md 是本机数据不进 git（storages 忽略规则内）；某条教训若其实是仓库级工程纪律（该进 runbook / AGENTS.md 的），在晨报「给白天的话」里点出，白天升格入库。
 
-## 2. 晨报（`home/storages/gaea-feedback/reports/<今日YYYY-MM-DD>.md`）
+## 2. 晨报（`home/storages/gaea-selfevo/reports/<今日YYYY-MM-DD>.md`）
 
 ```markdown
 # 自我进化晨报 <YYYY-MM-DD>

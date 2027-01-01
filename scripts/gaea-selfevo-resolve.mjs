@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// gaea-feedback-resolve.mjs — 把一批处置结论回写进反馈池（home/storages/gaea-feedback/model/<id>.json）。
+// gaea-selfevo-resolve.mjs — 把一批处置结论回写进反馈池（home/storages/gaea-selfevo/model/<id>.json）。
+// （2027-01-01 由 gaea-feedback-resolve.mjs 改名随插件 gaea-selfevo。）
 // 夜间消化与白天批共用；别再手改 JSON——这里带三道闸：
 //   ① 状态迁移白名单：只动「现行状态在 --from 里」的条目（缺省只动 new）——已冻结的
 //      blocked / 待用户定的 ask 不会被顺手改掉，除非显式 --from blocked,...；
@@ -8,9 +9,9 @@
 //   ③ 先全量校验再落盘，逐条 tmp + rename 原子写，序列化与插件 core.js 同款
 //      （JSON.stringify(item, null, 2)，无尾换行）。
 //
-//   node scripts/gaea-feedback-resolve.mjs --map <map.json> [--dry-run]
+//   node scripts/gaea-selfevo-resolve.mjs --map <map.json> [--dry-run]
 //        [--pool <dir>] [--from new,ask] [--commits 造价线=abc1234,文档=def5678]
-//   node scripts/gaea-feedback-resolve.mjs --self-test
+//   node scripts/gaea-selfevo-resolve.mjs --self-test
 //
 // map.json：{ "<id>": { "status": "fixed|blocked|wontfix|ask|new", "resolution": "…{{造价线}}…" ,
 //                       "append": false } }
@@ -23,7 +24,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const DEFAULT_POOL = join(root, 'home', 'storages', 'gaea-feedback', 'model')
+const DEFAULT_POOL = join(root, 'home', 'storages', 'gaea-selfevo', 'model')
 const STATUSES = new Set(['fixed', 'blocked', 'wontfix', 'ask', 'new'])
 
 function arg(name) {

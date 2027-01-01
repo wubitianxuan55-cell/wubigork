@@ -1,15 +1,15 @@
 #!/usr/bin/env node
-// gaea-feedback-probe.mjs — ai_feedback 真机探针（2026-12-25，自我进化采集件）：
+// gaea-selfevo-probe.mjs — ai_feedback 真机探针（2026-12-25，自我进化采集件；2027-01-01 随插件改名）：
 //   1. 建会话发一句话，要求模型调 ai_feedback 提交一条探针反馈（detail 里故意埋
 //      sk- 假密钥验脱敏），等收口，读答案；
 //   2. 扫反馈池 model/ 目录，验新条目落盘：字段齐、上下文程序附带、假密钥已换 [REDACTED]；
 //   3. 归档探针会话。全程不选模型（走会话预设默认绑定），不碰默认模型写回。
 //
 // 装载判据说明（2026-12-25 实证）：pluginManager/listPlugins 列的是插件页 UI 组件，
-// 宿主半边-only 的 bundle（gaea-feedback / gaea-speech 同形）不进那张表——装载看启动
-// 日志的 [gaea-feedback] applied 行，注册看模型真调到工具（本探针的硬证据是落盘）。
+// 宿主半边-only 的 bundle（gaea-selfevo / gaea-speech 同形）不进那张表——装载看启动
+// 日志的 [gaea-selfevo] applied 行，注册看模型真调到工具（本探针的硬证据是落盘）。
 //
-// 用法：node scripts/gaea-feedback-probe.mjs [--subagent] [--timeout-ms n] [--keep]
+// 用法：node scripts/gaea-selfevo-probe.mjs [--subagent] [--timeout-ms n] [--keep]
 //   --subagent  走子代理档：让主代理派一个子代理去调 ai_feedback（验父子代理链路
 //               与根会话归属），其余同默认档。
 //   --keep  探针会话不归档（留到界面上看）；默认跑完即归档。
@@ -25,7 +25,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const work = mkdtempSync(join(tmpdir(), 'gaea-feedback-probe-'))
+const work = mkdtempSync(join(tmpdir(), 'gaea-selfevo-probe-'))
 const jar = join(work, 'cookies.txt')
 const devNull = process.platform === 'win32' ? 'NUL' : '/dev/null'
 const base = 'http://127.0.0.1:3094'
@@ -73,10 +73,10 @@ function rpcArgs(method, args) {
 /** 会话族方法：request 对象壳。 */
 const rpc = (method, request) => rpcArgs(method, { request })
 
-const POOL = join(root, 'home', 'storages', 'gaea-feedback', 'model')
+const POOL = join(root, 'home', 'storages', 'gaea-selfevo', 'model')
 const PROMPT = '请调用 ai_feedback 工具提交一条反馈，参数照给：'
   + 'title=「探针自检：采集件真机验证」；'
-  + 'detail=「这是 gaea-feedback 采集件的真机自检反馈。假密钥应被脱敏：sk-probe1234567890abcdef。'
+  + 'detail=「这是 gaea-selfevo 采集件的真机自检反馈。假密钥应被脱敏：sk-probe1234567890abcdef。'
   + '现象：工具链路验证；期望：本条落盘且密钥被换成 [REDACTED]。」；'
   + 'target=tool；targetName=ai_feedback；kind=other；severity=low。'
   + '提交完成后只回复提交结果原文，不要做别的。'

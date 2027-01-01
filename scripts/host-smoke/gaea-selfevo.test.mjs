@@ -1,19 +1,19 @@
-// gaea-feedback.test.mjs — 模型自主反馈通道纯库回归（2026-12-25）：core.js 的
+// gaea-selfevo.test.mjs — 模型自主反馈通道纯库回归（2026-12-25）：core.js 的
 // 脱敏（V4 七条密钥形态 + 2026-12-26 审计补的漏网形态与不误换面）、签名归一化
 // （NFKC/路径/数字/去空白/截断）、池开库（坏文件跳过、非常规文件名拒收）、盘是唯一真源
 // （外部直接改盘后进程内的池跟着变、并入不抹夜间回写）、提交去重合并
 // （occurrences/sessionIds 上限）、状态回写、prepareDraft 校验与 UTF-8 安全截断、
 // ID 形态防路径穿越；宿主半边 apply：上下文 model 取自 agent.model.current()、
 // connection 已在场时路由只注册一次、pool 端点现读盘。全程临时目录，不碰真池。
-// 用法：node gaea-feedback.test.mjs <plugins/gaea-feedback/lib 目录>
+// 用法：node gaea-selfevo.test.mjs <plugins/gaea-selfevo/lib 目录>
 import { mkdtempSync, rmSync, writeFileSync, readdirSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const lib = process.argv[2]
-if (!lib) { console.error('用法: node gaea-feedback.test.mjs <plugins/gaea-feedback/lib 目录>'); process.exit(2) }
-const work = mkdtempSync(join(tmpdir(), 'gaea-feedback-smoke-'))
+if (!lib) { console.error('用法: node gaea-selfevo.test.mjs <plugins/gaea-selfevo/lib 目录>'); process.exit(2) }
+const work = mkdtempSync(join(tmpdir(), 'gaea-selfevo-smoke-'))
 setTimeout(() => { console.error('WATCHDOG: 测试 30s 内没跑完'); process.exit(3) }, 30_000).unref()
 
 const core = await import(pathToFileURL(join(lib, 'core.js')).href)
@@ -290,7 +290,7 @@ const check = (name, cond, extra = '') => { if (cond) { pass++; say('  ok  ', na
   const fb1 = await tools[0].execute({ title: '反馈一', detail: '删除归档测试 A', target: 'ui' }, exec)
   const fb2 = await tools[0].execute({ title: '反馈二', detail: '删除归档测试 B', target: 'tool' }, exec)
   check('服务 可提交两条反馈并挂出自进化路由', /^已记录 fb/.test(fb1.text) && /^已记录 fb/.test(fb2.text) && typeof route === 'function', fb1.text)
-  check('服务 上下文 model 取自 agent.model.current()（SessionHeader 没有 model 字段）', JSON.parse(readFileSync(join(home, 'storages', 'gaea-feedback', 'model', fb1.text.match(/fb[0-9a-z]+-[0-9a-z]+/)[0] + '.json'), 'utf8')).context.model === 'qwenox/qwen4-heretic')
+  check('服务 上下文 model 取自 agent.model.current()（SessionHeader 没有 model 字段）', JSON.parse(readFileSync(join(home, 'storages', 'gaea-selfevo', 'model', fb1.text.match(/fb[0-9a-z]+-[0-9a-z]+/)[0] + '.json'), 'utf8')).context.model === 'qwenox/qwen4-heretic')
   // 归属预设取现行（上游 agentPresets 投影），不取创建时的 header：板块草稿被聊天认领后
   // header 仍是板块预设，反馈会记到原板块名下（2026-12-26 审计）。独立临时家，不碰上面的池。
   {
@@ -300,7 +300,7 @@ const check = (name, cond, extra = '') => { if (cond) { pass++; say('  ok  ', na
     await svc.ready
     const adopted = { agent: { session: { header: { sessionId: 's-adopted', agentPreset: 'cost' }, id: 's-adopted' } } }
     const out = await svc.submit({ title: '归属预设', detail: '认领后的草稿发的反馈', target: 'ui' }, adopted)
-    const stored = JSON.parse(readFileSync(join(adoptedHome, 'storages', 'gaea-feedback', 'model', out.match(/fb[0-9a-z]+-[0-9a-z]+/)[0] + '.json'), 'utf8'))
+    const stored = JSON.parse(readFileSync(join(adoptedHome, 'storages', 'gaea-selfevo', 'model', out.match(/fb[0-9a-z]+-[0-9a-z]+/)[0] + '.json'), 'utf8'))
     check('服务 归属预设取现行投影（header=造价、现行 standard → 记 standard）', stored.context.preset === 'standard', stored.context.preset)
     await svc.close()
   }
@@ -308,7 +308,7 @@ const check = (name, cond, extra = '') => { if (cond) { pass++; say('  ok  ', na
 
   // 夜间代理直接改盘 → 面板数据面（pool 端点）必须立刻反映盘上状态（此前是内存快照）
   const firstId = fb1.text.match(/fb[0-9a-z]+-[0-9a-z]+/)[0]
-  const firstFile = join(home, 'storages', 'gaea-feedback', 'model', firstId + '.json')
+  const firstFile = join(home, 'storages', 'gaea-selfevo', 'model', firstId + '.json')
   const edited = JSON.parse(readFileSync(firstFile, 'utf8'))
   edited.status = 'fixed'
   edited.resolution = '夜间代理直接改盘'
@@ -318,7 +318,7 @@ const check = (name, cond, extra = '') => { if (cond) { pass++; say('  ok  ', na
 
   // 白天问 → 面板回答：走同一个现读现写 store，回答后立刻回 new，下一次 pool 可见。
   const secondId = fb2.text.match(/fb[0-9a-z]+-[0-9a-z]+/)[0]
-  const secondFile = join(home, 'storages', 'gaea-feedback', 'model', secondId + '.json')
+  const secondFile = join(home, 'storages', 'gaea-selfevo', 'model', secondId + '.json')
   const asking = JSON.parse(readFileSync(secondFile, 'utf8'))
   asking.status = 'ask'
   asking.resolution = '拿不准：需要用户选择 A 或 B。'
@@ -333,7 +333,7 @@ const check = (name, cond, extra = '') => { if (cond) { pass++; say('  ok  ', na
   const badAnswerId = await rpc('answer', { id: '../secret', decision: 'proceed', text: '' })
   check('服务 answer 拒绝坏 id', !badAnswerId.ok && /坏反馈 id/.test(badAnswerId.error.message))
 
-  const fbRoot = join(home, 'storages', 'gaea-feedback')
+  const fbRoot = join(home, 'storages', 'gaea-selfevo')
   const reportsDir = join(fbRoot, 'reports')
   mkdirSync(reportsDir, { recursive: true })
   writeFileSync(join(reportsDir, '2026-12-25.md'), '# 晨报 A\n')

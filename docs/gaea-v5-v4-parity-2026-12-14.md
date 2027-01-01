@@ -45,7 +45,7 @@
 | 长期记忆 | `remember`、`memory_search`、`recall_archived` | 自建 `gaea-memory`（原生 `remember` / `memory_search` + 一级导轨「记忆库」面板；全局 / 模式 / 工作空间三层硬隔离） | ✅ | 2026-12-16 定稿自建（V4 mnemo 蓝本）：星云与试装一天的 prime 都不满足三层隔离，见 `gaea-memory-plugin-2026-12-16.md`。`recall_archived` 未单独承接——回收站条目在面板恢复后才读得到；V4 的每轮自动召回按用户直觉不做（常驻小索引 + 按需检索） |
 | 交付 | `present`、产物登记 | DSH `present` 交付卡 + changed-files 回合尾卡 + changes-review 页签 | ✅ | 2026-12-15 产物页四件（版本时间线/验收驳回/打包/证据回滚）落地后**当晚按用户拍板撤下**，只保留 DSH 官方交付面（见 `gaea-deliverables-official-only-2026-12-15.md`）。官方面粒度=**回合**，恢复面只认 git；非 git 工作区的旁车证据快照只作写操作内部回滚数据，不再以产物 UI/API 暴露；V4 的事件日志折叠登记表未迁 |
 | 翻译等小件 | `translate_text`、`routine_llm` | — | ❓ | 规划里是「待定」 |
-| 开发台账 | `ai_feedback` | gaea-feedback（应用级反馈） | ➖ | 语义不同，V4 的台账不迁 |
+| 开发台账 | `ai_feedback` | gaea-selfevo（应用级反馈） | ➖ | 语义不同，V4 的台账不迁 |
 | 随运行时退役 | `complete_step`、`discover_tools`、`install_skill`、`quarantine_list`、`read_spill`、`summarize_file`、`sidebar_open` | DSH 原生对应能力 | ➖ | |
 
 ## 二、板块与界面层
@@ -62,7 +62,7 @@
 | 绘梦 | 文生图、图生图、ComfyUI、GLM、抠图、扩图 | 文生图、图生图、ComfyUI、LoRA、模板库、图库 | 🟡 | 抠图、扩图、文生视频、识图没迁 |
 | 模型中心 | 本地引擎管理、推荐位、量化、运行监测 | 板块绑定、能力包、引擎管理（十类引擎，WHIRL 托管） | 🟡 ❓ | llama / strata 托管没做；运行监测面板没有单独做，是否需要待核 |
 | 长期记忆 | 记忆中枢 | nebula-memory | ✅ | |
-| 反馈 | AI 反馈库 | gaea-feedback | ➖ | |
+| 反馈 | AI 反馈库 | gaea-selfevo | ➖ | |
 | 三语界面 | zh、en、zh-TW | 中文单语 | ❓ | 规划把双语词典列为迁移税，是否要做待定 |
 | 众神殿、进度计划、微信助手、工位与乐园、任务收件箱、技能蒸馏 | — | — | ➖ | 拍板不做；众神殿挂名 |
 

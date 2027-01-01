@@ -389,7 +389,7 @@ proposal_read / proposal_update / proposal_delete / proposal_export。
 
 ## 四板块工具自测批 A / B（2026-12-27，九笔代码提交 b15e713…16f63f1，17:43 冷重启生效）
 
-计划与逐条事实：`docs/gaea-next-stage-optimization-plan-2026-12-27.md`；反馈池处置：`home/storages/gaea-feedback/reports/2026-12-27-day.md`。
+计划与逐条事实：`docs/gaea-next-stage-optimization-plan-2026-12-27.md`；反馈池处置：`home/storages/gaea-selfevo/reports/2026-12-27-day.md`。
 **行为变化（模型与技能要跟的口径）**：
 
 - **`xlsx_apply` 默认不再隐式重算**（B1，`officetools/notes.go` + `xlsxedit`）：此前每次调用后跑一遍 LibreOffice 重算——1.1 MB 簿写 20 格 23 秒的主因。要重算显式 `recalc:true`；默认回执提示「依赖公式的缓存值待刷新，读值 / 对账 / 交付前跑 xlsx_recalc」。op 上限 20 → 200；新增 `ops_file`（JSON 文件，条数多或脚本生成时用）；各 op 字段表进描述。`xlsx_recalc` 对非 .xlsx/.xlsm 打开即毫秒级拒（`xlsxedit.CheckWorkbook`；此前空转 60 秒还报「被占用」）。

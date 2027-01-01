@@ -24,8 +24,8 @@ import { runInNewContext } from 'node:vm'
 const lib = process.argv[2]
 // 安全网：本回归里任何联网都是缺陷（宿主半边的路由只碰本地文件）。
 globalThis.fetch = () => Promise.reject(new Error('测试安全网：宿主半边回归不联网'))
-const home = mkdtempSync(join(tmpdir(), 'gaea-feedback-home-'))
-const wsDir = mkdtempSync(join(tmpdir(), 'gaea-feedback-ws-'))
+const home = mkdtempSync(join(tmpdir(), 'gaea-selfevo-home-'))
+const wsDir = mkdtempSync(join(tmpdir(), 'gaea-selfevo-ws-'))
 const extraHomes = []
 const cleanup = () => { for (const d of [home, wsDir, ...extraHomes]) rmSync(d, { recursive: true, force: true }) }
 setTimeout(() => { console.error('WATCHDOG: 测试 60s 内没跑完'); cleanup(); process.exit(3) }, 60000).unref()
@@ -34,7 +34,7 @@ process.env.DSH_HOME = home
 const mod = await import(pathToFileURL(join(lib, 'index.js')).href)
 let pass = 0, fail = 0
 const check = (name, cond, extra = '') => { if (cond) { pass++; console.log('  ok  ', name) } else { fail++; console.log('  FAIL', name, extra) } }
-const file = join(home, 'storages', 'gaea-feedback', 'feedback.jsonl')
+const file = join(home, 'storages', 'gaea-selfevo', 'feedback.jsonl')
 
 const routes = {}
 const fakeConnection = { fetch: { register: (route) => { routes[route.methods.join(',') + ' ' + route.path] = route.fetch } } }
@@ -183,10 +183,10 @@ check('其它方法：405', res.status === 405, '')
 const after = await doc(call('GET', ''))
 const twoIds = after.body.items.map((x) => x.id)
 res = await doc(call('POST', '/export', { ids: twoIds }))
-check('导出（无会话）：200 且落数据家 exports', res.status === 200 && res.body.ok && res.body.count === 2 && String(res.body.path).includes(join(home, 'storages', 'gaea-feedback', 'exports')), JSON.stringify(res.body))
+check('导出（无会话）：200 且落数据家 exports', res.status === 200 && res.body.ok && res.body.count === 2 && String(res.body.path).includes(join(home, 'storages', 'gaea-selfevo', 'exports')), JSON.stringify(res.body))
 {
-  const files = readdirSync(join(home, 'storages', 'gaea-feedback', 'exports')).filter((f) => f.endsWith('.md'))
-  const md = readFileSync(join(home, 'storages', 'gaea-feedback', 'exports', files[0]), 'utf8')
+  const files = readdirSync(join(home, 'storages', 'gaea-selfevo', 'exports')).filter((f) => f.endsWith('.md'))
+  const md = readFileSync(join(home, 'storages', 'gaea-selfevo', 'exports', files[0]), 'utf8')
   check('导出 md：头部统计+正文+id 齐', md.startsWith('# Gaea 反馈导出') && md.includes('共 2 条') && md.includes('希望支持导出') && md.includes('## [建议]') && md.includes(`（id: ${twoIds[1]}）`), md.slice(0, 200))
 }
 res = await doc(call('POST', '/export', { ids: [after.body.items[0].id], sessionId: 's1' }))
@@ -207,7 +207,7 @@ check('导出（带会话）：落工作区 .gaea/exports 且 ids 过滤生效',
 {
   mod.apply(makeCtx({ roots: [{ host: { kind: 'exec-host', id: 'build' }, rootDir: '/srv/build' }] }).ctx)
   res = await doc(call('POST', '/export', { ids: [after.body.items[0].id], sessionId: 's1' }))
-  check('导出（带会话·无本机绑定）：回落数据家 exports（200，不 500）', res.status === 200 && res.body.ok === true && String(res.body.path).includes(join(home, 'storages', 'gaea-feedback', 'exports')), JSON.stringify(res.body))
+  check('导出（带会话·无本机绑定）：回落数据家 exports（200，不 500）', res.status === 200 && res.body.ok === true && String(res.body.path).includes(join(home, 'storages', 'gaea-selfevo', 'exports')), JSON.stringify(res.body))
 }
 res = await doc(call('POST', '/export', { ids: ['fb-none', after.body.items[0].id] }))
 check('导出：未知 id 跳过并如实回 skipped', res.status === 200 && res.body.count === 1 && res.body.skipped === 1, JSON.stringify(res.body))
@@ -226,7 +226,7 @@ process.env.DSH_HOME = home
 
 // 空家撤回：还没有任何反馈时撤回是「没有这条」404，不是读文件失败的 500
 {
-  const emptyHome = mkdtempSync(join(tmpdir(), 'gaea-feedback-empty-'))
+  const emptyHome = mkdtempSync(join(tmpdir(), 'gaea-selfevo-empty-'))
   extraHomes.push(emptyHome)
   process.env.DSH_HOME = emptyHome
   res = await doc(call('DELETE', '?id=fb-none'))
@@ -247,7 +247,7 @@ process.env.DSH_HOME = home
   })
   mod.apply(throwing)
   res = await doc(call('POST', '/export', { ids: twoIds, sessionId: 's1' }))
-  check('工作区服务缺席：带会话导出回落数据家（200，不 500）', res.status === 200 && res.body.ok === true && String(res.body.path).includes(join(home, 'storages', 'gaea-feedback', 'exports')), JSON.stringify(res.body))
+  check('工作区服务缺席：带会话导出回落数据家（200，不 500）', res.status === 200 && res.body.ok === true && String(res.body.path).includes(join(home, 'storages', 'gaea-selfevo', 'exports')), JSON.stringify(res.body))
 }
 
 // ── 壳更新面：/gaea-mobile/ 下五条路由各就各位，读 home\mobile\shell\ 下的文件 ──

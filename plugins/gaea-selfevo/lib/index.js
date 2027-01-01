@@ -1,8 +1,9 @@
-// gaea-feedback 宿主半边 — 模型自主反馈通道（2026-12-25，V4 ai_feedback 蒸馏）。
+// gaea-selfevo 宿主半边 — 模型自主反馈通道（2026-12-25，V4 ai_feedback 蒸馏；
+// 2027-01-01 由反馈插件 gaea-feedback 改名，工具名与桌面用户反馈路由不随改）。
 //
 // 「收敛期告别」后自我进化主线的采集件：会话模型（父代理与子代理都可用——工具是
 // 根级注册，全部预设含子代理预设都在工具面里）发现缺陷、摩擦、缺失能力、建议增删改
-// 时自主调用 ai_feedback 提交；反馈进 home/storages/gaea-feedback/model/（一条一
+// 时自主调用 ai_feedback 提交；反馈进 home/storages/gaea-selfevo/model/（一条一
 // JSON），由 ZCode 夜间自动化按 docs/gaea-selfevo-night.md 消化（核实→修→测→提交
 // →晨报）。
 //
@@ -23,7 +24,7 @@ import { openStore, prepareDraft, isKnownId, TARGETS, KINDS } from './core.js'
 import fs from 'node:fs'
 import path from 'node:path'
 
-const ID = 'gaea-feedback'
+const ID = 'gaea-selfevo'
 const SELFEVO_ROUTE = '/api/gaea-selfevo'
 
 const FEEDBACK_DESC = '向 Gaea 开发者提交一条自主反馈（自我进化流水线的进料口）。什么时候提交由你自己判断：'
@@ -64,13 +65,13 @@ const TEXT_OUTPUT = {
  * @param {console} [o.log]
  */
 export function createService({ home, log = console, getService = () => undefined }) {
-  const feedbackRoot = path.join(home, 'storages', 'gaea-feedback')
+  const feedbackRoot = path.join(home, 'storages', 'gaea-selfevo')
   const root = path.join(feedbackRoot, 'model')
   const archiveRoot = path.join(feedbackRoot, 'archive', 'model')
   let store = null
   const ready = Promise.resolve().then(() => {
     store = openStore(root, log, { archiveRoot })
-    log.log(`[gaea-feedback] applied: root=${root} items=${store.size} archived=${store.archivedSize} problems=${store.problems.length}`)
+    log.log(`[gaea-selfevo] applied: root=${root} items=${store.size} archived=${store.archivedSize} problems=${store.problems.length}`)
     return store
   })
   const live = () => {
@@ -178,7 +179,7 @@ export async function apply(ctx, config = {}) {
   //   report  {name} → { name, text }（活跃或归档晨报）
   //   archive / restore / delete {targets:[{type:'feedback',id}|{type:'report',name}]}
   //   answer  {id, decision, text} → 把「白天问」的用户决定追加进 resolution 并重新排队
-  const fbRoot = path.join(home, 'storages', 'gaea-feedback')
+  const fbRoot = path.join(home, 'storages', 'gaea-selfevo')
   const reportsDir = path.join(fbRoot, 'reports')
   const archivedReportsDir = path.join(fbRoot, 'archive', 'reports')
   const REPORT_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.md$/

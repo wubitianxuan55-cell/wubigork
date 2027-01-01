@@ -10,7 +10,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 const PANEL_ID = 'gaea-memory'
 const ROUTE = '/api/gaea-memory'
-// 自我进化反馈数据面：池与晨报属 gaea-feedback 插件，走它注册的只读路由（同源直调，
+// 自我进化反馈数据面：池与晨报属 gaea-selfevo 插件（原 gaea-feedback，2027-01-01 改名），走它注册的只读路由（同源直调，
 // 不经 /api/gaea-memory——数据所有权分属两插件，本面板只是展示位）。
 const FB_ROUTE = '/api/gaea-selfevo'
 
@@ -37,7 +37,7 @@ type FeedbackItem = {
 }
 type FeedbackData = {
   items: FeedbackItem[]
-  // ts 的真实形状：gaea-desktop 落盘是数字 epoch 毫秒（Date.now()），gaea-feedback 池端点
+  // ts 的真实形状：gaea-desktop 落盘是数字 epoch 毫秒（Date.now()），gaea-selfevo 池端点
   // 又 String() 成数字串——所以这里按 string | number 收，解析统一走 parseFbTime。
   user: { count: number; recent: { ts: string | number; type: string; text: string; preset: string; sessionId: string }[] }
 }
@@ -748,7 +748,7 @@ function MemoryPanel() {
   const [bookLevels, setBookLevels] = useState<{ byPath: Record<string, string>; byName: Record<string, string> }>({ byPath: {}, byName: {} })
   const [revealed, setRevealed] = useState<Record<string, boolean>>({})
   const [previewRevealed, setPreviewRevealed] = useState(false)
-  // 自我进化反馈（gaea-feedback 池 + 晨报）：惰性拉起——首次展开才拉，之后手动刷新。
+  // 自我进化反馈（gaea-selfevo 池 + 晨报）：惰性拉起——首次展开才拉，之后手动刷新。
   // 夜间代理回写条目 JSON（status/resolution）与晨报文件，这里每次拉都是现读现显。
   const [fbData, setFbData] = useState<FeedbackData | null>(null)
   const [fbReports, setFbReports] = useState<FbReport[]>([])
@@ -841,7 +841,7 @@ function MemoryPanel() {
   }, [])
   const revealEntry = useCallback((key: string) => setRevealed((prev) => ({ ...prev, [key]: true })), [])
 
-  // 自我进化反馈：展开或点刷新时现读 gaea-feedback 池（夜间代理写完即见，无缓存）。
+  // 自我进化反馈：展开或点刷新时现读 gaea-selfevo 池（夜间代理写完即见，无缓存）。
   const loadFeedback = useCallback(async () => {
     setFbLoading(true)
     setFbError('')

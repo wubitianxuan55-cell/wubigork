@@ -22,7 +22,8 @@
 //   DELETE /api/gaea-feedback?id=        撤回一条（物理移除，文件小整写）
 //   POST   /api/gaea-feedback/export     多选导出 {ids:[...], sessionId?} → Markdown 文档
 //                                         （有 sessionId 落该会话 .gaea/exports（产物页签可见），
-//                                          无则落 home/storages/gaea-feedback/exports/）
+//                                          无则落 home/storages/gaea-selfevo/exports/〔存储根 2027-01-01
+//                                          随反馈插件改名 gaea-selfevo 迁移〕）
 // /api 前缀纪律：connection.fetch.register 的所有路由都由 webServer 上唯一的 /api
 // 前缀共享 handler 按 pathname 精确查表分发（dsh-client-connection API_PATH），挂在
 // 别的命名空间进不了分发器——webServer 直接回空 404（gaea-sidepanel 真机实证）。
@@ -30,7 +31,7 @@
 // 工作区归属（2026-12-27 各端共用）：GET / POST /api/gaea-board-assignments，落
 // home/storages/gaea-desktop/board-assignments.json（tmp+rename），见下方「工作区归属」一节。
 //
-// 反馈落盘是用户数据口径：home/storages/gaea-feedback/feedback.jsonl（追加制 JSONL，
+// 反馈落盘是用户数据口径：home/storages/gaea-selfevo/feedback.jsonl（追加制 JSONL，
 // 删除/整写 tmp+rename 原子换）。不进 home/logs（那是运维日志）；不做任何外发——
 // 反馈与导出的 md 都留在本机。写盘串行化（审查批惯例）：并发提交/撤回排队执行。
 import { randomBytes } from 'node:crypto'
@@ -173,7 +174,7 @@ const service = (ctx, name) => (ctx && typeof ctx.get === 'function' ? ctx.get(n
 function feedbackStoreFile() {
   const home = process.env.DSH_HOME
   if (!home) return null
-  return join(home, 'storages', 'gaea-feedback', 'feedback.jsonl')
+  return join(home, 'storages', 'gaea-selfevo', 'feedback.jsonl')
 }
 
 // 写盘互斥：提交（追加）与撤回（整写）排队执行，避免交错写坏行。

@@ -2,31 +2,31 @@
   "entries": {
     "officetools/TestAIFeedback_ContextComesFromProgram": {
       "status": "na",
-      "reason": "V4 Go 工具 aifeedback 在 V5 由 JS 插件 plugins/gaea-feedback 取代，Go 侧无对应实现（旁车 internal/ 无 feedback 包）。"
+      "reason": "V4 Go 工具 aifeedback 在 V5 由 JS 插件 plugins/gaea-selfevo 取代，Go 侧无对应实现（旁车 internal/ 无 feedback 包）。"
     },
     "officetools/TestAIFeedback_UnrelatedFailureIsNotAttached": {
       "status": "na",
-      "reason": "V4 Go 工具 aifeedback 在 V5 由 JS 插件 plugins/gaea-feedback 取代，Go 侧无对应实现。"
+      "reason": "V4 Go 工具 aifeedback 在 V5 由 JS 插件 plugins/gaea-selfevo 取代，Go 侧无对应实现。"
     },
     "officetools/TestAIFeedback_SameProblemAccumulates": {
       "status": "na",
-      "reason": "V4 Go 工具 aifeedback 在 V5 由 JS 插件 plugins/gaea-feedback 取代，Go 侧无对应实现。"
+      "reason": "V4 Go 工具 aifeedback 在 V5 由 JS 插件 plugins/gaea-selfevo 取代，Go 侧无对应实现。"
     },
     "officetools/TestAIFeedback_ValidationAndRedaction": {
       "status": "na",
-      "reason": "V4 Go 工具 aifeedback 在 V5 由 JS 插件 plugins/gaea-feedback 取代（脱敏在 JS 侧实现），Go 侧无对应实现。"
+      "reason": "V4 Go 工具 aifeedback 在 V5 由 JS 插件 plugins/gaea-selfevo 取代（脱敏在 JS 侧实现），Go 侧无对应实现。"
     },
     "officetools/TestAIFeedback_GlobalPieceOpensDefaultStore": {
       "status": "na",
-      "reason": "V4 Go 工具 aifeedback 在 V5 由 JS 插件 plugins/gaea-feedback 取代，Go 侧无对应实现。"
+      "reason": "V4 Go 工具 aifeedback 在 V5 由 JS 插件 plugins/gaea-selfevo 取代，Go 侧无对应实现。"
     },
     "officetools/TestLastFailure": {
       "status": "na",
-      "reason": "V4 Go 工具 aifeedback 的 lastFailure 记账在 V5 由 JS 插件 plugins/gaea-feedback 取代，Go 侧无对应实现。"
+      "reason": "V4 Go 工具 aifeedback 的 lastFailure 记账在 V5 由 JS 插件 plugins/gaea-selfevo 取代，Go 侧无对应实现。"
     },
     "officetools/TestAIFeedback_SpaceAndContract": {
       "status": "na",
-      "reason": "V4 Go 工具 aifeedback 在 V5 由 JS 插件 plugins/gaea-feedback 取代，Go 侧无对应实现。"
+      "reason": "V4 Go 工具 aifeedback 在 V5 由 JS 插件 plugins/gaea-selfevo 取代，Go 侧无对应实现。"
     },
     "officetools/TestMDValidate_ReadTargetsWithPathsOnly": {
       "status": "na",

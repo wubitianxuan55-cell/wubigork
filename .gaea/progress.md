@@ -1,3 +1,13 @@
+## 2027-01-01 深夜（续二）：反馈插件改名 gaea-selfevo（进化插件）——id/目录/存储根/量具全链改名，工具名与用户通道不变（用户令「反馈插件改名为进化插件」）
+
+- **改名映射**：`plugins/gaea-feedback` → **`plugins/gaea-selfevo`**（版本 1.3.1 → **2.0.0**，major=插件 id 变更）；bundle patch insert id/name 同改；存储根 `home/storages/gaea-feedback/` → `home/storages/gaea-selfevo/`（池 137 条 + reports + lessons.md + feedback.jsonl 整体 mv，零数据动）；pnpm link 三处（profiles/web/package.json 依赖行 + `dsh.profile.bundles` 清单行 + pnpm-lock importer 三行，node_modules junction 换新——rmdir 旧 SYMLINKD + mklink /J，**别用 rm 碰链接**）；量具 `gaea-feedback-resolve/probe.mjs`、`host-smoke/gaea-feedback.test.mjs` → `gaea-selfevo-*`（git mv 保历史）；V4 测试台账 officetools.json 七条 reason 路径随改。
+- **刻意不改的两样**：① 工具名 `ai_feedback`——在 chat 预设 allow 清单与 check-patch-yaml 守门里，allow 类改动要冷重启才生效；② 桌面用户反馈路由 `/api/gaea-feedback` 与「反馈」页签（kind `gaea-feedback/feedback`、panel-smoke/feedback.mjs）——那是 2026-12-13 并入 gaea-desktop 的**用户反馈通道**（feedback.jsonl 写入端），不是本插件；其存储根随 mv 落到 gaea-selfevo（desktop lib 一行 + feedback.test.mjs 路径串随改）。
+- **消费方随改**：gaea-desktop lib（feedback.jsonl 落点）、gaea-memory 客户端四处注释（「自我进化反馈」节标题不动）、verify-all 反馈池回写自测步、host-smoke/all.mjs 注册行、gaea-selfevo-probe/resolve 自引。
+- **接线与生效**：profiles package.json/pnpm-lock 不点燃 watcher（老规矩），可靠扳机=home/cordis.patch.yml 追加重载触发注释行——补丁写入 ~2s 自动重载并重读盘上宿主半边。**活体证据：启动日志旧 `[gaea-feedback] applied` 行后出现 `[gaea-selfevo] applied: root=…gaea-selfevo\model items=137 archived=0 problems=0`；`node scripts/host-call.mjs gaea-selfevo pool` 正常回池**。3094 未重启。
+- **验证**：gaea-selfevo.test.mjs 121 断言全绿；feedback.test.mjs 59 全绿；check-patch-yaml / check-plugin-versions（该升未升 0）/ check-plugin-icons（16 件）全绿；verify-all 全量见下批记录。
+- **夜间自动化已同步**（CronUpdate automation-ec2bfa26，prompt 第三次更新）：池路径 gaea-selfevo、回写脚本新名、occurrences 排序、lessons.md 读取与 §1.6 萃取一并写明——今晚 00:30 按新名跑。
+- **文档 sweep**：活文档 9 份 37 处随改（runbook / selfevo 架构稿〔顶加改名注记，历史小节照旧〕/ AGENTS 两份 / todos / harness² 研究稿 / sidecar README / 工作空间规范 / parity 清单）；发布记录、调研档、progress 旧节是时点历史不改。踩坑一笔：profiles 两文件里的替换先造出过 gaea-memory 重复行（old_string 只含旧名行、new_string 带了新行）——当即读回区域修正；**对有序清单文件做替换，改完必须整段读回对账**。
+
 ## 2027-01-01 深夜（续）：harness²（google-research 递归 harnessing 框架）学习蒸馏——夜间消化线纪律五件落地（用户令「先仔细学习这个，我的反馈插件（自我进行迭代），可以学习引用」）
 
 - **学习对象**：google-research/harness2（Apache-2.0，arXiv 2610.14224）——「递归式 agent harnessing」：权重冻结，只改模型外面那圈（提示词/工具/记忆/技能/编排）。两层递归=任务级 **Propose–Probe–Compose**（INV「怎么干活」/DOM「从业者知道什么」双维度提案 → 每候选真跑一遍 → 从行为对照里合成，全程无标准答案）+ harnessing 级**经验库**（每任务收尾提炼「逐 edit 裁决行 + 至多一条可迁移教训」，按领域全树入库供后来者当先验）。源码全文逐模块读过（core/prompts 1163 行 + proposer/recursion/selection/library/ledger/tree/context + docs + 第三方基座样例），全文见 `docs/gaea-harness2-study-2027-01-01.md`。

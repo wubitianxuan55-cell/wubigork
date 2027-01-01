@@ -59,9 +59,6 @@ importers:
       gaea-dream:
         specifier: link:C:/AI/Gaea/plugins/gaea-dream
         version: link:../../../plugins/gaea-dream
-      gaea-feedback:
-        specifier: link:C:/AI/Gaea/plugins/gaea-feedback
-        version: link:../../../plugins/gaea-feedback
       gaea-memory:
         specifier: link:C:/AI/Gaea/plugins/gaea-memory
         version: link:../../../plugins/gaea-memory
@@ -77,6 +74,9 @@ importers:
       gaea-sidebar:
         specifier: link:C:/AI/Gaea/plugins/gaea-sidebar
         version: link:../../../plugins/gaea-sidebar
+      gaea-selfevo:
+        specifier: link:C:/AI/Gaea/plugins/gaea-selfevo
+        version: link:../../../plugins/gaea-selfevo
       gaea-sidepanel:
         specifier: link:C:/AI/Gaea/plugins/gaea-sidepanel
         version: link:../../../plugins/gaea-sidepanel

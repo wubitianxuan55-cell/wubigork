@@ -1,5 +1,6 @@
-// gaea-feedback 纯库：池存储 + 签名去重 + 脱敏。不 import 宿主任何东西，
-// host-smoke 直接 import 本文件跑回归（scripts/host-smoke/gaea-feedback.test.mjs）。
+// gaea-selfevo 纯库：池存储 + 签名去重 + 脱敏。不 import 宿主任何东西，
+// host-smoke 直接 import 本文件跑回归（scripts/host-smoke/gaea-selfevo.test.mjs）。
+// （2027-01-01 由 gaea-feedback 改名：插件 id/目录/存储根随改，工具名 ai_feedback 不变。）
 //
 // V4 蒸馏口径（C:\AI\wubigrok internal/gaea/feedback）：
 //   - 一条反馈一个 JSON 文件（<id>.json），坏文件读取时跳过不炸整库；盘是唯一真源
@@ -118,7 +119,7 @@ export const isKnownId = (id) => ID_RE.test(String(id || ''))
 
 // ── 池 ─────────────────────────────────────────────────────────────────
 /**
- * 打开反馈池（root = home/storages/gaea-feedback/model）。
+ * 打开反馈池（root = home/storages/gaea-selfevo/model）。
  *
  * 盘是唯一真源，内存只是此刻的快照（2026-12-26 审计）：夜间消化代理按 runbook 直接改
  * 盘上 JSON（status/resolution）、晨报也直接落盘，本进程收不到任何通知——所以每个公开
@@ -158,7 +159,7 @@ export function openStore(root, log = console, options = {}) {
     const text = problems.join('；')
     if (problems.length && text !== loggedProblems) {
       loggedProblems = text
-      log.log(`[gaea-feedback] ${problems.length} 个坏文件被跳过：${text}`)
+      log.log(`[gaea-selfevo] ${problems.length} 个坏文件被跳过：${text}`)
     }
   }
   reload()
