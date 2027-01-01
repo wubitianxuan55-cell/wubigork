@@ -39,12 +39,14 @@ func NewOcrTool(workRoot string) *OcrTool {
 // Name 工具名。
 func (t *OcrTool) Name() string { return "ocr" }
 
-// Description V4 原文 + V5 两句（路径口径；失败时给真实原因——2026-12-27）。
+// Description V4 原文 + V5 三句（路径口径；失败时给真实原因——2026-12-27；自动放大重试与本机 RapidOCR 兜底——fbmya7t2br-0）。
 func (t *OcrTool) Description() string {
 	return "提取图片/扫描件中的文字（OCR）：读取本地图片文件，调用本地 OCR 模型返回识别出的文本。" +
 		"触发时机：用户发来图片/截图/扫描件附件且需要其中的文字、表格、票据内容时，主动使用本工具提取全文" +
 		"（消息里自动注入的识图块只含画面理解与部分文字，全文提取以此工具为准）。" +
 		"通常 2-5 秒/页，冷启动可能更久；不消耗主模型 token。image_path 支持工作区相对路径或绝对路径（建议绝对路径）。" +
+		"引擎链逐腿尝试（本地 uocr2 → herdsman 兜底 → 本机 RapidOCR），全链失败且非发散/截断时自动 2× 放大重试一遍" +
+		"（小字密集的流程图/地图 1:1 常识别空，放大版能读）；失败报错列出每条腿的真实原因。" +
 		"识别失败时报错给真实原因，分三种：引擎没起来（未安装或服务无法拉起）；模型在这张图上发散（图纸、照片这类字少线多的图，模型读完能读的之后会原地重复——会带出发散前已识别的部分，不完整，别当全文；裁出文字区域再识别或改用识图引擎）；输出被截断或超时（内容确实长：裁成几块分别识别）。"
 }
 
@@ -117,6 +119,12 @@ func (t *OcrTool) Execute(_ context.Context, args json.RawMessage) (string, erro
 		chain = append(chain, herdsmanLegs...)
 		chain = append(chain, localLeg)
 	}
+	// RapidOCR 兜底腿（fbmya7t2br-0 第二通道）：链尾——本机 python 有
+	// rapidocr_onnxruntime 才参战（缺包如实报「未装」从略），清晰流程图/地图
+	// 这类 uocr2 读空的图它常能读出。
+	chain = append(chain, ocrLeg{"RapidOCR(本机 python 兜底)", func() (string, error) {
+		return ocrRapidOCR(imagePath)
+	}})
 
 	// 逐腿收因（fbmy8k8yvj-0 噪音半句）：绑定/本地腿细列（含「读出空文本」
 	// ——此前只记 err、空文本腿的原因不可见）；起落无常的 herdsman 兜底腿

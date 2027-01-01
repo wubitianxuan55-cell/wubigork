@@ -228,38 +228,27 @@ func OCRImageText(path string) (string, error) {
 // 安装或服务无法拉起）」——6.5 MB 图纸让模型生成到 max_tokens 上限、94 秒后被报成
 // 「未安装」，把人引去装东西。现在两类分开：引擎没起来才是「不可用」；引擎在跑
 // 而失败，把引擎给的原因原样带出来。
+//
+// 放大重试（fbmya7t2br-0）：引擎在跑而整链失败、且失败形态不是发散/截断时，
+// 自动 2× 放大重试一遍——清晰流程图/地图的小字密集图 1:1 常识别空，放大版能读。
+// 重试仍失败时报原图原因并注明已试过放大。
 func ocrImageTextUncached(path string, kinds []string) (string, error) {
-	var legErrs []string
-	for _, kind := range kinds {
-		p, perr := NewOCRProvider(kind)
-		if perr != nil {
-			continue // kind 已校验，防御性跳过
-		}
-		// 进度事件：引擎拉起（uocr2 冷启动可达分钟级，进度价值最大的阶段）。
-		emitOCRProgress(OCRProgressEvent{Path: path, Engine: kind, Stage: OCRStageEngineStart, Total: 1})
-		text, err := p.ExtractImage(path)
-		if err == nil && strings.TrimSpace(text) != "" {
-			emitOCRDone(path, kind, utf8.RuneCountInString(text))
-			return text, nil
-		}
-		switch {
-		case errors.Is(err, errOCRServiceDown):
-			// 引擎没起来：不记原因，下面按「不可用」报。
-		case err != nil:
-			legErrs = append(legErrs, fmt.Sprintf("%s：%v", kind, err))
-		default:
-			legErrs = append(legErrs, fmt.Sprintf("%s：引擎返回空文本", kind))
-		}
+	text, legErrs, err := ocrImageTextOnce(path, kinds)
+	if err == nil {
+		return text, nil
 	}
-	var unavailable error
-	if len(legErrs) > 0 {
-		unavailable = fmt.Errorf("本地 OCR（%s）在跑，但没认出这张图——%s%s",
-			strings.Join(kinds, "/"), strings.Join(legErrs, "；"), ocrImageFailHint(legErrs))
-	} else {
-		unavailable = ocrUnavailableError(kinds)
+	if !ocrRetryWorthUpscale(legErrs) {
+		return "", err
 	}
-	emitOCRProgress(OCRProgressEvent{Path: path, Stage: OCRStageFailed, Total: 1, Err: unavailable.Error()})
-	return "", unavailable
+	up := ocrUpscaleImage(path)
+	if up == "" {
+		return "", err
+	}
+	defer func() { _ = os.Remove(up) }()
+	if text2, _, err2 := ocrImageTextOnce(up, kinds); err2 == nil {
+		return text2, nil
+	}
+	return "", fmt.Errorf("%v（已自动 2× 放大重试，仍失败——小字密集图建议裁出文字区域分块识别，或改用识图引擎 vision）", err)
 }
 
 // ocrImageFailHint 引擎在跑而失败时的出路：按原因分类给（截断 / 发散 / 超时 / 其它）。
