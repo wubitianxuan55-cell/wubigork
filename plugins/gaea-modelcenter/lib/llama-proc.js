@@ -8,9 +8,11 @@
 //
 // 口径（V4 对齐）：
 //   - 装机：C:\AI\gaea-OCR\uocr2-llama（GAEA_LLAMA_ROOT 可覆写）——bin\llama-server.exe
-//     （GAEA_LLAMA_BIN 可指定确切 exe；官方 ggml-org/llama.cpp 0.8.0-dev，Vulkan）；
+//     （GAEA_LLAMA_BIN 可指定确切 exe；官方 ggml-org/llama.cpp v1.3.0〔构建 b13865，Vulkan〕，
+//     2027-01-02 自 b13598 换装——bench 结论与换装法见 docs/gaea-vendor-roster.md「本地推理引擎」，
+//     旧件留 bin-1.2.0-b13598 作回退位；对话 8124 与嵌入 8741 / 精排 8742 共用这一个 exe）；
 //     模型统一根 C:\AI\models（单副本原则——qwen35 档与 WHIRL 8126 服务同一份 GGUF）。
-//   - 两档（llamaServerArgs 纯函数，V4 llamaServerArgs 逐条迁移；旗面对 b13598 help 核过）：
+//   - 两档（llamaServerArgs 纯函数，V4 llamaServerArgs 逐条迁移；旗面对 v1.3.0 b13865 的 help 复核过，与 b13598 同名同义）：
 //     qwen35 = Qwen3.6-35B MTP-r2 whirlfix2 + mmproj 识图，ctx 32768，服务级 --reasoning off
 //     （V4 现役语义：缺省不思考，显式开走请求 chat_template_kwargs.enable_thinking）；
 //     qwen4 = **无限制版**（2026-12-22 用户令）HauhauCS Aggressive Q4_K_P 单文件 42.8 GB

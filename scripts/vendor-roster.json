@@ -205,11 +205,11 @@
       "name": "llama.cpp llama-server（对话 8124 + 嵌入 8741 + 精排 8742 共用一个 exe）",
       "purpose": "Llama 引擎与记忆检索的向量 / 精排引擎",
       "tier": "B",
-      "tierNote": "旗面经 A/B 定谳零改动；换版要 GAEA_LLAMA_BIN 覆写 A/B，qwenox 在跑时内存装不下 qwen4 的 bench——等窗口",
+      "tierNote": "换版要 bench（qwenox 在跑时内存装不下 qwen4 的 bench，等窗口）；现役 v1.3.0〔构建 b13865〕2027-01-02 换装，旧件留 bin-1.2.0-b13598 回退位",
       "detect": { "kind": "cmd", "cmd": ["C:/AI/gaea-OCR/uocr2-llama/bin/llama-server.exe", "--version"], "regex": "version: ([0-9]+\\.[0-9]+\\.[0-9]+)" },
       "latest": { "kind": "gh-release", "repo": "ggml-org/llama.cpp" },
       "pins": ["plugins/gaea-modelcenter/lib/llama-proc.js（exe 路径缺省 + 旗面；GAEA_LLAMA_BIN 可覆写）", "plugins/gaea-modelcenter/lib/embed-proc.js（与对话引擎共用 exe）", "C:/AI/gaea-OCR/uocr2-llama/bin/llama-server.exe（官方 Windows Vulkan 包）"],
-      "upgrade": "下载官方 Vulkan 包并排放到 C:/AI/gaea-ENGINES/llama/<版本>/ → 新版 --help 逐条核旗面 → 窗口里 bench（8125 独立口）→ GAEA_LLAMA_BIN 换装 → route-probe + embed-proc 回归"
+      "upgrade": "下载官方 Vulkan 包并排放到 C:/AI/gaea-ENGINES/llama/<版本>/ → 新版 --help 逐条核旗面 → 窗口里 bench（8125 独立口；量具 work/tmp-llama-upgrade/：bench-v130.mjs 对话档三轮交替、pp-warmup.mjs 预填预热曲线〔提示要互不重叠，--cache-reuse 会按 256-token 块移位复用〕、embed-compare.mjs 向量 / 精排逐位对照）→ 换装：bin 换名 bin-<旧版>-<构建号> 留回退位、新包落 bin、删预置目录 → 生产路径起停 qwen35 / embed / rerank（work/tmp-llama-upgrade/prod-*-check.mjs）"
     },
     {
       "id": "qwenox",
