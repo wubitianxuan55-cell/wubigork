@@ -21,8 +21,10 @@ var deliverableNameRe = regexp.MustCompile(`[\\/:*?"<>|]+`)
 
 // BuiltinDocxTemplates 内置 docx 模板名（2026-12-24 太化南厂基坑支护实测反馈
 // 2.1：原五模板里没有「正式技术方案」版式——报告/通用 1.5 行距 12pt 蓝标题成册
-// 45~50 页，标书带正本/投标人与页眉框线，用户只能手写模板）。
-var BuiltinDocxTemplates = []string{"通用", "公文", "报告", "合同", "标书", "技术方案（正式）", "技术方案（精简）"}
+// 45~50 页，标书带正本/投标人与页眉框线，用户只能手写模板；2027-01-02 增
+// 「报告（规范字号版）」——宋体+TNR 小四 12pt/1.5 行距、五级标题、表格样式、
+// 三节页码，数值取自黄甲 styles_def.py 实测版）。
+var BuiltinDocxTemplates = []string{"通用", "公文", "报告", "合同", "标书", "技术方案（正式）", "技术方案（精简）", "报告（规范字号版）"}
 
 // ErrNoWorkspace 相对路径无法定位：推不出会话工作区（见 officetools 同名错误；
 // 本包不依赖 officetools，各自声明、措辞同口径）。
@@ -97,6 +99,9 @@ type ExportDeliverableResult struct {
 	// fb1796301578841368900-1：回执此前只有 bytes，图片丢没丢看不出来）。
 	Images      int  `json:"images,omitempty"`
 	ImagesKnown bool `json:"imagesKnown,omitempty"`
+	// ImageGroups docx：同排图组数（同一段落 ≥2 张 inline picture；脚本回执
+	// image_groups，2027-01-02 图组线）。旧脚本回执没这个键=0（如实）。
+	ImageGroups int `json:"imageGroups,omitempty"`
 }
 
 // ExportTocEntry 静态目录条目（P0-2：页码由渲染实测回填，占位「—」）。
@@ -192,19 +197,21 @@ func gaeaExportDeliverable(in ExportDeliverableInput) (ExportDeliverableResult, 
 	degrade := ""
 	var docxImages, docxImagesKnown = -1, false
 	var docxMetrics []ExportImageMetric
+	var docxGroups int
 	switch format {
 	case "md":
 		if err := os.WriteFile(outPath, []byte(in.Markdown), 0o644); err != nil {
 			return ExportDeliverableResult{}, "", err
 		}
 	case "docx":
-		note, images, metrics, err := exportDocxNotes(in, title, outPath)
+		note, images, metrics, groups, err := exportDocxNotes(in, title, outPath)
 		if err != nil {
 			return ExportDeliverableResult{}, "", err
 		}
 		degrade = note
 		docxImages, docxImagesKnown = images, images >= 0
 		docxMetrics = metrics
+		docxGroups = groups
 	case "pptx":
 		if err := exportPptx(in, title, outPath); err != nil {
 			return ExportDeliverableResult{}, "", err
@@ -241,6 +248,7 @@ func gaeaExportDeliverable(in ExportDeliverableInput) (ExportDeliverableResult, 
 		Images:       docxImages,
 		ImagesKnown:  docxImagesKnown,
 		ImageMetrics: docxMetrics,
+		ImageGroups:  docxGroups,
 	}, degrade, nil
 }
 
@@ -320,7 +328,7 @@ var docxLegacyBuiltinTemplates = []string{"通用", "公文", "报告", "合同"
 
 // exportDocx 经 create_docx.py（python-docx）从 Markdown 排版 Word。
 func exportDocx(in ExportDeliverableInput, title, outPath string) error {
-	_, _, _, err := exportDocxNotes(in, title, outPath)
+	_, _, _, _, err := exportDocxNotes(in, title, outPath)
 	return err
 }
 
@@ -328,13 +336,13 @@ func exportDocx(in ExportDeliverableInput, title, outPath string) error {
 func officeCreateDocxScript() string { return findSkillScript("docx", "scripts", "create_docx.py") }
 
 // exportDocxNotes 同 exportDocx，并返回降级备注（空串=没降级）、重开核验的
-// 内嵌图片数与各图落纸读数：本机脚本不支持的扩展参数不发——发了就是 argparse
-// 报错整单失败（2026-11-28 黄甲反馈：封面参数让 longdoc_build 硬失败，目录
-// 两遍法 pass-1 报错后回落成空 TOC 域）。
-func exportDocxNotes(in ExportDeliverableInput, title, outPath string) (string, int, []ExportImageMetric, error) {
+// 内嵌图片数、各图落纸读数与同排图组数：本机脚本不支持的扩展参数不发——发了
+// 就是 argparse 报错整单失败（2026-11-28 黄甲反馈：封面参数让 longdoc_build
+// 硬失败，目录两遍法 pass-1 报错后回落成空 TOC 域）。
+func exportDocxNotes(in ExportDeliverableInput, title, outPath string) (string, int, []ExportImageMetric, int, error) {
 	script := officeCreateDocxScript()
 	if script == "" {
-		return "", -1, nil, fmt.Errorf("未找到 create_docx.py（.gaea/skills/docx/scripts）")
+		return "", -1, nil, -1, fmt.Errorf("未找到 create_docx.py（.gaea/skills/docx/scripts）")
 	}
 	// 中间 md 用随机临时名（2026-11-21 复盘 A1/A2：旧实现落 <输出stem>.md 再删，
 	// 输出名与章节源 md 同 stem 时先覆写后删除，源文件 11 次丢失——中间文件只许
@@ -344,17 +352,17 @@ func exportDocxNotes(in ExportDeliverableInput, title, outPath string) (string, 
 	// 并不成立）。
 	tmp, err := os.CreateTemp(filepath.Dir(outPath), ".gaea-tmp-md-*.md")
 	if err != nil {
-		return "", -1, nil, err
+		return "", -1, nil, -1, err
 	}
 	mdPath := tmp.Name()
 	if _, err := tmp.Write([]byte(in.Markdown)); err != nil {
 		_ = tmp.Close()
 		_ = os.Remove(mdPath)
-		return "", -1, nil, err
+		return "", -1, nil, -1, err
 	}
 	if err := tmp.Close(); err != nil {
 		_ = os.Remove(mdPath)
-		return "", -1, nil, err
+		return "", -1, nil, -1, err
 	}
 	defer func() { _ = os.Remove(mdPath) }()
 
@@ -395,21 +403,21 @@ func exportDocxNotes(in ExportDeliverableInput, title, outPath string) (string, 
 	if len(in.TocEntries) > 0 && want("--toc-spec") {
 		spec, serr := json.Marshal(in.TocEntries)
 		if serr != nil {
-			return "", -1, nil, serr
+			return "", -1, nil, -1, serr
 		}
 		tocTmp, terr := os.CreateTemp(filepath.Dir(outPath), ".gaea-tmp-toc-*.json")
 		if terr != nil {
-			return "", -1, nil, terr
+			return "", -1, nil, -1, terr
 		}
 		tocPath := tocTmp.Name()
 		if _, werr := tocTmp.Write(spec); werr != nil {
 			_ = tocTmp.Close()
 			_ = os.Remove(tocPath)
-			return "", -1, nil, werr
+			return "", -1, nil, -1, werr
 		}
 		if cerr := tocTmp.Close(); cerr != nil {
 			_ = os.Remove(tocPath)
-			return "", -1, nil, cerr
+			return "", -1, nil, -1, cerr
 		}
 		defer func() { _ = os.Remove(tocPath) }()
 		args = append(args, "--toc-spec", tocPath)
@@ -457,20 +465,20 @@ func exportDocxNotes(in ExportDeliverableInput, title, outPath string) (string, 
 	// 本链是 python 子进程不是 Word COM，不存在「冷启动」一说，纯粹是大文档慢。
 	out, err := runPythonOut(args, 300)
 	if err != nil {
-		return "", -1, nil, fmt.Errorf("Word 导出失败（python-docx 生成阶段）: %w", err)
+		return "", -1, nil, -1, fmt.Errorf("Word 导出失败（python-docx 生成阶段）: %w", err)
 	}
 	// 脚本收尾回执 JSON 里的 images = 重开文件核验的内嵌图片数——office_generate
 	// 回执拿它做「原文图引 ↔ 内嵌」对账（2026-12-09 反馈 fb1796301578841368900-1：
 	// 此前回执只有 bytes，图片丢没丢看不出来）。
-	images, metrics := docxScriptReceipt(out)
-	return docxScriptDegradeNote(script, skipped), images, metrics, nil
+	images, metrics, groups := docxScriptReceipt(out)
+	return docxScriptDegradeNote(script, skipped), images, metrics, groups, nil
 }
 
 // docxScriptReceipt 从 create_docx.py 的 stdout 末段 JSON 回执里取 images（重开
-// 核验的 inline_shapes 数）与 images_detail（各图落纸读数）；解析不出 = -1 / nil
-// （不阻塞交付）。
-func docxScriptReceipt(stdout string) (int, []ExportImageMetric) {
-	images := -1
+// 核验的 inline_shapes 数）、images_detail（各图落纸读数）与 image_groups（同排
+// 图组数，2027-01-02 图组线）；解析不出 = -1 / nil / -1（不阻塞交付）。
+func docxScriptReceipt(stdout string) (int, []ExportImageMetric, int) {
+	images, groups := -1, -1
 	var metrics []ExportImageMetric
 	for _, line := range strings.Split(strings.TrimSpace(stdout), "\n") {
 		line = strings.TrimSpace(line)
@@ -481,13 +489,59 @@ func docxScriptReceipt(stdout string) (int, []ExportImageMetric) {
 			OK           bool                `json:"ok"`
 			Images       int                 `json:"images"`
 			ImagesDetail []ExportImageMetric `json:"images_detail"`
+			ImageGroups  int                 `json:"image_groups"`
 		}
 		if json.Unmarshal([]byte(line), &receipt) == nil && receipt.OK {
 			images = receipt.Images
 			metrics = receipt.ImagesDetail
+			groups = receipt.ImageGroups
 		}
 	}
-	return images, metrics
+	return images, metrics, groups
+}
+
+// docxTemplateSpec 调 create_docx.py --template-spec 取归一后的 v2 模板规格
+// （模板规格的单一出口，Go 不镜像内置模板表；2027-01-02）。Go 消费 toc.levels
+// 与 sections 在不在——拿不到（脚本旧不认 --template-spec / 模板不存在 / 解析
+// 失败）→ ok=false，调用方按缺省口径处理（目录 2 级、无分节）。
+func docxTemplateSpec(template, ws string) (map[string]any, bool) {
+	script := officeCreateDocxScript()
+	if script == "" {
+		return nil, false
+	}
+	name := strings.TrimSpace(template)
+	if name == "" {
+		return nil, false
+	}
+	if !isBuiltinDocxTemplate(name) {
+		if tf := resolveDocxTemplateWs(ws, name); tf != "" {
+			name = tf
+		} else {
+			return nil, false
+		}
+	}
+	out, err := runPythonOut([]string{script, "--template-spec", name}, 120)
+	if err != nil {
+		return nil, false
+	}
+	// --template-spec 打印的是整段缩进 JSON（indent=2 多行）——先整段解析；
+	// 逐行扫描只作兜底（未来改成紧凑单行回执时同构）。
+	trimmed := strings.TrimSpace(out)
+	var spec map[string]any
+	if json.Unmarshal([]byte(trimmed), &spec) == nil {
+		return spec, true
+	}
+	for _, line := range strings.Split(trimmed, "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "{") {
+			continue
+		}
+		var one map[string]any
+		if json.Unmarshal([]byte(line), &one) == nil {
+			return one, true
+		}
+	}
+	return nil, false
 }
 
 // builtinDocxTemplateName 给只认内置模板名的旧脚本用的模板名：登记的格式模板名

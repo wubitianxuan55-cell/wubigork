@@ -8,11 +8,13 @@ import (
 	"embed"
 	"encoding/hex"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
+	"sort"
 	"time"
 
 	"gaea-sidecar/internal/docmd"
@@ -52,9 +54,13 @@ func NewLongdocVerifyTool() longdocVerifyTool { return longdocVerifyTool{} }
 //go:embed bundled
 var bundledFS embed.FS
 
-var bundledSkillScripts = map[string]string{
-	"docx/scripts/create_docx.py": "bundled/docx/create_docx.py",
-	"pptx/scripts/create_pptx.py": "bundled/pptx/create_pptx.py",
+// bundledSkillDirs 内嵌技能目录映射：技能相对目录（skill/sub）→ 内嵌目录。
+// 2027-01-02 起从「单文件映射」改「目录映射」：docx 技能成套多件（create_docx.py
+// + docx_style_engine.py 同目录成套、import 相对同目录），物化按**整目录**换址
+// ——目录里任一文件变了整目录换新缓存地址，同字节整目录跳过不重写。
+var bundledSkillDirs = map[string]string{
+	"docx/scripts": "bundled/docx",
+	"pptx/scripts": "bundled/pptx",
 }
 
 // bundledSkillCacheRoot 物化根目录：%LOCALAPPDATA%\gaea\builtin-skills（缺失回退临时目录）。
@@ -78,45 +84,103 @@ func bundledFileSize(p string) int64 {
 	return info.Size()
 }
 
-// materializeBundledScript 物化内嵌脚本到缓存（sha256 前 6 字节寻址，同字节跳过）。
+// skillDirHash 内嵌目录的换址哈希：按文件名排序的（文件名+字节）流取 sha256，
+// 前 6 字节 hex。独立成函数供回归自检（改一字节/改名字必须换址——量具先自检）。
+func skillDirHash(names []string, bodies [][]byte) string {
+	h := sha256.New()
+	for i, n := range names {
+		h.Write([]byte(n))
+		h.Write(bodies[i])
+	}
+	return hex.EncodeToString(h.Sum(nil)[:6])
+}
+
+// bundledDirFileNames 内嵌目录下的全部常规文件名（升序——哈希才稳定）。
+func bundledDirFileNames(embedDir string) ([]string, error) {
+	var out []string
+	err := fs.WalkDir(bundledFS, embedDir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !d.IsDir() {
+			out = append(out, path.Base(p))
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+// materializeBundledScript 物化内嵌脚本到缓存（目录物化：rel 所在目录的全部
+// 常规文件进同一缓存目录 <cache>/<sha6>/<rel 目录>/，sha6=skillDirHash；目录里
+// 任一文件变了整目录换址，同字节跳过不重写）。返回 rel 指定文件的落点路径。
 func materializeBundledScript(rel string) (string, error) {
-	src, ok := bundledSkillScripts[rel]
+	dirRel := path.Dir(rel)
+	embedDir, ok := bundledSkillDirs[dirRel]
 	if !ok {
 		return "", os.ErrNotExist
 	}
-	b, err := bundledFS.ReadFile(src)
+	names, err := bundledDirFileNames(embedDir)
 	if err != nil {
 		return "", err
 	}
-	sum := sha256.Sum256(b)
-	dir := filepath.Join(bundledSkillCacheRoot(), hex.EncodeToString(sum[:6]), filepath.FromSlash(path.Dir(rel)))
+	if len(names) == 0 {
+		return "", os.ErrNotExist
+	}
+	bodies := make([][]byte, len(names))
+	for i, n := range names {
+		b, rerr := bundledFS.ReadFile(path.Join(embedDir, n))
+		if rerr != nil {
+			return "", rerr
+		}
+		bodies[i] = b
+	}
+	dir := filepath.Join(bundledSkillCacheRoot(), skillDirHash(names, bodies), filepath.FromSlash(dirRel))
 	dst := filepath.Join(dir, path.Base(rel))
-	if fileExists(dst) && bundledFileSize(dst) == int64(len(b)) {
+	// 同字节跳过：全部目标文件在册且大小逐一对上即视为已物化，不重写。
+	allPresent := true
+	for i, n := range names {
+		p := filepath.Join(dir, n)
+		if !fileExists(p) || bundledFileSize(p) != int64(len(bodies[i])) {
+			allPresent = false
+			break
+		}
+	}
+	if allPresent {
 		return dst, nil
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	tmp, err := os.CreateTemp(dir, ".gaea-tmp-skill-*")
-	if err != nil {
-		return "", err
-	}
-	tmpName := tmp.Name()
-	if _, err := tmp.Write(b); err != nil {
-		_ = tmp.Close()
-		_ = os.Remove(tmpName)
-		return "", err
-	}
-	if err := tmp.Close(); err != nil {
-		_ = os.Remove(tmpName)
-		return "", err
-	}
-	if err := os.Rename(tmpName, dst); err != nil {
-		_ = os.Remove(tmpName)
-		if fileExists(dst) && bundledFileSize(dst) == int64(len(b)) {
-			return dst, nil
+	for i, n := range names {
+		target := filepath.Join(dir, n)
+		if fileExists(target) && bundledFileSize(target) == int64(len(bodies[i])) {
+			continue // 同字节跳过
 		}
-		return "", err
+		tmp, terr := os.CreateTemp(dir, ".gaea-tmp-skill-*")
+		if terr != nil {
+			return "", terr
+		}
+		tmpName := tmp.Name()
+		if _, werr := tmp.Write(bodies[i]); werr != nil {
+			_ = tmp.Close()
+			_ = os.Remove(tmpName)
+			return "", werr
+		}
+		if cerr := tmp.Close(); cerr != nil {
+			_ = os.Remove(tmpName)
+			return "", cerr
+		}
+		if rerr := os.Rename(tmpName, target); rerr != nil {
+			_ = os.Remove(tmpName)
+			if fileExists(target) && bundledFileSize(target) == int64(len(bodies[i])) {
+				continue
+			}
+			return "", rerr
+		}
 	}
 	return dst, nil
 }
@@ -180,8 +244,19 @@ func findSkillScript(skill, sub, name string) string {
 }
 
 func isBundledSkillScript(skill, sub, name string) bool {
-	_, ok := bundledSkillScripts[path.Join(skill, sub, name)]
-	return ok
+	dir, ok := bundledSkillDirs[path.Join(skill, sub)]
+	if !ok {
+		return false
+	}
+	// 目录在册还不够：文件本身必须在内嵌目录里（docx_retypeset.py 在 L3 落地前
+	// 不算内嵌——findSkillScript 不为它物化，不刷「物化失败」警告，直接走用户级
+	// 目录返回空串）。
+	f, err := bundledFS.Open(path.Join(dir, name))
+	if err != nil {
+		return false
+	}
+	_ = f.Close()
+	return true
 }
 
 // Evidence 长文证据卡写入器（main 注入，nil=如实跳过落卡）。
@@ -273,6 +348,11 @@ func ExportDeliverable(in ExportDeliverableInput) (ExportDeliverableResult, stri
 func DocxScriptSupports(script, flag string) bool { return docxScriptSupports(script, flag) }
 
 func FindCreateDocxScript() string { return findSkillScript("docx", "scripts", "create_docx.py") }
+
+// FindDocxRetypesetScript docx_retypeset 工具的脚本查找口（与 FindCreateDocxScript
+// 同款包装：工作区播种副本 → 内嵌物化 → 用户级技能目录）。脚本 L3 落地前内嵌
+// 目录里没有它，返回空串——调用方据此报「未找到」，不视为错误。
+func FindDocxRetypesetScript() string { return findSkillScript("docx", "scripts", "docx_retypeset.py") }
 
 func MeasureTocEntries(in ExportDeliverableInput,
 	export func(ExportDeliverableInput) (ExportDeliverableResult, error),

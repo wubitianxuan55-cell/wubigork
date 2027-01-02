@@ -113,15 +113,15 @@ func TestGaeaExportDeliverable_SanitizeTitle(t *testing.T) {
 //
 //	GAEA_SMOKE_EXPORT=1 go test ./internal/longdocs -run TestGaeaExportDeliverable_DocxPptxSmoke -v
 //
-// V4 在仓库 .gaea/skills 里找脚本 → V5 docx 走内置物化、pptx 回落用户级
-// ~/.gaea/skills（V5 不内嵌 pptx 脚本，见 bundled_skills_test.go 头注）。
+// V4 在仓库 .gaea/skills 里找脚本 → V5 docx/pptx 都随包内嵌（2026-12-27 补回
+// pptx），走内置物化恒可用；用户级 ~/.gaea/skills 只是最后一环兜底。
 func TestGaeaExportDeliverable_DocxPptxSmoke(t *testing.T) {
 	if os.Getenv("GAEA_SMOKE_EXPORT") == "" {
 		t.Skip("未设置 GAEA_SMOKE_EXPORT")
 	}
 	withBootRoot(t, t.TempDir())
-	// V4 两腿都在仓库 .gaea/skills 里找得到 → V5 docx 走内置物化恒可用；pptx 不
-	// 内嵌、回落用户级 ~/.gaea/skills——缺席时如实跳过该腿（依赖缺失 skip 口径）。
+	// V4 两腿都在仓库 .gaea/skills 里找得到 → V5 两腿都走内置物化恒可用；用户级
+	// 目录只在物化与播种都落空时兜底（依赖缺失 skip 口径）。
 	formats := []string{"docx"}
 	if findSkillScript("pptx", "scripts", "create_pptx.py") != "" {
 		formats = append(formats, "pptx")

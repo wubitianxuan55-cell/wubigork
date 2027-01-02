@@ -202,6 +202,10 @@ func main() {
 	reg(buildTool.Name(), buildTool.Description(), json.RawMessage(buildTool.Schema()), false, buildTool.Execute)
 	verifyTool := longdocs.NewLongdocVerifyTool()
 	reg(verifyTool.Name(), verifyTool.Description(), json.RawMessage(verifyTool.Schema()), true, verifyTool.Execute)
+	// docx 版式规范化（2027-01-02 反馈批 L3）：既有 docx 初稿 → 样式分离/域可更新
+	// 正式排版；识别重排在内嵌脚本，Go 编排两遍法目录；confirm 写入闸在工具层。
+	retypesetTool := longdocs.NewDocxRetypesetTool(workRoot)
+	reg(retypesetTool.Name(), retypesetTool.Description(), json.RawMessage(retypesetTool.Schema()), retypesetTool.ReadOnly(), retypesetTool.Execute)
 
 	// 方案语义路（2026-12-14 能力消费接线）：模型中心 embed/rerank 绑定
 	// （config.json capabilities）→ retrieval 客户端 → proposal.Semantic。
@@ -239,7 +243,8 @@ func main() {
 	// 图件台账生成/核验（2026-12-26 夜间自进化批 fbmy4gi7fd-0 等四条合并）：章节
 	// md 的图题注×图引用逐图对账（存在性/像素/相对路径），并行分章插图核验用。
 	figInvTool := officetools.NewFigInventoryTool(workRoot)
-	reg(figInvTool.Name(), figInvTool.Description(), json.RawMessage(figInvTool.Schema()), true, figInvTool.Execute)
+	// 只读标注取工具自己的口径（export_dir 会写盘，2027-01-02 起不再钉 true）。
+	reg(figInvTool.Name(), figInvTool.Description(), json.RawMessage(figInvTool.Schema()), figInvTool.ReadOnly(), figInvTool.Execute)
 	// 文件工具族（2026-12-27 用户令：方案屏蔽上游 read/edit/write/glob/pwsh 后的
 	// 替换口——V4 同类工具移植，见 internal/filetools；说明见 persona 文件工具族段）。
 	readFileTool := filetools.NewReadFileTool(workRoot)

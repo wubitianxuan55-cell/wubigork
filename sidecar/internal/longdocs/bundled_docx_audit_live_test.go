@@ -129,19 +129,21 @@ func TestLiveParseMarkdownDeepHeadings(t *testing.T) {
 	if err := json.Unmarshal(out, &blocks); err != nil {
 		t.Fatalf("探针输出解析失败: %v\n%s", err, truncateStr(string(out), 1500))
 	}
-	var h3, paras []string
+	var h45, paras []string
 	for _, b := range blocks {
 		switch b["type"] {
-		case "heading3":
-			h3 = append(h3, b["text"].(string))
+		case "heading4", "heading5":
+			h45 = append(h45, b["text"].(string))
 		case "paragraph":
 			paras = append(paras, b["text"].(string))
 		}
 	}
-	// 四级/五级标题按 heading3 处理；「##无空格标签」按普通段落文本保留。
+	// 2027-01-02 schema v2：####→heading4、#####→heading5（解析恒等式；此前按
+	// heading3 处理是三级样式兜底——本批改判是派单验收里唯一允许的行为变化，
+	// 断言随新解析口径改）。「##无空格标签」仍按普通段落文本保留。
 	for _, want := range []string{"四级标题", "五级标题"} {
-		if !containsAny(h3, want) {
-			t.Fatalf("「%s」应按 heading3 成块: %v", want, h3)
+		if !containsAny(h45, want) {
+			t.Fatalf("「%s」应按 heading4/heading5 成块: %v", want, h45)
 		}
 	}
 	if !containsAny(paras, "##无空格标签") {

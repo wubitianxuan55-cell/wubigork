@@ -45,6 +45,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -609,7 +610,7 @@ func (t longdocBuildTool) Schema() json.RawMessage {
   "format":{"type":"string","enum":["docx","pdf","md"],"description":"交付格式"},
   "output_path":{"type":"string","description":"交付文件落点（建议绝对路径：<会话工作目录>/方案/交付/<文件名>.docx）。相对路径按会话工作区解析（锚=workspace 或 manifest 所在工作区），推不出工作区即拒绝——不会再落到旁车启动根；扩展名须与 format 一致"},
   "workspace":{"type":"string","description":"可选：会话工作目录的绝对路径——manifest/output_path 写相对路径时用它作锚；登记模板也先查它下面的 .gaea/templates/docx/"},
-  "template":{"type":"string","description":"docx 模板：内置名 通用|公文|报告|合同|标书|技术方案（正式）|技术方案（精简），或登记格式模板名（会话工作区 .gaea/templates/docx/<名>.json 优先，其次启动根同目录）。技术方案（正式）=宋体五号 10.5pt/1.25 行距/黑体黑标题 16-13-11pt/章另起页/页边距 2.2-2.1-2.2-2.2cm/表头浅蓝灰/图片满版心——专项方案、可研、技术报告用；技术方案（精简）=10pt/1.08/章不另起页/边距 1.6cm——内部讨论稿用；标书=投标文件（封面五要素+页眉下框线）；缺省 标书"},
+  "template":{"type":"string","description":"docx 模板：内置名 通用|公文|报告|合同|标书|技术方案（正式）|技术方案（精简）|报告（规范字号版），或登记格式模板名（会话工作区 .gaea/templates/docx/<名>.json 优先，其次启动根同目录）。技术方案（正式）=宋体五号 10.5pt/1.25 行距/黑体黑标题 16-13-11pt/章另起页/页边距 2.2-2.1-2.2-2.2cm/表头浅蓝灰/图片满版心——专项方案、可研、技术报告用；技术方案（精简）=10pt/1.08/章不另起页/边距 1.6cm——内部讨论稿用；报告（规范字号版）=宋体+TNR 小四 12pt/1.5 行距/五级标题/表格样式与表头底纹/三节页码（封面无页眉页脚·目录罗马·正文「第 N 页」从 1 起）/目录收 4 级——验收报告类用；标书=投标文件（封面五要素+页眉下框线）；缺省 标书"},
   "cover":{"type":"boolean","description":"生成封面（封面已承载文档标题；正文与目录从第 1 章起——不再插入重复的标题 H1）"},
   "toc":{"type":"boolean","description":"生成目录（长文默认建议开；两遍法实测页码回填）"},
   "title_in_body":{"type":"boolean","description":"文档标题进正文首行（普通居中段落，不进目录不编号，其后首个标题不另起页）。缺省：有封面=否，无封面=是"},
@@ -770,6 +771,18 @@ func (t longdocBuildTool) Execute(_ context.Context, args json.RawMessage) (stri
 	// 并在回执如实标注回落原因，不静默降级。
 	tocNote := ""
 	if p.TOC && format == "docx" {
+		// 目录层级与三节版式随模板（2027-01-02 schema v2）：--template-spec 是
+		// 归一规格的单一出口（Go 不镜像内置模板表）；拿不到（旧脚本/解析失败）
+		// 按现行 2 级、无分节处理。
+		tocLevels, hasSections := 2, false
+		if spec, ok := docxTemplateSpec(in.Template, anc.ws); ok {
+			if t, ok2 := spec["toc"].(map[string]any); ok2 {
+				if lv, ok3 := t["levels"].(float64); ok3 && lv >= 1 && lv <= 5 {
+					tocLevels = int(lv)
+				}
+			}
+			_, hasSections = spec["sections"].(map[string]any)
+		}
 		switch {
 		case !docxScriptSupports(officeCreateDocxScript(), "--toc-spec"):
 			// 本机 create_docx.py 是旧版、不吃 --toc-spec：回填写不进文档，量了
@@ -777,7 +790,7 @@ func (t longdocBuildTool) Execute(_ context.Context, args json.RawMessage) (stri
 			// （2026-11-28 黄甲反馈）。
 			tocNote = "；目录=TOC 域（本机 create_docx.py 是旧版，不支持页码回填；打开后 Ctrl+A→F9 刷新页码）"
 		default:
-			if entries := longdocTocEntries(in.Markdown); len(entries) > 0 {
+			if entries := longdocTocEntries(in.Markdown, tocLevels); len(entries) > 0 {
 				in.TocEntries = entries
 				measured, merr := longdocMeasureTocPages(in)
 				switch {
@@ -785,8 +798,24 @@ func (t longdocBuildTool) Execute(_ context.Context, args json.RawMessage) (stri
 					in.TocEntries = nil
 					tocNote = fmt.Sprintf("；目录=TOC 域回落（静态页码不可用：%v；打开后 Ctrl+A→F9 刷新页码）", merr)
 				default:
+					// 三节版式（封面/目录/正文分节、正文页码从 1 起）下回填显示页码。
+					if hasSections {
+						measured = tocDisplayPages(measured)
+					}
 					in.TocEntries = measured
-					tocNote = fmt.Sprintf("；目录=TOC 域+实测缓存（%d 条渲染实测回填；打开即准确页码，WPS/Word 里 F9 或打印预览全联动重排；LibreOffice 口径 Word 打印可能 ±1~2 页）", len(measured))
+					missed := 0
+					for _, e := range measured {
+						if e.Page == "—" {
+							missed++
+						}
+					}
+					// 没量到页码的条目如实报数（2027-01-02 反馈批：此前只报总条数，
+					// 整页条目全是「—」的回执也写「N 条渲染实测回填」）。
+					if missed > 0 {
+						tocNote = fmt.Sprintf("；目录=TOC 域+实测缓存（%d 条渲染实测回填、%d 条未量到页码——目录里显示「—」，WPS/Word 里 F9 或打印预览重算即得；LibreOffice 口径 Word 打印可能 ±1~2 页）", len(measured)-missed, missed)
+					} else {
+						tocNote = fmt.Sprintf("；目录=TOC 域+实测缓存（%d 条渲染实测回填；打开即准确页码，WPS/Word 里 F9 或打印预览全联动重排；LibreOffice 口径 Word 打印可能 ±1~2 页）", len(measured))
+					}
 				}
 			}
 		}
@@ -824,6 +853,10 @@ func (t longdocBuildTool) Execute(_ context.Context, args json.RawMessage) (stri
 			imgNote = fmt.Sprintf("；图引 %d 处（%s 渲染核图走 doc_render）", imgRefs, format)
 		}
 	}
+	// 同排图组（2027-01-02 图组线）：连续图引行成组、同段并排——回执点数供对账。
+	if res.ImageGroups > 0 {
+		imgNote += fmt.Sprintf("；图组 %d 组并排", res.ImageGroups)
+	}
 	// 回执（2026-12-24 太化南厂基坑支护实测反馈 1.1/5.1）：首行给**解析后的绝对
 	// 路径**与本次的工作区锚——模型接着调 doc_render 直接用它，不必自己拼；其后
 	// 是模板与图片落纸读数（缩放比例小=图内字被缩小，当场告警而不是等用户看图）。
@@ -842,13 +875,21 @@ func (t longdocBuildTool) Execute(_ context.Context, args json.RawMessage) (stri
 	return b.String(), nil
 }
 
-// longdocTocHeadingRe 组装文本的 H1/H2 标题行（目录条目源）。
-var longdocTocHeadingRe = regexp.MustCompile(`^(#{1,2})\s+(.+)$`)
+// longdocTocHeadingReFor 组装文本的 H1..N 标题行正则（目录条目源）。N=模板
+// toc.levels（2027-01-02 schema v2：目录层级随模板；越界钳回现行 2 级）。
+func longdocTocHeadingReFor(levels int) *regexp.Regexp {
+	if levels < 1 || levels > 5 {
+		levels = 2
+	}
+	return regexp.MustCompile(`^(#{1,` + strconv.Itoa(levels) + `})\s+(.+)$`)
+}
 
-// longdocTocEntries 从组装文本抽目录条目（跳过围栏代码块内伪标题行）。
-func longdocTocEntries(md string) []ExportTocEntry {
+// longdocTocEntries 从组装文本抽目录条目（跳过围栏代码块内伪标题行）。levels=
+// 模板 toc.levels（脚本 --template-spec 单一出口取；1~5，越界按 2）。
+func longdocTocEntries(md string, levels int) []ExportTocEntry {
 	var out []ExportTocEntry
 	inFence := false
+	re := longdocTocHeadingReFor(levels)
 	for _, line := range strings.Split(md, "\n") {
 		s := strings.TrimSpace(line)
 		if strings.HasPrefix(s, "```") {
@@ -858,8 +899,32 @@ func longdocTocEntries(md string) []ExportTocEntry {
 		if inFence {
 			continue
 		}
-		if m := longdocTocHeadingRe.FindStringSubmatch(s); m != nil {
+		if m := re.FindStringSubmatch(s); m != nil {
 			out = append(out, ExportTocEntry{Text: strings.TrimSpace(m[2]), Level: len(m[1]), Page: "—"})
+		}
+	}
+	return out
+}
+
+// tocDisplayPages 三节版式下的页码换算（2027-01-02 schema v2 sections）：两遍法
+// 量出的是物理页，静态目录写的是显示页码（正文节页码从 1 起算）——物理页 −
+// (首条目物理页 − 1)。未匹配的条目（页码保持「—」）不动。
+func tocDisplayPages(entries []ExportTocEntry) []ExportTocEntry {
+	first := 0
+	for _, e := range entries {
+		if p, err := strconv.Atoi(e.Page); err == nil {
+			if first == 0 || p < first {
+				first = p
+			}
+		}
+	}
+	if first <= 1 {
+		return entries
+	}
+	out := append([]ExportTocEntry(nil), entries...)
+	for i := range out {
+		if p, err := strconv.Atoi(out[i].Page); err == nil {
+			out[i].Page = fmt.Sprintf("%d", p-first+1)
 		}
 	}
 	return out
@@ -909,41 +974,48 @@ func measureTocEntries(in ExportDeliverableInput,
 	if err != nil {
 		return nil, err
 	}
+	return locateTocEntries(pages, append([]ExportTocEntry(nil), in.TocEntries...)), nil
+}
+
+// locateTocEntries 量页匹配核心（2027-01-02 从 measureTocEntries 机械抽出，
+// longdoc_build 与 docx_retypeset 两遍法共用；行为与抽取前逐字一致）：pages=
+// 渲染 PDF 逐页文本（原样，函数内部归一），entries=占位条目；命中页写回 Page。
+// 匹配不到的条目页码保持「—」（如实可见，不猜）。
+func locateTocEntries(pages []string, entries []ExportTocEntry) []ExportTocEntry {
 	normPages := make([]string, len(pages))
 	for i, p := range pages {
 		normPages[i] = longdocNormForMatch(p)
 	}
-	entries := append([]ExportTocEntry(nil), in.TocEntries...)
 	keys := make([]string, len(entries))
 	for i := range entries {
 		keys[i] = longdocNormForMatch(entries[i].Text)
 	}
-	// 目录页自匹配防护（2026-12-19 审计；2026-12-26 审计 B16 补单条目目录）：
-	// pass-1 的占位目录页本身含全部条目文本，「首个命中页」会命到目录页自己
-	// （每条页码恒=目录页）。多条目按「单页命中过半且 ≥2 条」判；单条目目录上
-	// 该判据永不成立（hits 最多 1）——退化为「命中=全部条目」，但正文章页
-	// （标题恰同文）同样满足这个条件，须再有点线引导符证据（目录行
-	// 「题名····页码」的渲染形态，与 verify 的 ldvTocPage 同源：LibreOffice 渲
-	// 染链 pdftotext 的目录行带点串）才判目录页，否则单章小册的正文页会被误标、
-	// 唯一条目永远匹配不上。
+	// 目录页自匹配防护（2026-12-19 审计；2026-12-26 审计 B16 补单条目目录；2027-01-02
+	// 反馈批改判据）：pass-1 的占位目录页本身含全部条目文本，「首个命中页」会命到目录页
+	// 自己（每条页码恒=目录页）。旧判据「单页命中过半且 ≥2 条」在短册上误伤正文页——
+	// 一页正文挤着全书一半以上标题时（预设活体：摘要+第1章+1.1+1.1.1+1.1.1.1 五条同页）
+	// 整页被判成目录页、这些条目永远「—」。目录页的真正签名是「条目文本紧跟点线引导符」
+	// （LibreOffice 渲染链 pdftotext 的目录行带点串；与 verify 的 ldvTocPage 同源）：
+	// 现判据=命中 ≥1 且**过半命中带引导符**（ASCII 点串或省略号都认）——正文页的标题
+	// 后面跟的是正文不是点线，挤多少条都不误标；多页目录的续页（命中不到全书一半）也认得出来。
 	tocPage := make([]bool, len(normPages))
 	keyLeaders := make([]*regexp.Regexp, len(keys))
 	for i, k := range keys {
 		if k != "" {
-			keyLeaders[i] = regexp.MustCompile(regexp.QuoteMeta(k) + `\.{3,}`)
+			keyLeaders[i] = regexp.MustCompile(regexp.QuoteMeta(k) + `(?:\.{3,}|…+)`)
 		}
 	}
 	for pi, np := range normPages {
-		hits, leader := 0, false
+		hits, leaderHits := 0, 0
 		for j, k := range keys {
 			if k != "" && strings.Contains(np, k) {
 				hits++
 				if keyLeaders[j] != nil && keyLeaders[j].MatchString(np) {
-					leader = true
+					leaderHits++
 				}
 			}
 		}
-		if (hits >= 2 && hits*2 >= len(entries)) || (hits == len(entries) && hits >= 1 && leader) {
+		if hits >= 1 && leaderHits >= 1 && leaderHits*2 >= hits {
 			tocPage[pi] = true
 		}
 	}
@@ -980,7 +1052,7 @@ func measureTocEntries(in ExportDeliverableInput,
 			}
 		}
 	}
-	return entries, nil
+	return entries
 }
 
 // longdocNormForMatch 标题↔页文本匹配归一：剥全部空白（PDF 抽取的换行/字距

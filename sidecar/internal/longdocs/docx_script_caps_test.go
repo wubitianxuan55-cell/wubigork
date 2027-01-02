@@ -71,9 +71,10 @@ func TestDocxScriptMissing(t *testing.T) {
 	old := writeFakeDocxScript(t, ws, fakeOldCreateDocx)
 	got := docxScriptMissing(old)
 	// V4 断言旧版镜像缺 8 个扩展参数（--subtitle…--base-dir）→ V5 探测清单增补
-	// 了 --title-in-body 与内置「技术方案」两模板名（共 11 项），依据
-	// docxscriptcaps.go docxExtFlags 的 2026-12-24 注释。
-	want := "--subtitle --author --bid-copy --bid-date --toc-spec --heading-numbering --template-file --base-dir --title-in-body 技术方案（正式） 技术方案（精简）"
+	// 了 --title-in-body、内置「技术方案」两模板名与内置「报告（规范字号版）」
+	// （共 12 项），依据 docxscriptcaps.go docxExtFlags 的 2026-12-24 与
+	// 2027-01-02 注释（后者随 schema v2 预设增补，探测口径不变）。
+	want := "--subtitle --author --bid-copy --bid-date --toc-spec --heading-numbering --template-file --base-dir --title-in-body 技术方案（正式） 技术方案（精简） 报告（规范字号版）"
 	if strings.Join(got, " ") != want {
 		t.Fatalf("旧版镜像缺的扩展参数\n got %v\nwant %s", got, want)
 	}
@@ -122,7 +123,7 @@ func TestExportDocxNotesSkipsUnsupportedFlags(t *testing.T) {
 	withBootRoot(t, ws) // V4 ga.cfg{Workspace: ws} → V5 workRoot=ws
 
 	out := filepath.Join(ws, "报告.docx")
-	note, _, _, err := exportDocxNotes(ExportDeliverableInput{ // V5 返回值多一组图片落纸读数
+	note, _, _, _, err := exportDocxNotes(ExportDeliverableInput{ // V5 返回值多一组图片落纸读数
 		Markdown:         "# 第一章 概述\n\n正文。\n",
 		Template:         "标书",
 		Cover:            true,
@@ -166,7 +167,7 @@ func TestExportDocxNotesSkipsUnsupportedFlags(t *testing.T) {
 	writeFakeDocxScript(t, ws2, fakeCurrentCreateDocx())
 	withBootRoot(t, ws2)
 	out2 := filepath.Join(ws2, "报告.docx")
-	note, _, _, err = exportDocxNotes(ExportDeliverableInput{
+	note, _, _, _, err = exportDocxNotes(ExportDeliverableInput{
 		Markdown: "# t\n\nx\n", Template: "标书", Subtitle: "副标题", TocEntries: []ExportTocEntry{{Text: "t", Level: 1, Page: "1"}},
 	}, "标题", out2)
 	if err != nil {

@@ -15,8 +15,6 @@ package longdocs
 import (
 	"archive/zip"
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/xml"
 	"fmt"
 	"image"
@@ -264,15 +262,22 @@ func TestBundledCreateDocxLive(t *testing.T) {
 	}
 
 	// 跑的必须是内嵌这一份（工作区播种副本优先的查找序没被临时根意外命中）。
-	emb, err := bundledFS.ReadFile(bundledSkillScripts["docx/scripts/create_docx.py"])
+	// 2027-01-02 目录物化后缓存地址按**整目录哈希**换址（skillDirHash：按文件名
+	// 排序的文件名+字节），单文件 sha256 不再构成路径——断言改为：物化落点在
+	// 缓存根下且字节等于镜像（成套性由 TestMaterializeBundledDirSkills 钉）。
+	emb, err := bundledFS.ReadFile("bundled/docx/create_docx.py")
 	if err != nil {
 		t.Fatal(err)
 	}
-	sum := sha256.Sum256(emb)
-	cached := filepath.Join(os.Getenv("LOCALAPPDATA"), "gaea", "builtin-skills",
-		hex.EncodeToString(sum[:6]), "docx", "scripts", "create_docx.py")
-	if got, err := os.ReadFile(cached); err != nil || !bytes.Equal(got, emb) {
-		t.Fatalf("物化副本与内嵌脚本不一致: %v", err)
+	cached, merr := materializeBundledScript("docx/scripts/create_docx.py")
+	if merr != nil {
+		t.Fatalf("物化内嵌脚本失败: %v", merr)
+	}
+	if !strings.HasPrefix(filepath.ToSlash(cached), filepath.ToSlash(bundledSkillCacheRoot())+"/") {
+		t.Fatalf("物化落点应在缓存根下: %q", cached)
+	}
+	if got, rerr := os.ReadFile(cached); rerr != nil || !bytes.Equal(lfOnly(got), lfOnly(emb)) {
+		t.Fatalf("物化副本与内嵌脚本不一致: %v", rerr)
 	}
 
 	doc := parseDocXML(t, readZipEntry(t, filepath.Join(root, "out", "live.docx"), "word/document.xml"))
@@ -365,14 +370,21 @@ func TestBundledCreateDocxLive(t *testing.T) {
 	if caption.child("pPr") == nil || caption.child("pPr").child("keepNext") == nil {
 		t.Fatal("表题注缺 w:keepNext（题注可能与表体分页）")
 	}
-	picAt, pics := -1, 0
+	picAt, pics, drawings := -1, 0, 0
 	for i, k := range kids {
 		if k.name.Local == "p" && k.has("drawing") {
 			picAt, pics = i, pics+1
+			drawings += len(childrenNamedDeep(k, "drawing"))
 		}
 	}
-	if pics != 3 {
-		t.Fatalf("正文图段落 = %d，要 3", pics)
+	// 2027-01-02 图组线（fbmyab70br-0）：图1-2 与图1-3 两行连续图引（中间无空行/
+	// 无题注行/无其他块）成同排图组——一个段落两张 drawing；图1-1 独行仍是独立
+	// 图段。图段落数 3→2，drawing 总数恒 3（「图行被吞」的原始断言面不变）。
+	if pics != 2 {
+		t.Fatalf("正文图段落 = %d，要 2（连续图引行成同排图组）", pics)
+	}
+	if drawings != 3 {
+		t.Fatalf("内嵌 drawing 总数 = %d，要 3（图行被吞或工作区相对路径没按 --base-dir 解析）", drawings)
 	}
 	// 被吞的图引会以 Markdown 原文漏进正文段：一段都不许有。
 	for i, k := range kids {

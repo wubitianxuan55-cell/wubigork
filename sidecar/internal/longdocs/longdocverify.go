@@ -151,10 +151,11 @@ type ldvParams struct {
 	ExpectFigs   *int      `json:"expect_figs"`
 	ExpectTabs   *int      `json:"expect_tabs"`
 	Placeholders []string  `json:"placeholders"`
-	Required     []string  `json:"required"`    // provenance：现行口径必备词（缺一 fail）
-	Allow        []string  `json:"allow"`       // provenance：允许语境（命中所在分句含其一=不计）
-	Tone         bool      `json:"tone"`        // provenance：扫内部口吻/过程口径词（LdvTonePatterns）
-	DetailFile   string    `json:"detail_file"` // layout：逐条明细落盘路径（可选；同类硬伤聚合成行后，逐条页码与数值全量写这里）
+	Required     []string  `json:"required"`      // provenance：现行口径必备词（缺一 fail）
+	Allow        []string  `json:"allow"`         // provenance：允许语境（命中所在分句含其一=不计）
+	Tone         bool      `json:"tone"`          // provenance：扫内部口吻/过程口径词（LdvTonePatterns）
+	DetailFile   string    `json:"detail_file"`   // layout：逐条明细落盘路径（可选；同类硬伤聚合成行后，逐条页码与数值全量写这里）
+	PDF          string    `json:"pdf"`           // tables：可选——已渲染好的 PDF（给了直接读文字层免渲染；缺省 docx 内部转临时 PDF）
 	ScopeChapter bool      `json:"scope_chapter"` // chapter/provenance：整册 docx 按本章标题切片对账（fbmyab80ki-0：整册校样里其他章的图片/占位词不再计入本章）
 	// anchor 本次调用的会话工作区锚（Execute 里从 args 推，2026-12-26 审计 B6）；
 	// 非入参字段（无 json 标签，Unmarshal 恒零值）。
@@ -167,18 +168,19 @@ func (longdocVerifyTool) Name() string   { return "longdoc_verify" }
 func (longdocVerifyTool) ReadOnly() bool { return true }
 
 func (longdocVerifyTool) Description() string {
-	return "方案档专属交付验证（只读、确定性、零 LLM；技术标实测验证体系工具化）。六门：chapter=单章验收（题注↔引用↔章末索引三方同步+图引存在性+docx 内嵌图 md5 逐一比对+占位残留+禁用词否定语境排除+口径词计数）；cross=跨章核查（图表编号跨章唯一+引用↔题注并集对账+跨章引用语义初筛〔引用句↔被引标题 bigram 重合，低重合=引用错表高疑标记，不判 fail〕+禁用词全册+口径词×各章出现矩阵+各章字数）；book=整册终验（docx 内嵌数/占位文本/章标题在册/styles.xml 颜色字号字面量读数〔只列在用标题样式〕/页眉页脚域/分节数/源 md 完整）；ink=渲染页像素判色（doc_render 出图后暗部平均色，饱和度差>25 判彩色——标题改色是否真生效用它）；layout=版面机检（空白页/墨覆盖两口径〔整页面积与已占用版面分母同给〕/图片有效 ppi/文本越界 bbox/稀疏页 warn）；provenance=口径纯度门（禁用词/旧口径词/必备词对成册交付全文层扫描：docx 正文含表格+页眉+页脚、pdf 逐页文本；图内文字不在文本层，由技能纪律承接）。期望图表数/禁用词/口径词等项目耦合项全部调用时传参。清单结构机检另有 longdoc_manifest check；编号撞号跳号单章内形态用 md_validate（paths 多文件=全册并集对账）。"
+	return "方案档专属交付验证（只读、确定性、零 LLM；技术标实测验证体系工具化）。七门：chapter=单章验收（题注↔引用↔章末索引三方同步+图引存在性+docx 内嵌图 md5 逐一比对+占位残留+禁用词否定语境排除+口径词计数）；cross=跨章核查（图表编号跨章唯一+引用↔题注并集对账+跨章引用语义初筛〔引用句↔被引标题 bigram 重合，低重合=引用错表高疑标记，不判 fail〕+禁用词全册+口径词×各章出现矩阵+各章字数）；book=整册终验（docx 内嵌数/占位文本/章标题在册/styles.xml 颜色字号字面量读数〔只列在用标题样式〕/红字占位残留/页眉页脚域/分节数/源 md 完整）；ink=渲染页像素判色（doc_render 出图后暗部平均色，饱和度差>25 判彩色——标题改色是否真生效用它）；layout=版面机检（空白页/墨覆盖两口径〔整页面积与已占用版面分母同给〕/图片有效 ppi/文本越界 bbox/稀疏页 warn）；provenance=口径纯度门（禁用词/旧口径词/必备词对成册交付全文层扫描：docx 正文含表格+页眉+页脚、pdf 逐页文本；图内文字不在文本层，由技能纪律承接）；tables=表格完整性门（docx 正文表格逐表逐行逐格 ↔ 渲染 PDF 文字层去空白字符二元组覆盖率对账——整行丢失=缺行硬伤 fail、单格缺失或不确定=缺格 warn；可选 pdf= 直给已渲染件免渲染）。期望图表数/禁用词/口径词等项目耦合项全部调用时传参。清单结构机检另有 longdoc_manifest check；编号撞号跳号单章内形态用 md_validate（paths 多文件=全册并集对账）。"
 }
 
 func (longdocVerifyTool) Schema() json.RawMessage {
 	return json.RawMessage(`{
 "type":"object","required":["action"],
 "properties":{
-  "action":{"type":"string","enum":["chapter","cross","book","ink","layout","provenance"],"description":"chapter=单章验收；cross=跨章核查；book=整册终验；ink=像素判色（png 或 docx 直入，内部渲染页图）；layout=版面机检（空白页/墨覆盖两口径/图片有效dpi/文本越界/稀疏页——docx 或 pdf 输入）；provenance=口径纯度（禁用词/旧口径词/必备词对 docx 正文+页眉+页脚或 pdf 逐页文本层全扫；逐段匹配不跨段拼接，命中带位置与前后文；tone=true 扫内部口吻与过程口径词）"},
+  "action":{"type":"string","enum":["chapter","cross","book","ink","layout","provenance","tables"],"description":"chapter=单章验收；cross=跨章核查；book=整册终验；ink=像素判色（png 或 docx 直入，内部渲染页图）；layout=版面机检（空白页/墨覆盖两口径/图片有效dpi/文本越界/稀疏页——docx 或 pdf 输入）；provenance=口径纯度（禁用词/旧口径词/必备词对 docx 正文+页眉+页脚或 pdf 逐页文本层全扫；逐段匹配不跨段拼接，命中带位置与前后文；tone=true 扫内部口吻与过程口径词）；tables=表格完整性（docx 表格逐行逐格 ↔ 渲染 PDF 文字层去空白字符二元组覆盖率对账——整行丢失=缺行 fail、单格缺失=warn；可选 pdf= 直给免渲染）"},
   "path":{"type":"string","description":"chapter：章节 md 路径；layout：也可用它指 docx 文件（与 docx 二选一）"},
   "paths":{"type":"array","items":{"type":"string"},"description":"cross/book：md 清单（book=各章源文件，用于章标题在册与源文件完整）"},
-  "docx":{"type":"string","description":"chapter/book/layout：docx 输入（chapter=单章导出件，book=整册，layout=版面机检对象）"},
+  "docx":{"type":"string","description":"chapter/book/layout/tables：docx 输入（chapter=单章导出件，book=整册，layout=版面机检对象，tables=表格对账对象）"},
   "png":{"type":"string","description":"ink：页 PNG 路径（可选；给了直用）"},
+  "pdf":{"type":"string","description":"tables：可选——已渲染好的 PDF（给了直接读其文字层免渲染）；缺省把 docx 内部转临时 PDF 再取逐页文本"},
   "page":{"type":"integer","description":"ink：docx 直入时渲染的页码（1-based，缺省 1）"},
   "bands":{"type":"array","items":{"type":"object","properties":{"label":{"type":"string"},"top":{"type":"number"},"bottom":{"type":"number"}}},"description":"ink：水平采样条带（y 比例 0-1）；缺省 页眉/标题行/正文两段/页脚"},
   "workspace":{"type":"string","description":"可选：会话工作目录的绝对路径——path/docx/png/paths 写相对路径时用它作锚（与 longdoc_build 同口径，2026-12-26 审计 B6：模型按 build 的口径带了 workspace 却在 verify 里不生效）；不给且推不出时相对路径按旁车启动根解析（读语义：根不对=「不存在」，不会写错地方）"},
@@ -198,10 +200,10 @@ func (longdocVerifyTool) Schema() json.RawMessage {
 }
 
 // ldvAnchorFromArgs 从调用参数推会话工作区锚（2026-12-26 审计 B6）：显式
-// workspace > docx/png/path/paths 里第一个能推出工作区的绝对路径。verify 的
-// 入参里没有别的文件类参数（bands/词表都不是路径），keys 就这四个。
+// workspace > docx/png/path/paths/pdf 里第一个能推出工作区的绝对路径。verify 的
+// 入参里没有别的文件类参数（bands/词表都不是路径），keys 就这五个。
 func ldvAnchorFromArgs(args json.RawMessage) longdocAnchor {
-	return longdocCallAnchor(args, "docx", "png", "path", "paths")
+	return longdocCallAnchor(args, "docx", "png", "path", "paths", "pdf")
 }
 
 // ReadTarget 主读目标（访问策略面）：按 action 取 path/docx/png/paths[0]。
@@ -235,6 +237,8 @@ func (longdocVerifyTool) ReadTarget(args json.RawMessage) (string, bool) {
 		if strings.TrimSpace(primary) == "" {
 			primary = p.Path
 		}
+	case "tables":
+		primary = p.Docx // pdf= 是可选的渲染替代腿，主读对象恒是 docx
 	}
 	if strings.TrimSpace(primary) == "" {
 		return "", false
@@ -332,8 +336,13 @@ func (t longdocVerifyTool) Execute(ctx context.Context, args json.RawMessage) (s
 		return t.runLayout(ctx, &p)
 	case "provenance":
 		return t.runProvenance(&p)
+	case "tables":
+		if strings.TrimSpace(p.Docx) == "" {
+			return "", fmt.Errorf("tables 门需要 docx=<整册或章节 docx>（可选 pdf=<已渲染 PDF> 免渲染）")
+		}
+		return t.runTables(&p)
 	default:
-		return "", fmt.Errorf("未知 action %q（chapter/cross/book/ink/layout/provenance）", p.Action)
+		return "", fmt.Errorf("未知 action %q（chapter/cross/book/ink/layout/provenance/tables）", p.Action)
 	}
 }
 
@@ -1101,6 +1110,29 @@ func (t longdocVerifyTool) runBook(p *ldvParams) (string, error) {
 	if pb := ldvParaPageBreakReadout(dxPath); pb != "" {
 		r.line("    段落级另起页：%s（样式层读数=否时以这里为准——实际分页行为由段落级直接格式决定）", pb)
 	}
+	// ③c 红字读数（反馈批 2027-01-02）：FF0000 run = <red> 占位红字标记，正式
+	// 交付前必须清零——此前只有生成器 warnings 里有这一眼，成册复验时没人看。
+	// 字面量读数（warn 不 fail）；N=0 只出计数行。
+	if n, paras, rerr := ldvRedTextRuns(dxPath); rerr != nil {
+		r.line("[3+] 红字占位读数不可用（%v）", rerr)
+	} else {
+		r.line("[3+] 红字占位 %d 处", n)
+		if n > 0 {
+			shown := paras
+			if len(shown) > 8 {
+				shown = shown[:8]
+			}
+			locs := make([]string, 0, len(shown))
+			for _, no := range shown {
+				locs = append(locs, fmt.Sprintf("第%d段", no))
+			}
+			more := ""
+			if len(paras) > 8 {
+				more = fmt.Sprintf(" 等 %d 处", n)
+			}
+			r.line("    [warn] 红字占位残留 %d 处（%s%s）——交付前清零（红字=占位标记，正式文本不带）", n, strings.Join(locs, "、"), more)
+		}
+	}
 	// ④ 页眉页脚与分节（存在性+域指令；分节数=页码连续性口径）。
 	hasHdr, ftr, sects := ldvHeaderFooterSections(dxPath)
 	r.line("[4] 页眉 %s；页脚 %s；分节数 %d（单节=页码连续口径）",
@@ -1225,6 +1257,68 @@ func ldvParaPageBreakReadout(path string) string {
 		parts = append(parts, fmt.Sprintf("无样式×%d", noStyle))
 	}
 	return fmt.Sprintf("%d 处（%s）", total, strings.Join(parts, "、"))
+}
+
+// ldvRedTextRuns 数 document.xml 里 FF0000（红字占位标记，<red> 行内标记的渲染
+// 形态）的 run：返回（总数，所在段号序表）。大小写不敏感（Word/WPS 存盘会出
+// 小写 ff0000）；位置口径同 ldvDocxParagraphs 的 paraNo（w:p 首层出现序，表格内
+// 段落也计，文本框嵌套段不另计）。只数 run 内的 w:color（pPr 段落标记位 rPr 里的
+// 同色不算 run）；一个 run 只计一次。
+func ldvRedTextRuns(docxPath string) (int, []int, error) {
+	zr, err := zip.OpenReader(docxPath)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer func() { _ = zr.Close() }()
+	doc := ldvReadZipEntry(zr, "word/document.xml")
+	if doc == "" {
+		return 0, nil, fmt.Errorf("document.xml 缺失")
+	}
+	dec := xml.NewDecoder(strings.NewReader(doc))
+	n, pDepth, rDepth, paraNo := 0, 0, 0, 0
+	runCounted := false
+	var paras []int
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			break
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			switch t.Name.Local {
+			case "p":
+				pDepth++
+				if pDepth == 1 {
+					paraNo++
+				}
+			case "r":
+				rDepth++
+				runCounted = false
+			case "color":
+				if pDepth >= 1 && rDepth >= 1 && !runCounted {
+					for _, a := range t.Attr {
+						if a.Name.Local == "val" && strings.EqualFold(strings.TrimSpace(a.Value), "FF0000") {
+							runCounted = true
+							n++
+							paras = append(paras, paraNo)
+						}
+					}
+				}
+			}
+		case xml.EndElement:
+			switch t.Name.Local {
+			case "p":
+				if pDepth > 0 {
+					pDepth--
+				}
+			case "r":
+				if rDepth > 0 {
+					rDepth--
+				}
+			}
+		}
+	}
+	return n, paras, nil
 }
 
 // ldvChapterRawSlice 整册 docx 按本章标题切片（fbmyab80ki-0）：取 document.xml
@@ -1764,6 +1858,352 @@ func ldvHeaderFooterSections(path string) (bool, string, int) {
 	return hdr, ftr, sects
 }
 
+// ── tables：表格完整性门（fbmya7t2iq-0；反馈批 2027-01-02 §1.7）────────────
+//
+// layout 门只查空白页/越界/ppi/稀疏页，「渲染后整行丢失」不在任何门内——本门
+// 从 document.xml 逐表逐行逐格取文本，与渲染 PDF 文字层对账。对账口径：去全部
+// 空白后做字符二元组覆盖率——对表格内多行单元格被 pdftotext 逐行交错、单元格
+// 内折行都稳（行序打乱不影响格内连字段的在否，只丢折行边界的一两个 bigram）。
+// 覆盖率 ≥0.85 判在、<0.5 判缺、其间判不确定；行内可判定格（去空白 ≥4 字）
+// 全部判缺=缺行（硬伤，同表相邻缺行并区间）；部分判缺或不确定=缺格（warn）；
+// 无可判定格的行只计数不判。只看正文（页眉页脚是独立部件，本就不在 document.xml）。
+
+// ldvTableText document.xml 里的一张表：逐行逐格文本。格文本=该格全部 w:t 拼接
+// （多 run/多段照并）；gridSpan 锚格照常携带文本；vMerge 续格（w:val 缺省或
+// "continue"）当空文本——渲染器不画续格内容，但 PDF 转 docx、WPS 存盘等来源
+// 会在续格里留下文字，照并进格文本会让「整行只有续格带字」被误判缺行
+// （2027-01-02 审查补）。嵌套表（格内表）的文本并入外层格，行格结构只按最外层表切。
+type ldvTableText struct {
+	Rows [][]string
+}
+
+// ldvDocxTables 读 word/document.xml 逐表逐行逐格文本。
+func ldvDocxTables(docxPath string) ([]ldvTableText, error) {
+	zr, err := zip.OpenReader(docxPath)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = zr.Close() }()
+	doc := ldvReadZipEntry(zr, "word/document.xml")
+	if doc == "" {
+		return nil, fmt.Errorf("document.xml 缺失（不是 docx 或包坏了）")
+	}
+	dec := xml.NewDecoder(strings.NewReader(doc))
+	var tables []ldvTableText
+	var curTable ldvTableText
+	var curRow []string
+	var curCell strings.Builder
+	tblDepth, inCell, inT, vmContinue := 0, false, false, false
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			break
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			switch t.Name.Local {
+			case "tbl":
+				tblDepth++
+				if tblDepth == 1 {
+					curTable = ldvTableText{}
+				}
+			case "tr":
+				if tblDepth == 1 {
+					curRow = nil
+				}
+			case "tc":
+				if tblDepth == 1 {
+					inCell = true
+					curCell.Reset()
+					vmContinue = false
+				}
+			case "vMerge":
+				// 续格置位（val 缺省=continue；restart 与无 vMerge 照常收文）。
+				// 只看最外层格——嵌套表自己的 vMerge 与外层格无关。
+				if tblDepth == 1 && inCell {
+					val := ""
+					for _, a := range t.Attr {
+						if a.Name.Local == "val" {
+							val = a.Value
+						}
+					}
+					if val == "" || strings.EqualFold(strings.TrimSpace(val), "continue") {
+						vmContinue = true
+					}
+				}
+			case "t":
+				inT = true
+			}
+		case xml.EndElement:
+			switch t.Name.Local {
+			case "t":
+				inT = false
+			case "tc":
+				if tblDepth == 1 && inCell {
+					curRow = append(curRow, curCell.String())
+					inCell = false
+				}
+			case "tr":
+				if tblDepth == 1 {
+					curTable.Rows = append(curTable.Rows, curRow)
+				}
+			case "tbl":
+				if tblDepth == 1 {
+					tables = append(tables, curTable)
+				}
+				if tblDepth > 0 {
+					tblDepth--
+				}
+			}
+		case xml.CharData:
+			// 嵌套表（格内表）的 w:t 也并进外层格（inCell 只在外层 tc 上置位）；
+			// 续格内容不收（渲染器不画，收了会假缺行/假缺格）。
+			if inT && inCell && !vmContinue {
+				curCell.Write(t)
+			}
+		}
+	}
+	return tables, nil
+}
+
+// ldvCellState 单格判定：在 / 缺 / 不确定（覆盖率 ≥0.85 在、<0.5 缺、其间不确定）。
+type ldvCellState int
+
+const (
+	ldvCellPresent ldvCellState = iota
+	ldvCellMissing
+	ldvCellUncertain
+)
+
+// ldvCellVerdict 一个可判定格的对账结果（Table/Row/Col 均 1-based）。
+type ldvCellVerdict struct {
+	Table, Row, Col int
+	Text            string // 去空白后的格文本
+	Cover           float64
+	State           ldvCellState
+}
+
+// ldvMissingRowRange 同表相邻缺行合并成的区间（Table/From/To 均 1-based）；
+// Preview=区间首行首个可判定格文本预览（去空白，≤16 字）。
+type ldvMissingRowRange struct {
+	Table, From, To int
+	Preview         string
+}
+
+// ldvTableStat 逐表读数：行数 / 可判定行数 / 无可判定格行数。
+type ldvTableStat struct {
+	Rows      int
+	Judgeable int
+	NoJudge   int
+}
+
+// ldvTablesVerdict tables 门对账结论（纯函数输出，直喂样本可判）。
+type ldvTablesVerdict struct {
+	Tables        int
+	Rows          int
+	JudgeableRows int
+	NoJudgeRows   int
+	PDFPages      int
+	PerTable      []ldvTableStat
+	MissingRows   []ldvMissingRowRange
+	MissingRowsN  int // 缺行总行数（并区间后的行数合计）
+	MissingCells  []ldvCellVerdict
+}
+
+// ldvDropSpace 判定归一：去全部空白（格文本与 PDF 语料同一口径）。
+func ldvDropSpace(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) {
+			return -1 // strings.Map 负值=丢字符
+		}
+		return r
+	}, s)
+}
+
+// ldvTablesReconcile 对账核心（纯函数，便于直喂样本）：docx 表格文本 + PDF 逐页
+// 文本 → 判定结构。语料=全部页文本拼接去空白建字符二元组集；格=去空白后 ≥4 字
+// 才可判定，算其二元组覆盖率（折行/交错只丢边界对，不误伤整格）。
+func ldvTablesReconcile(tables []ldvTableText, pdfPages []string) ldvTablesVerdict {
+	corpus := ldvDropSpace(strings.Join(pdfPages, "\n"))
+	cr := []rune(corpus)
+	bigrams := make(map[string]bool, len(cr))
+	for i := 0; i+1 < len(cr); i++ {
+		bigrams[string(cr[i:i+2])] = true
+	}
+	v := ldvTablesVerdict{Tables: len(tables), PDFPages: len(pdfPages)}
+	for ti, tbl := range tables {
+		st := ldvTableStat{Rows: len(tbl.Rows)}
+		prevMiss := 0 // 同表上一个缺行的行号（1-based；0=上一行不是缺行）
+		for ri, row := range tbl.Rows {
+			v.Rows++
+			var decidable []ldvCellVerdict
+			for ci, cell := range row {
+				norm := ldvDropSpace(cell)
+				nr := []rune(norm)
+				if len(nr) < 4 {
+					continue // 短格不可判定
+				}
+				total := len(nr) - 1
+				hit := 0
+				for i := 0; i+1 < len(nr); i++ {
+					if bigrams[string(nr[i:i+2])] {
+						hit++
+					}
+				}
+				cover := float64(hit) / float64(total)
+				state := ldvCellPresent
+				switch {
+				case cover < 0.5:
+					state = ldvCellMissing
+				case cover < 0.85:
+					state = ldvCellUncertain
+				}
+				decidable = append(decidable, ldvCellVerdict{Table: ti + 1, Row: ri + 1, Col: ci + 1, Text: norm, Cover: cover, State: state})
+			}
+			if len(decidable) == 0 {
+				st.NoJudge++ // 无可判定格的行：只计数不判
+				v.NoJudgeRows++
+				prevMiss = 0
+				continue
+			}
+			st.Judgeable++
+			v.JudgeableRows++
+			allMissing := true
+			for _, c := range decidable {
+				if c.State != ldvCellMissing {
+					allMissing = false
+				}
+			}
+			if allMissing {
+				v.MissingRowsN++
+				if prevMiss == ri { // 上一行（行号 ri）就是缺行 → 相邻，并区间
+					v.MissingRows[len(v.MissingRows)-1].To = ri + 1
+				} else {
+					v.MissingRows = append(v.MissingRows, ldvMissingRowRange{Table: ti + 1, From: ri + 1, To: ri + 1, Preview: ldvShort(decidable[0].Text, 16)})
+				}
+				prevMiss = ri + 1
+				continue
+			}
+			prevMiss = 0
+			for _, c := range decidable {
+				if c.State != ldvCellPresent {
+					v.MissingCells = append(v.MissingCells, c)
+				}
+			}
+		}
+		v.PerTable = append(v.PerTable, st)
+	}
+	return v
+}
+
+// ldvTablesMissingRuleLine 缺行聚合行：≤4 个区间逐个列（区间+格文预览 ≤16 字），
+// 更多列前 4 个+「等 N 个区间」。缺行通常少量；大批缺行也聚合成一行防刷屏
+// （2026-12-27 回执聚合批同思想）。
+func ldvTablesMissingRuleLine(ranges []ldvMissingRowRange, nRows int) string {
+	const maxShown = 4
+	parts := make([]string, 0, min(maxShown, len(ranges)))
+	for i, m := range ranges {
+		if i >= maxShown {
+			break
+		}
+		seg := fmt.Sprintf("表 %d·行 %d", m.Table, m.From)
+		if m.To > m.From {
+			seg += fmt.Sprintf("–%d", m.To)
+		}
+		parts = append(parts, fmt.Sprintf("%s（格文「%s」）", seg, m.Preview))
+	}
+	more := ""
+	if len(ranges) > maxShown {
+		more = fmt.Sprintf(" 等 %d 个区间", len(ranges))
+	}
+	return fmt.Sprintf("表格缺行 ×%d：%s%s——整行内容没有出现在渲染 PDF 文字层（渲染后整行丢失）", nRows, strings.Join(parts, "；"), more)
+}
+
+// runTables 表格完整性门：docx 表格 ↔ 渲染 PDF 文字层对账。pdf= 直给已渲染件
+// 免渲染；缺省按 runLayout 手法转临时 PDF 再取逐页文本——渲染两步走量页 seam
+// longdocConvertToPdf / longdocPDFPageTexts（longdoctools.go；测试可替换）。
+func (t longdocVerifyTool) runTables(p *ldvParams) (string, error) {
+	dxPath, err := p.anchor.resolveRead(p.Docx, "docx")
+	if err != nil {
+		return "", err
+	}
+	tables, terr := ldvDocxTables(dxPath)
+	if terr != nil {
+		return "", fmt.Errorf("docx 表格读取失败: %w", terr)
+	}
+	r := &ldvReceipt{}
+	if len(tables) == 0 {
+		r.line("docx 无表格（tables 门无可对账对象）")
+		return r.String("longdoc_verify · tables"), nil
+	}
+	var pages []string
+	if strings.TrimSpace(p.PDF) != "" {
+		pdfPath, perr := p.anchor.resolveRead(p.PDF, "pdf")
+		if perr != nil {
+			return "", perr
+		}
+		pages, err = longdocPDFPageTexts(pdfPath)
+		if err != nil {
+			return "", fmt.Errorf("tables 门 PDF 文字层读取失败: %w", err)
+		}
+	} else {
+		tmp, cerr := os.CreateTemp("", "gaea-tables-*.pdf")
+		if cerr != nil {
+			return "", cerr
+		}
+		tmpPath := tmp.Name()
+		_ = tmp.Close()
+		defer func() { _ = os.Remove(tmpPath) }()
+		if cerr := longdocConvertToPdf(dxPath, tmpPath); cerr != nil {
+			return "", fmt.Errorf("tables 门 docx→PDF 渲染失败: %w", cerr)
+		}
+		pages, err = longdocPDFPageTexts(tmpPath)
+		if err != nil {
+			return "", fmt.Errorf("tables 门 PDF 文字层读取失败: %w", err)
+		}
+	}
+	v := ldvTablesReconcile(tables, pages)
+	r.line("对账概览：docx 表 %d 张、行 %d、可判定行 %d；PDF %d 页（格文本 ↔ 文字层去空白字符二元组覆盖率：≥0.85 在／<0.5 缺／其间不确定）",
+		v.Tables, v.Rows, v.JudgeableRows, v.PDFPages)
+	for i, st := range v.PerTable {
+		if st.NoJudge > 0 {
+			r.line("[1] 表 %d：行 %d（可判定 %d，无可判定格行 %d 只计数）", i+1, st.Rows, st.Judgeable, st.NoJudge)
+		} else {
+			r.line("[1] 表 %d：行 %d（可判定 %d）", i+1, st.Rows, st.Judgeable)
+		}
+	}
+	if len(v.MissingRows) > 0 {
+		r.failRule(ldvTablesMissingRuleLine(v.MissingRows, v.MissingRowsN),
+			fmt.Sprintf("表格缺行 %d 行（%d 个区间）", v.MissingRowsN, len(v.MissingRows)))
+	}
+	if len(v.MissingCells) > 0 {
+		if len(v.MissingCells) <= 6 {
+			for _, c := range v.MissingCells {
+				verdict := "缺"
+				if c.State == ldvCellUncertain {
+					verdict = "不确定"
+				}
+				r.line("    [warn] 缺格：表 %d·行 %d 格 %d「%s」（覆盖率 %.2f，%s——单格缺失或被折行打散，目视确认）",
+					c.Table, c.Row, c.Col, ldvShort(c.Text, 16), c.Cover, verdict)
+			}
+		} else {
+			parts := make([]string, 0, 3)
+			for i, c := range v.MissingCells {
+				if i >= 3 {
+					break
+				}
+				parts = append(parts, fmt.Sprintf("表 %d·行 %d 格 %d「%s」", c.Table, c.Row, c.Col, ldvShort(c.Text, 16)))
+			}
+			r.line("    [warn] 缺格 ×%d：%s 等 %d 处（单格缺失或介于判定线之间——逐格核对）", len(v.MissingCells), strings.Join(parts, "、"), len(v.MissingCells))
+		}
+	}
+	if len(v.MissingRows) == 0 {
+		r.line("✓ 表格完整性通过（缺行 0）")
+	}
+	r.line("tables 门说明：只对 docx 正文表格（document.xml 的 w:tbl；格=全部 w:t 拼接，合并格续格无文本只计一次）；去空白 <4 字的格不可判定；缺行=渲染后整行丢失（硬伤），缺格=warn 不拦门。")
+	return r.String("longdoc_verify · tables"), nil
+}
+
 // ── ink：像素判色 ───────────────────────────────────────────────────────────
 
 // ldvRenderPageRange 渲染缝（2026-12-26 审计 B2 回归钉用；生产=docmd 真链）。
@@ -1971,21 +2411,21 @@ func (t longdocVerifyTool) runLayout(ctx context.Context, p *ldvParams) (string,
 	// ③ 图片面：有效 ppi + 图面折算占版（逐页图面同时留给 ⑤ 的稀疏页豁免）。
 	var imgs []docmd.PDFImageInfo
 	imgs, ierr := docmd.PDFImagesInfo(pdfPath)
-		if ierr == nil {
-			low := 0
-			var lowItems []string
-			var imgAreaPt float64
-			var pagesAreaPt float64
-			for _, pg := range pages {
-				pagesAreaPt += pg.Width * pg.Height
-			}
-			// 源图清晰度纪律（fbmyab70cs-0）：有效 ppi 按渲染输出像素计——重采样
-			// 放大的低清源图（旧稿缩略图 PIL 拉大后插入）同样合格，输出 ppi 合格
-			// ≠ 源图清晰。确定性「源图原始像素 vs 落纸宽度」审计归 fig_inventory
-			// docx 能力件；这里把口径钉在回执里防机检误导验收。
-			if strings.EqualFold(filepath.Ext(strings.TrimSpace(p.Docx)), ".docx") && len(imgs) > 0 {
-				r.line("    [warn] 有效 ppi 按渲染输出像素计——重采样放大的低清源图同样合格（输出 ppi 合格≠源图清晰）；老图小图按原始像素×落纸宽度折算真 ppi 核对")
-			}
+	if ierr == nil {
+		low := 0
+		var lowItems []string
+		var imgAreaPt float64
+		var pagesAreaPt float64
+		for _, pg := range pages {
+			pagesAreaPt += pg.Width * pg.Height
+		}
+		// 源图清晰度纪律（fbmyab70cs-0）：有效 ppi 按渲染输出像素计——重采样
+		// 放大的低清源图（旧稿缩略图 PIL 拉大后插入）同样合格，输出 ppi 合格
+		// ≠ 源图清晰。确定性「源图原始像素 vs 落纸宽度」审计归 fig_inventory
+		// docx 能力件；这里把口径钉在回执里防机检误导验收。
+		if strings.EqualFold(filepath.Ext(strings.TrimSpace(p.Docx)), ".docx") && len(imgs) > 0 {
+			r.line("    [warn] 有效 ppi 按渲染输出像素计——重采样放大的低清源图同样合格（输出 ppi 合格≠源图清晰）；老图小图按原始像素×落纸宽度折算真 ppi 核对")
+		}
 		for _, im := range imgs {
 			// 插入尺寸（in）=像素/ppi → ×72 折 pt²。此前分子按 in²、分母按 pt²
 			// （且只取第一页），差 72²=5184 倍——真实 16% 占版报成 0.0%（太化南厂

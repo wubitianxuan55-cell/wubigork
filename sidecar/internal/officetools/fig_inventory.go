@@ -3,8 +3,9 @@
 // ![](路径) 图引用，产出图件台账——编号 / 名称 / 首见位置 / 从各章节目录出发的
 // 引用相对路径 / 文件存在性 / 像素尺寸（PNG IHDR、JPEG SOF 段）。此前子代理逐张
 // 手工反查（preserve_images 导出的哈希文件名对不上题注、插图前要二次 glob 确认、
-// 落纸 ppi 无读数），一个工具并掉四条诉求。只读：台账以 Markdown 表格回执返回，
-// 要落盘由模型用文件工具自行写。
+// 落纸 ppi 无读数），一个工具并掉四条诉求。台账以 Markdown 表格回执返回，md 模式
+// 只读，要落盘由模型用文件工具自行写。2027-01-02 反馈批（fbmyab70ca-0）加
+// mode=docx_media：.docx 不转 md、直接读包盘内嵌媒体（见 fig_inventory_docx.go）。
 package officetools
 
 import (
@@ -28,22 +29,29 @@ func NewFigInventoryTool(workRoot string) *FigInventoryTool {
 func (FigInventoryTool) Name() string { return "fig_inventory" }
 
 func (FigInventoryTool) Description() string {
-	return "图件台账生成/核验（只读）：扫描章节 md 的图题注（图X-Y 名称）与 ![](路径) 图引用，逐图产出台账——编号、名称、首见位置、从各章节目录出发的引用相对路径、文件存在性、像素尺寸（PNG/JPEG）。并行分章写作的插图核验就用它：插图前先查台账确认图已落盘可引、交稿前跑一遍核对每个题注都有真图、哈希文件名与题注的对应关系一眼看清。paths 传多章=合并台账（同图多章引用会归到同一行并列出各章引用）。只读，不经模型；要落盘台账由你用文件工具写。"
+	return "图件台账生成/核验：扫描章节 md 的图题注（图X-Y 名称）与 ![](路径) 图引用，逐图产出台账——编号、名称、首见位置、从各章节目录出发的引用相对路径、文件存在性、像素尺寸（PNG/JPEG）。并行分章写作的插图核验就用它：插图前先查台账确认图已落盘可引、交稿前跑一遍核对每个题注都有真图、哈希文件名与题注的对应关系一眼看清。paths 传多章=合并台账（同图多章引用会归到同一行并列出各章引用）。mode=docx_media 换个吃法：paths 全为 .docx 时直接读包盘点内嵌媒体——逐个正文内联图按文档序一行（媒体/格式/原始像素/显示尺寸cm/真ppi/所在标题路径/前后文/前后题注/SHA256 前 12 位/被正文引用次数/段内图数，>1 即图组），并列出未被正文引用的媒体（页眉/页脚引用者标注，没被任何部件引用的标「未使用」）；可选 match_dir 同源比对（PNG/JPEG/GIF 按 9×8 dHash，汉明距离≤10 记同源）、export_dir 导出原图并落 ledger.csv/ledger.json（此参数会写盘）、section 只导出/只列标题路径命中该前缀的图。EMF/WMF/WDP/TIFF 像素记「矢量/未知」，显示尺寸照给。缺省（不传 mode）走 md 台账；不传 export_dir 时纯只读，不经模型。"
 }
 
 func (FigInventoryTool) Schema() json.RawMessage {
 	return json.RawMessage(`{
 "type":"object",
 "properties":{
-  "paths":{"type":"array","items":{"type":"string"},"description":"章节 md 路径（建议绝对路径；.md，docx 自动转 md）；与 path 至少给一个。相对路径只在带 workspace 或同调用有能推出会话工作区的绝对路径时按会话工作区解析"},
-  "path":{"type":"string","description":"单章节 md 路径；与 paths 至少给一个"},
-  "workspace":{"type":"string","description":"可选：会话工作目录的绝对路径——相对路径用它作锚"}
+  "paths":{"type":"array","items":{"type":"string"},"description":"章节 md 路径（mode=docx_media 时为 .docx 路径，建议绝对路径）；与 path 至少给一个。相对路径只在带 workspace 或同调用有能推出会话工作区的绝对路径时按会话工作区解析"},
+  "path":{"type":"string","description":"单文件路径（.md 或 mode=docx_media 时的 .docx）；与 paths 至少给一个"},
+  "workspace":{"type":"string","description":"可选：会话工作目录的绝对路径——相对路径用它作锚"},
+  "mode":{"type":"string","enum":["md","docx_media"],"description":"台账模式：md（缺省）=扫章节 md 的题注与 ![]() 图引用；docx_media=paths 全为 .docx，直接读包盘点内嵌媒体（逐个正文内联图一行 + 未被正文引用的媒体单列）"},
+  "match_dir":{"type":"string","description":"可选（docx_media）：同源图库目录（一层，不递归）——对 PNG/JPEG/GIF 内嵌图按 9×8 dHash 比对，汉明距离≤10 记同源，标「有高清同源（源 N×M）/ 仅缩略图 / 无同源」；不可解码格式标「格式不支持比对」"},
+  "export_dir":{"type":"string","description":"可选（docx_media）：导出目录——正文引用的原图写到 <export_dir>/media/<序号>_<原文件名>，同目录落 ledger.csv 与 ledger.json；给了这个参数会写盘"},
+  "section":{"type":"string","description":"可选（docx_media）：标题路径前缀——给了就只导出、只列所在标题路径以它为前缀的图"}
 },
 "required":[]
 }`)
 }
 
-func (FigInventoryTool) ReadOnly() bool { return true }
+// ReadOnly 缺省路径（md 台账 / docx_media 不带 export_dir）纯只读，但 export_dir
+// 会按调用方指定目录落盘（2027-01-02 反馈批 fbmyab70ca-0）——只读标注按「能写」
+// 的保守口径给，宿主权限面不把它当零副作用工具。
+func (FigInventoryTool) ReadOnly() bool { return false }
 
 // figEntry 台账一行：一个图题注。
 type figEntry struct {
@@ -69,6 +77,10 @@ func (t FigInventoryTool) Execute(ctx context.Context, args json.RawMessage) (st
 		Path      string   `json:"path"`
 		Paths     []string `json:"paths,omitempty"`
 		Workspace string   `json:"workspace,omitempty"`
+		Mode      string   `json:"mode,omitempty"`
+		MatchDir  string   `json:"match_dir,omitempty"`
+		ExportDir string   `json:"export_dir,omitempty"`
+		Section   string   `json:"section,omitempty"`
 	}
 	if err := json.Unmarshal(args, &p); err != nil {
 		return "", fmt.Errorf("fig_inventory 参数解析失败: %w", err)
@@ -81,6 +93,19 @@ func (t FigInventoryTool) Execute(ctx context.Context, args json.RawMessage) (st
 	srcs = append(srcs, p.Paths...)
 	if len(srcs) == 0 {
 		return "", fmt.Errorf("path 与 paths 至少给一个")
+	}
+	// mode=docx_media：直接读 docx 包盘内嵌媒体（见 fig_inventory_docx.go）；
+	// 缺省 md 走下面的章节 md 台账，行为与此前逐字相同。
+	mode := strings.TrimSpace(p.Mode)
+	if mode == "" {
+		mode = "md"
+	}
+	switch mode {
+	case "docx_media":
+		return t.executeDocxMedia(base, srcs, p.MatchDir, p.ExportDir, p.Section)
+	case "md":
+	default:
+		return "", fmt.Errorf("mode 只支持 md（缺省，章节 md 图引台账）或 docx_media（docx 内嵌媒体盘点），收到 %q", p.Mode)
 	}
 	type loaded struct{ name, dir, text string }
 	var files []loaded
