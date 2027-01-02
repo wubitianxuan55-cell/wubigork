@@ -47,3 +47,9 @@
 - 用户令「Gaea V5 发版打包与推送的固定流程单独整理成文档，前期升级记录另外存放。云端分支开始正式合并成为main。前期分支清除」。
 - **远端分支模型换轨**：远端 `main` 原是旧线（wubigrok，末笔 2026-12-11）与 Gaea V5 无共同祖先；先打两个保存标签（`archive/main-v4-20261211` → 旧 main 尖端 f80f1a3、`archive/whisper-module-1da45b9` → 旧线唯一未合并的特性分支尖端），再 `--force-with-lease` 把 `main` 指到 V5.0.23 导包点 `c62b4d2`，然后清除远端其余 27 条分支（21 条 `V5.0.x`——头全是 `c62b4d2` 的祖先，删了不丢提交；旧线 6 条——四条 `release/v5.*` 与同名 tag 同提交、`feat/context-upgrade` 已并入旧 main、`feature/whisper-module` 有 1 笔未合并故先打标签）。旧线历史没有拉进 Gaea 仓库（仍在标签链与 `C:\AI\wubigrok` 里）。自此发版 = 导包点推 `main`。
 - **流程成文**：`docs/gaea-v5-release-process.md`（固定流程）+ 本文件（前期补记）；出包脚本自 `work/mem-eval/` 入库为 `scripts/release/make-release.py` 与 `release-zip-check.py`（根目录按脚本位置推定、已跟踪文件有未提交改动时拒跑、模板「来源」行改为导包点口径）；另新写 `scripts/release/bump-version.mjs`（升版五处、锁文件两处按位置找、`--self-test` 18 项接进 verify-all「升版脚本自测」）。V5.0.23 四件按新导包点重导。
+
+## V5.0.24 实走补记（2027-01-02 傍晚）
+
+- 用户令「继续优化完善，迭代 gaea，先把附属程序升级到官方最新版，记得使用子代理」→「把这里附属程序做成名册，方便后续更新」→「可以了」（主树切换的停机窗口）→「按你建议继续」（四件待定项交由编排会话定：llama.cpp 换装窗口、V5.0.24 发版、旧 GIS venv 回退位、台账 / rgba / 旧分支去留）。导包点 / 远端头见 `releases/V5.0.24/PACKAGE-INFO.md`。
+- **当次新坑**：① `npm install --package-lock-only` 对齐锁之后第一次真装报「up to date in 1s」而不装——它信了 `node_modules/.package-lock.json`，真装前先删这把隐藏锁；② 两枚安装树补丁要在真装**之后**贴（真装会把补丁冲掉）；③ 真装后根锁文件翻 17 个 `"peer": true` 标记（纯元数据），按本机现状入库，否则工作树恒脏；④ Go 源有改动的批次，停宿主后先重建三枚旁车 exe 再起——漏了这步运行中的旁车就比盘上旧一代（RapidOCR 兼容那笔要等下次重启换上）；⑤ 预填预热曲线的提示必须互不重叠（`--cache-reuse` 按 256-token 块移位复用，轮转同一段文本后五枪只算 4 个 token）；⑥ `clean-tree-verify --keep` 会把 3095 探活宿主留在跑，不做预演别加 `--keep`；⑦ 标题级 old_string 替换连吞节标题复发一次（12:17 冷重启那节），插新顶节后 `grep -n '^## '` 核一遍标题序；⑧ 子代理说法打架时问一手源（PyPI JSON 裁决 RapidOCR 1.4.4 存在但钉 python<3.13）；⑨ 名册体检里「落后但由上游钉死」与「已最新」是两回事（sherpa-onnx-node 档 N，初稿记错、对体检行勘正）；⑩ GitHub 匿名限额 60 次/小时用尽时体检显示「查不到」，整点重置后重跑；⑪ 引擎 bench 的读数纪律：TG 认 256-token 整枪且三轮都紧才算真差，PP 认稳态不看启动后头几枪。
+- **定下的规矩（已改流程文档）**：发版收口后本地只留 `main` 与在施版本分支（旧版本分支 `git branch -d`）；本地件不入库也不常驻 `git status`；基座停机序列钉序与旁车先建再重启写进名册「基座」升法；附属程序升级一律先跑 `node scripts/vendor-roster.mjs`。
