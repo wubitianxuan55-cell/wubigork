@@ -1,3 +1,15 @@
+## 2027-01-02 上午：反馈白天批 15 条清零——长文链样式体系 v2 + docx_retypeset + 文学角色卡批（Flash 子代理编码、GLM-5.4 审查；方案稿 `docs/gaea-selfevo-batch-2027-01-02-plan.md`）
+
+- **起因与分工**：夜间消化 01-02 00:30 漏跑——ZCode 在 01-01 23:46 正常退出、01-02 08:49 才重开，启动日志 `[cron-scheduler] skip missed window … scheduledAt=00:30`（自动化只在 ZCode 开着时跑、错过不补跑）；池里 15 条 new 由白天批处理。用户令「用 GLM-5.3-Flash 做子代理完成日常编码和测试，把设计取舍和关键审查交给 GLM-5.4，遇到跨模块需求先确定方案再分步实现」——代理类型 `.zcode/agents/flash-coder.md` / `flash-explorer.md`（gitignored），方案稿 §0 分诊表 → L1/L2/L3/O/W 五路派单，编排会话对每份回报独立复核。
+- **派单事故一则**：首轮四份长派单里三份退化成重复乱码（W 份无工作内容）——TaskStop、核 `git status` 零残留后改「短派单 + 细则落磁盘文档只给指针」重发；**发出前回读派单全文**（记忆 `flash-subagent-dispatch-discipline`）。
+- **落地（代码 5758cc1）**：① 模板 schema v2 + 样式引擎 `docx_style_engine.py`（body/table/tableNote/table/figure/toc/sections/cover/header/footer/metadata 可选块、numbering `{levels, unnumbered}`、五级标题；旧模板产物逐字节零漂移——三份黄金件只差 core.xml）+ 内置预设「报告（规范字号版）」（宋体小四/1.5 倍/黑体标题/三节版式/摘要附录不编号）；② 生成器：图组同排（`wp:inline` dist=0 + 居中式制表位定槽）、`<red>` 红字占位、四/五级标题；③ `longdoc_verify` 新 `action=tables` 表格完整性门 + book 红字读数；④ 新工具 `docx_retypeset`（既有 docx 一次规范化：标题/编号/SEQ 题注/表格样式/三节/两遍法目录；内容保全硬闸三项；源稿永不覆盖；黄甲 84MB 初稿副本实跑标题 254/表 99/目录 212 条实测回填/保全全等）；⑤ `fig_inventory mode=docx_media`；⑥ 文学：`wenxue_character_patch` 新工具、`character_write` 的 content_path/min_hanzi/max_hanzi、回执 hanzi 与分段 Top、质检「引号体例」组与角色卡骨架别名/书级声明、revision 回显完整。
+- **审查抓出的真缺陷（单测全绿、真渲染才暴露，全部修死）**：L1 五处——分节页眉页脚串节（python-docx `add_section` 新节回落写进前节部件）、目录标题继承 Heading 1 编号并吃掉章计数器、Heading 的 `*Theme` 字体属性压过显式字体（渲染成 MS-Gothic+Calibri 混排）、图组在 LibreOffice 折行（python-docx 1.2.0 不写 dist 属性）、封面页眉页脚校验放行未实现；编排会话自己又补四处——量页判据「单页命中过半」把密挤正文页误判成目录页（子代理拿「垫正文」绕开测试而不是修判据；改「过半命中带点线引导符」）、题注蓝字（内置 Caption 主题蓝 4F81BD）、四/五级标题连编号标签一起斜体（内置 Heading 4）、编号标签字体名进 XML 不转义；L3 两处——封面节载体落到封面文字之前（封面节只剩空白页）、目录/正文节共用源稿页眉页脚部件（页脚被追加成「第 3 页3第 3 页」；python-docx `is_linked_to_previous` True→False 在共享 rel 上会塌到同一份部件，改「建新部件直改 r:id」）。
+- **验证口径**：LibreOffice 真渲染 + PyMuPDF 量 span 字体/图框/页首尾文本；黄金件三份零漂移；longdocs 全包（含活体）74s 绿、wenxues/officetools/cmd 绿、vet/gofmt/py_compile 清；verify-all 37 步绿后在 acp-seat-models 停（grok-4.7 又不在 xAI 引擎目录——与本批无关的旧账复发，待用户定降模型/等目录），其后三步单跑全绿（红队隔离 OK / host-smoke 27 份 / panel-smoke 35 场景；panel-smoke 直跑须带 GAEA_SMOKE_NODE_MODULES）。
+- **宿主侧（d305dba + 92edd57 gaea-cost 升版）**：方案 persona 第 629 行行级改（开放三十一个：加 `docx_retypeset`、七门机检含 tables、图组/红字/新预设、`fig_inventory mode=docx_media`、认锚表）+ GIS 变体再生 + `check-patch-yaml` 针（三十→三十一、六门→七门、新工具名）；文学 persona 第 1076 行（二十六：角色卡 patch/content_path、hanzi、分段 Top、骨架别名/引号体例）；`proposal-longform` / `wenxue-workbench` 两份技能文档随改；gaea-proposal 1.12.0 / gaea-wenxue 1.11.0。
+- **池回写**：14 条 fixed（resolution 带提交号与可复跑验证命令）+ fbmycz4k0i-0 wontfix（xai 403 = xAI 内容过滤拒书稿内容，子会话 `7d9537bb…` 日志原始响应为证，上游把 403 一律映射成 AUTH 才误导）。
+- **记档不立项**：附录表自动补题注（属内容生成）；黄甲夹具活体只认 `GAEA_RETYPESET_FIXTURE` 显式指定（不拿用户文档当常驻活体）。
+- **教训进记忆**：`embedded-script-live-verification`（python-docx 版式四坑 + 预设类改动必须真渲染量字体/图框）、`gaea-selfevo-zcode-automation`（自动化只在 ZCode 开着时跑）、`flash-subagent-dispatch-discipline`（子代理绕测试而非修产品——审查要用自己的夹具复跑）。
+
 ## 2027-01-01 深夜（续八）：ht4r 实测终局——真实负载负面、回退收线（接续七）
 
 - **全链走完**：Q4 源全模式补丁（Hessian 161 矩阵校准）→ 内嵌单文件 30.1GB → bench → 热重载切上 → 用户盲试 → 真实流量 reqstat 判负 → 回退。
