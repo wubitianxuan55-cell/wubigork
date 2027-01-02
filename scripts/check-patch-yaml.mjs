@@ -181,7 +181,7 @@ console.log('mcp-proposal:', mcpProp.config.command, 'db:', mcpProp.config.env.G
   if (end < 0) fail('preset-proposal-gis persona 的【GIS 工具面】段没有收尾（重跑 scripts/build-patch-gis.mjs）')
   const rebuilt = gisPrefix.slice(0, at) + rest.slice(end)
   if (rebuilt !== basePrefix) fail('preset-proposal-gis persona 与 proposal persona 漂移（重跑 scripts/build-patch-gis.mjs）')
-  for (const needle of ['mcp__gis__create_web_map', '全量 90 件', 'basemap="Gaode"', '无比例尺/指北针', 'CRS 原生单位', 'buffer 500=500 度', 'WKT 串上游有 abspath 污染缺陷', '禁用 AI 生图（image_gen）冒充地理图件', 'map_figure=高德底图的区位/点位/路线示意合成图']) {
+  for (const needle of ['mcp__gis__create_web_map', '全量 103 件', 'gis-mcp 0.18.0', '地形 terrain 组', '地统计 geostatistics 组', 'basemap="Gaode"', '无比例尺/指北针', 'CRS 原生单位', 'buffer 500=500 度', 'WKT 串上游有 abspath 污染缺陷', '禁用 AI 生图（image_gen）冒充地理图件', 'map_figure=高德底图的区位/点位/路线示意合成图']) {
     if (!gisPrefix.includes(needle)) fail('preset-proposal-gis persona 缺 GIS 纪律句: ' + needle)
   }
   const mcpGis = gis.find((p) => p.id === 'mcp-gis')

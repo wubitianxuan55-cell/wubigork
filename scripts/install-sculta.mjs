@@ -1,16 +1,19 @@
 #!/usr/bin/env node
-// install-sculta.mjs — Sculta（wrong-nebula/sculta，GPL-3.0）Windows 二进制钉版安装器。
+// install-sculta.mjs — Sculta（wrong-nebula/sculta；0.6.0 起 MIT，0.5.1 及以前 GPL-3.0）Windows 二进制钉版安装器。
 //
 // 用途：下载指定版本的官方 release（CLI 包 + SHA256 验签）→ 校验 → 解压 → 把
 // sculta.exe / sculta-mcp.exe 部署到 runtime/bin\（宿主补丁 mcp-sculta 条目引用的路径）。
 //
 // 升级流程：改 SCULTA_VERSION 与两张验签表 → node scripts/install-sculta.mjs →
-// 同步 cordis.patch.yml 两处 mcp-sculta 注释里的版本号 → 冷重启 3094。
+// 同步 cordis.patch.yml 各处 mcp-sculta 注释里的版本号 → 冷重启 3094。
 //
 // 验签表（release 附带的 sculta-windows-x86_64.sha256，钉死防投毒；升级必须换）：
-//   0.5.1 cli zip    34cb428eb7bfc8f0e9391e2efd12511395beeaa3183711d9cf2ead05947faf47
-//   0.5.1 server zip b0dcff34093c8b92f9eea88e1fe1769b957de0622d0bf557c796838164e9b78c
+//   0.6.0 cli zip    0467e5962d864999de5ab58f8b05f6f985e385308d80cd35a3e6652e7548efba
+//   0.6.0 server zip 272fd46cc14c614fa52d9efda1e8096766a23a30aa0428c88ba5d78ba3eef279
 //   （server zip 的 sculta-server.exe 是 HTTP 微服务形态，Gaea 不用，只做验签参考）
+//   0.6.0 相对 0.5.1 的可见变化（官方 release notes）：同一脚本产物确定化（hull / imprint
+//   每次跑出同一份文件）、GLB 导出不再丢极薄三角、UV 布局与 hull/imprint 产物字节与 0.5.1
+//   不同、报错文案改了（按 SCULTA_* 错误码匹配别按文案）。MCP 四工具小面未变。
 
 import { createHash } from 'node:crypto';
 import { mkdirSync, rmSync, copyFileSync, existsSync, readFileSync } from 'node:fs';
@@ -19,9 +22,9 @@ import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const SCULTA_VERSION = '0.5.1';
+const SCULTA_VERSION = '0.6.0';
 const SHA256 = {
-  'sculta-windows-x86_64.zip': '34cb428eb7bfc8f0e9391e2efd12511395beeaa3183711d9cf2ead05947faf47',
+  'sculta-windows-x86_64.zip': '0467e5962d864999de5ab58f8b05f6f985e385308d80cd35a3e6652e7548efba',
   'sculta-windows-x86_64.sha256': null, // 验签清单本身，不自校
 };
 const BASE = `https://github.com/wrong-nebula/sculta/releases/download/v${SCULTA_VERSION}`;

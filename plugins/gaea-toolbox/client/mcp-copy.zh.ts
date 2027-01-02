@@ -23,7 +23,8 @@ export const SCULTA_TOOL_DESCRIPTION_ZH: Readonly<Record<string, string>> = {
   export: '导出 .glb / .step / .3mf / .stl / .obj / .svg / .blend / .png；inline=false 跳过图片内嵌。',
 }
 
-// gis（gis-mcp 0.17.0 + Gaea 适配桥，方案板块 GIS 引擎）——外部件整表；函数名与参数枚举保留原文。
+// gis（gis-mcp 0.18.0 + Gaea 适配桥，方案板块 GIS 引擎；0.18.0 新增地形 / 插值 / 镶嵌 / 波段运算 / 分割 13 件，2027-01-02）
+// ——外部件整表；函数名与参数枚举保留原文。
 export const GIS_TOOL_DESCRIPTION_ZH: Readonly<Record<string, string>> = {
   read_file_gpd: '读矢量文件并给摘要：行数、字段列、CRS、范围（bounds），以及含 WKT 的 5 行预览；include_geometry=false 可不带几何。',
   append_gpd: '把两个矢量文件纵向拼接并另存为 shapefile。',
@@ -115,6 +116,20 @@ export const GIS_TOOL_DESCRIPTION_ZH: Readonly<Record<string, string>> = {
   show_map: '在会话内的交互地图上显示矢量文件或 WKT 几何；返回图层名、要素数与 EPSG:4326 范围。',
   create_map: '由矢量文件、栅格或 WKT 几何渲染静态地图图片。',
   create_web_map: '由矢量文件或 WKT 几何渲染交互式 HTML 地图。',
+  // —— gis-mcp 0.18.0 新增 13 件（2027-01-02）：地形六件 / 地统计插值四件 / 栅格两件 / 矢量分割一件。
+  slope: '由高程栅格计算坡度（slope）；units 取 degrees / percent。',
+  aspect: '由高程栅格计算坡向（aspect），自北起顺时针角度计；平地像元为 -1。',
+  contour_lines: '由高程栅格生成等高线并保存为矢量要素；interval / levels 定等高距或指定高程值，max_features 与 offset 翻页。',
+  viewshed: '由高程栅格上观察点（observer_x / observer_y）计算二值通视域（viewshed）；observer_height / target_height / max_distance 可调。',
+  terrain_ruggedness_index: '由高程栅格计算 Riley 地形崎岖度指数（Terrain Ruggedness Index）。',
+  topographic_position_index: '计算地形位置指数（Topographic Position Index）：像元高程减邻域均值；size 定邻域窗口。',
+  interpolate_idw: '对点要素做反距离加权（IDW）插值并保存栅格；points_path 与 value_field 定输入，power / radius / neighborhood 可调。',
+  interpolate_spline: '对点要素做径向基样条（spline）插值并保存栅格；kernel 定核函数，smoothing 控制平滑。',
+  interpolate_kriging: '对点要素做克里金插值（method 取 ordinary / universal）并保存栅格；需 gis-mcp[geostatistics] 附加依赖，variogram_model / nlags 可调。',
+  variogram_analysis: '由点样本计算经验变异函数（variogram）并拟合模型；n_lags / max_distance 定滞后距离。',
+  mosaic_rasters: '把多个栅格镶嵌（mosaic）到同一网格并保存；method 取 first / last / min / max / mean。',
+  raster_calculator: '按表达式对命名栅格输入做波段运算（如 (nir-red)/(nir+red)）并保存结果。',
+  split_vector: '用线或面图层分割（split）面 / 线要素并保留原属性；max_features 与 offset 翻页。',
 }
 
 // 外部件按服务器整表（先查）；其余仍走旁车 allowlist + 共享名表。

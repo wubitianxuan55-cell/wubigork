@@ -2957,7 +2957,7 @@ function ProposalDbPanelIcon() {
 
 // —— GIS 开关（2026-12-30 用户令「安装在方案模式下，在输入框区域增加 gis 按钮，勾选后可以在
 // 当前会话使用」）。通道=上游预设切换（proposal ↔ proposal-gis「方案 · GIS」，后者=preset-proposal
-// 全集 + mcp-gis 全量 90 件，cordis.patch.yml 由 scripts/build-patch-gis.mjs 幂等再生）。上游契约：
+// 全集 + mcp-gis 全量 103 件，cordis.patch.yml 由 scripts/build-patch-gis.mjs 幂等再生）。上游契约：
 // 首条 turn/start 落地即永久锁死预设（agentPresetSelectable recorded→started，agent-preset-registry
 // select() 抛 agent-preset/locked）——与用户口径「新建会话时勾选」一致；锁死后本钮消失，
 // 当前预设由会话头标签继续显示。挂 conversation.input.right（提交按钮前，上游无默认占主的
@@ -3023,7 +3023,7 @@ function GisToggle({ sessionId, gisSelect, sessionsStore }: {
       aria-pressed={active}
       title={active
         ? 'GIS 已启用（首回合发出后锁定）。点击切回方案。'
-        : '启用 GIS 制图（交互地图/空间分析 90 件，高德中文底图/图例/比例尺/图层控制内建）；首回合发出前可开关'}
+        : '启用 GIS 制图（交互地图/空间分析 103 件，高德中文底图/图例/比例尺/图层控制内建）；首回合发出前可开关'}
       style={{
         height: 26,
         display: 'inline-flex',
