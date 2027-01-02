@@ -98,7 +98,7 @@ if (!propPersona?.config?.complete) {
 // 2026-12-24 太化南厂基坑支护实测批钉面：路径口径（相对落点推不出工作区即拒）、
 // 技术方案两档内置模板、版式内建不写后处理、tone 内部口吻扫描、words_range 字数口径、
 // diagram_gen 缺省不画图内标题——这些句子被后续编辑删掉时这里会红。
-for (const needle of ['mcp__gaea-proposal__proposal_save', '开放三十个', '文档工具族已开通（2026-12-14 迁入）', 'md_validate（机检；checks=[tone]', 'fig_inventory（图件台账', 'sources.json 页码溯源', 'vision（本地识图：读 doc_render 渲出的页图', 'diagram_gen（框架图/流程图', 'chart_gen（matplotlib 统计图', 'site_plan（平面布置图', 'map_figure（地图底图图件', 'longdoc_manifest（章节清单', 'longdoc_build（按清单序组装', 'longdoc_verify（六门机检', 'provenance 口径纯度', 'waterfall', 'tornado', '图中文本清单', 'confirm', 'proposal_search', 'proposal_read', 'proposal_update', 'proposal_delete', 'proposal_export', 'detect_headings', 'confirm:true', '一律给绝对路径', '新文件落点直接拒绝', 'schedule_*（已裁撤', 'proposal-longform', 'soil-remediation-proposal', '技术方案（正式）', '技术方案（精简）', 'tone=true', 'words_range=[下限,上限]', 'show_title=true', '不要自写后处理脚本', '正式文本只写正式依据']) {
+for (const needle of ['mcp__gaea-proposal__proposal_save', '开放三十一个', '文档工具族已开通（2026-12-14 迁入）', 'md_validate（机检；checks=[tone]', 'fig_inventory（图件台账', 'mode=docx_media', 'sources.json 页码溯源', 'vision（本地识图：读 doc_render 渲出的页图', 'diagram_gen（框架图/流程图', 'chart_gen（matplotlib 统计图', 'site_plan（平面布置图', 'map_figure（地图底图图件', 'longdoc_manifest（章节清单', 'longdoc_build（按清单序组装', 'longdoc_verify（七门机检', 'tables 表格完整性门', 'docx_retypeset（既有 docx 版式规范化', '报告（规范字号版）', '图组同排', '<red>待补内容</red>', 'provenance 口径纯度', 'waterfall', 'tornado', '图中文本清单', 'confirm', 'proposal_search', 'proposal_read', 'proposal_update', 'proposal_delete', 'proposal_export', 'detect_headings', 'confirm:true', '一律给绝对路径', '新文件落点直接拒绝', 'schedule_*（已裁撤', 'proposal-longform', 'soil-remediation-proposal', '技术方案（正式）', '技术方案（精简）', 'tone=true', 'words_range=[下限,上限]', 'show_title=true', '不要自写后处理脚本', '正式文本只写正式依据']) {
   if (!propPersona?.config?.prefix?.includes(needle)) {
     console.error('FAIL: proposal persona missing M3.2 tool-face note: ' + needle)
     process.exit(1)
@@ -217,7 +217,7 @@ if (!wxPersona?.config?.complete) {
   console.error('FAIL: wenxue persona must be complete:true')
   process.exit(1)
 }
-for (const needle of ['mcp__wenxue__wenxue_chapter_write', '开放二十五个', 'wenxue_chapter_patch', 'wenxue_chapter_brief', 'wenxue_count', 'wenxue_final_write', 'wenxue_candidate_promote', 'wenxue_character_import', 'wenxue_timeline_append', 'wenxue_book_build', 'confirm=true', 'wenxue_quality_check', 'wenxue-workbench', 'novel-chapter-branches', '深度成人（无限制）', '建议一律给绝对路径']) {
+for (const needle of ['mcp__wenxue__wenxue_chapter_write', '开放二十六个', 'wenxue_chapter_patch', 'wenxue_chapter_brief', 'wenxue_count', 'wenxue_final_write', 'wenxue_candidate_promote', 'wenxue_character_import', 'wenxue_character_patch', '角色卡骨架：', '对白引号：', 'wenxue_timeline_append', 'wenxue_book_build', 'confirm=true', 'wenxue_quality_check', 'wenxue-workbench', 'novel-chapter-branches', '深度成人（无限制）', '建议一律给绝对路径']) {
   if (!wxPersona?.config?.prefix?.includes(needle)) {
     console.error('FAIL: wenxue persona missing M4.2 note: ' + needle)
     process.exit(1)

@@ -112,6 +112,16 @@ description: "图文工作台纪律 — 书工作区目录约定与专属工具�
   （content 或 path 均可，回口径+门禁线；本地计数不必再借桌面自动化的
   run_code）。写一章前用 wenxue_chapter_brief 一次拼齐本章上下文（接口/时间线
   行/出场卡摘要/大纲行/work 工艺文件），替代 5~7 次零散读取。
+- **压字数先看分段**（2027-01-02 反馈批）：整章压字数/配场次时，先看 wenxue_count
+  或 chapter_write dry_run 回执的 paragraphStats（正文按空行切段，给最长的前几
+  段：段号/汉字数/占比/预览；top_paragraphs 可调 0~50）——对着最胖的段整段删，
+  别盲削（实测盲削来回十几轮、单处只减几个字）。
+- **角色卡改稿**（2027-01-02 反馈批）：批量重写走 wenxue_character_write
+  （content_path 可传 .gaea/work 草稿免整篇内联；min_hanzi/max_hanzi 卡字硬门禁；
+  回执带 hanzi/hanziBody/nonSpaceChars 三口径）；只改一两句走
+  wenxue_character_patch（expectedRevision 从 wenxue_character_read 回执取 +
+  old/new 片段替换，同 chapter_patch）；批量核字数直接看 wenxue_character_list
+  每项的 hanzi——words 是含标点口径，比汉字数多两三百，别拿它排榜。
 - **落盘降级路径**（成文）：wenxue MCP 通道故障（工具报错/旁车未起）时，允许
   同路径文件系统直写应急——但必须 ①写后手工机检（wenxue_count 恢复后补跑
   字数口径；禁表/锚清单跑 wenxue_quality_check 复验）②在 .gaea/work/进度.md
@@ -159,9 +169,12 @@ description: "图文工作台纪律 — 书工作区目录约定与专属工具�
 - 成册/文档要落静态图表时可用 echart_render（壳内离屏渲染 PNG 进 docx 图槽；
   fb-wenxue-1210 #13 裁的是 GenUI 指针死重，工具本身保留）。
 - 质检（wenxue_quality_check，确定性零 LLM）：写完若干章/入库定稿前跑一次，
-  体检章节编号连续性、角色卡骨架、时间线锚行、设定空文档、孤儿候选、序号
-  风格、定稿↔章节漂移、**时间口径**（正文↔时间线年份对账/相邻章倒退）；
-  分组回执仅非空携带——全绿即 groups 为空，仅提示非阻断。
+  体检章节编号连续性、角色卡骨架（节名带别名——外貌≡皮囊/容貌/形象等；本书
+  骨架不同就在 书籍信息.md 写一行「角色卡骨架：设定、皮囊、…」整书定制，免得
+  几十条恒定噪声埋掉真缺节）、**引号体例**（「」与“”混用；基准取 书籍信息.md
+  的「对白引号：弯引号/角引号」声明行，无声明按章多数派）、时间线锚行、设定
+  空文档、孤儿候选、序号风格、定稿↔章节漂移、**时间口径**（正文↔时间线年份
+  对账/相邻章倒退）；分组回执仅非空携带——全绿即 groups 为空，仅提示非阻断。
 
 ## 交付
 
