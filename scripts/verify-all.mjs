@@ -72,6 +72,9 @@ steps.push(
   // 反馈池回写工具的自测（2026-12-27 白天批固化）：状态迁移白名单、占位缺值拒写、原子写——
   // 夜间消化与白天批都走它回写 home/storages/gaea-selfevo/model，别再手改 JSON。
   ['反馈池回写自测', [node, 'scripts/gaea-selfevo-resolve.mjs', '--self-test'], root],
+  // 发版升版脚本的自测（2027-01-02 发版流程成文时入库：根包 / 锁文件两处 / 绘梦 kicker / ACP clientInfo /
+  // 两个插件 patch——V5.0.20～22 三版漏升过锁文件、README 漏更三版；自测在临时目录里跑正反例，不碰仓库）。
+  ['升版脚本自测', [node, 'scripts/release/bump-version.mjs', '--self-test'], root],
   ['check-patch-yaml', [node, 'scripts/check-patch-yaml.mjs'], root],
   // 守门块的负向自测（2026-12-26 审计接链：写完后从没被调用，用例 F 烂了四天没人知道）
   ['patch 守门负向', [node, 'scripts/check-patch-yaml-selfhost-neg.mjs'], root],

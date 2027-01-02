@@ -1,6 +1,6 @@
 # Gaea V5.0.23 发布记录（2027-01-02）
 
-> 自 V5.0.22 导包点 `6edfca7` 起 **12 笔**收口发版（含升版与本文档批；提交构成见 zip 档案注释与 PACKAGE-INFO）。主线=**2027-01-02 反馈白天批 15 条清零**：长文链样式体系 v2（模板 schema v2 + 样式引擎 + 内置预设「报告（规范字号版）」）、新工具 `docx_retypeset`、`longdoc_verify` 表格完整性门、`fig_inventory docx_media`、文学角色卡批；同版收入 Qwenox 引擎升级接入（gaea-modelcenter 1.8.0）与 ht4r 实测终局记账。**分工新口径首次实走**：GLM-5.3-Flash 子代理编码与测试、GLM-5.4 做设计取舍与关键审查，编排会话对每份回报用真渲染独立复核——两份「单测全绿」的交件共审出 9 处真缺陷并全部修死。
+> 自 V5.0.22 导包点 `6edfca7` 起 **13 笔**收口发版（含升版、本文档批与导出后的流程成文补记批；提交构成见 zip 档案注释与 PACKAGE-INFO）。主线=**2027-01-02 反馈白天批 15 条清零**：长文链样式体系 v2（模板 schema v2 + 样式引擎 + 内置预设「报告（规范字号版）」）、新工具 `docx_retypeset`、`longdoc_verify` 表格完整性门、`fig_inventory docx_media`、文学角色卡批；同版收入 Qwenox 引擎升级接入（gaea-modelcenter 1.8.0）与 ht4r 实测终局记账。**分工新口径首次实走**：GLM-5.3-Flash 子代理编码与测试、GLM-5.4 做设计取舍与关键审查，编排会话对每份回报用真渲染独立复核——两份「单测全绿」的交件共审出 9 处真缺陷并全部修死。
 
 ## 一、长文链样式体系 v2（`5758cc1`，方案稿 `docs/gaea-selfevo-batch-2027-01-02-plan.md`）
 
@@ -48,3 +48,9 @@ gaea-modelcenter 1.8.0：`qwenox-proc.js` 注释随 2027-01-01 升级线（fork 
 - **Word/WPS 真机观感**：新预设与 `docx_retypeset` 产物只验了 LibreOffice 口径（PyMuPDF 量字体/图框/页首尾文本）。
 - **夜间自动化只在 ZCode 开着时跑**：01-02 00:30 漏跑=ZCode 01-01 23:46 退出、01-02 08:49 才开，调度器对错过窗口直接跳过不补跑；池里积压会走白天批。
 - 3094 于 11:28 冷重启（反馈批生效，活体工具面核过），升版提交在其后——ACP clientInfo 下次重启才报 5.0.23。
+
+## 导出后补记（2027-01-02 午后，不升版、四件重导）
+
+- **远端分支换轨**：`main` 自旧线（wubigrok，末笔 2026-12-11）切到 Gaea V5，指向本包导包点；前期 27 条分支清除，旧线尖端留档在 tag `archive/main-v4-20261211` 与 `archive/whisper-module-1da45b9`。自此发版 = 导包点推 `main`，口径见 `docs/gaea-v5-release-process.md`「分支模型」。
+- **发版流程成文**：`docs/gaea-v5-release-process.md`（固定流程）+ `docs/gaea-v5-release-history.md`（前期各版实走补记，自记忆迁出）；出包脚本入库 `scripts/release/`（`bump-version.mjs` 新写，`make-release.py` / `release-zip-check.py` 自 `work/mem-eval/` 迁入），verify-all 增「升版脚本自测」（42 步）。
+- 本记录随补记批重导：导包点前移（哈希见 zip 档案注释与 PACKAGE-INFO），提交构成 12 → 13 笔。

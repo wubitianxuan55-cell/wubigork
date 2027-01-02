@@ -1,3 +1,12 @@
+## 2027-01-02 午后：云端分支合并为 `main` + 发版流程成文（用户令「Gaea V5 发版打包与推送的固定流程单独整理成文档，前期升级记录另外存放。云端分支开始正式合并成为main。前期分支清除」）
+
+- **云端换轨**：远端 `main` 原是旧线 wubigrok（末笔 2026-12-11，与 Gaea V5 无共同祖先）。做法：① 先打两个留档 tag——`archive/main-v4-20261211` → 旧 main 尖端 `f80f1a3`、`archive/whisper-module-1da45b9` → 旧线唯一有未合并提交的特性分支尖端（GitHub compare 实查 ahead 1）；② `git push --force-with-lease=refs/heads/main:f80f1a3… v4-origin c62b4d2…:refs/heads/main` 把 main 指到 V5.0.23 导包点；③ 核对后删远端其余 27 条分支（21 条 `V5.0.x`——头全是 `c62b4d2` 的祖先；旧线 6 条：四条 `release/v5.*` 与同名 tag 同提交、`feat/context-upgrade` 已并入旧 main〔ahead 0〕、`feature/whisper-module` 已留 tag）。旧线历史没拉进 Gaea 仓库（标签链 + `C:\AI\wubigrok` 本地 main 42a80ee9 仍在）。删后 `ls-remote`：只剩 `refs/heads/main` = `c62b4d2`。本地：`main` 快进到 `c62b4d2` 并跟踪 `v4-origin/main`；V5.0.23 的上游改指 `v4-origin/main`；`git remote prune` 清掉失效的远端跟踪引用；本地旧版本分支 22 条没动（清不清待用户）。V4 仓库 `C:\AI\wubigrok` 的 `origin/main` 跟踪引用从此陈旧——从那边 `git push origin main` 会被拒（非快进），不会覆盖；V4 自更新读的是 `YuJunZhiXue/dsh-wubi` 的 tag，不读本仓库 main，不受影响。
+- **流程成文**：`docs/gaea-v5-release-process.md`（固定流程十节：令的口径 / 分支模型 / 开线与升版 / 提交 / 在途改动口径 / 验证 / 发布记录与文档批 / 出包四件 / 推送与收口核对 / 速查）；前期升级记录（V5.0.6～V5.0.23 各版实走补记 + 共享文件切分补记，自记忆迁出、只增不改）另存 `docs/gaea-v5-release-history.md`，文末起「V5.0.23 导出后」节。**规矩改流程文档、历史文件只增不改；每版发版后在历史文件文末补一节。**
+- **出包脚本入库** `scripts\release\`（原在 `work\mem-eval\` 不入库，换个克隆流程跑不了）：`bump-version.mjs`（新写：升版五处——根包 / 锁文件两处按位置找〔V5.0.20～22 漏升三版的根因〕/ 绘梦 kicker + 仓库根重建 / ACP clientInfo / 两插件 patch；`--dry`；`--self-test` 18 项在临时目录跑正反例，接进 verify-all「升版脚本自测」——现 42 步）、`make-release.py`（根目录按脚本位置推定或 `$GAEA_ROOT`、已跟踪文件有未提交改动拒跑、基线提成常量、模板「来源」行改导包点口径、必含文件加自身）、`release-zip-check.py`（仓库参可省、缺发布记录时报 FAIL 而不是崩）。`work\mem-eval\` 里的旧副本不再用。
+- **V5.0.23 四件按新导包点重导**（不升版）：哈希见 zip 档案注释与 PACKAGE-INFO；远端 `main` 快进到同一提交。
+- **记忆**：`gaea-v5-release-packaging` 瘦成指针（各版补记迁出到历史文档）；里程碑状态换「远端只有 main」。
+- **仍待用户**：本地旧版本分支（V5.0.1～V5.0.22）清不清；其余同上一节。
+
 ## 2027-01-02 午后：V5.0.23 发版（用户令「git打包推送新版本，做好文件记录和记忆更新」）
 
 - **发版线**：自 V5.0.22 导包点 `6edfca7` 起 12 笔收口——`8ef0306`（Qwenox 升级接入 gaea-modelcenter 1.8.0）、`3c23395` / `a8fa96b`（Qwenox 与 ht4r 记账）、`5758cc1` / `d305dba` / `92edd57` / `9de4849`（上午反馈批四笔）；本次新增：`348c172` 市场在途升版入库（genui 0.23.2 / bloom-theme 0.37.0 / context 0.103.0 / unlag 1.17.25）、`aea071c` 设置面写回（reasoningEffort max / 方案绑 qwenox / 概览 today）、`8ba2875` 工具箱 bundle 按仓库根口径重建（1.4.1）、`7187118` 升版（根包 + package-lock 自 5.0.21 追平 + 绘梦 kicker + ACP clientInfo；gaea-dream 1.5.1 / gaea-pantheon 1.6.1）；docs 批=导包点（哈希见 zip 档案注释与 PACKAGE-INFO）。

@@ -19,9 +19,9 @@ C:\AI\Gaea\
 ├── home\               V5 专属 DSH 数据家（DSH_HOME；会话、凭据、库、日志都不入库）
 ├── plugins\            Gaea V5 自维护插件（每个包分宿主半边与客户端半边）
 ├── sidecar\            Go 旁车：造价 / 方案 / 文学三个 MCP 服务与面板守护的源码
-├── scripts\            侧栏 fork、全链验证、配置校验、冒烟与干净树验证脚本、手机壳构建装机与真机工具箱
+├── scripts\            侧栏 fork、全链验证、配置校验、冒烟与干净树验证脚本、手机壳构建装机与真机工具箱、发版脚本（`scripts\release\`：升版 / 出包 / 包自检）
 ├── tools\              gaea-mobile-shell 鸿蒙手机壳（含随包字体与竖屏开机片）、gaea-shell 桌面轻壳（保留在库，默认不启用）
-├── docs\               V5 规划、基座升级执行单、V4 对齐清单、发布记录、手册、工作空间文件地图
+├── docs\               V5 规划、基座升级执行单、V4 对齐清单、发布记录、发版流程与其历史补记、手册、工作空间文件地图
 ├── start-v5-web.cmd    启动 V5 隔离 Web（双击或命令行）
 ├── start-v5-web.ps1    同上，PowerShell 版
 └── README.md           本文件
@@ -30,6 +30,8 @@ C:\AI\Gaea\
 不入库的本机部分：`home\` 下的会话 / 凭据 / 存储 / 日志与手机端配置、`redteam\` 红队隔离实例、
 `runtime\`、`releases\` 历次发布件、`work\` 过程件。哪些目录入库、过程件里哪些还在用，见
 `docs\gaea-workspace-map-2026-12-20.md`。
+
+发版打包与推送照 `docs\gaea-v5-release-process.md` 走（升版 / 出包 / 包自检脚本在 `scripts\release\`；各版实走补记在 `docs\gaea-v5-release-history.md`）。远端 `v4-origin` 自 2027-01-02 起只有 `main`：发版 = 导包点推 `main`，不再建远端版本分支。
 
 桌面快捷方式走 `scripts\start-v5-app.ps1`：先保障 3094 的服务在跑，再用默认浏览器打开。
 
