@@ -20,7 +20,7 @@
 | WHIRL | 0.2.5.1 | 0.2.5.1 | 已最新，不动 |
 | ComfyUI | 0.50.0 | 0.50.0（=最新 release） | 不动 |
 | bge-m3 / bge-reranker-v2-m3 | 2024 原件 | 上游无更新、无继任 | 不动（阈值按现模型标定） |
-| STT：sherpa-onnx 1.13.8 + SenseVoice（钉 revision） | 1.13.8 | 1.13.8；模型 2024-07 后无更新 | 已最新，不动 |
+| STT：sherpa-onnx 1.13.8 + SenseVoice（钉 revision） | 1.13.8 | 上游 npm 最新 2.0.4；模型 2024-07 后无更新 | 运行时由上游语音 bundle 钉死（档 N，随基座走、不单独升；初稿误记「已最新」，对名册体检行时勘正）；模型已最新，不动 |
 | OCR 主链：llama.cpp f7c01c5 + 补丁，uocr2 Q8_0 | 有意钉死 | 模型 Q8_0 与上游同尺寸；主线无 unlimited-ocr2 支持 | 不动 |
 | LibreOffice 26.2.7.1 / poppler 26.10 / Python 3.13.14 | 系统级件 | 26.8.4 / 26.12 / 3.13.18 | 不动（档 C）：不在仓库钉版内、收益小、渲染回归成本高；poppler 是 ZCode 自带件 |
 

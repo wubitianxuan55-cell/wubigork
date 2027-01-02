@@ -16,6 +16,7 @@
 //   node scripts/desktop-shell-probe.mjs shot <out.png>    page screenshot
 //   node scripts/desktop-shell-probe.mjs key <ctrl+shift+f3>  real key event (ctrl / shift / alt modifiers)
 //   node scripts/desktop-shell-probe.mjs click <x> <y>           real mouse click at page coordinates
+//   node scripts/desktop-shell-probe.mjs hover <x> <y> [waitMs]   real mouse move without a click (hover-revealed UI: the floating rail)
 //   node scripts/desktop-shell-probe.mjs type <text>        insert text into the focused element
 //   node scripts/desktop-shell-probe.mjs drag <x> <y> <file...>  drop local files onto the page
 //   node scripts/desktop-shell-probe.mjs quit              quit the shell, then verify the process is gone
@@ -202,6 +203,19 @@ const commands = {
       await client.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 })
       await client.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 })
       console.log(`click: ${x},${y}`)
+    } finally { client.close() }
+  },
+  // 真指针悬停：悬浮导轨这类「左缘 10px 悬停弹入」的件只认真鼠标移动，页面里 JS 派发的 mouseover 不算；
+  // click 会顺带按下，验悬停弹入 / 移开收回要用这个。
+  async hover() {
+    const x = Number(args[0])
+    const y = Number(args[1])
+    const waitMs = Number(args[2] || 0)
+    const client = await page()
+    try {
+      await client.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
+      if (waitMs > 0) await new Promise((r) => setTimeout(r, waitMs))
+      console.log(`hover: ${x},${y}`)
     } finally { client.close() }
   },
   // 往当前焦点元素里输入一段文字（查找条的输入框是 closed shadow root，页面世界够不着，只能走输入管线）

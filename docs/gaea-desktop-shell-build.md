@@ -147,6 +147,7 @@ node scripts\desktop-shell-probe.mjs page '<js>'       # 页面表达式（CDP�
 node scripts\desktop-shell-probe.mjs shot <out.png>    # 页面截图（拍不到原生覆盖条上的系统按钮）
 node scripts\desktop-shell-probe.mjs key <ctrl+shift+f3>   # 合成按键（认 a f r i f3 f11 f12 escape enter tab）
 node scripts\desktop-shell-probe.mjs click <x> <y>     # 页面坐标点击
+node scripts\desktop-shell-probe.mjs hover <x> <y> [等待毫秒]   # 真指针悬停（不按下）——验悬浮导轨的悬停弹入 / 移开收回；JS 派发 mouseover 不算
 node scripts\desktop-shell-probe.mjs type <text>       # 往焦点元素输入文字
 node scripts\desktop-shell-probe.mjs drag <x> <y> <文件…>   # 把本机文件拖到页面上（先在页面挂 dragover 的 preventDefault）
 node scripts\desktop-shell-probe.mjs quit              # 退出并核实进程已清

@@ -3,7 +3,7 @@
 Gaea 自己的代码之外、运行时依赖的**一切外部件**都在这里：基座、市场插件、外部 MCP、本地推理引擎、模型、语音与 OCR、席位引擎、vendored 上游源、工具链、文档链随带件、手机端入口件。目的只有一个——**下次升级不用再从头摸索**。
 
 - **机器名册**：`scripts/vendor-roster.json`（每件的落点、钉版位置、官方源、档位）。
-- **一键体检**：`node scripts/vendor-roster.mjs` —— 现钉 vs 官方最新，落后即退出码 1。`--offline` 只列现钉；`--only dsh,gis-mcp` 看几件；`--json` 机器可读；`--md` 出表（贴进本文「现钉一览」）。
+- **一键体检**：`node scripts/vendor-roster.mjs` —— 现钉 vs 官方最新，落后即退出码 1。`--offline` 只列现钉；`--only dsh,gis-mcp` 看几件；`--json` 机器可读；`--md` 出表（贴进本文「现钉一览」）。GitHub 匿名 API 限额 60 次 / 小时，用尽时 GitHub 源的件显示「查不到」（不是事实），整点重置后重跑即可。
 - 用户令「附属程序升级到官方最新版」时：先跑体检 → 按本文档位逐件处理 → 升完在「升级记录」加一行并把 JSON 的 `updated` 改掉。
 
 ## 一、档位口径
@@ -24,7 +24,7 @@ Gaea 自己的代码之外、运行时依赖的**一切外部件**都在这里�
 1. `node scripts/dsh-upgrade-precheck.mjs tarballs <现钉> <目标>` + `gate <目标>`（版本闸、逐文件比；豁免表按精确宿主版本登记）。
 2. 改钉：根 `package.json` 两行 → `npm install --package-lock-only` 对齐锁 → `scripts/dsh-upgrade-precheck.mjs` 的 `PINNED_DSH` → `scripts/release/make-release.py` 的 `BASELINE`（tag + 克隆提交号）→ `plugins/dsh-wubi/package.json` 的 `dshTarget` → 三份文档锚点（`AGENTS.md` / `.gaea/AGENTS.md` / `README.md`）→ `deepseek-harness/` 克隆切同名 tag（克隆里 xlsx numfmt 修复的两处改动带着走）。
 3. 官方 standard 预设有变时镜像对账主补丁（`check-patch-yaml.mjs` 会拿新版官方清单验收）；接口适配层（dsh-acp-agent / dsh-wubi continue-retry / gaea-desktop / gaea-pantheon）按上游 upgrade-guide 复核。
-4. 独立 worktree 干净树验证（`clean-tree-verify.mjs --keep`）→ 3095 隔离预演 → 停机切主树（根 `npm install` → `scripts/apply-xlsx-numfmt-fix.mjs` 重贴 → `scripts/setup-gaea-redteam.mjs` 红队岛同升）→ 重启 3094 → verify-all。
+4. 独立 worktree 干净树验证（`clean-tree-verify.mjs`，从 HEAD 开；不做预演别加 `--keep`）→ 等窗口停机切主树，**顺序钉死（2027-01-02 实走）**：`host-maintenance.ps1 -HoldSet` → `restart-3094.ps1` 身份校验停 → **先删 `node_modules/.package-lock.json`** → 根 `npm install` 真装（`--package-lock-only` 对齐过锁之后不删隐藏锁，它会报 up to date in 1s 而不装）→ 核 `node_modules/@deepseek-ai/dsh/package.json` 版本 → 再贴 `apply-xlsx-numfmt-fix.mjs` + `apply-applypatch-fragment-hint.mjs`（真装会把补丁冲掉，顺序不能反）→ 真装后的根锁文件会翻十几个 `"peer": true` 标记（纯元数据）按本机现状入库 → profile `pnpm install` → **Go 源有改动时先重建三枚旁车 exe**（宿主停着文件才没被锁；漏了这步运行中的旁车会比盘上旧一代）→ `-HoldClear` → `start-v5-app.ps1` 重启 3094 → `setup-gaea-redteam.mjs` 红队岛同升 → verify-all。3095 隔离预演不是默认步（要手起宿主先问用户）。
 
 ### profile 插件（市场与社区件）
 1. 改 `home/profiles/web/package.json` 钉版 → `pnpm-workspace.yaml` 的 `minimumReleaseAgeExclude` **追加**新版（累积清单，不替换）→ `cd home/profiles/web && pnpm install --lockfile-only` 对齐锁（宿主在跑也安全）。
@@ -59,7 +59,8 @@ Gaea 自己的代码之外、运行时依赖的**一切外部件**都在这里�
 
 ## 三、不动件与理由（翻案要新事实）
 
-- Qwenox 上游 main 与 fork 合并点相同、WHIRL 与 ComfyUI 等于最新 release、bge 两件模型上游无更新无继任（阈值按现模型标定）、sherpa-onnx / SenseVoice 已最新、OCR 模型 Q8_0 与上游同尺寸——**已是最新**，无可升。
+- Qwenox 上游 main 与 fork 合并点相同、WHIRL 与 ComfyUI 等于最新 release、bge 两件模型上游无更新无继任（阈值按现模型标定）、SenseVoice 模型上游 2024-07 后无更新、OCR 模型 Q8_0 与上游同尺寸——**已是最新**，无可升。
+- sherpa-onnx-node：现钉 1.13.8 **落后**上游 npm（2.0.4），但它是上游语音 bundle 的依赖、版本由上游钉死——档 N，随基座走、不单独升；体检表里这行显示「落后」是预期内的（「已最新」与「不归我们升」是两回事）。
 - 模型本体（Heretic v3 / 冠军版 / qwen35）不是「程序」，换权重 = 换模型；ht4r 重排格式已按真实流量判负。
 - RapidOCR 兜底腿：发行名终点 1.4.4 钉 `python<3.13`、本机装不上（可装最高即现装 1.2.3），后继是换包迁移（见上），不迁。
 - LibreOffice / poppler / 系统 Python：系统级件，收益小、渲染回归成本高。
@@ -68,7 +69,7 @@ Gaea 自己的代码之外、运行时依赖的**一切外部件**都在这里�
 
 > 以 `node scripts/vendor-roster.mjs` 的实时输出为准；下表是落册当天的快照。
 
-快照生成：2027-01-02（本批升级提交后、主树切换前；`node scripts/vendor-roster.mjs --md` 原样输出）。
+快照生成：2027-01-02 14:30（主树切换后；`node scripts/vendor-roster.mjs --md` 原样输出）。
 
 | 件 | 现钉 | 最新 | 差距 | 档 |
 | --- | --- | --- | --- | --- |
@@ -85,12 +86,12 @@ Gaea 自己的代码之外、运行时依赖的**一切外部件**都在这里�
 | dsh-video-preview | 0.1.5 | 0.1.5 | 一致 | A |
 | dsh-xai-oauth | ^0.1.8 | 0.1.8 | 一致 | A |
 | gis-mcp | 0.18.0 | 0.18.0 | 一致 | A |
-| sculta | 0.6.0 | 查不到 | 查不到 | A |
-| llama-cpp | 1.2.0 | 查不到 | 查不到 | B |
-| qwenox | 0.1.9 08841ab | 查不到 | 查不到 | B |
-| whirl | 0.2.5.1 | 查不到 | 查不到 | B |
-| breeze-tts | 0.1.7 | 查不到 | 查不到 | A |
-| comfyui | 0.50.0 | 查不到 | 查不到 | A |
+| sculta | 0.6.0 | 0.6.0 | 一致 | A |
+| llama-cpp | 1.2.0 | 1.3.0 | 落后 | B |
+| qwenox | 0.1.9 08841ab | 0.1.9 | 一致 | B |
+| whirl | 0.2.5.1 | 0.2.5.1 | 一致 | B |
+| breeze-tts | 0.1.7 | 0.1.7 | 一致 | A |
+| comfyui | 0.50.0 | 0.50.0 | 一致 | A |
 | strata | C:/AI/gaea-ENGINES/strata（strata-windows-x64-hip.zip + pre-0 | 上游地址待补 | — | C |
 | model-qwen4-heretic | C:/AI/models/qwen4-35b-a3b-gguf/Heretic-v3/（两分卷 36.2 GB + mm | 2026-12-11 | 见日期 | C |
 | model-qwen4-champion | E:/AI/models/qwen4-35b-a3b-gguf/HauhauCS-Aggressive/（经 C:/AI | 权重仓以模型目录 README 为准 | — | C |
@@ -106,17 +107,17 @@ Gaea 自己的代码之外、运行时依赖的**一切外部件**都在这里�
 | node-portable | 24.24.0 | 24.24.0 | 一致 | C |
 | go | 1.26.5 | 1.27.5 | 落后 | C |
 | electron | 44.11.5 | 45.8.3 | 落后 | C |
-| uv | 0.11.31 | 查不到 | 查不到 | C |
+| uv | 0.11.31 | 0.14.0 | 落后 | C |
 | libreoffice | 26.2.7.1 | 看 libreoffice.org 下载页（不发 GitHub Releases） | — | C |
 | python-system | 3.13.14 | 看 python.org；只跟补丁版 | — | C |
 | poppler | 26.10.0 | 随 ZCode | — | C |
-| caddy | 2.11.9 | 查不到 | 查不到 | A |
-| acme-sh | 3.1.8 | 查不到 | 查不到 | A |
+| caddy | 2.11.9 | 2.11.9 | 一致 | A |
+| acme-sh | 3.1.8 | 3.1.8 | 一致 | A |
 | natapp | home/mobile/natapp/natapp.exe（闭源） | 闭源，自更新 | — | C |
 
 ## 五、升级记录（只增不改）
 
-- **2027-01-02**：基座 0.4.0-rc.1 → **0.4.0-rc.2**（小步版：74 包里 64 个只差版本号、官方 standard 预设逐字节一致、存储零迁移、版本闸零豁免；dsh-visio 死豁免键摘除；dsh-wubi 2.5.3）；codex-acp 2.17.0 → **2.18.0**；dshmarket 1.89.3 → **1.89.4**；gis-mcp 0.17.0 → **0.18.0**（工具面 90 → 103，`[geostatistics]` 随装）；sculta 0.5.1 → **0.6.0**（许可改 MIT）；Breeze-TTS-2.cpp v0.1.6 → **v0.1.7**。RapidOCR 兜底腿核实发行名终点 1.4.4 钉 `python<3.13`、本机 3.13 装不上（可装最高即现装 1.2.3）、不升，调用脚本改为兼容后继 `rapidocr` 的对象返回形状（1.2.3 真跑 + rapidocr 3.10.1 隔离实测）。llama.cpp b13598 → v1.3.0（b13865）只做并排预置与旗面对照（29 项旗面全在），换装等窗口（档 B）。名册与体检脚本本日立。方案与过程：`docs/gaea-upgrade-batch-2027-01-02-plan.md`、`.gaea/progress.md` 同日节。
+- **2027-01-02**：基座 0.4.0-rc.1 → **0.4.0-rc.2**（小步版：74 包里 64 个只差版本号、官方 standard 预设逐字节一致、存储零迁移、版本闸零豁免；dsh-visio 死豁免键摘除；dsh-wubi 2.5.3）；codex-acp 2.17.0 → **2.18.0**；dshmarket 1.89.3 → **1.89.4**；gis-mcp 0.17.0 → **0.18.0**（工具面 90 → 103，`[geostatistics]` 随装）；sculta 0.5.1 → **0.6.0**（许可改 MIT）；Breeze-TTS-2.cpp v0.1.6 → **v0.1.7**。RapidOCR 兜底腿核实发行名终点 1.4.4 钉 `python<3.13`、本机 3.13 装不上（可装最高即现装 1.2.3）、不升，调用脚本改为兼容后继 `rapidocr` 的对象返回形状（1.2.3 真跑 + rapidocr 3.10.1 隔离实测）。llama.cpp b13598 → v1.3.0（b13865）只做并排预置与旗面对照（29 项旗面全在），换装等窗口（档 B）。体检快照另见 uv 0.11.31 → 0.14.0（档 C，系统工具链，记一句不升）；sherpa-onnx-node 1.13.8 落后上游 npm 2.0.4 属档 N 预期内（随上游语音 bundle 钉）。名册与体检脚本本日立。方案与过程：`docs/gaea-upgrade-batch-2027-01-02-plan.md`、`.gaea/progress.md` 同日节。
 
 ## 六、维护规矩
 
