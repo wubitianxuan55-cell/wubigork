@@ -19,7 +19,7 @@ import sys
 import zipfile
 
 ROOT = os.environ.get("GAEA_ROOT") or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-BASELINE = "DSH dsh-v0.4.0-rc.1（a27af8b27）"
+BASELINE = "DSH dsh-v0.4.0-rc.2（29eacede0）"
 
 
 def git(*args):

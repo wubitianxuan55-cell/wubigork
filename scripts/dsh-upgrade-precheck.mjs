@@ -263,8 +263,8 @@ async function tarballs(baseVer, targetVer, only) {
   console.log(`\n工作目录（可整目录删）：${path.relative(ROOT, WORK)}`)
 }
 
-// 目标版本不传 = 仓库当前钉的基座版本（2026-12-28 升 0.4.0-rc.1；升级时随根 package.json 一起改）。
-const PINNED_DSH = '0.4.0-rc.1'
+// 目标版本不传 = 仓库当前钉的基座版本（2026-12-28 升 0.4.0-rc.1；2027-01-02 升 0.4.0-rc.2；升级时随根 package.json 一起改）。
+const PINNED_DSH = '0.4.0-rc.2'
 
 const [cmd, ...rest] = process.argv.slice(2)
 if (cmd === 'gate') await gate(rest[0] || PINNED_DSH)

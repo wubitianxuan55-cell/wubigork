@@ -1,8 +1,8 @@
 {
   "name": "dsh-wubi",
-  "version": "2.5.2",
+  "version": "2.5.3",
   "icon": "icon.svg",
-  "description": "dsh-wubi — gaea 独立维护的 DeepSeek Harness Web 本机评测插件，源自 dsh-purge 1.1.71（保留原作者署名）；本线适配 dsh 0.3.0-rc.2 起、现钉 0.4.0-rc.1（gaea V5）",
+  "description": "dsh-wubi — gaea 独立维护的 DeepSeek Harness Web 本机评测插件，源自 dsh-purge 1.1.71（保留原作者署名）；本线适配 dsh 0.3.0-rc.2 起、现钉 0.4.0-rc.2（gaea V5）",
   "type": "module",
   "main": "lib/index.js",
   "exports": {
@@ -88,5 +88,5 @@
   "engines": {
     "node": ">=18"
   },
-  "dshTarget": "0.4.0-rc.1"
+  "dshTarget": "0.4.0-rc.2"
 }
