@@ -1,6 +1,6 @@
 {
   "name": "gaea-v5-base",
-  "version": "5.0.23",
+  "version": "5.0.24",
   "private": true,
   "dependencies": {
     "@deepseek-ai/dsh": "0.4.0-rc.2",
