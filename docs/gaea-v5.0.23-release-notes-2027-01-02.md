@@ -1,6 +1,6 @@
 # Gaea V5.0.23 发布记录（2027-01-02）
 
-> 自 V5.0.22 导包点 `6edfca7` 起 **13 笔**收口发版（含升版、本文档批与导出后的流程成文补记批；提交构成见 zip 档案注释与 PACKAGE-INFO）。主线=**2027-01-02 反馈白天批 15 条清零**：长文链样式体系 v2（模板 schema v2 + 样式引擎 + 内置预设「报告（规范字号版）」）、新工具 `docx_retypeset`、`longdoc_verify` 表格完整性门、`fig_inventory docx_media`、文学角色卡批；同版收入 Qwenox 引擎升级接入（gaea-modelcenter 1.8.0）与 ht4r 实测终局记账。**分工新口径首次实走**：GLM-5.3-Flash 子代理编码与测试、GLM-5.4 做设计取舍与关键审查，编排会话对每份回报用真渲染独立复核——两份「单测全绿」的交件共审出 9 处真缺陷并全部修死。
+> 自 V5.0.22 导包点 `6edfca7` 起 **14 笔**收口发版（含升版、本文档批、导出后的流程成文补记批与重启记录批；提交构成见 zip 档案注释与 PACKAGE-INFO）。主线=**2027-01-02 反馈白天批 15 条清零**：长文链样式体系 v2（模板 schema v2 + 样式引擎 + 内置预设「报告（规范字号版）」）、新工具 `docx_retypeset`、`longdoc_verify` 表格完整性门、`fig_inventory docx_media`、文学角色卡批；同版收入 Qwenox 引擎升级接入（gaea-modelcenter 1.8.0）与 ht4r 实测终局记账。**分工新口径首次实走**：GLM-5.3-Flash 子代理编码与测试、GLM-5.4 做设计取舍与关键审查，编排会话对每份回报用真渲染独立复核——两份「单测全绿」的交件共审出 9 处真缺陷并全部修死。
 
 ## 一、长文链样式体系 v2（`5758cc1`，方案稿 `docs/gaea-selfevo-batch-2027-01-02-plan.md`）
 
@@ -47,10 +47,11 @@ gaea-modelcenter 1.8.0：`qwenox-proc.js` 注释随 2027-01-01 升级线（fork 
 - **Grok 席此刻缺席是预期内的**（不算待办）：梯子关着（用户自己关的，明确不要管），订阅 access 续不上、xAI 端点不通，众神殿 Grok 席、聊天板块的 xAI 绑定与绘梦 xAI 链都用不了。哪天开了梯子，宿主约 1 分钟自动续期，`node scripts/check-acp-seat-models.mjs` 即绿；不需要降模型、不需要改声明表。
 - **Word/WPS 真机观感**：新预设与 `docx_retypeset` 产物只验了 LibreOffice 口径（PyMuPDF 量字体/图框/页首尾文本）。
 - **夜间自动化只在 ZCode 开着时跑**：01-02 00:30 漏跑=ZCode 01-01 23:46 退出、01-02 08:49 才开，调度器对错过窗口直接跳过不补跑；池里积压会走白天批。
-- 3094 于 11:28 冷重启（反馈批生效，活体工具面核过），升版提交在其后——ACP clientInfo 下次重启才报 5.0.23。
+- 3094 于 11:28 冷重启（反馈批生效，活体工具面核过），升版提交在其后——ACP clientInfo 下次重启才报 5.0.23〔同日 12:17 已再冷重启，欠账已清，见导出后补记〕。
 
 ## 导出后补记（2027-01-02 午后，不升版、四件重导）
 
 - **远端分支换轨**：`main` 自旧线（wubigrok，末笔 2026-12-11）切到 Gaea V5，指向本包导包点；前期 27 条分支清除，旧线尖端留档在 tag `archive/main-v4-20261211` 与 `archive/whisper-module-1da45b9`。自此发版 = 导包点推 `main`，口径见 `docs/gaea-v5-release-process.md`「分支模型」。
 - **发版流程成文**：`docs/gaea-v5-release-process.md`（固定流程）+ `docs/gaea-v5-release-history.md`（前期各版实走补记，自记忆迁出）；出包脚本入库 `scripts/release/`（`bump-version.mjs` 新写，`make-release.py` / `release-zip-check.py` 自 `work/mem-eval/` 迁入），verify-all 增「升版脚本自测」（42 步）。
 - 本记录随补记批重导：导包点前移（哈希见 zip 档案注释与 PACKAGE-INFO），提交构成 12 → 13 笔。
+- **12:17 冷重启**（用户令「重启gaea」）：V5.0.23 升版代码首次加载（众神殿 clientInfo 自此报 5.0.23；开机日志不打印版本，依据=冷重启后宿主加载盘上 HEAD 代码）。停 24296 → 起 38844，停机约 40 秒；身份校验停法零残留，引擎与按需 bge 全停着、零预处理；开机日志零 error / warn、applied 3 行；只一份 launch 日志、无新 startup 转储（壳守望防重复拉起修复第二次活体通过）；三旁车 12:07 构建（Go 源与首包同、无改动），工具面 proposal 38 / wenxue 26 / cost 32；三枚 `.exe~` 已清。

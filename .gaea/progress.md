@@ -1,3 +1,12 @@
+## 2027-01-02 12:17：3094 冷重启（用户令「重启gaea」；V5.0.23 升版代码首次加载）
+
+- **重启前**：宿主 24296（11:28:07 起，V5 身份）、8740 同进程；qwenox 8730 / 8731 无监听、按需 bge 8741 / 8742 无监听、无 llama-server 类进程 → **零预处理直接走**；近 5 分钟会话写入 0；三枚 `.exe~`（11:22 映像，被运行中的旁车持有）在场。
+- **停**：`restart-3094.ps1` 身份校验停 24296（子进程 10 个：sculta-mcp ×3 / proposal ×2 / cost ×1 / wenxue ×2〔含 -http 30968〕/ GIS python / cua node），隔代孤儿 wenxue 面板面 23792 一并收掉，still alive 0；残留监听 0。停后删 `.exe~`。
+- **起**：`scripts/start-v5-app.ps1 -NoOpen` → WMI 分离拉起（natapp / caddy 复用），新宿主 38844（12:17:23 起）、8740 一次绑定；带令牌 303 + Set-Cookie 就绪（冷启动就绪判据）；停机约 40 秒。
+- **验收**：开机日志 `v5-app-launch-20270102-121718.log` 零 error / warn、applied 3 行；**只一份 launch 日志、无新 startup 转储**（桌面壳开着——壳守望防重复拉起修复第二次活体通过；natapp-watch 仍多一份属常态）；子进程 9 个（sculta ×3 / proposal ×2 / wenxue ×1〔面板面 30968 是首击惰性位〕/ cost ×1 / GIS python / cua node）；三旁车 12:07 构建（自上午批 5758cc1 起 Go 源零改动，与 11:28 那代同源）；工具面 proposal 38（含 docx_retypeset / longdoc_verify / fig_inventory）/ wenxue 26（含 wenxue_character_patch）/ cost 32（含 chart_gen / quota_search）；裸 `/` 401 @2.7ms、icon 200。
+- **欠账**：ACP clientInfo 5.0.23 自此生效（开机日志不打印版本，依据=冷重启后宿主加载盘上 HEAD 代码）；三枚 `.exe~` 已清。V5.0.23 四件按本记录批再重导（导包点前移，14 笔），远端 `main` 快进。
+- **未动**：qwenox / llama / Breeze / bge 全停着（默认不跑口径）；`项目文件台账.md` 与 rgba 仍未入库。
+
 ## 2027-01-02 午后：云端分支合并为 `main` + 发版流程成文（用户令「Gaea V5 发版打包与推送的固定流程单独整理成文档，前期升级记录另外存放。云端分支开始正式合并成为main。前期分支清除」）
 
 - **云端换轨**：远端 `main` 原是旧线 wubigrok（末笔 2026-12-11，与 Gaea V5 无共同祖先）。做法：① 先打两个留档 tag——`archive/main-v4-20261211` → 旧 main 尖端 `f80f1a3`、`archive/whisper-module-1da45b9` → 旧线唯一有未合并提交的特性分支尖端（GitHub compare 实查 ahead 1）；② `git push --force-with-lease=refs/heads/main:f80f1a3… v4-origin c62b4d2…:refs/heads/main` 把 main 指到 V5.0.23 导包点；③ 核对后删远端其余 27 条分支（21 条 `V5.0.x`——头全是 `c62b4d2` 的祖先；旧线 6 条：四条 `release/v5.*` 与同名 tag 同提交、`feat/context-upgrade` 已并入旧 main〔ahead 0〕、`feature/whisper-module` 已留 tag）。旧线历史没拉进 Gaea 仓库（标签链 + `C:\AI\wubigrok` 本地 main 42a80ee9 仍在）。删后 `ls-remote`：只剩 `refs/heads/main` = `c62b4d2`。本地：`main` 快进到 `c62b4d2` 并跟踪 `v4-origin/main`；V5.0.23 的上游改指 `v4-origin/main`；`git remote prune` 清掉失效的远端跟踪引用；本地旧版本分支 22 条没动（清不清待用户）。V4 仓库 `C:\AI\wubigrok` 的 `origin/main` 跟踪引用从此陈旧——从那边 `git push origin main` 会被拒（非快进），不会覆盖；V4 自更新读的是 `YuJunZhiXue/dsh-wubi` 的 tag，不读本仓库 main，不受影响。
